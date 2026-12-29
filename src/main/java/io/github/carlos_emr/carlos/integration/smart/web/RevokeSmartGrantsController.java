@@ -25,8 +25,8 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -57,32 +57,13 @@ public class RevokeSmartGrantsController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final ObjectProvider<SmartAdminService> adminService;
 
-    @FormField
-    private String targetProviderNo;
-    @FormField
-    private String targetClientId;
-    @FormField
-    private String scope;
-
     public RevokeSmartGrantsController(SecurityInfoManager securityInfoManager, ObjectProvider<SmartAdminService> adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    public void setScope(String scope) {
-        this.scope = scope;
-    }
-
-    public void setTargetProviderNo(String targetProviderNo) {
-        this.targetProviderNo = targetProviderNo;
-    }
-
-    public void setTargetClientId(String targetClientId) {
-        this.targetClientId = targetClientId;
-    }
-
     @RequestMapping(path = "/admin/smart/revokeGrants", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RevokeSmartGrantsForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
@@ -94,11 +75,11 @@ public class RevokeSmartGrantsController extends PageSupport {
             return NONE;
         }
 
-        boolean hasClient = targetClientId != null || request.getParameterMap().containsKey("targetClientId");
-        boolean hasProvider = targetProviderNo != null || request.getParameterMap().containsKey("targetProviderNo");
-        boolean valid = switch (scope) {
-            case "provider" -> !hasClient && validTarget(targetProviderNo, 16);
-            case "client" -> !hasProvider && validTarget(targetClientId, 128);
+        boolean hasClient = form.getTargetClientId() != null || request.getParameterMap().containsKey("targetClientId");
+        boolean hasProvider = form.getTargetProviderNo() != null || request.getParameterMap().containsKey("targetProviderNo");
+        boolean valid = switch (form.getScope()) {
+            case "provider" -> !hasClient && validTarget(form.getTargetProviderNo(), 16);
+            case "client" -> !hasProvider && validTarget(form.getTargetClientId(), 128);
             case "all", "oneId" -> !hasClient && !hasProvider;
             case null, default -> false;
         };
@@ -106,15 +87,15 @@ public class RevokeSmartGrantsController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        targetProviderNo = targetProviderNo == null ? null : targetProviderNo.trim();
-        targetClientId = targetClientId == null ? null : targetClientId.trim();
+        form.setTargetProviderNo(form.getTargetProviderNo() == null ? null : form.getTargetProviderNo().trim());
+        form.setTargetClientId(form.getTargetClientId() == null ? null : form.getTargetClientId().trim());
         try {
-            int revoked = "oneId".equals(scope)
+            int revoked = "oneId".equals(form.getScope())
                     ? adminService.getObject().revokeOneIdGrants(loggedInInfo)
-                    : adminService.getObject().revokeGrants(loggedInInfo, targetClientId, targetProviderNo, "all".equals(scope));
-            String target = switch (scope) {
-                case "client" -> "client " + targetClientId;
-                case "provider" -> "provider " + targetProviderNo;
+                    : adminService.getObject().revokeGrants(loggedInInfo, form.getTargetClientId(), form.getTargetProviderNo(), "all".equals(form.getScope()));
+            String target = switch (form.getScope()) {
+                case "client" -> "client " + form.getTargetClientId();
+                case "provider" -> "provider " + form.getTargetProviderNo();
                 case "oneId" -> "ONE ID";
                 default -> "all";
             };

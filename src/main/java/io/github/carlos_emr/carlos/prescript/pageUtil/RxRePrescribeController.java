@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsMedicationCompatibilityException;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter.ConflictingInstructionsException;
@@ -50,6 +49,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -93,31 +93,31 @@ public final class RxRePrescribeController extends PageSupport {
     @RequestMapping(path = "/carlosrx/rePrescribe", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "reprint", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
-    public String rePrescribe(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
+    public String rePrescribe(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxRePrescribeForm form) throws IOException {
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/carlosrx/rePrescribe2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
-    public String rePrescribe2(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
+    public String rePrescribe2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxRePrescribeForm form) throws IOException {
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/rePrescribe", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "reprint", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
-    public String rxRePrescribe(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
+    public String rxRePrescribe(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxRePrescribeForm form) throws IOException {
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/rePrescribe2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "repcbLongTerm", view = "/WEB-INF/jsp/rx/prescribe.jsp")
     @Outcome(name = "represcribe", view = "/WEB-INF/jsp/rx/prescribe.jsp")
-    public String rxRePrescribe2(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
+    public String rxRePrescribe2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxRePrescribeForm form) throws IOException {
+        return execute(request, response, form);
     }
 
     /**
@@ -127,12 +127,12 @@ public final class RxRePrescribeController extends PageSupport {
      *
      * @return the dispatched method's result
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxRePrescribeForm form) throws IOException {
         String method = request.getParameter("method");
         if ("reprint2".equals(method)) {
             return reprint2(request, response);
         } else if ("represcribe".equals(method)) {
-            return represcribe(request, response);
+            return represcribe(request, response, form);
         } else if ("saveReRxDrugIdToStash".equals(method)) {
             return saveReRxDrugIdToStash(request, response);
         } else if ("represcribe2".equals(method)) {
@@ -142,7 +142,7 @@ public final class RxRePrescribeController extends PageSupport {
         } else if ("represcribeMultiple".equals(method)) {
             return represcribeMultiple(request, response);
         }
-        return reprint(request, response);
+        return reprint(request, response, form);
     }
 
     /**
@@ -151,14 +151,14 @@ public final class RxRePrescribeController extends PageSupport {
      *
      * @return the reprint result, or {@code NONE} after an error response
      */
-    public String reprint(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String reprint(HttpServletRequest request, HttpServletResponse response, RxRePrescribeForm form) throws IOException {
         // Reprinting records a print on the script and puts the patient into reprint mode: POST-only
         // (#3908), and the script number is validated before any lookup instead of failing in
         // parseInt. The legacy rx/rePrescribe form posts it.
         if (refuseUnlessPost(request, response)) {
             return NONE;
         }
-        if (this.getDrugList() == null || !this.getDrugList().matches("\\d{1,9}")) {
+        if (form.getDrugList() == null || !form.getDrugList().matches("\\d{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -178,7 +178,7 @@ public final class RxRePrescribeController extends PageSupport {
         beanRX.setDemographicNo(sessionBeanRX.getDemographicNo());
         beanRX.setProviderNo(sessionBeanRX.getProviderNo());
 
-        String script_no = this.getDrugList();
+        String script_no = form.getDrugList();
 
         String ip = request.getRemoteAddr();
 
@@ -316,7 +316,7 @@ public final class RxRePrescribeController extends PageSupport {
      * @return {@code represcribe}, or {@code null} after a redirect
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String represcribe(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String represcribe(HttpServletRequest request, HttpServletResponse response, RxRePrescribeForm form) throws IOException {
         // Staging changes the patient's stash: POST-only, refused before anything else (#3908).
         if (refuseUnlessPost(request, response)) {
             return NONE;
@@ -335,7 +335,7 @@ public final class RxRePrescribeController extends PageSupport {
             RxPrescriptionData rxData = new RxPrescriptionData();
 
             List<Integer> requestedIds = new ArrayList<>();
-            for (String rawDrugId : drugList.split(",")) {
+            for (String rawDrugId : form.getDrugList().split(",")) {
                 int drugId = parseLegacyDrugId(rawDrugId);
                 if (drugId < 0) {
                     break;
@@ -1063,16 +1063,5 @@ public String saveDigitalSignature(HttpServletRequest request, HttpServletRespon
         } catch (NumberFormatException _) {
             return -1;
         }
-    }
-
-    @FormField
-    private String drugList = null;
-
-    public String getDrugList() {
-        return this.drugList;
-    }
-
-    public void setDrugList(String RHS) {
-        this.drugList = RHS;
     }
 }

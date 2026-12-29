@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
@@ -79,6 +78,7 @@ import java.util.ResourceBundle;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -152,7 +152,7 @@ public class BillingSaveBillingController extends PageSupport {
     @Outcome(name = "anotherBill", view = "/WEB-INF/jsp/billing/CA/BC/billingBC.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingSaveBillingForm form)
             throws IOException, ServletException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -178,7 +178,7 @@ public class BillingSaveBillingController extends PageSupport {
         switch (attempt.verdict()) {
             case PROCEED -> {
                 try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-                    return saveReviewedBill(request, response, loggedInInfo, claim);
+                    return saveReviewedBill(request, response, form, loggedInInfo, claim);
                 }
             }
             case ALREADY_SAVED -> {
@@ -198,14 +198,15 @@ public class BillingSaveBillingController extends PageSupport {
      * Takes the bill the review names for this request alone and saves it. Another review of the
      * same bill holds another token, so without this both could bill it.
      */
-    private String saveReviewedBill(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
+    private String saveReviewedBill(HttpServletRequest request, HttpServletResponse response, BillingSaveBillingForm form,
+            LoggedInInfo loggedInInfo,
                                     FormSubmissionGuard.Claim claim) throws IOException {
         BcBillStaging.SaveAttempt start = BcBillStaging.beginSave(request,
                 request.getParameter(BcBillStaging.REVISION_PARAMETER));
         switch (start.outcome()) {
             case STARTED -> {
                 try {
-                    return saveBill(request, response, loggedInInfo, claim, start.bill());
+                    return saveBill(request, response, form, loggedInInfo, claim, start.bill());
                 } finally {
                     BcBillStaging.endSave(request);
                 }
@@ -230,7 +231,8 @@ public class BillingSaveBillingController extends PageSupport {
      * @param claim the review's claim
      * @param bean the bill, taken for this request by {@link BcBillStaging#beginSave}
      */
-    private String saveBill(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
+    private String saveBill(HttpServletRequest request, HttpServletResponse response, BillingSaveBillingForm form,
+            LoggedInInfo loggedInInfo,
                             FormSubmissionGuard.Claim claim, BillingSessionBean bean) throws IOException {
 
         // Recheck mandatory rule availability at the write boundary, including submissions whose review was bypassed.
@@ -289,12 +291,12 @@ public class BillingSaveBillingController extends PageSupport {
             MiscUtils.getLogger().debug("BC billing save includes WCB linkage");
         }
 
-        boolean anotherBill = "Another Bill".equals(submit);
+        boolean anotherBill = "Another Bill".equals(form.getSubmit());
         // The button posts a machine value. Retain both former display-label values: "& Print" in a request value is CRS rule 932115's Windows
         // "print" command, so the packaged front door answered every Save & Print Receipt with 403 (#4439). The old
         // value is still accepted from a review page rendered before the change.
-        boolean receipt = !anotherBill && ("saveAndPrintReceipt".equals(submit)
-                || RECEIPT_SUBMIT.equals(submit) || LEGACY_RECEIPT_SUBMIT.equals(submit));
+        boolean receipt = !anotherBill && ("saveAndPrintReceipt".equals(form.getSubmit())
+                || RECEIPT_SUBMIT.equals(form.getSubmit()) || LEGACY_RECEIPT_SUBMIT.equals(form.getSubmit()));
         // Committed: a repeat of this review now ends where this request does.
         if (anotherBill) {
             claim.saved(ANOTHER_BILL_RESULT);
@@ -1010,26 +1012,5 @@ public class BillingSaveBillingController extends PageSupport {
         }
         log.debug("Prepared BC billing row for serviceCode={}", LogSafe.sanitize(bill.getBillingCode()));
         return bill;
-    }
-
-    @FormField
-    private String submit;
-    @FormField
-    private String[] billingIds;
-
-    public String getSubmit() {
-        return submit;
-    }
-
-    public void setSubmit(String submit) {
-        this.submit = submit;
-    }
-
-    public String[] getBillingIds() {
-        return billingIds;
-    }
-
-    public void setBillingIds(String[] billingIds) {
-        this.billingIds = billingIds;
     }
 }

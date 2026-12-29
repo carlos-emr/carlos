@@ -24,12 +24,12 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -47,23 +47,20 @@ import jakarta.servlet.http.HttpServletResponse;
  * @since 2026-06-01
  */
 @PageController
-public class NoteBrowserDocumentDeleteController extends AbstractNoteBrowserDocumentMutationController {
-
-    @FormField
-    private String delDocumentNo;
+public class NoteBrowserDocumentDeleteController extends AbstractNoteBrowserDocumentMutationController<NoteBrowserDocumentDeleteForm> {
 
     public NoteBrowserDocumentDeleteController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao) {
         super(securityInfoManager, ctlDocumentDao);
     }
 
     @Override
-    protected boolean hasMutationParameter() {
-        return delDocumentNo != null && !delDocumentNo.isEmpty();
+    protected boolean hasMutationParameter(NoteBrowserDocumentDeleteForm form) {
+        return form.getDelDocumentNo() != null && !form.getDelDocumentNo().isEmpty();
     }
 
     @Override
-    protected boolean hasValidMutationParameters() {
-        return isPositiveInteger(delDocumentNo);
+    protected boolean hasValidMutationParameters(NoteBrowserDocumentDeleteForm form) {
+        return isPositiveInteger(form.getDelDocumentNo());
     }
 
     @Override
@@ -72,11 +69,11 @@ public class NoteBrowserDocumentDeleteController extends AbstractNoteBrowserDocu
     }
 
     @Override
-    protected String selectedDocumentNo() { return delDocumentNo; }
+    protected String selectedDocumentNo(NoteBrowserDocumentDeleteForm form) { return form.getDelDocumentNo(); }
 
     @Override
-    protected void mutateDocument() throws DocumentMutationException {
-        deleteDocument(delDocumentNo);
+    protected void mutateDocument(NoteBrowserDocumentDeleteForm form) throws DocumentMutationException {
+        deleteDocument(form.getDelDocumentNo());
     }
 
     @Override
@@ -85,8 +82,8 @@ public class NoteBrowserDocumentDeleteController extends AbstractNoteBrowserDocu
     }
 
     @Override
-    protected String logMessage() {
-        return "noteBrowser deleteDocument failed docNo=" + LogSafe.sanitize(delDocumentNo);
+    protected String logMessage(NoteBrowserDocumentDeleteForm form) {
+        return "noteBrowser deleteDocument failed docNo=" + LogSafe.sanitize(form.getDelDocumentNo());
     }
 
     protected void deleteDocument(String docNo) throws DocumentMutationException {
@@ -97,12 +94,9 @@ public class NoteBrowserDocumentDeleteController extends AbstractNoteBrowserDocu
         }
     }
 
-    public String getDelDocumentNo() { return delDocumentNo; }
-    public void setDelDocumentNo(String v) { this.delDocumentNo = v; }
-
     @RequestMapping(path = "/casemgmt/NoteBrowserDocumentDelete", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "methodNotAllowed", status = 405)
-    public String noteBrowserDocumentDelete(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        return execute(request, response);
+    public String noteBrowserDocumentDelete(HttpServletRequest request, HttpServletResponse response, @ModelAttribute NoteBrowserDocumentDeleteForm form) throws Exception {
+        return execute(request, response, form);
     }
 }

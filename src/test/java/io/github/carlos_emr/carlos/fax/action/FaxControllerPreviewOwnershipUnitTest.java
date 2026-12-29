@@ -151,10 +151,11 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         claims.clear();
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class)) {
             FaxController action = newController(FaxController.class);
-            action.setTransactionType("DOCUMENT");
-            action.setTransactionId(77);
-            action.setDemographicNo(10);
-            assertThat(action.prepareFax(request, response)).isEqualTo(PageSupport.NONE);
+            FaxForm form = new FaxForm();
+            form.setTransactionType("DOCUMENT");
+            form.setTransactionId(77);
+            form.setDemographicNo(10);
+            assertThat(action.prepareFax(request, response, form)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(403);
             metadata.verifyNoInteractions();
             verifyNoInteractions(files);
@@ -184,10 +185,11 @@ class FaxControllerPreviewOwnershipUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> metadata = mockStatic(EDocUtil.class)) {
             metadata.when(() -> EDocUtil.getDoc("77")).thenReturn(document);
             FaxController action = newController(FaxController.class);
-            action.setTransactionType("DOCUMENT");
-            action.setTransactionId(77);
-            action.setDemographicNo(10);
-            assertThat(action.prepareFax(request, response)).isEqualTo(PageSupport.NONE);
+            FaxForm form = new FaxForm();
+            form.setTransactionType("DOCUMENT");
+            form.setTransactionId(77);
+            form.setDemographicNo(10);
+            assertThat(action.prepareFax(request, response, form)).isEqualTo(PageSupport.NONE);
         } finally {
             if (previousDocumentDir == null) {
                 properties.remove("DOCUMENT_DIR");

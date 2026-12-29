@@ -26,7 +26,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -55,6 +54,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -84,25 +84,6 @@ public class SaveEReferralSettingsController extends PageSupport {
     private final transient Clock clock;
     private final TransactionTemplate transactionTemplate;
 
-    @FormField
-    private boolean enabled;
-    @FormField
-    private boolean directMessagingEnabled;
-    @FormField
-    private boolean contextualLaunchEnabled;
-    @FormField
-    private String fhirBaseUrl;
-    @FormField
-    private String pccgEndpointUrl;
-    @FormField
-    private String otnhubLaunchUrl;
-    @FormField
-    private String allowedPartnerOrigins;
-    @FormField
-    private int maxRetryAttempts = 5;
-    @FormField
-    private String partnerCredential;
-
     public SaveEReferralSettingsController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
@@ -124,45 +105,9 @@ public class SaveEReferralSettingsController extends PageSupport {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
-
-    public void setDirectMessagingEnabled(boolean directMessagingEnabled) {
-        this.directMessagingEnabled = directMessagingEnabled;
-    }
-
-    public void setContextualLaunchEnabled(boolean contextualLaunchEnabled) {
-        this.contextualLaunchEnabled = contextualLaunchEnabled;
-    }
-
-    public void setFhirBaseUrl(String fhirBaseUrl) {
-        this.fhirBaseUrl = fhirBaseUrl;
-    }
-
-    public void setPccgEndpointUrl(String pccgEndpointUrl) {
-        this.pccgEndpointUrl = pccgEndpointUrl;
-    }
-
-    public void setOtnhubLaunchUrl(String otnhubLaunchUrl) {
-        this.otnhubLaunchUrl = otnhubLaunchUrl;
-    }
-
-    public void setAllowedPartnerOrigins(String allowedPartnerOrigins) {
-        this.allowedPartnerOrigins = allowedPartnerOrigins;
-    }
-
-    public void setMaxRetryAttempts(int maxRetryAttempts) {
-        this.maxRetryAttempts = maxRetryAttempts;
-    }
-
-    public void setPartnerCredential(String partnerCredential) {
-        this.partnerCredential = partnerCredential;
-    }
-
     @RequestMapping(path = "/admin/ereferral/saveSettings", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "invalid", view = "/WEB-INF/jsp/integration/ereferral/adminSettings.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SaveEReferralSettingsForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null)) {
@@ -180,24 +125,24 @@ public class SaveEReferralSettingsController extends PageSupport {
 
         // Form field to the text key of the reason it was refused.
         Map<String, String> refused = new HashMap<>();
-        checkAddress("fhirBaseUrl", fhirBaseUrl, refused);
-        if ((contextualLaunchEnabled || directMessagingEnabled) && trimToNull(fhirBaseUrl) == null) {
+        checkAddress("fhirBaseUrl", form.getFhirBaseUrl(), refused);
+        if ((form.isContextualLaunchEnabled() || form.isDirectMessagingEnabled()) && trimToNull(form.getFhirBaseUrl()) == null) {
             refused.put("fhirBaseUrl", "ereferral.admin.error.fhirBaseUrlRequired");
         }
-        checkAddress("otnhubLaunchUrl", otnhubLaunchUrl, refused);
-        if (pccgEndpointUrl != null && pccgEndpointUrl.trim().startsWith("/")) {
+        checkAddress("otnhubLaunchUrl", form.getOtnhubLaunchUrl(), refused);
+        if (form.getPccgEndpointUrl() != null && form.getPccgEndpointUrl().trim().startsWith("/")) {
             refused.put("pccgEndpointUrl", "ereferral.admin.error.gatewayPath");
         } else {
-            checkAddress("pccgEndpointUrl", pccgEndpointUrl, refused);
+            checkAddress("pccgEndpointUrl", form.getPccgEndpointUrl(), refused);
         }
         String normalizedAllowedOrigins = null;
         try {
-            normalizedAllowedOrigins = validateOptionalAllowedOrigins(allowedPartnerOrigins);
+            normalizedAllowedOrigins = validateOptionalAllowedOrigins(form.getAllowedPartnerOrigins());
         } catch (SmartProtocolException invalid) {
             refused.put("allowedPartnerOrigins", REFUSED_ADDRESS);
         }
 
-        String credential = trimToNull(partnerCredential);
+        String credential = trimToNull(form.getPartnerCredential());
         String sealedCredential = null;
         if (credential != null) {
             // The credential travels in an HTTP header, which cannot carry spaces, line breaks or accents.
@@ -210,15 +155,15 @@ public class SaveEReferralSettingsController extends PageSupport {
                     refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialNotStored");
                 }
             }
-        } else if (directMessagingEnabled && !credentialService.getObject().isStored()) {
+        } else if (form.isDirectMessagingEnabled() && !credentialService.getObject().isStored()) {
             refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
         }
         String actor = loggedInInfo.getLoggedInProviderNo();
         if (!refused.isEmpty()) {
-            return showAgain(request, response, refused);
+            return showAgain(request, response, form, refused);
         }
 
-        persistSettingsAtomically(loggedInInfo, normalizedAllowedOrigins, sealedCredential);
+        persistSettingsAtomically(form, loggedInInfo, normalizedAllowedOrigins, sealedCredential);
 
         if (sealedCredential != null) {
             auditService.getObject().record(
@@ -236,10 +181,11 @@ public class SaveEReferralSettingsController extends PageSupport {
     }
 
     /** Shows the form again with the entries, except the credential, and the reason beside each refused field. */
-    private String showAgain(HttpServletRequest request, HttpServletResponse response, Map<String, String> refused) {
+    private String showAgain(HttpServletRequest request, HttpServletResponse response, SaveEReferralSettingsForm form,
+            Map<String, String> refused) {
         EReferralConfig entries = new EReferralConfig();
-        copyEntriesTo(entries);
-        entries.setAllowedPartnerOrigins(allowedPartnerOrigins);
+        copyEntriesTo(form, entries);
+        entries.setAllowedPartnerOrigins(form.getAllowedPartnerOrigins());
         ViewEReferralSettingsController.fillPage(
                 request, entries, messageLogDao.getObject().findDeadLettered(50), credentialService.getObject().isStored(), true);
         request.setAttribute("ereferralSettingsErrors", refused);
@@ -247,16 +193,16 @@ public class SaveEReferralSettingsController extends PageSupport {
         return INVALID;
     }
 
-    private void copyEntriesTo(EReferralConfig config) {
-        config.setEnabled(enabled);
-        config.setDirectMessagingEnabled(directMessagingEnabled);
-        config.setContextualLaunchEnabled(contextualLaunchEnabled);
+    private void copyEntriesTo(SaveEReferralSettingsForm form, EReferralConfig config) {
+        config.setEnabled(form.isEnabled());
+        config.setDirectMessagingEnabled(form.isDirectMessagingEnabled());
+        config.setContextualLaunchEnabled(form.isContextualLaunchEnabled());
         // Not on the page: the events have no destination, and one that comes later needs a new decision.
         config.setCwmAnalyticsEnabled(false);
-        config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
-        config.setPccgEndpointUrl(trimToNull(pccgEndpointUrl));
-        config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));
-        config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
+        config.setFhirBaseUrl(trimToNull(form.getFhirBaseUrl()));
+        config.setPccgEndpointUrl(trimToNull(form.getPccgEndpointUrl()));
+        config.setOtnhubLaunchUrl(trimToNull(form.getOtnhubLaunchUrl()));
+        config.setMaxRetryAttempts(Math.max(1, Math.min(form.getMaxRetryAttempts(), 10)));
     }
 
     /** Every setting of the page but the credential, by its name. */
@@ -280,7 +226,8 @@ public class SaveEReferralSettingsController extends PageSupport {
                 administrator, LogConst.UPDATE, LogConst.CON_EREFERRAL_SETTINGS, setting, null, change);
     }
 
-    private void persistSettingsAtomically(LoggedInInfo administrator, String normalizedAllowedOrigins,
+    private void persistSettingsAtomically(SaveEReferralSettingsForm form,
+            LoggedInInfo administrator, String normalizedAllowedOrigins,
             String sealedCredential) {
         String actor = administrator.getLoggedInProviderNo();
         Runnable saveWork = () -> {
@@ -294,7 +241,7 @@ public class SaveEReferralSettingsController extends PageSupport {
                 return created;
             });
             Map<String, Object> before = settingsOf(config);
-            copyEntriesTo(config);
+            copyEntriesTo(form, config);
             config.setAllowedPartnerOrigins(normalizedAllowedOrigins);
             config.setLastUpdateUser(actor);
             config.setLastUpdateDate(clock.instant());

@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
@@ -51,6 +50,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -80,7 +80,8 @@ public class DxResearchUpdateQuickListController extends PageSupport {
     @Outcome(forward = "/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model,
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DxResearchUpdateQuickListForm form,
+            Model model,
             PageMessages messages) throws IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -90,31 +91,31 @@ public class DxResearchUpdateQuickListController extends PageSupport {
             throw new SecurityException("missing required sec object (_dxresearch w)");
         }
 
-        String codingSystem = this.getSelectedCodingSystem();
+        String codingSystem = form.getSelectedCodingSystem();
         String curUser = (String) request.getSession().getAttribute("user");
         boolean valid = true;
 
-        if (forward == null || quickListName == null || quickListName.isEmpty()) {
-            model.addAttribute("quickListName", quickListName);
+        if (form.getForward() == null || form.getQuickListName() == null || form.getQuickListName().isEmpty()) {
+            model.addAttribute("quickListName", form.getQuickListName());
             return "failure";
         }
 
-        if (forward.equals("add")) {
-            valid = doAdd(messages, quickListName, codingSystem, curUser);
-        } else if (forward.equals("remove")) {
-            doRemove(quickListName);
+        if (form.getForward().equals("add")) {
+            valid = doAdd(form, messages, form.getQuickListName(), codingSystem, curUser);
+        } else if (form.getForward().equals("remove")) {
+            doRemove(form, form.getQuickListName());
         }
 
         if (!valid) {
-            model.addAttribute("quickListName", quickListName);
+            model.addAttribute("quickListName", form.getQuickListName());
             return "failure";
         }
 
         return SUCCESS;
     }
 
-    private void doRemove(String quickListName) {
-        String[] removedItems = this.getQuickListItems();
+    private void doRemove(DxResearchUpdateQuickListForm form, String quickListName) {
+        String[] removedItems = form.getQuickListItems();
         String[] itemValues;
         if (removedItems != null) {
             for (int i = 0; i < removedItems.length; i++) {
@@ -128,9 +129,10 @@ public class DxResearchUpdateQuickListController extends PageSupport {
         }
     }
 
-    private boolean doAdd(PageMessages messages, String quickListName, String codingSystem, String curUser) {
+    private boolean doAdd(DxResearchUpdateQuickListForm form,
+            PageMessages messages, String quickListName, String codingSystem, String curUser) {
         boolean valid = true;
-        String[] xml_research = this.getXmlResearch();
+        String[] xml_research = form.getXmlResearch();
         AbstractCodeSystemDao<AbstractCodeSystemModel<?>> dao = codeSystemDaoResolver.resolve(codingSystem);
 
         for (int i = 0; i < xml_research.length; i++) {
@@ -164,101 +166,4 @@ public class DxResearchUpdateQuickListController extends PageSupport {
         }
         return valid;
     }
-
-    @FormField
-    private String[] quickListItems;
-    @FormField
-    private String quickListName;
-    @FormField
-    private String forward;
-    @FormField
-    private String xml_research1;
-    @FormField
-    private String xml_research2;
-    @FormField
-    private String xml_research3;
-    @FormField
-    private String xml_research4;
-    @FormField
-    private String xml_research5;
-    @FormField
-    private String selectedCodingSystem;
-
-    public String[] getXmlResearch() {
-        return new String[]{xml_research1, xml_research2, xml_research3, xml_research4, xml_research5};
-    }
-
-    public String getSelectedCodingSystem() {
-        return selectedCodingSystem;
-    }
-
-    public void setSelectedCodingSystem(String cs) {
-        selectedCodingSystem = cs;
-    }
-
-    public String[] getQuickListItems() {
-        return quickListItems;
-    }
-
-    public void setQuickListItems(String[] quickListItems) {
-        this.quickListItems = quickListItems;
-    }
-
-    public String getQuickListName() {
-        return quickListName;
-    }
-
-    public void setQuickListName(String quickListName) {
-        this.quickListName = quickListName;
-    }
-
-    public String getForward() {
-        return forward;
-    }
-
-    public void setForward(String forward) {
-        this.forward = forward;
-    }
-
-    public String getXml_research1() {
-        return xml_research1;
-    }
-
-    public void setXml_research1(String xml_research1) {
-        this.xml_research1 = xml_research1;
-    }
-
-    public String getXml_research2() {
-        return xml_research2;
-    }
-
-    public void setXml_research2(String xml_research2) {
-        this.xml_research2 = xml_research2;
-    }
-
-    public String getXml_research3() {
-        return xml_research3;
-    }
-
-    public void setXml_research3(String xml_research3) {
-        this.xml_research3 = xml_research3;
-    }
-
-    public String getXml_research4() {
-        return xml_research4;
-    }
-
-    public void setXml_research4(String xml_research4) {
-        this.xml_research4 = xml_research4;
-    }
-
-    public String getXml_research5() {
-        return xml_research5;
-    }
-
-    public void setXml_research5(String xml_research5) {
-        this.xml_research5 = xml_research5;
-    }
-
-
 }

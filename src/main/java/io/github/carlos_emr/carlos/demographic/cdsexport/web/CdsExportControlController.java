@@ -23,13 +23,15 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import java.util.Map;
 import java.util.Set;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -42,10 +44,6 @@ public class CdsExportControlController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsExportWebService web;
     private final transient CdsExportService exports;
-    @FormField
-    private String runId, operation;
-    @FormField
-    private long expectedRevision = -1;
 
     public CdsExportControlController(
             CdsExportWebService web,
@@ -58,7 +56,11 @@ public class CdsExportControlController extends PageSupport {
 
     @RequestMapping(path = "/form/cdsExportControl", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsExportControlForm form, BindingResult problems, PageMessages messages) throws Exception {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -67,12 +69,12 @@ public class CdsExportControlController extends PageSupport {
         try {
             var actor = web.authorize(request, securityInfoManager);
             web.parameters(request, Set.of("runId", "operation", "expectedRevision"), false);
-            if (expectedRevision < 0)
+            if (form.getExpectedRevision() < 0)
                 throw new IllegalArgumentException("CDS_EXPORT_REVISION_REQUIRED");
             var job =
-                    switch (operation == null ? "" : operation) {
-                        case "cancel" -> exports.cancel(actor, runId, expectedRevision);
-                        case "resume" -> exports.resume(actor, runId, expectedRevision);
+                    switch (form.getOperation() == null ? "" : form.getOperation()) {
+                        case "cancel" -> exports.cancel(actor, form.getRunId(), form.getExpectedRevision());
+                        case "resume" -> exports.resume(actor, form.getRunId(), form.getExpectedRevision());
                         default -> throw new IllegalArgumentException("CDS_EXPORT_CONTROL_INVALID");
                     };
             web.json(response, 200, Map.of("ok", true, "job", web.job(job)));
@@ -80,17 +82,5 @@ public class CdsExportControlController extends PageSupport {
             web.failure(response, failure);
         }
         return NONE;
-    }
-
-    public void setRunId(String value) {
-        runId = value;
-    }
-
-    public void setOperation(String value) {
-        operation = value;
-    }
-
-    public void setExpectedRevision(long value) {
-        expectedRevision = value;
     }
 }

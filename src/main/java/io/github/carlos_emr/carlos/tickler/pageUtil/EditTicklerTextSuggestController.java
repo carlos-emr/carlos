@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -33,7 +34,8 @@ public class EditTicklerTextSuggestController extends EditTicklerController {
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
     @Outcome(name = "close", view = "/WEB-INF/jsp/common/closenreload.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String editTicklerTextSuggest(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
-        return execute(request, response, messages);
+    public String editTicklerTextSuggest(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EditTicklerForm form,
+            PageMessages messages) {
+        return execute(request, response, form, messages);
     }
 }

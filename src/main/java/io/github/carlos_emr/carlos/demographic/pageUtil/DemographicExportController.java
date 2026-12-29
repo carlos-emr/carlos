@@ -79,7 +79,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
@@ -147,6 +146,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.WebUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.w3c.dom.Document;
@@ -416,7 +416,8 @@ public class DemographicExportController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicExport.jsp")
     @Outcome(name = "fail", view = "/WEB-INF/jsp/demographic/demographicExport.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DemographicExportForm form,
+            PageMessages messages) throws Exception {
         boolean statusEditable = oscarProperties.isAppointmentStatusEditingEnabled();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -434,8 +435,8 @@ public class DemographicExportController extends PageSupport {
             return SUCCESS;
         }
 
-        String setName = this.getPatientSet();
-        String templateOption = this.getTemplate();
+        String setName = form.getPatientSet();
+        String templateOption = form.getTemplate();
 
         // Validate the template BEFORE resolving the patient set. A request that cannot be
         // accepted must not run saved-query or provider DAO work first, and refusing here also
@@ -470,10 +471,10 @@ public class DemographicExportController extends PageSupport {
         boolean exAlertsAndSpecialNeeds = WebUtils.isChecked(request, "exAlertsAndSpecialNeeds");
         boolean exCareElements = WebUtils.isChecked(request, "exCareElements");
 
-        String providerNoMRP = this.getProviderNo();
+        String providerNoMRP = form.getProviderNo();
 
         List<String> list = new ArrayList<String>();
-        if (demographicNo == null) {
+        if (form.getDemographicNo() == null) {
             list = new DemographicSets().getDemographicSet(setName);
             if (list.isEmpty() && !setName.isEmpty() && !"-1".equals(setName)) {
                 Date asofDate = new Date();
@@ -497,7 +498,7 @@ public class DemographicExportController extends PageSupport {
             }
 
         } else {
-            list.add(demographicNo);
+            list.add(form.getDemographicNo());
         }
 
         try {
@@ -2912,7 +2913,7 @@ public class DemographicExportController extends PageSupport {
                         break;
                     }
 
-                    if (pgpReady.equals("Yes")) {
+                    if (form.getPgpReady().equals("Yes")) {
                         //PGP encrypt zip file
                         PGPEncrypt pgp = new PGPEncrypt();
                         if (pgp.encrypt(zipName, tmpDir)) {
@@ -4646,210 +4647,6 @@ public class DemographicExportController extends PageSupport {
         de.setContent(value);
         de.setDataType(dataType);
         de.setName(name);
-    }
-
-    @FormField
-    String demographicNo;
-    @FormField
-    String patientSet;
-    @FormField
-    String pgpReady;
-    @FormField
-    String template;
-
-    @FormField
-    boolean exPersonalHistory;
-    @FormField
-    boolean exFamilyHistory;
-    @FormField
-    boolean exPastHealth;
-    @FormField
-    boolean exProblemList;
-    @FormField
-    boolean exRiskFactors;
-    @FormField
-    boolean exAllergiesAndAdverseReactions;
-    @FormField
-    boolean exMedicationsAndTreatments;
-    @FormField
-    boolean exImmunizations;
-    @FormField
-    boolean exLaboratoryResults;
-    @FormField
-    boolean exAppointments;
-    @FormField
-    boolean exClinicalNotes;
-    @FormField
-    boolean exReportsReceived;
-    @FormField
-    boolean exCareElements;
-    @FormField
-    boolean exAlertsAndSpecialNeeds;
-
-
-    @FormField
-    String providerNo;
-
-    /**
-     * Getter for properties.
-     *
-     * @return Value of properties.
-     */
-    public String getDemographicNo() {
-        return demographicNo;
-    }
-
-    public String getPatientSet() {
-        return patientSet;
-    }
-
-    public String getPgpReady() {
-        return pgpReady;
-    }
-
-    public String getTemplate() {
-        return template;
-    }
-
-    public boolean getExPersonalHistory() {
-        return exPersonalHistory;
-    }
-
-    public boolean getExFamilyHistory() {
-        return exFamilyHistory;
-    }
-
-    public boolean getExPastHealth() {
-        return exPastHealth;
-    }
-
-    public boolean getExProblemList() {
-        return exProblemList;
-    }
-
-    public boolean getExRiskFactors() {
-        return exRiskFactors;
-    }
-
-    public boolean getExAllergiesAndAdverseReactions() {
-        return exAllergiesAndAdverseReactions;
-    }
-
-    public boolean getExMedicationsAndTreatments() {
-        return exMedicationsAndTreatments;
-    }
-
-    public boolean getExImmunizations() {
-        return exImmunizations;
-    }
-
-    public boolean getExLaboratoryResults() {
-        return exLaboratoryResults;
-    }
-
-    public boolean getExAppointments() {
-        return exAppointments;
-    }
-
-    public boolean getExClinicalNotes() {
-        return exClinicalNotes;
-    }
-
-    public boolean getExReportsReceived() {
-        return exReportsReceived;
-    }
-
-    public boolean getExAlertsAndSpecialNeeds() {
-        return exAlertsAndSpecialNeeds;
-    }
-
-    public boolean getExCareElements() {
-        return exCareElements;
-    }
-
-    /**
-     * Setter for properties
-     *
-     * @param demographicNo
-     */
-    public void setDemographicNo(String demographicNo) {
-        this.demographicNo = demographicNo;
-    }
-
-    public void setPatientSet(String patientSet) {
-        this.patientSet = patientSet;
-    }
-
-    public void setPgpReady(String pgpReady) {
-        this.pgpReady = pgpReady;
-    }
-
-    public void setTemplate(String template) {
-        this.template = template;
-    }
-
-    public void setExPersonalHistory(boolean rhs) {
-        this.exPersonalHistory = rhs;
-    }
-
-    public void setExFamilyHistory(boolean rhs) {
-        this.exFamilyHistory = rhs;
-    }
-
-    public void setExPastHealth(boolean rhs) {
-        this.exPastHealth = rhs;
-    }
-
-    public void setExProblemList(boolean rhs) {
-        this.exProblemList = rhs;
-    }
-
-    public void setExRiskFactors(boolean rhs) {
-        this.exRiskFactors = rhs;
-    }
-
-    public void setExAllergiesAndAdverseReactions(boolean rhs) {
-        this.exAllergiesAndAdverseReactions = rhs;
-    }
-
-    public void setExMedicationsAndTreatments(boolean rhs) {
-        this.exMedicationsAndTreatments = rhs;
-    }
-
-    public void setExImmunizations(boolean rhs) {
-        this.exImmunizations = rhs;
-    }
-
-    public void setExLaboratoryResults(boolean rhs) {
-        this.exLaboratoryResults = rhs;
-    }
-
-    public void setExAppointments(boolean rhs) {
-        this.exAppointments = rhs;
-    }
-
-    public void setExClinicalNotes(boolean rhs) {
-        this.exClinicalNotes = rhs;
-    }
-
-    public void setExReportsReceived(boolean rhs) {
-        this.exReportsReceived = rhs;
-    }
-
-    public void setExAlertsAndSpecialNeeds(boolean rhs) {
-        this.exAlertsAndSpecialNeeds = rhs;
-    }
-
-    public void setExCareElements(boolean rhs) {
-        this.exCareElements = rhs;
-    }
-
-    public String getProviderNo() {
-        return providerNo;
-    }
-
-    public void setProviderNo(String providerNo) {
-        this.providerNo = providerNo;
     }
 
     /**

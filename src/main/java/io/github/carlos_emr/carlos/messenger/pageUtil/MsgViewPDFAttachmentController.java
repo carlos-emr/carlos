@@ -40,13 +40,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -122,7 +122,7 @@ public class MsgViewPDFAttachmentController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/ViewPDFAttach", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/ViewPDFAttachment.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgViewPDFAttachmentForm form)
             throws IOException, ServletException {
 
         // Verify user has read permission for messages
@@ -132,7 +132,7 @@ public class MsgViewPDFAttachmentController extends PageSupport {
 
         // Retrieve message and extract PDF attachment
         MessageTbl m = MsgAttachmentAccess.find(LoggedInInfo.getLoggedInInfoFromSession(request),
-                ConversionUtils.fromIntString(attachId), request.getParameter("chartPatientNo"));
+                ConversionUtils.fromIntString(form.getAttachId()), request.getParameter("chartPatientNo"));
         if (m == null || m.getPdfAttachment() == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -141,35 +141,8 @@ public class MsgViewPDFAttachmentController extends PageSupport {
         
         // Set PDF data for view layer
         request.setAttribute("PDFAttachment", pdfAtt);
-        request.setAttribute("attId", attachId);
+        request.setAttribute("attId", form.getAttachId());
 
         return SUCCESS;
-    }
-
-    /**
-     * The attachment/message ID containing the PDF to retrieve.
-     */
-    @FormField
-    String attachId;
-
-    /**
-     * Gets the attachment ID.
-     * 
-     * @return String the attachment ID, empty string if null
-     */
-    public String getAttachId() {
-        if (this.attachId == null) {
-            this.attachId = new String();
-        }
-        return this.attachId;
-    }
-
-    /**
-     * Sets the attachment ID to retrieve.
-     * 
-     * @param str String the attachment/message ID
-     */
-    public void setAttachId(String str) {
-        this.attachId = str;
     }
 }

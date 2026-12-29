@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.administration;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.bc.WcbContactPhone;
 
 import java.io.IOException;
@@ -50,9 +49,9 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.Misc;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -119,7 +118,7 @@ public class TeleplanCorrectionWcbController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute TeleplanCorrectionWcbForm form)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
@@ -158,11 +157,11 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         // Use the same canonical numeric values for persistence and redirect. Struts can otherwise
         // bind repeated parameters differently from HttpServletRequest.getParameter's first value.
         int savedBillId = Integer.parseInt(savedId);
-        setId(Integer.toString(savedBillId));
-        setBillingNo(Integer.toString(Integer.parseInt(savedBillingNo)));
+        form.setId(Integer.toString(savedBillId));
+        form.setBillingNo(Integer.toString(Integer.parseInt(savedBillingNo)));
 
-        if (exceedsWidth(getW_diagnosis(), 120) || exceedsWidth(getW_problem(), 160)
-                || exceedsWidth(getW_capreason(), 240) || exceedsWidth(getW_ftreatment(), 25)) {
+        if (exceedsWidth(form.getW_diagnosis(), 120) || exceedsWidth(form.getW_problem(), 160)
+                || exceedsWidth(form.getW_capreason(), 240) || exceedsWidth(form.getW_ftreatment(), 25)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST,
                     "Check the WCB character limits for diagnosis (120), prior problems (160), "
                             + "capability reason (240) and first treatment (25).");
@@ -171,30 +170,30 @@ public class TeleplanCorrectionWcbController extends PageSupport {
 
         LocalDate serviceDate;
         try {
-            serviceDate = StringUtils.isNullOrEmpty(getW_servicedate()) ? null : LocalDate.parse(getW_servicedate());
+            serviceDate = StringUtils.isNullOrEmpty(form.getW_servicedate()) ? null : LocalDate.parse(form.getW_servicedate());
         } catch (DateTimeParseException invalid) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the WorkSafeBC service date.");
             return NONE;
         }
-        String icd9 = getW_icd9() == null ? "" : getW_icd9().strip();
+        String icd9 = form.getW_icd9() == null ? "" : form.getW_icd9().strip();
         if (icd9.length() > 5) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the five-character WorkSafeBC ICD-9 code.");
             return NONE;
         }
         // WorkSafeBC asks for these two answers only after a Yes. A settled claim is not sent again.
         if (!SUBMIT_SETTLE.equals(request.getParameter("submit"))) {
-            if ("Y".equals(getW_rphysician()) && answer(getW_duration()) == null) {
+            if ("Y".equals(form.getW_rphysician()) && answer(form.getW_duration()) == null) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST,
                         "Choose a duration, or answer No for the regular physician.");
                 return NONE;
             }
-            if ("Y".equals(getW_rehab()) && answer(getW_rehabtype()) == null) {
+            if ("Y".equals(form.getW_rehab()) && answer(form.getW_rehabtype()) == null) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Choose a rehabilitation type, or answer No for rehab.");
                 return NONE;
             }
         }
         Integer parsedDuration = null;
-        String rawDuration = answer(getW_duration());
+        String rawDuration = answer(form.getW_duration());
         if (rawDuration != null) {
             try {
                 parsedDuration = Integer.valueOf(rawDuration.strip());
@@ -204,12 +203,12 @@ public class TeleplanCorrectionWcbController extends PageSupport {
             }
         }
         Double signedAdjustment = null;
-        String rawAdjAmount = getAdjAmount();
+        String rawAdjAmount = form.getAdjAmount();
         if (rawAdjAmount != null && !rawAdjAmount.isBlank()) {
             try {
                 double dblAdj = Math.abs(Double.parseDouble(rawAdjAmount.strip()));
                 // if 1 this adjustment is a debit
-                if ("1".equals(getAdjType())) {
+                if ("1".equals(form.getAdjType())) {
                     dblAdj = -dblAdj;
                 }
                 BillingHistoryDAO.amountReceivedText(dblAdj);
@@ -220,8 +219,8 @@ public class TeleplanCorrectionWcbController extends PageSupport {
             }
         }
         // Older clients can omit a field. A posted blank must not clear a claim's fee.
-        String fee = postedFee(request, "w_feeitem", getW_feeitem());
-        String extra = postedFee(request, "w_extrafeeitem", getW_extrafeeitem());
+        String fee = postedFee(request, "w_feeitem", form.getW_feeitem());
+        String extra = postedFee(request, "w_extrafeeitem", form.getW_extrafeeitem());
         if ((fee != null && !FEE_ITEM.matcher(fee).matches()) || (extra != null && !FEE_ITEM.matcher(extra).matches())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Check the five-digit WorkSafeBC fee item.");
             return NONE;
@@ -234,7 +233,7 @@ public class TeleplanCorrectionWcbController extends PageSupport {
             new TransactionTemplate(platformTransactionManager)
                     .executeWithoutResult(transaction ->
                             saveCorrection(request,
-                                    serviceDate, icd9, fee, extra, validatedAdjustment, validatedDuration));
+                                    form, serviceDate, icd9, fee, extra, validatedAdjustment, validatedDuration));
         } catch (FormChanged ex) {
             response.sendError(HttpServletResponse.SC_CONFLICT,
                     "Check the WorkSafeBC form and reopen the claim for the fee item you want to correct.");
@@ -259,14 +258,14 @@ public class TeleplanCorrectionWcbController extends PageSupport {
     }
 
     private void saveCorrection(HttpServletRequest request,
-            LocalDate serviceDate, String icd9, String fee, String extra,
+            TeleplanCorrectionWcbForm form, LocalDate serviceDate, String icd9, String fee, String extra,
                                 Double validatedAdjustment, Integer validatedDuration) {
         // The generic status writer commits independently. Change the managed claim under
         // the same row lock used by remittances, so a failed form save rolls it back too.
         // Take locks in the same order as generation to avoid a correction/export deadlock.
-        int invoice = Integer.parseInt(getBillingNo());
+        int invoice = Integer.parseInt(form.getBillingNo());
         Billing billing = billingDao.findForUpdate(invoice);
-        var claim = billingmasterDAO.lockForRemittance(Integer.parseInt(getId()));
+        var claim = billingmasterDAO.lockForRemittance(Integer.parseInt(form.getId()));
         if (claim == null || claim.getBillingNo() != invoice) {
             throw new IllegalStateException("The WorkSafeBC claim no longer belongs to this invoice");
         }
@@ -281,9 +280,9 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         if (claim.getBillingCode().equals(w.getFeeItem())) {
             w.setBillAmount(claim.getBillAmount());
         }
-        String status = this.getStatus();
+        String status = form.getStatus();
 
-        log.debug("adj amount " + this.getAdjAmount());
+        log.debug("adj amount " + form.getAdjAmount());
         if (SUBMIT_SETTLE.equals(request.getParameter("submit"))) {
             status = "S";
         }
@@ -297,9 +296,9 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         BillingHistoryDAO dao = new BillingHistoryDAO();
         // If the adjustment amount field isn't empty, create an archive of the adjustment
         if (validatedAdjustment != null) {
-            dao.createBillingHistoryArchive(this.getId(), validatedAdjustment.doubleValue(), MSPReconcile.PAYTYPE_IA);
+            dao.createBillingHistoryArchive(form.getId(), validatedAdjustment.doubleValue(), MSPReconcile.PAYTYPE_IA);
             boolean[] settled = {false};
-            new MSPReconcile().settleIfBalanced(getId(), nextStatus -> {
+            new MSPReconcile().settleIfBalanced(form.getId(), nextStatus -> {
                 claim.setBillingstatus(nextStatus);
                 settled[0] = true;
             });
@@ -310,16 +309,16 @@ public class TeleplanCorrectionWcbController extends PageSupport {
             /**
              * Ensure that an audit of the currently modified bill is captured
              */
-            dao.createBillingHistoryArchive(this.getId());
+            dao.createBillingHistoryArchive(form.getId());
         }
         // C02 uses the selected claim's P06, P08, P30, P36 and P40. Keep these in step with
         // the form without clearing existing values on a legacy submission that omitted a field.
         if (serviceDate != null) claim.setServiceDate(serviceDate.format(DateTimeFormatter.BASIC_ISO_DATE));
         if (!icd9.isEmpty()) claim.setDxCode1(icd9);
-        String serviceLocation = getServiceLocation() == null ? "" : getServiceLocation().strip();
+        String serviceLocation = form.getServiceLocation() == null ? "" : form.getServiceLocation().strip();
         if (!serviceLocation.isEmpty()) claim.setServiceLocation(serviceLocation);
 
-        String submittedProvider = getProviderNo() == null ? "" : getProviderNo().strip();
+        String submittedProvider = form.getProviderNo() == null ? "" : form.getProviderNo().strip();
         ProviderData provider = new ProviderData(submittedProvider);
         String payeeNo = provider.getBilling_no() == null ? "" : provider.getBilling_no().strip();
         String pracNo = provider.getOhip_no() == null ? "" : provider.getOhip_no().strip();
@@ -327,7 +326,7 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         if (!effectivePayeeNo.isEmpty()) claim.setPayeeNo(effectivePayeeNo);
         if (!pracNo.isEmpty()) claim.setPractitionerNo(pracNo);
 
-        billingmasterDAO.updateWcbCorrectionUnits(getBillingUnit(), invoice);
+        billingmasterDAO.updateWcbCorrectionUnits(form.getBillingUnit(), invoice);
 
         if (billing != null) {
             boolean billingChanged = false;
@@ -354,10 +353,10 @@ public class TeleplanCorrectionWcbController extends PageSupport {
                 Integer.toString(claim.getDemographicNo()));
         w.setFormEdited(new Date());
         w.setStatus("O");
-        if (getW_reporttype() != null) w.setReportType(getW_reporttype());
+        if (form.getW_reporttype() != null) w.setReportType(form.getW_reporttype());
         w.setfName(chartValueForForm(d.getFirstName(), w.getfName(), 12));
         w.setlName(chartValueForForm(d.getLastName(), w.getlName(), 18));
-        w.setmName(this.getW_mname());
+        w.setmName(form.getW_mname());
         w.setGender(d.getSex());
         w.setDob(ConversionUtils.fromDateString(d.getYearOfBirth() + "-" + d.getMonthOfBirth() + "-" + d.getDateOfBirth()));
         w.setAddress(chartValueForForm(d.getAddress(), w.getAddress(), 25));
@@ -368,35 +367,35 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         w.setArea(phone.area());
         w.setPhone(phone.number());
         w.setPhn(java.util.Objects.toString(d.getHin(), "") + java.util.Objects.toString(d.getVer(), ""));
-        w.setEmpName(this.getW_empname());
-        w.setEmpArea(this.getW_emparea());
-        w.setEmpPhone(this.getW_empphone());
-        w.setWcbNo(this.getW_wcbno());
-        w.setOpAddress(this.getW_opaddress());
-        w.setOpCity(this.getW_opcity());
-        w.setrPhysician(answer(this.getW_rphysician()));
-        w.setDuration("Y".equals(this.getW_rphysician()) ? validatedDuration : null);
-        w.setProblem(this.getW_problem());
+        w.setEmpName(form.getW_empname());
+        w.setEmpArea(form.getW_emparea());
+        w.setEmpPhone(form.getW_empphone());
+        w.setWcbNo(form.getW_wcbno());
+        w.setOpAddress(form.getW_opaddress());
+        w.setOpCity(form.getW_opcity());
+        w.setrPhysician(answer(form.getW_rphysician()));
+        w.setDuration("Y".equals(form.getW_rphysician()) ? validatedDuration : null);
+        w.setProblem(form.getW_problem());
         if (serviceDate != null) w.setServiceDate(java.sql.Date.valueOf(serviceDate));
-        w.setDiagnosis(this.getW_diagnosis());
+        w.setDiagnosis(form.getW_diagnosis());
         if (!icd9.isEmpty()) w.setIcd9(icd9);
-        if (getW_bp() != null) w.setBp(getW_bp());
-        w.setSide(answer(this.getW_side()));
-        if (getW_noi() != null) w.setNoi(getW_noi());
-        w.setWork(answer(this.getW_work()));
-        w.setWorkDate(ConversionUtils.fromDateString(this.getW_workdate()));
-        w.setClinicInfo(this.getW_clinicinfo());
-        w.setCapability(answer(this.getW_capability()));
-        w.setCapReason(this.getW_capreason());
-        w.setEstimate(answer(this.getW_estimate()));
-        w.setRehab(answer(this.getW_rehab()));
-        w.setRehabType("Y".equals(this.getW_rehab()) ? answer(this.getW_rehabtype()) : null);
-        w.setWcbAdbvisor(answer(this.getW_wcbadvisor()));
-        w.setfTreatment(this.getW_ftreatment());
-        if (getW_estimatedate() != null) w.setEstimateDate(ConversionUtils.fromDateString(getW_estimatedate()));
-        w.setToFollow(answer(this.getW_tofollow()));
-        w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
-        w.setServiceLocation(answer(this.getServiceLocation()));
+        if (form.getW_bp() != null) w.setBp(form.getW_bp());
+        w.setSide(answer(form.getW_side()));
+        if (form.getW_noi() != null) w.setNoi(form.getW_noi());
+        w.setWork(answer(form.getW_work()));
+        w.setWorkDate(ConversionUtils.fromDateString(form.getW_workdate()));
+        w.setClinicInfo(form.getW_clinicinfo());
+        w.setCapability(answer(form.getW_capability()));
+        w.setCapReason(form.getW_capreason());
+        w.setEstimate(answer(form.getW_estimate()));
+        w.setRehab(answer(form.getW_rehab()));
+        w.setRehabType("Y".equals(form.getW_rehab()) ? answer(form.getW_rehabtype()) : null);
+        w.setWcbAdbvisor(answer(form.getW_wcbadvisor()));
+        w.setfTreatment(form.getW_ftreatment());
+        if (form.getW_estimatedate() != null) w.setEstimateDate(ConversionUtils.fromDateString(form.getW_estimatedate()));
+        w.setToFollow(answer(form.getW_tofollow()));
+        w.setDoi(ConversionUtils.fromDateString(form.getW_doi()));
+        w.setServiceLocation(answer(form.getServiceLocation()));
         if (!submittedProvider.isEmpty()) {
             w.setProviderNo(submittedProvider);
             w.setPayeeNo(!payeeNo.isEmpty() ? provider.getBilling_no() : (!pracNo.isEmpty() ? pracNo : provider.getBilling_no()));
@@ -444,533 +443,5 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         } else {
             form.setExtraFeeItem(newCode);
         }
-    }
-
-    @FormField
-    private String id = "", demographicNumber = "", lastName = "", firstName = "", yearOfBirth = "", monthOfBirth = "", dayOfBirth = "", address = "", city = "", province = "", postal = "", hin = "", practitioner = "", billingUnit = "", billingCode = "", billingAmount = "", serviceLocation = "", date = "", billingNo = "", dataSeqNo = "", w_mname = "", w_gender = "", w_doi = "", w_area = "", w_phone = "", w_empname = "", w_emparea = "", w_empphone = "", w_wcbno = "", w_opaddress = "", w_opcity = "", w_rphysician = "", w_duration = "", w_ftreatment = "", w_problem = "", w_servicedate = "", w_diagnosis = "", w_side = "", w_work = "", w_workdate = "", w_clinicinfo = "", w_capability = "", w_capreason = "", w_estimate = "", w_rehab = "", w_rehabtype = "", w_tofollow = "", w_wcbadvisor = "", w_feeitem = "", status = "", formNeeded = "", providerNo = "", w_payeeno = "", w_pracno = "";
-    // The earlier JSP omitted unchecked code fields. Keep omitted values, while accepting an
-    // explicit edit (including clearing a text field).
-    private String legacyReportType;
-    @FormField
-    private String w_reporttype, w_icd9, w_bp, w_noi, w_extrafeeitem, w_estimatedate;
-    @FormField
-    private String xml_status;
-    @FormField
-    private String adjType;
-    @FormField
-    private String adjAmount;
-
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public String getDemographicNumber() {
-        return demographicNumber;
-    }
-
-    public void setDemographicNumber(String demographicNumber) {
-        this.demographicNumber = demographicNumber;
-    }
-
-    public String getLastName() {
-        return lastName;
-    }
-
-    public void setLastName(String lastName) {
-        this.lastName = lastName;
-    }
-
-    public String getFirstName() {
-        return firstName;
-    }
-
-    public void setFirstName(String firstName) {
-        this.firstName = firstName;
-    }
-
-    public String getYearOfBirth() {
-        return yearOfBirth;
-    }
-
-    public void setYearOfBirth(String yearOfBirth) {
-        this.yearOfBirth = yearOfBirth;
-    }
-
-    public String getMonthOfBirth() {
-        return monthOfBirth;
-    }
-
-    public void setMonthOfBirth(String monthOfBirth) {
-        this.monthOfBirth = monthOfBirth;
-    }
-
-    public String getDayOfBirth() {
-        return dayOfBirth;
-    }
-
-    public void setDayOfBirth(String dayOfBirth) {
-        this.dayOfBirth = dayOfBirth;
-    }
-
-    public String getAddress() {
-        return address;
-    }
-
-    public void setAddress(String address) {
-        this.address = address;
-    }
-
-    public String getCity() {
-        return city;
-    }
-
-    public void setCity(String city) {
-        this.city = city;
-    }
-
-    public String getProvince() {
-        return province;
-    }
-
-    public void setProvince(String province) {
-        this.province = province;
-    }
-
-    public String getPostal() {
-        return postal;
-    }
-
-    public void setPostal(String postal) {
-        this.postal = postal;
-    }
-
-    public String getHin() {
-        return hin;
-    }
-
-    public void setHin(String hin) {
-        this.hin = hin;
-    }
-
-    public String getPractitioner() {
-        return practitioner;
-    }
-
-    public void setPractitioner(String practitioner) {
-        this.practitioner = practitioner;
-    }
-
-    public String getBillingUnit() {
-        return billingUnit;
-    }
-
-    public void setBillingUnit(String billingUnit) {
-        this.billingUnit = billingUnit;
-    }
-
-    public String getBillingCode() {
-        return billingCode;
-    }
-
-    public void setBillingCode(String billingCode) {
-        this.billingCode = billingCode;
-    }
-
-    public String getBillingAmount() {
-        return billingAmount;
-    }
-
-    public void setBillingAmount(String billingAmount) {
-        this.billingAmount = billingAmount;
-    }
-
-    public String getServiceLocation() {
-        return serviceLocation;
-    }
-
-    public void setServiceLocation(String serviceLocation) {
-        this.serviceLocation = serviceLocation;
-    }
-
-    public String getDate() {
-        return date;
-    }
-
-    public void setDate(String date) {
-        this.date = date;
-    }
-
-    public String getBillingNo() {
-        return billingNo;
-    }
-
-    public void setBillingNo(String billingNo) {
-        this.billingNo = billingNo;
-    }
-
-    public String getDataSeqNo() {
-        return dataSeqNo;
-    }
-
-    public void setDataSeqNo(String dataSeqNo) {
-        this.dataSeqNo = dataSeqNo;
-    }
-
-    // Older correction callers use the original one-t property. Always prefer the
-    // current form field, including an explicit clear, regardless of binding order.
-    public String getW_reportype() {
-        return getW_reporttype();
-    }
-
-    public void setW_reportype(@FormField String value) {
-        legacyReportType = value;
-    }
-
-    public String getW_reporttype() {
-        return w_reporttype != null ? w_reporttype : legacyReportType;
-    }
-
-    public void setW_reporttype(String w_reporttype) {
-        this.w_reporttype = w_reporttype;
-    }
-
-    public String getW_mname() {
-        return w_mname;
-    }
-
-    public void setW_mname(String w_mname) {
-        this.w_mname = w_mname;
-    }
-
-    public String getW_gender() {
-        return w_gender;
-    }
-
-    public void setW_gender(String w_gender) {
-        this.w_gender = w_gender;
-    }
-
-    public String getW_doi() {
-        return w_doi;
-    }
-
-    public void setW_doi(String w_doi) {
-        this.w_doi = w_doi;
-    }
-
-    public String getW_area() {
-        return w_area;
-    }
-
-    public void setW_area(String w_area) {
-        this.w_area = w_area;
-    }
-
-    public String getW_phone() {
-        return w_phone;
-    }
-
-    public void setW_phone(String w_phone) {
-        this.w_phone = w_phone;
-    }
-
-    public String getW_empname() {
-        return w_empname;
-    }
-
-    public void setW_empname(String w_empname) {
-        this.w_empname = w_empname;
-    }
-
-    public String getW_emparea() {
-        return w_emparea;
-    }
-
-    public void setW_emparea(String w_emparea) {
-        this.w_emparea = w_emparea;
-    }
-
-    public String getW_empphone() {
-        return w_empphone;
-    }
-
-    public void setW_empphone(String w_empphone) {
-        this.w_empphone = w_empphone;
-    }
-
-    public String getW_wcbno() {
-        return w_wcbno;
-    }
-
-    public void setW_wcbno(String w_wcbno) {
-        this.w_wcbno = w_wcbno;
-    }
-
-    public String getW_opaddress() {
-        return w_opaddress;
-    }
-
-    public void setW_opaddress(String w_opaddress) {
-        this.w_opaddress = w_opaddress;
-    }
-
-    public String getW_opcity() {
-        return w_opcity;
-    }
-
-    public void setW_opcity(String w_opcity) {
-        this.w_opcity = w_opcity;
-    }
-
-    public String getW_rphysician() {
-        return w_rphysician;
-    }
-
-    public void setW_rphysician(String w_rphysician) {
-        this.w_rphysician = w_rphysician;
-    }
-
-    public String getW_duration() {
-        return w_duration;
-    }
-
-    public void setW_duration(String w_duration) {
-        this.w_duration = w_duration;
-    }
-
-    public String getW_ftreatment() {
-        return w_ftreatment;
-    }
-
-    public void setW_ftreatment(String w_ftreatment) {
-        this.w_ftreatment = Misc.stripLineBreaks(w_ftreatment);
-    }
-
-    public String getW_problem() {
-        return w_problem;
-    }
-
-    public void setW_problem(String w_problem) {
-        this.w_problem = Misc.stripLineBreaks(w_problem);
-    }
-
-    public String getW_servicedate() {
-        return w_servicedate;
-    }
-
-    public void setW_servicedate(String w_servicedate) {
-        this.w_servicedate = w_servicedate;
-    }
-
-    public String getW_diagnosis() {
-        return w_diagnosis;
-    }
-
-    public void setW_diagnosis(String w_diagnosis) {
-        this.w_diagnosis = Misc.stripLineBreaks(w_diagnosis);
-    }
-
-    public String getW_icd9() {
-        return w_icd9;
-    }
-
-    public void setW_icd9(String w_icd9) {
-        this.w_icd9 = w_icd9;
-    }
-
-    public String getW_bp() {
-        return w_bp;
-    }
-
-    public void setW_bp(String w_bp) {
-        this.w_bp = w_bp;
-    }
-
-    public String getW_side() {
-        return w_side;
-    }
-
-    public void setW_side(String w_side) {
-        this.w_side = w_side;
-    }
-
-    public String getW_noi() {
-        return w_noi;
-    }
-
-    public void setW_noi(String w_noi) {
-        this.w_noi = w_noi;
-    }
-
-    public String getW_work() {
-        return w_work;
-    }
-
-    public void setW_work(String w_work) {
-        this.w_work = w_work;
-    }
-
-    public String getW_workdate() {
-        return w_workdate;
-    }
-
-    public void setW_workdate(String w_workdate) {
-        this.w_workdate = w_workdate;
-    }
-
-    public String getW_clinicinfo() {
-        return w_clinicinfo;
-    }
-
-    public void setW_clinicinfo(String w_clinicinfo) {
-        this.w_clinicinfo = Misc.stripLineBreaks(w_clinicinfo);
-    }
-
-    public String getW_capability() {
-        return w_capability;
-    }
-
-    public void setW_capability(String w_capability) {
-        this.w_capability = w_capability;
-    }
-
-    public String getW_capreason() {
-        return w_capreason;
-    }
-
-    public void setW_capreason(String w_capreason) {
-        this.w_capreason = Misc.stripLineBreaks(w_capreason);
-    }
-
-    public String getW_estimate() {
-        return w_estimate;
-    }
-
-    public void setW_estimate(String w_estimate) {
-        this.w_estimate = w_estimate;
-    }
-
-    public String getW_rehab() {
-        return w_rehab;
-    }
-
-    public void setW_rehab(String w_rehab) {
-        this.w_rehab = w_rehab;
-    }
-
-    public String getW_rehabtype() {
-        return w_rehabtype;
-    }
-
-    public void setW_rehabtype(String w_rehabtype) {
-        this.w_rehabtype = w_rehabtype;
-    }
-
-    public String getW_estimatedate() {
-        return w_estimatedate;
-    }
-
-    public void setW_estimatedate(String w_estimatedate) {
-        this.w_estimatedate = w_estimatedate;
-    }
-
-    public String getW_tofollow() {
-        return w_tofollow;
-    }
-
-    public void setW_tofollow(String w_tofollow) {
-        this.w_tofollow = w_tofollow;
-    }
-
-    public String getW_wcbadvisor() {
-        return w_wcbadvisor;
-    }
-
-    public void setW_wcbadvisor(String w_wcbadvisor) {
-        this.w_wcbadvisor = w_wcbadvisor;
-    }
-
-    public String getW_feeitem() {
-        return w_feeitem;
-    }
-
-    public void setW_feeitem(String w_feeitem) {
-        this.w_feeitem = w_feeitem;
-    }
-
-    public String getW_extrafeeitem() {
-        return w_extrafeeitem;
-    }
-
-    public void setW_extrafeeitem(String w_extrafeeitem) {
-        this.w_extrafeeitem = w_extrafeeitem;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public String getFormNeeded() {
-        return formNeeded;
-    }
-
-    public void setFormNeeded(String formNeeded) {
-        this.formNeeded = formNeeded;
-    }
-
-    public String getProviderNo() {
-        return providerNo;
-    }
-
-    public void setProviderNo(String providerNo) {
-        this.providerNo = providerNo;
-    }
-
-    public String getW_payeeno() {
-        return w_payeeno;
-    }
-
-    public void setW_payeeno(String w_payeeno) {
-        this.w_payeeno = w_payeeno;
-    }
-
-    public String getW_pracno() {
-        return w_pracno;
-    }
-
-    public void setW_pracno(String w_pracno) {
-        this.w_pracno = w_pracno;
-    }
-
-    public String getXml_status() {
-        return xml_status;
-    }
-
-    public void setXml_status(String xml_status) {
-        this.xml_status = xml_status;
-    }
-
-    public String getAdjType() {
-        return adjType;
-    }
-
-    public void setAdjType(String adjType) {
-        this.adjType = adjType;
-    }
-
-    public String getAdjAmount() {
-        return adjAmount;
-    }
-
-    public void setAdjAmount(String adjAmount) {
-        this.adjAmount = adjAmount;
     }
 }

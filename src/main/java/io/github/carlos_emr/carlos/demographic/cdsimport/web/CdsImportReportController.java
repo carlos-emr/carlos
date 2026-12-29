@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -34,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -43,8 +43,6 @@ public class CdsImportReportController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
     private final transient CdsImportService imports;
-    @FormField
-    private String runId, type;
 
     public CdsImportReportController(
             CdsWebService web, CdsImportService imports, SecurityInfoManager securityInfoManager) {
@@ -54,7 +52,7 @@ public class CdsImportReportController extends PageSupport {
     }
 
     @RequestMapping(path = "/form/cdsImportReport", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsImportReportForm form) throws Exception {
         if (!("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -75,19 +73,19 @@ public class CdsImportReportController extends PageSupport {
         try {
             var actor = web.authorize(request);
             web.readOnlyParameters(request, Set.of("runId", "type"));
-            if (runId == null
-                    || !runId.matches("[0-9a-f-]{36}")
-                    || type == null
-                    || !Set.of("event", "error", "receipt", "units").contains(type))
+            if (form.getRunId() == null
+                    || !form.getRunId().matches("[0-9a-f-]{36}")
+                    || form.getType() == null
+                    || !Set.of("event", "error", "receipt", "units").contains(form.getType()))
                 throw new CdsUploadException("IMPORT_REPORT_INVALID", 400);
-            var path = imports.report(actor, runId, type);
+            var path = imports.report(actor, form.getRunId(), form.getType());
             response.setContentType("application/octet-stream");
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("X-Content-Type-Options", "nosniff");
             response.setHeader("Content-Security-Policy", "sandbox");
             response.setHeader(
                     "Content-Disposition",
-                    "attachment; filename=\"cds-import-" + runId + "-" + type + ".log\"");
+                    "attachment; filename=\"cds-import-" + form.getRunId() + "-" + form.getType() + ".log\"");
             response.setContentLengthLong(Files.size(path));
             if (!"HEAD".equals(request.getMethod())) {
                 try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
@@ -98,13 +96,5 @@ public class CdsImportReportController extends PageSupport {
             web.failure(response, failure);
         }
         return NONE;
-    }
-
-    public void setRunId(String value) {
-        runId = value;
-    }
-
-    public void setType(String value) {
-        type = value;
     }
 }

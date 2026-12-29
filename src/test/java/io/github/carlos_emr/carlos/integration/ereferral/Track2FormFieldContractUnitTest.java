@@ -26,14 +26,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
+import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
@@ -70,6 +69,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.FieldSource;
+import org.springframework.beans.BeanUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -120,25 +120,26 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
     void shouldTakeEveryValueOfTheForm_andNothingElse(Class<?> actionClass) throws Exception {
         Map<String, Object> expected = new TreeMap<>();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/");
-        for (Method setter : setters(actionClass)) {
+        Class<?> formClass = FormFields.formOf(actionClass);
+        for (Method setter : setters(formClass)) {
             String property = Introspector.decapitalize(setter.getName().substring("set".length()));
             Object example = EXAMPLES.get(setter.getParameterTypes()[0]);
-            if (example != null) {
-                expected.put(property, example);
-            }
-            // A collaborator can be set by a test; a request that names it must change nothing.
-            request.setParameter(property, String.valueOf(example == null ? "FAKE" : example));
+            assertThat(example).as(property).isNotNull();
+            expected.put(property, example);
+            request.setParameter(property, String.valueOf(example));
         }
         assertThat(expected).isNotEmpty();
-        Object action = mock(actionClass, CALLS_REAL_METHODS);
+        // The controller itself, and with it every collaborator, is out of reach of a request.
+        assertThat(FormShape.of(actionClass).names()).isEmpty();
+        Object form = BeanUtils.instantiateClass(formClass);
 
-        assertThat(FormBinder.bind(action, request, Locale.CANADA)).isEmpty();
+        assertThat(FormFields.fill(form, request, Locale.CANADA)).isEmpty();
 
         Map<String, Object> set = new TreeMap<>();
-        for (Field field : actionClass.getDeclaredFields()) {
+        for (Field field : formClass.getDeclaredFields()) {
             if (!Modifier.isStatic(field.getModifiers())) {
                 field.setAccessible(true);
-                Object value = field.get(action);
+                Object value = field.get(form);
                 if (!Objects.equals(value, defaultValue(field.getType()))) {
                     set.put(field.getName(), value);
                 }
@@ -151,14 +152,14 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
         return Array.get(Array.newInstance(type, 1), 0);
     }
 
-    private static List<Method> setters(Class<?> actionClass) {
-        return Arrays.stream(actionClass.getDeclaredMethods()).filter(method -> Modifier.isPublic(method.getModifiers())
+    private static List<Method> setters(Class<?> formClass) {
+        return Arrays.stream(formClass.getDeclaredMethods()).filter(method -> Modifier.isPublic(method.getModifiers())
                 && method.getName().startsWith("set") && method.getParameterCount() == 1).toList();
     }
 
     @Test
     void shouldFindTheFormValues_ofAllTrack2Actions() {
-        assertThat(TRACK2_ACTIONS.stream().flatMap(action -> setters(action).stream())
+        assertThat(TRACK2_ACTIONS.stream().flatMap(action -> setters(FormFields.formOf(action)).stream())
                 .filter(setter -> EXAMPLES.containsKey(setter.getParameterTypes()[0]))).hasSizeGreaterThanOrEqualTo(32);
     }
 

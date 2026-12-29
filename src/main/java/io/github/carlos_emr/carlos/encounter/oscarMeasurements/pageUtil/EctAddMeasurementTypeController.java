@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -55,6 +54,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementT
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -95,7 +95,8 @@ public class EctAddMeasurementTypeController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Locale.ROOT upper-casing gives the measurement type code one stored and looked-up form; not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages pageMessages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctAddMeasurementTypeForm form,
+            PageMessages pageMessages)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
@@ -107,16 +108,16 @@ public class EctAddMeasurementTypeController extends PageSupport {
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
             List<String> messages = new LinkedList<String>();
 
-            String type = this.getType();
+            String type = form.getType();
             if (StringUtils.isBlank(type)) {
                 pageMessages.addError(ERRORS_INVALID, "Measurement type is required");
                 return "failure";
             }
             String typeUp = type.trim().toUpperCase(Locale.ROOT);
-            String typeDesc = this.getTypeDesc();
-            String typeDisplayName = this.getTypeDisplayName();
-            String measuringInstrc = this.getMeasuringInstrc();
-            String validation = this.getValidation();
+            String typeDesc = form.getTypeDesc();
+            String typeDisplayName = form.getTypeDisplayName();
+            String measuringInstrc = form.getMeasuringInstrc();
+            String validation = form.getValidation();
             if (!allInputIsValid(pageMessages, type, typeUp, typeDesc, typeDisplayName, measuringInstrc, validation)) {
                 return "failure";
             }
@@ -232,58 +233,4 @@ public class EctAddMeasurementTypeController extends PageSupport {
                 errorField, String.valueOf(maxLength));
         return false;
     }
-
-
-    @FormField
-    String type;
-    @FormField
-    String typeDesc;
-    @FormField
-    String typeDisplayName;
-    @FormField
-    String measuringInstrc;
-    @FormField
-    String validation;
-
-    public String getType() {
-        return this.type;
-    }
-
-    public void setType(String type) {
-        this.type = type;
-    }
-
-
-    public String getTypeDesc() {
-        return this.typeDesc;
-    }
-
-    public void setTypeDesc(String typeDesc) {
-        this.typeDesc = typeDesc;
-    }
-
-    public String getTypeDisplayName() {
-        return this.typeDisplayName;
-    }
-
-    public void setTypeDisplayName(String typeDisplayName) {
-        this.typeDisplayName = typeDisplayName;
-    }
-
-    public String getMeasuringInstrc() {
-        return this.measuringInstrc;
-    }
-
-    public void setMeasuringInstrc(String measuringInstrc) {
-        this.measuringInstrc = measuringInstrc;
-    }
-
-    public String getValidation() {
-        return this.validation;
-    }
-
-    public void setValidation(String validation) {
-        this.validation = validation;
-    }
-
 }

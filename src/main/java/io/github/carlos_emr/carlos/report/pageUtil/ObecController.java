@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
@@ -54,6 +53,8 @@ import io.github.carlos_emr.carlos.report.data.ObecData;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -81,8 +82,13 @@ public class ObecController extends PageSupport {
    @RequestMapping(path = "/oscarReport/obec", method = {RequestMethod.GET, RequestMethod.POST})
    @Outcome(view = "/WEB-INF/jsp/oscarReport/obec.jsp")
    @Outcome(name = "input", view = "/WEB-INF/jsp/oscarReport/obec.jsp")
-   public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+   public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ObecForm form, BindingResult problems,
+           PageMessages messages)
    throws ServletException, IOException {
+       if (problems.hasErrors()) {
+           messages.addErrors(problems);
+           return INPUT;
+       }
 	   
 	   if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
 	  		  throw new SecurityException("missing required sec object (_report)");
@@ -95,7 +101,7 @@ public class ObecController extends PageSupport {
 
       // Create Report writes an OBEC file (and stages a copy in the EDT outbox when one is set), so a request
       // carrying a Begin Date comes only as the form's POST; the page itself, with no date, stays open to GET.
-      String begin = this.getXml_vdate();
+      String begin = form.getXml_vdate();
       if (begin != null && !begin.isEmpty() && !"POST".equals(request.getMethod())) {
          response.setHeader("Allow", "POST");
          response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -108,7 +114,7 @@ public class ObecController extends PageSupport {
       DateUtils dateUtils = new DateUtils();
       EctValidation validation = new EctValidation();
 
-      String startDate = this.getXml_vdate();
+      String startDate = form.getXml_vdate();
       if (startDate == null || startDate.isEmpty()) {
          return SUCCESS;
       }
@@ -118,7 +124,7 @@ public class ObecController extends PageSupport {
          return INPUT;
       }
 
-      int numDays = this.getNumDays();
+      int numDays = form.getNumDays();
       if (numDays < 1 || numDays > MAX_NUM_DAYS) {
          response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
          messages.addErrorText("Number of days must be between 1 and " + MAX_NUM_DAYS + ".");
@@ -152,26 +158,5 @@ public class ObecController extends PageSupport {
       request.setAttribute("obectxt", obectxt);
       
       return SUCCESS;
-   }
-
-   @FormField
-   private String xml_vdate;
-   @FormField
-   private int numDays;
-
-   public String getXml_vdate() {
-      return xml_vdate;
-   }
-
-   public void setXml_vdate(String id) {
-      this.xml_vdate = id;
-   }
-
-   public int getNumDays() {
-      return numDays;
-   }
-
-   public void setNumDays(int numDays) {
-      this.numDays = numDays;
    }
 }

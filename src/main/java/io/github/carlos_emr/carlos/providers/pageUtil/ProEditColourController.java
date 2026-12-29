@@ -36,7 +36,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.providers.data.ProviderColourUpdater;
@@ -47,6 +46,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import java.util.regex.Pattern;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -110,7 +110,7 @@ public class ProEditColourController extends PageSupport {
     @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditColourForm form)
             throws Exception {
         // Refuse a save sent by GET or HEAD before any lookup or write; a bare GET or HEAD is the picker view.
         String method = request.getMethod();
@@ -141,42 +141,12 @@ public class ProEditColourController extends PageSupport {
         }
 
         ProviderColourUpdater colourUpdater = new ProviderColourUpdater(providerNo);
-        if (colour != null && COLOUR.matcher(colour).matches() && colourUpdater.setColour(colour)) {
+        if (form.getColour() != null && COLOUR.matcher(form.getColour()).matches() && colourUpdater.setColour(form.getColour())) {
             request.setAttribute("status", new String("complete"));
             forward = SUCCESS;
         } else {
             forward = ERROR;
         }
         return forward;
-    }
-
-    /**
-     * The display colour code for the provider's calendar/schedule.
-     * <p>
-     * This property is automatically populated by Struts 2 from the
-     * "colour" form parameter. Typically a hexadecimal colour code.
-     */
-    @FormField
-    private String colour;
-
-    /**
-     * Gets the provider's display colour code.
-     *
-     * @return String colour code (e.g., "#FF5733")
-     */
-    public String getColour() {
-        return colour;
-    }
-
-    /**
-     * Sets the provider's display colour code.
-     * <p>
-     * Called automatically by Struts 2 when the colour parameter
-     * is submitted in the form.
-     *
-     * @param colour String colour code to set
-     */
-    public void setColour(String colour) {
-        this.colour = colour;
     }
 }

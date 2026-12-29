@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO;
@@ -44,6 +43,7 @@ import java.io.IOException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -105,14 +105,15 @@ public class SupServiceCodeAssocController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/supServiceCodeAssocAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SupServiceCodeAssocForm form,
+            PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
-        boolean mutation = MODE_EDIT.equals(actionMode) || MODE_DELETE.equals(actionMode);
-        if (!mutation && !MODE_VIEW.equals(actionMode)) {
+        boolean mutation = MODE_EDIT.equals(form.getActionMode()) || MODE_DELETE.equals(form.getActionMode());
+        if (!mutation && !MODE_VIEW.equals(form.getActionMode())) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -129,15 +130,15 @@ public class SupServiceCodeAssocController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (mutation && validateForm(messages)) {
-            if (MODE_DELETE.equals(actionMode)) {
-                if (id == null || !id.matches("[1-9][0-9]*")) {
+        if (mutation && validateForm(form, messages)) {
+            if (MODE_DELETE.equals(form.getActionMode())) {
+                if (form.getId() == null || !form.getId().matches("[1-9][0-9]*")) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                supServiceCodeAssocDAO.deleteServiceCodeAssociation(id);
+                supServiceCodeAssocDAO.deleteServiceCodeAssociation(form.getId());
             } else {
-                supServiceCodeAssocDAO.saveOrUpdateServiceCodeAssociation(primaryCode, secondaryCode);
+                supServiceCodeAssocDAO.saveOrUpdateServiceCodeAssociation(form.getPrimaryCode(), form.getSecondaryCode());
             }
             try {
                 response.sendRedirect(request.getContextPath() + "/billing/CA/BC/supServiceCodeAssocAction");
@@ -175,23 +176,23 @@ public class SupServiceCodeAssocController extends PageSupport {
      *
      * @return boolean true if validation passes, false if any validation fails
      */
-    public boolean validateForm(PageMessages messages) {
+    public boolean validateForm(SupServiceCodeAssocForm form, PageMessages messages) {
         boolean test = true;
         BillingAssociationPersistence per = new BillingAssociationPersistence();
-        if (MODE_EDIT.equals(this.actionMode)) {
-            if (primaryCode == null || "".equals(primaryCode)) {
+        if (MODE_EDIT.equals(form.getActionMode())) {
+            if (form.getPrimaryCode() == null || "".equals(form.getPrimaryCode())) {
                 test = false;
                 messages.addError("oscar.billing.CA.BC.billingBC.error.nullservicecode");
-            } else if (!per.serviceCodeExists(primaryCode)) {
+            } else if (!per.serviceCodeExists(form.getPrimaryCode())) {
                 test = false;
-                messages.addError("oscar.billing.CA.BC.billingBC.error.invalidsvccode", primaryCode);
+                messages.addError("oscar.billing.CA.BC.billingBC.error.invalidsvccode", form.getPrimaryCode());
             }
-            if (secondaryCode == null || "".equals(secondaryCode)) {
+            if (form.getSecondaryCode() == null || "".equals(form.getSecondaryCode())) {
                 test = false;
                 messages.addError("oscar.billing.CA.BC.billingBC.error.nullservicecode");
-            } else if (!per.serviceCodeExists(secondaryCode)) {
+            } else if (!per.serviceCodeExists(form.getSecondaryCode())) {
                 test = false;
-                messages.addError("oscar.billing.CA.BC.billingBC.error.invalidsvccode", secondaryCode);
+                messages.addError("oscar.billing.CA.BC.billingBC.error.invalidsvccode", form.getSecondaryCode());
             }
         }
         return test;
@@ -212,53 +213,4 @@ public class SupServiceCodeAssocController extends PageSupport {
 
     /** Action mode constant for view/list operation (default) */
     public static final String MODE_VIEW = "view";
-
-    /** Current operation mode, defaults to view */
-    @FormField
-    private String actionMode = MODE_VIEW;
-
-    /** Primary billing service code for the association */
-    @FormField
-    private String primaryCode;
-
-    /** Secondary/supplementary billing service code for the association */
-    @FormField
-    private String secondaryCode;
-
-    /** Association ID for delete operations */
-    @FormField
-    private String id;
-
-    public String getActionMode() {
-        return actionMode;
-    }
-
-    public void setActionMode(String actionMode) {
-        this.actionMode = actionMode;
-    }
-
-    public void setSecondaryCode(String secondaryCode) {
-        this.secondaryCode = secondaryCode;
-    }
-
-    public void setPrimaryCode(String primaryCode) {
-        this.primaryCode = primaryCode;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public String getPrimaryCode() {
-        return primaryCode;
-    }
-
-    public String getSecondaryCode() {
-        return secondaryCode;
-    }
-
-    public String getId() {
-        return id;
-    }
-
 }

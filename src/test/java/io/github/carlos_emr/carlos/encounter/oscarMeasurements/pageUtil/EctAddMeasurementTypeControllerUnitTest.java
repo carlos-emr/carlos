@@ -52,16 +52,17 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
             MeasurementTypes measurementTypes = mock(MeasurementTypes.class);
             types.when(MeasurementTypes::getInstance).thenReturn(measurementTypes);
             var action = newController(EctAddMeasurementTypeController.class);
-            action.setType("id");
-            action.setTypeDesc("Test");
-            action.setTypeDisplayName("Test");
-            action.setMeasuringInstrc("Test");
-            action.setValidation("1");
+            EctAddMeasurementTypeForm form = new EctAddMeasurementTypeForm();
+            form.setType("id");
+            form.setTypeDesc("Test");
+            form.setTypeDisplayName("Test");
+            form.setMeasuringInstrc("Test");
+            form.setValidation("1");
             if (duplicate) {
-                assertThat(action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("failure");
+                assertThat(action.execute(request, new MockHttpServletResponse(), form, PageRequests.messages())).isEqualTo("failure");
                 verify(dao, never()).persist(any());
             } else {
-                assertThat(action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
+                assertThat(action.execute(request, new MockHttpServletResponse(), form, PageRequests.messages())).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
                 assertThat(request.getAttribute("messages"))
                         .isEqualTo(List.of("Measurement type has been added successfully!"));
                 verify(dao).persist(argThat(row -> row instanceof MeasurementType type && "ID".equals(type.getType())));
@@ -88,14 +89,15 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
         try (var sessions = mockStatic(LoggedInInfo.class)) {
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             var action = newController(EctAddMeasurementTypeController.class);
+            EctAddMeasurementTypeForm form = new EctAddMeasurementTypeForm();
             PageMessages messages = PageRequests.messageKeys();
-            action.setType(code);
-            action.setTypeDesc("Description!");
-            action.setTypeDisplayName("Display name!");
-            action.setMeasuringInstrc("Instruction!");
-            action.setValidation("1");
+            form.setType(code);
+            form.setTypeDesc("Description!");
+            form.setTypeDisplayName("Display name!");
+            form.setMeasuringInstrc("Instruction!");
+            form.setValidation("1");
 
-            assertThat(action.execute(request, new MockHttpServletResponse(), messages)).isEqualTo("failure");
+            assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("failure");
 
             assertThat(messages.errors()).contains(
                     "errors.invalid:" + codeField,

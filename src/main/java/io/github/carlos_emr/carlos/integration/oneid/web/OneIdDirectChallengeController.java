@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLocalProofReservation;
@@ -39,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -63,23 +63,6 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
     private final ObjectProvider<OneIdDirectLoginService> directLoginService;
     private final ObjectProvider<PrimarySessionCompletionService> completionService;
 
-    @FormField
-    private String localPassword;
-    @FormField
-    private String newPassword;
-    @FormField
-    private String confirmNewPassword;
-    @FormField
-    private String pin;
-    @FormField
-    private String mfaCode;
-    @FormField
-    private String auaAccepted;
-    @FormField
-    private String submitType;
-    @FormField
-    private boolean mobileOptimized;
-
     OneIdDirectChallengeController(
             OneIdFeatureAvailability availability,
             ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
@@ -91,41 +74,9 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
         this.completionService = completionService;
     }
 
-    public void setLocalPassword(String localPassword) {
-        this.localPassword = localPassword;
-    }
-
-    public void setNewPassword(String newPassword) {
-        this.newPassword = newPassword;
-    }
-
-    public void setConfirmNewPassword(String confirmNewPassword) {
-        this.confirmNewPassword = confirmNewPassword;
-    }
-
-    public void setPin(String pin) {
-        this.pin = pin;
-    }
-
-    public void setMfaCode(String mfaCode) {
-        this.mfaCode = mfaCode;
-    }
-
-    public void setAuaAccepted(String auaAccepted) {
-        this.auaAccepted = auaAccepted;
-    }
-
-    public void setSubmitType(String submitType) {
-        this.submitType = submitType;
-    }
-
-    public void setMobileOptimized(boolean mobileOptimized) {
-        this.mobileOptimized = mobileOptimized;
-    }
-
     @RequestMapping(path = "/oneId/directChallenge", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/login/oneIdDirectChallenge.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdDirectChallengeForm form) throws Exception {
         String method = req.getMethod();
 
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {
@@ -137,7 +88,7 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
         if (!"POST".equalsIgnoreCase(method)) {
             return rejectMethod(resp, "GET, HEAD, POST");
         }
-        return handlePost(req, resp);
+        return handlePost(req, resp, form);
     }
 
     private String handleGet(HttpServletRequest req, HttpServletResponse resp) {
@@ -163,7 +114,7 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
         return SUCCESS;
     }
 
-    private String handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    private String handlePost(HttpServletRequest req, HttpServletResponse resp, OneIdDirectChallengeForm form) throws Exception {
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }
@@ -176,9 +127,9 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
         }
 
         OneIdDirectLoginService directSvc = directLoginService.getObject();
-        boolean acceptedAua = "true".equalsIgnoreCase(auaAccepted)
-                || "on".equalsIgnoreCase(auaAccepted)
-                || "1".equals(auaAccepted);
+        boolean acceptedAua = "true".equalsIgnoreCase(form.getAuaAccepted())
+                || "on".equalsIgnoreCase(form.getAuaAccepted())
+                || "1".equals(form.getAuaAccepted());
 
         // Held until the answer has been counted and committed, and the page for another try is made.
         try (OneIdLocalProofReservation reservation =
@@ -189,8 +140,8 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
                     loadedOpt.get().config(),
                     loadedOpt.get().profile(),
                     new OneIdDirectLoginService.ChallengeSubmission(
-                            localPassword, newPassword, confirmNewPassword, pin, mfaCode,
-                            acceptedAua, mobileOptimized, submitType),
+                            form.getLocalPassword(), form.getNewPassword(), form.getConfirmNewPassword(), form.getPin(), form.getMfaCode(),
+                            acceptedAua, form.isMobileOptimized(), form.getSubmitType()),
                     resolveClientIp(req),
                     reservation);
             return routeDirectOutcome(req, resp, loadedOpt.get(), outcome, directSvc);

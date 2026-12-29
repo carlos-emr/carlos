@@ -7,8 +7,10 @@ import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController;
+import io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbForm;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DownloadBillingController;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormForm;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -439,23 +441,24 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var login = mock(io.github.carlos_emr.carlos.utility.LoggedInInfo.class);
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         var action=newController(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController.class);
+        WcbFormForm form = new WcbFormForm();
         var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
                 org.mockito.ArgumentMatchers.eq("w"),org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
         org.springframework.test.util.ReflectionTestUtils.setField(action,"securityInfoManager",security);
         // A browser submits empty text controls too; leave none of the form's String
         // fields null merely because this integration fixture binds without a browser.
-        for (var setter : action.getClass().getMethods()) {
+        for (var setter : WcbFormForm.class.getMethods()) {
             if (setter.getName().startsWith("setW_") && java.util.Arrays.equals(setter.getParameterTypes(),new Class<?>[]{String.class})) {
-                org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> setter.invoke(action,""));
+                org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> setter.invoke(form,""));
             }
         }
-        action.setDemographic_no("985560"); action.setW_duration("0"); action.setW_feeitem("19950");
-        action.setW_icd9("250"); action.setW_wcbno("123"); action.setW_lname("FAKE"); action.setW_fname("Worker");
-        action.setW_pracno("91234"); action.setW_payeeno("81234");
-        action.setW_dob("1980-01-02"); action.setW_servicedate("2026-11-01"); action.setW_doi("2026-10-31");
-        action.setW_extrafeeitem(extraFee);
-        return new WcbPost(org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> action.execute(request, response)), request, response);
+        form.setDemographic_no("985560"); form.setW_duration("0"); form.setW_feeitem("19950");
+        form.setW_icd9("250"); form.setW_wcbno("123"); form.setW_lname("FAKE"); form.setW_fname("Worker");
+        form.setW_pracno("91234"); form.setW_payeeno("81234");
+        form.setW_dob("1980-01-02"); form.setW_servicedate("2026-11-01"); form.setW_doi("2026-10-31");
+        form.setW_extrafeeitem(extraFee);
+        return new WcbPost(org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> action.execute(request, response, form)), request, response);
     }
 
     @Test
@@ -571,17 +574,18 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         worker.setCity("Victoria");
         when(patients.getDemographic(login, "985560")).thenReturn(worker);
         var action = newController(TeleplanCorrectionWcbController.class);
+        TeleplanCorrectionWcbForm form = new TeleplanCorrectionWcbForm();
         ReflectionTestUtils.setField(action, "securityInfoManager", security);
         ReflectionTestUtils.setField(action, "demographicManager", patients);
-        action.setStatus("W");
-        action.setProviderNo("91234");
-        action.setBillingUnit("2");
-        action.setW_feeitem(fee);
-        action.setW_duration("1");
-        action.setW_doi("2026-10-31");
-        action.setW_servicedate("2026-11-02");
-        action.setW_icd9("724");
-        action.execute(request, response);
+        form.setStatus("W");
+        form.setProviderNo("91234");
+        form.setBillingUnit("2");
+        form.setW_feeitem(fee);
+        form.setW_duration("1");
+        form.setW_doi("2026-10-31");
+        form.setW_servicedate("2026-11-02");
+        form.setW_icd9("724");
+        action.execute(request, response, form);
         assertThat(response.getStatus()).isEqualTo(302);
 
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM wcb WHERE id=? AND w_servicedate='2026-11-02' "

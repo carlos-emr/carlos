@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -49,6 +48,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -77,15 +77,15 @@ public final class RxStashController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/stash", "/carlosrx/rxStashDelete"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String stash(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
-        return execute(request, response);
+    public String stash(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxStashForm form) throws IOException, ServletException {
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = {"/rx/stash", "/rx/rxStashDelete"}, method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxStash(HttpServletRequest request, HttpServletResponse response)
+    public String rxStash(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxStashForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     /**
@@ -96,7 +96,7 @@ public final class RxStashController extends PageSupport {
      * @return the staging view, {@code NONE} after an error response, or {@code null} after a redirect
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxStashForm form)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
@@ -105,7 +105,7 @@ public final class RxStashController extends PageSupport {
 
 
         String method = request.getParameter("parameterValue");
-        if (removesStashItem(request, method) && !"POST".equals(request.getMethod())) {
+        if (removesStashItem(request, form, method) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -119,7 +119,7 @@ public final class RxStashController extends PageSupport {
 
         // action=delete removes a staged card, so it needs the explicitly named patient's bean; the
         // action=edit cursor move is a read and may use the active-patient fallback (#3875).
-        RxSessionBean bean = ACTION_DELETE.equals(this.getAction())
+        RxSessionBean bean = ACTION_DELETE.equals(form.getAction())
                 ? RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w")
                 : RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
         if (bean == null) {
@@ -128,7 +128,7 @@ public final class RxStashController extends PageSupport {
         }
 
         synchronized (bean) {
-            return applyLegacyAction(request, response, bean);
+            return applyLegacyAction(request, response, form, bean);
         }
     }
 
@@ -139,16 +139,16 @@ public final class RxStashController extends PageSupport {
      * GET with {@code parameterValue=} could remove a card. Both the raw parameter and the
      * Struts-bound field are checked since execute() acts on the latter.
      */
-    private boolean removesStashItem(HttpServletRequest request, String method) {
+    private boolean removesStashItem(HttpServletRequest request, RxStashForm form, String method) {
         boolean legacyDelete = !"setStashIndex".equals(method) && !METHOD_DELETE_PRESCRIBE.equals(method)
-                && (ACTION_DELETE.equals(request.getParameter("action")) || ACTION_DELETE.equals(this.getAction()));
+                && (ACTION_DELETE.equals(request.getParameter("action")) || ACTION_DELETE.equals(form.getAction()));
         return METHOD_DELETE_PRESCRIBE.equals(method) || legacyDelete;
     }
 
     /** Resolves the rendered card by identity, never its position in another window's current stash. */
     private String applyLegacyAction(HttpServletRequest request, HttpServletResponse response,
-            RxSessionBean bean) throws IOException {
-        if (!"edit".equals(this.getAction()) && !ACTION_DELETE.equals(this.getAction())) return SUCCESS;
+            RxStashForm form, RxSessionBean bean) throws IOException {
+        if (!"edit".equals(form.getAction()) && !ACTION_DELETE.equals(form.getAction())) return SUCCESS;
         String[] keys = request.getParameterValues("randomId");
         String[] revisions = request.getParameterValues("draftRevision");
         RxPrescriptionData.Prescription card = null;
@@ -160,7 +160,7 @@ public final class RxStashController extends PageSupport {
             return staleStash(response);
         }
         int index = bean.getIndexFromRx((int) card.getRandomId());
-        if ("edit".equals(this.getAction())) {
+        if ("edit".equals(form.getAction())) {
             request.setAttribute("BoxNoFillFirstLoad", "true");
             bean.setStashIndex(index);
         } else {
@@ -308,26 +308,5 @@ public final class RxStashController extends PageSupport {
             }
         }
         return false;
-    }
-
-    @FormField
-    private String action = null;
-    @FormField
-    private int stashId = -1;
-
-    public String getAction() {
-        return this.action;
-    }
-
-    public void setAction(String RHS) {
-        this.action = RHS;
-    }
-
-    public int getStashId() {
-        return this.stashId;
-    }
-
-    public void setStashId(int RHS) {
-        this.stashId = RHS;
     }
 }

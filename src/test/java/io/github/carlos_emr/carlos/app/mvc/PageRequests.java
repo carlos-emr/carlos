@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.app.mvc;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.util.Arrays;
 import java.util.List;
@@ -140,10 +141,16 @@ public final class PageRequests {
         if (type == BindingResult.class) {
             return noProblems();
         }
-        if (taken.isAnnotationPresent(ModelAttribute.class)) {
+        if (taken.isAnnotationPresent(ModelAttribute.class) || isForm(type)) {
             return BeanUtils.instantiateClass(type);
         }
         throw new IllegalArgumentException("The test has to give the " + type.getSimpleName());
+    }
+
+    /** Also a method that several handlers share takes the form, without the annotation of a handler. */
+    private static boolean isForm(Class<?> type) {
+        return type.getName().startsWith("io.github.carlos_emr.") && type.getSimpleName().endsWith("Form")
+                && !Modifier.isAbstract(type.getModifiers());
     }
 
     /** The only public method of this name. */

@@ -36,7 +36,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -179,14 +178,6 @@ public class ScheduleOfBenefitsUploadController extends PageSupport implements U
 
     private File importFile;          // 上传的文件
     private String importFileFileName; // 上传文件的名称
-    @FormField
-    private boolean updateAssistantFees;
-    @FormField
-    private boolean updateAnaesthetistFees;
-    @FormField
-    private BigDecimal updateAssistantFeesValue;
-    @FormField
-    private BigDecimal updateAnaesthetistFeesValue;
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
@@ -205,37 +196,5 @@ public class ScheduleOfBenefitsUploadController extends PageSupport implements U
 
     public String getImportFileFileName() {
         return importFileFileName;
-    }
-
-    public boolean isUpdateAssistantFees() {
-        return updateAssistantFees;
-    }
-
-    public void setUpdateAssistantFees(boolean updateAssistantFees) {
-        this.updateAssistantFees = updateAssistantFees;
-    }
-
-    public boolean isUpdateAnaesthetistFees() {
-        return updateAnaesthetistFees;
-    }
-
-    public void setUpdateAnaesthetistFees(boolean updateAnaesthetistFees) {
-        this.updateAnaesthetistFees = updateAnaesthetistFees;
-    }
-
-    public BigDecimal getUpdateAssistantFeesValue() {
-        return updateAssistantFeesValue;
-    }
-
-    public void setUpdateAssistantFeesValue(BigDecimal updateAssistantFeesValue) {
-        this.updateAssistantFeesValue = updateAssistantFeesValue;
-    }
-
-    public BigDecimal getUpdateAnaesthetistFeesValue() {
-        return updateAnaesthetistFeesValue;
-    }
-
-    public void setUpdateAnaesthetistFeesValue(BigDecimal updateAnaesthetistFeesValue) {
-        this.updateAnaesthetistFeesValue = updateAnaesthetistFeesValue;
     }
 }

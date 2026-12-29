@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
 import io.github.carlos_emr.carlos.commn.ISO36612;
@@ -35,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -66,7 +66,8 @@ public class DemoSearchEndYearStatementController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
-    public String execute(HttpServletRequest request, PageMessages messages) {
+    public String execute(HttpServletRequest request, @ModelAttribute DemoSearchEndYearStatementForm form,
+            PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -78,7 +79,7 @@ public class DemoSearchEndYearStatementController extends PageSupport {
         try {
             demographic = statementService.findUniquePatient(
                     loggedInInfo, request.getParameter("demographic_no"),
-                    getFirstNameParam(), getLastNameParam());
+                    form.getFirstNameParam(), form.getLastNameParam());
         } catch (PatientEndYearStatementService.Failure ex) {
             messages.addError(ex.reason().i18nKey());
             PatientEndYearStatements.logFailure(ex, request.getParameter("demographic_no"));
@@ -96,15 +97,4 @@ public class DemoSearchEndYearStatementController extends PageSupport {
         request.setAttribute("summary", summary);
         return SUCCESS;
     }
-
-    @FormField
-    private String firstNameParam;
-    @FormField
-    private String lastNameParam;
-
-    public String getFirstNameParam() { return firstNameParam; }
-    public void setFirstNameParam(String firstNameParam) { this.firstNameParam = firstNameParam; }
-
-    public String getLastNameParam() { return lastNameParam; }
-    public void setLastNameParam(String lastNameParam) { this.lastNameParam = lastNameParam; }
 }

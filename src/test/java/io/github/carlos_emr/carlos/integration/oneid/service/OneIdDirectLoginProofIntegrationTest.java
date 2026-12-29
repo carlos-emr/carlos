@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeForm;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdWebActionFactory;
 import io.github.carlos_emr.carlos.login.LoginList;
 import io.github.carlos_emr.carlos.managers.MfaManager;
@@ -507,8 +508,9 @@ class OneIdDirectLoginProofIntegrationTest extends CarlosTestBase {
         post.setSession(request.getSession());
         OneIdDirectChallengeController action = OneIdWebActionFactory.directChallenge(
                 loader, service, mock(PrimarySessionCompletionService.class));
-        action.setLocalPassword(password);
-        return action.execute(post, new MockHttpServletResponse());
+        OneIdDirectChallengeForm form = new OneIdDirectChallengeForm();
+        form.setLocalPassword(password);
+        return action.execute(post, new MockHttpServletResponse(), form);
     }
 
     private OneIdDirectLoginService.DirectLoginOutcome submit(OneIdDirectLoginService.ChallengeSubmission proof) {

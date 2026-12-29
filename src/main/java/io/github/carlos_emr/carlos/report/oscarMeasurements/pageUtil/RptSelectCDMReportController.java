@@ -38,13 +38,13 @@ import jakarta.servlet.http.HttpSession;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -64,7 +64,7 @@ public final class RptSelectCDMReportController extends PageSupport {
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
     @Outcome(name = "freqencyOfReleventTests",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
-    public String execute(HttpServletRequest request)
+    public String execute(HttpServletRequest request, @ModelAttribute RptSelectCDMReportForm form)
             throws Exception {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
@@ -72,7 +72,7 @@ public final class RptSelectCDMReportController extends PageSupport {
         }
 
         HttpSession session = request.getSession();
-        String CDMgroup = (String) this.getValue(request, "CDMgroup");
+        String CDMgroup = MappedFormValues.get(request, "CDMgroup");
 
         // CWE-501: validate CDMgroup at trust boundary -- reject control chars and excessive length
         if (CDMgroup != null && (CDMgroup.length() > 100 || !CDMgroup.matches("[^\\p{Cntrl}]+"))) {
@@ -89,7 +89,7 @@ public final class RptSelectCDMReportController extends PageSupport {
             session.setAttribute(mInstrcName, mInstrcs); // nosemgrep: tainted-session-from-http-request -- DAO-sourced measuring instruction bean from RptMeasurementTypesBeanHandler
 
         }
-        MiscUtils.getLogger().debug("the value of forward is :" + forward);
+        MiscUtils.getLogger().debug("the value of forward is :" + form.getForward());
         GregorianCalendar now = new GregorianCalendar();
         int curYear = now.get(Calendar.YEAR);
         int curMonth = (now.get(Calendar.MONTH) + 1);
@@ -106,44 +106,17 @@ public final class RptSelectCDMReportController extends PageSupport {
         CdmReportContexts.issue(request, Map.of(CdmReportContexts.MEASUREMENT_TYPES, hd, CdmReportContexts.GROUP, CDMgroup == null ? "" : CDMgroup,
                 CdmReportContexts.TODAY, today, CdmReportContexts.LAST_YEAR, lastYear));
 
-        if (forward != null) {
-            if (forward.compareTo("patientWhoMetGuideline") == 0) {
+        if (form.getForward() != null) {
+            if (form.getForward().compareTo("patientWhoMetGuideline") == 0) {
                 return "patientWhoMetGuideline";
-            } else if (forward.compareTo("patientInAbnormalRange") == 0) {
+            } else if (form.getForward().compareTo("patientInAbnormalRange") == 0) {
                 return "patientInAbnormalRange";
-            } else if (forward.compareTo("freqencyOfReleventTests") == 0) {
+            } else if (form.getForward().compareTo("freqencyOfReleventTests") == 0) {
                 return "freqencyOfReleventTests";
-            } else if (forward.compareTo("medicationsPrescribed") == 0) {
+            } else if (form.getForward().compareTo("medicationsPrescribed") == 0) {
                 return "medicationsPrescribed";
             }
         }
         return "patientWhoMetGuideline";
-    }
-
-    private final Map values = new HashMap();
-
-    public void setValue(String key, Object value) {
-        values.put(key, value);
-    }
-
-    /**
-     * Returns a {@code value(key)} form field. Struts 7 never binds these names through
-     * {@link #setValue}, so the posted request parameter is the source; see
-     * {@link MappedFormValues}.
-     */
-    public Object getValue(HttpServletRequest request, String key) {
-        Object value = values.get(key);
-        return value != null ? value : MappedFormValues.get(request, key);
-    }
-
-    @FormField
-    private String forward;
-
-    public String getForward() {
-        return forward;
-    }
-
-    public void setForward(String forward) {
-        this.forward = forward;
     }
 }

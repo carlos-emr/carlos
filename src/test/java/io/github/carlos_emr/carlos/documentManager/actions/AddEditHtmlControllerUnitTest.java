@@ -12,7 +12,7 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
-import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -120,10 +120,11 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
             if (typed.length > 0) form.setParameter("functionId", typed);
             form.setParameter("functionid", "42");
             AddEditHtmlController action = newController(AddEditHtmlController.class);
+            AddEditHtmlForm actionForm = new AddEditHtmlForm();
 
-            assertThat(FormBinder.bind(action, form, Locale.ENGLISH)).isEmpty();
+            assertThat(FormFields.fill(actionForm, form, Locale.ENGLISH)).isEmpty();
 
-            assertThat(action.getFunctionId()).isEqualTo("42");
+            assertThat(actionForm.getFunctionId()).isEqualTo("42");
         }
     }
 
@@ -131,25 +132,26 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should preserve every submitted field the retry form re-renders")
     void shouldPreserveSubmittedMetadata_whenBuildingRetryForm() {
         AddEditHtmlController action = newController(AddEditHtmlController.class);
-        action.setFunction("demographic");
-        action.setFunctionId("42");
-        action.setDocType("Lab");
-        action.setDocClass("Consultant Report");
-        action.setDocSubClass("Cardiology");
-        action.setDocDesc("Echocardiogram");
-        action.setDocCreator("101");
-        action.setResponsibleId("202");
-        action.setSource("Referring MD");
-        action.setSourceFacility("General Hospital");
-        action.setAppointmentNo("321");
-        action.setObservationDate("2026/08/30");
-        action.setContentDateTime("2026/08/30 09:15:00");
-        action.setDocPublic("checked");
-        action.setReviewerId("303");
-        action.setReviewDateTime("2026-08-31 10:00:00");
-        action.setHtml("<p>report body</p>");
+        AddEditHtmlForm form = new AddEditHtmlForm();
+        form.setFunction("demographic");
+        form.setFunctionId("42");
+        form.setDocType("Lab");
+        form.setDocClass("Consultant Report");
+        form.setDocSubClass("Cardiology");
+        form.setDocDesc("Echocardiogram");
+        form.setDocCreator("101");
+        form.setResponsibleId("202");
+        form.setSource("Referring MD");
+        form.setSourceFacility("General Hospital");
+        form.setAppointmentNo("321");
+        form.setObservationDate("2026/08/30");
+        form.setContentDateTime("2026/08/30 09:15:00");
+        form.setDocPublic("checked");
+        form.setReviewerId("303");
+        form.setReviewDateTime("2026-08-31 10:00:00");
+        form.setHtml("<p>report body</p>");
 
-        AddEditDocument2Form retry = action.submittedForm();
+        AddEditDocument2Form retry = action.submittedForm(form);
 
         // addedithtmldocument.jsp rebuilds each of these as a visible or hidden form input on the
         // validation-retry render, so a field dropped from the retry bean is re-POSTed blank and
@@ -242,8 +244,8 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPersistSourceFacilityAndAppointment_whenAddingLink() {
         AddEditHtmlController action = newAddLinkAction("https://example.org/report");
-        action.setSourceFacility("FAKE referral hospital");
-        action.setAppointmentNo("123");
+        lastForm.setSourceFacility("FAKE referral hospital");
+        lastForm.setAppointmentNo("123");
         OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
         Appointment appointment = new Appointment();
         appointment.setDemographicNo(42);
@@ -253,7 +255,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response, lastForm)).isEqualTo(AddEditHtmlController.NONE);
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(saved.capture()));
         }
         assertThat(saved.getValue().getSourceFacility()).isEqualTo("FAKE referral hospital");
@@ -264,19 +266,19 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"missing", "other-patient", "provider-module"})
     void shouldRejectUnrelatedAppointment_withoutSaving(String scenario) {
         AddEditHtmlController action = newAddLinkAction("https://example.org/report");
-        action.setAppointmentNo("123");
+        lastForm.setAppointmentNo("123");
         OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
         if (!"missing".equals(scenario)) {
             Appointment appointment = new Appointment();
             appointment.setDemographicNo(43);
             when(appointments.find(123)).thenReturn(appointment);
         }
-        if ("provider-module".equals(scenario)) action.setFunction("provider");
+        if ("provider-module".equals(scenario)) lastForm.setFunction("provider");
         registerMock(OscarAppointmentDao.class, appointments);
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo("failed");
+            assertThat(action.execute(request, response, lastForm)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL(any(), any()), never());
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -285,13 +287,13 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepSourceFacility_whenEditingHtmlDocument() {
         AddEditHtmlController action = newAddLinkAction("<p>Updated report</p>");
-        action.setMode("777");
-        action.setSourceFacility("FAKE referral hospital");
+        lastForm.setMode("777");
+        lastForm.setSourceFacility("FAKE referral hospital");
         ArgumentCaptor<EDoc> saved = ArgumentCaptor.forClass(EDoc.class);
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response, lastForm)).isEqualTo(AddEditHtmlController.NONE);
             eDocUtilMock.verify(() -> EDocUtil.editDocumentSQL(saved.capture(), eq(false)));
         }
         assertThat(saved.getValue().getSourceFacility()).isEqualTo("FAKE referral hospital");
@@ -301,11 +303,11 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"-1", "not-an-id", "2147483648"})
     void shouldRejectInvalidAppointment_withoutSaving(String appointment) {
         AddEditHtmlController action = newAddLinkAction("https://example.org/report");
-        action.setAppointmentNo(appointment);
+        lastForm.setAppointmentNo(appointment);
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo("failed");
+            assertThat(action.execute(request, response, lastForm)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL(any(), any()), never());
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -316,11 +318,11 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldCreateNewDocumentType_whenSubmissionIsValid() {
         AddEditHtmlController action = newAddLinkAction("https://example.org/report");
-        action.setDocType("New valid type");
+        lastForm.setDocType("New valid type");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response, lastForm)).isEqualTo(AddEditHtmlController.NONE);
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL("New valid type", "demographic"));
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)));
         }
@@ -328,6 +330,8 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
 
     /** One character in document.docdesc (utf8mb4), two Java chars. */
     private static final String EMOJI = "\uD83D\uDE00";
+    /** The form of the controller that was made last. */
+    private AddEditHtmlForm lastForm;
 
     /**
      * Add Link stores the typed description with " (link)" after it, so what fits document.docdesc
@@ -339,13 +343,13 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     void shouldStoreTheWholeLinkDescription_whenWithItsSuffixItFillsTheColumn(String character) {
         String typed = character.repeat(Document.DESCRIPTION_MAX_LENGTH - DocumentLink.DESCRIPTION_SUFFIX.length());
         AddEditHtmlController action = newAddLinkAction("https://example.org/report");
-        action.setDocDesc(typed);
+        lastForm.setDocDesc(typed);
         ArgumentCaptor<EDoc> saved = ArgumentCaptor.forClass(EDoc.class);
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response, lastForm)).isEqualTo(AddEditHtmlController.NONE);
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(saved.capture()));
         }
 
@@ -361,13 +365,13 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheLinkDescription_whenWithItsSuffixItIsLongerThanTheColumn(String character) {
         String typed = character.repeat(Document.DESCRIPTION_MAX_LENGTH - DocumentLink.DESCRIPTION_SUFFIX.length() + 1);
         AddEditHtmlController action = newAddLinkAction("https://example.org/report");
-        action.setDocDesc(typed);
-        action.setDocType("New type that must not be created");
+        lastForm.setDocDesc(typed);
+        lastForm.setDocType("New type that must not be created");
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo("failed");
+            assertThat(action.execute(request, response, lastForm)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL(any(), any()), never());
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -386,14 +390,14 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     void shouldStoreTheWholeDescription_whenItFillsTheColumnWithoutASuffix(String mode) {
         String typed = EMOJI.repeat(Document.DESCRIPTION_MAX_LENGTH);
         AddEditHtmlController action = newAddLinkAction("<p>FAKE report</p>");
-        action.setMode(mode);
-        action.setDocDesc(typed);
+        lastForm.setMode(mode);
+        lastForm.setDocDesc(typed);
         ArgumentCaptor<EDoc> saved = ArgumentCaptor.forClass(EDoc.class);
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response, lastForm)).isEqualTo(AddEditHtmlController.NONE);
             if ("addHtml".equals(mode)) {
                 eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(saved.capture()));
             } else {
@@ -411,13 +415,13 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheDescription_whenItIsOneCharacterLongerThanTheColumn(String mode) {
         String typed = "d".repeat(Document.DESCRIPTION_MAX_LENGTH + 1);
         AddEditHtmlController action = newAddLinkAction("<p>FAKE report</p>");
-        action.setMode(mode);
-        action.setDocDesc(typed);
+        lastForm.setMode(mode);
+        lastForm.setDocDesc(typed);
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo("failed");
+            assertThat(action.execute(request, response, lastForm)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
             eDocUtilMock.verify(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()), never());
         }
@@ -430,11 +434,11 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAvoidCreatingDocumentType_whenUrlIsInvalid() {
         AddEditHtmlController action = newAddLinkAction("javascript:alert(1)");
-        action.setDocType("New rejected type");
+        lastForm.setDocType("New rejected type");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(action.execute(request, response)).isEqualTo("failed");
+            assertThat(action.execute(request, response, lastForm)).isEqualTo("failed");
             eDocUtilMock.verify(() -> EDocUtil.addDocTypeSQL(any(), any()), never());
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -452,7 +456,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
 
-            assertThat(action.execute(request, response)).isEqualTo("failed");
+            assertThat(action.execute(request, response, lastForm)).isEqualTo("failed");
 
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)), never());
         }
@@ -471,7 +475,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
 
-            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response, lastForm)).isEqualTo(AddEditHtmlController.NONE);
 
             eDocUtilMock.verify(() -> EDocUtil.addDocumentSQL(saved.capture()));
         }
@@ -485,26 +489,28 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
 
         for (String badModule : new String[]{null, "clinic"}) {
             AddEditHtmlController action = newAddLinkAction("https://example.org/report");
-            action.setFunction(badModule);
+            AddEditHtmlForm form = lastForm;
+            form.setFunction(badModule);
             try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
                  MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
                 stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-                assertThatThrownBy(() -> action.execute(request, response))
+                assertThatThrownBy(() -> action.execute(request, response, form))
                         .isInstanceOf(SecurityException.class)
                         .hasMessage("Invalid document target module");
             }
         }
 
         AddEditHtmlController providerAction = newAddLinkAction("https://example.org/report");
-        providerAction.setFunction("provider");
-        providerAction.setFunctionId("");
+        AddEditHtmlForm providerActionForm = lastForm;
+        providerActionForm.setFunction("provider");
+        providerActionForm.setFunctionId("");
         request.setParameter("function", "provider");
         request.setParameter("functionid", "");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
             eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Lab")));
-            assertThat(providerAction.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(providerAction.execute(request, response, providerActionForm)).isEqualTo(AddEditHtmlController.NONE);
         }
     }
 
@@ -518,29 +524,31 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         when(storedDocuments.find(999)).thenReturn(missingDoc);
         when(storedDocuments.findForPageMutation(999)).thenReturn(null);
         AddEditHtmlController missing = newAddLinkAction("<p>FAKE edit</p>");
-        missing.setMode("999");
-        missing.setFunction("provider");
-        missing.setFunctionId("");
+        AddEditHtmlForm form = lastForm;
+        form.setMode("999");
+        form.setFunction("provider");
+        form.setFunctionId("");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
             eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Lab")));
-            assertThat(missing.execute(request, response)).isEqualTo("failed");
+            assertThat(missing.execute(request, response, form)).isEqualTo("failed");
             assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
                     .containsEntry("savefailure", "dms.error.documentMissing");
         }
 
         // Conflict (stale contentRevision) -> dms.error.documentChanged
         AddEditHtmlController conflict = newAddLinkAction("<p>FAKE edit</p>");
-        conflict.setMode("777");
-        conflict.setFunction("provider");
-        conflict.setFunctionId("");
+        AddEditHtmlForm conflictForm = lastForm;
+        conflictForm.setMode("777");
+        conflictForm.setFunction("provider");
+        conflictForm.setFunctionId("");
         request.setParameter("contentRevision", "stale-revision");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
             eDocUtilMock.when(() -> EDocUtil.getDoctypes("provider")).thenReturn(new ArrayList<>(List.of("Lab")));
-            assertThat(conflict.execute(request, response)).isEqualTo("failed");
+            assertThat(conflict.execute(request, response, conflictForm)).isEqualTo("failed");
             assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
                     .containsEntry("savefailure", "dms.error.documentChanged");
         }
@@ -551,34 +559,37 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         when(storedDocuments.find(778)).thenReturn(deniedDoc);
         when(storedDocuments.findForPageMutation(778)).thenThrow(new SecurityException("denied"));
         AddEditHtmlController denied = newAddLinkAction("<p>FAKE edit</p>");
-        denied.setMode("778");
+        AddEditHtmlForm deniedForm = lastForm;
+        deniedForm.setMode("778");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThatThrownBy(() -> denied.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage("denied");
+            assertThatThrownBy(() -> denied.execute(request, response, deniedForm)).isInstanceOf(SecurityException.class).hasMessage("denied");
         }
 
         // Rollback confirmed -> dms.error.saveFailed; unconfirmed commit -> dms.error.saveUnconfirmed
         request.setParameter("contentRevision", io.github.carlos_emr.carlos.documentManager.DocumentEditRevision.digest((Object) null));
         AddEditHtmlController rollbackFail = newAddLinkAction("<p>FAKE edit</p>");
-        rollbackFail.setMode("777");
+        AddEditHtmlForm rollbackFailForm = lastForm;
+        rollbackFailForm.setMode("777");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
             eDocUtilMock.when(() -> EDocUtil.editDocumentSQL(any(EDoc.class), org.mockito.ArgumentMatchers.anyBoolean()))
                     .thenThrow(new IllegalStateException("disk full"));
-            assertThat(rollbackFail.execute(request, response)).isEqualTo("failed");
+            assertThat(rollbackFail.execute(request, response, rollbackFailForm)).isEqualTo("failed");
             assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
                     .containsEntry("savefailure", "dms.error.saveFailed");
         }
 
         transactions.failCommit = true;
         AddEditHtmlController unconfirmedFail = newAddLinkAction("<p>FAKE edit</p>");
-        unconfirmedFail.setMode("777");
+        AddEditHtmlForm unconfirmedFailForm = lastForm;
+        unconfirmedFailForm.setMode("777");
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
             stubLinkStatics(loggedInInfoMock, eDocUtilMock);
-            assertThat(unconfirmedFail.execute(request, response)).isEqualTo("failed");
+            assertThat(unconfirmedFail.execute(request, response, unconfirmedFailForm)).isEqualTo("failed");
             assertThat((Map<String, String>) request.getAttribute("linkhtmlerrors"))
                     .containsEntry("savefailure", "dms.error.saveUnconfirmed");
         }
@@ -591,15 +602,16 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         registerMock(ProgramManager2.class, mock(ProgramManager2.class));
 
         AddEditHtmlController action = newController(AddEditHtmlController.class);
-        action.setMode("addLink");
-        action.setFunction("demographic");
-        action.setFunctionId("42");
-        action.setDocType("Lab");
-        action.setDocDesc("Reference site");
-        action.setDocCreator("999998");
-        action.setResponsibleId("999998");
-        action.setObservationDate("2026-09-06");
-        action.setHtml(url);
+        lastForm = new AddEditHtmlForm();
+        lastForm.setMode("addLink");
+        lastForm.setFunction("demographic");
+        lastForm.setFunctionId("42");
+        lastForm.setDocType("Lab");
+        lastForm.setDocDesc("Reference site");
+        lastForm.setDocCreator("999998");
+        lastForm.setResponsibleId("999998");
+        lastForm.setObservationDate("2026-09-06");
+        lastForm.setHtml(url);
         return action;
     }
 
@@ -621,15 +633,16 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         registerMock(ProgramManager2.class, programManager);
 
         AddEditHtmlController action = newController(AddEditHtmlController.class);
-        action.setMode("addLink");
-        action.setFunction("demographic");
-        action.setFunctionId("42");
-        action.setDocType("Lab");
-        action.setDocDesc("Reference site");
-        action.setDocCreator("999998");
-        action.setResponsibleId("999998");
-        action.setObservationDate("2026-09-06");
-        action.setHtml("http://example.invalid/report");
+        AddEditHtmlForm form = new AddEditHtmlForm();
+        form.setMode("addLink");
+        form.setFunction("demographic");
+        form.setFunctionId("42");
+        form.setDocType("Lab");
+        form.setDocDesc("Reference site");
+        form.setDocCreator("999998");
+        form.setResponsibleId("999998");
+        form.setObservationDate("2026-09-06");
+        form.setHtml("http://example.invalid/report");
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class);
              MockedStatic<EDocUtil> eDocUtilMock = mockStatic(EDocUtil.class)) {
@@ -640,7 +653,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>(List.of("Lab")));
             eDocUtilMock.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("777");
 
-            assertThat(action.execute(request, response)).isEqualTo(AddEditHtmlController.NONE);
+            assertThat(action.execute(request, response, form)).isEqualTo(AddEditHtmlController.NONE);
             return response.getRedirectedUrl();
         }
     }

@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
@@ -57,6 +56,7 @@ import java.util.List;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -79,7 +79,8 @@ public class DxResearchController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "failure", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DxResearchForm form,
+            Model model, PageMessages messages)
             throws ServletException, IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -91,8 +92,8 @@ public class DxResearchController extends PageSupport {
 
         //dxResearchForm frm = (dxResearchForm) form;
         //request.getSession().setAttribute("dxResearchForm", frm);
-        String codingSystem = this.getSelectedCodingSystem();
-        String demographicNo = DxSetupResearchController.canonicalPatientNo(this.getDemographicNo());
+        String codingSystem = form.getSelectedCodingSystem();
+        String demographicNo = DxSetupResearchController.canonicalPatientNo(form.getDemographicNo());
         if (demographicNo == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -100,8 +101,8 @@ public class DxResearchController extends PageSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_dxresearch", "w");
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_demographic", "r");
-        String providerNo = this.getProviderNo();
-        String forward = this.getForward();
+        String providerNo = form.getProviderNo();
+        String forward = form.getForward();
         String[] xml_research = null;
         String[] codingSystems = null;
         boolean multipleCodes = false;
@@ -126,11 +127,11 @@ public class DxResearchController extends PageSupport {
 
         } else {
             xml_research = new String[5];
-            xml_research[0] = this.getXml_research1();
-            xml_research[1] = this.getXml_research2();
-            xml_research[2] = this.getXml_research3();
-            xml_research[3] = this.getXml_research4();
-            xml_research[4] = this.getXml_research5();
+            xml_research[0] = form.getXml_research1();
+            xml_research[1] = form.getXml_research2();
+            xml_research[2] = form.getXml_research3();
+            xml_research[3] = form.getXml_research4();
+            xml_research[4] = form.getXml_research5();
         }
         boolean valid = true;
 
@@ -191,7 +192,7 @@ public class DxResearchController extends PageSupport {
             String formProvider = providerNo != null && providerNo.matches("\\d{1,10}")
                     ? providerNo : LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
             DxSetupResearchController.publishPatient(request, demographicNo, formProvider);
-            model.addAttribute("quickList", quickList);
+            model.addAttribute("quickList", form.getQuickList());
             return "failure";
         }
 
@@ -214,115 +215,5 @@ public class DxResearchController extends PageSupport {
 
         response.sendRedirect(actionforward.toString());
         return NONE;
-    }
-
-    @FormField
-    private String demographicNo;
-    @FormField
-    private String providerNo;
-    @FormField
-    private String xml_research1;
-    @FormField
-    private String xml_research2;
-    @FormField
-    private String xml_research3;
-    @FormField
-    private String xml_research4;
-    @FormField
-    private String xml_research5;
-    @FormField
-    private String quickList;
-    @FormField
-    private String[] quickListItems;
-    @FormField
-    private String forward;
-    private String curCodingSystem;
-
-    public String getDemographicNo() {
-        return demographicNo;
-    }
-
-    public void setDemographicNo(String demographicNo) {
-        this.demographicNo = demographicNo;
-    }
-
-    public String getProviderNo() {
-        return providerNo;
-    }
-
-    public void setProviderNo(String providerNo) {
-        this.providerNo = providerNo;
-    }
-
-    public String getXml_research1() {
-        return xml_research1;
-    }
-
-    public void setXml_research1(String xml_research1) {
-        this.xml_research1 = xml_research1;
-    }
-
-    public String getXml_research2() {
-        return xml_research2;
-    }
-
-    public void setXml_research2(String xml_research2) {
-        this.xml_research2 = xml_research2;
-    }
-
-    public String getXml_research3() {
-        return xml_research3;
-    }
-
-    public void setXml_research3(String xml_research3) {
-        this.xml_research3 = xml_research3;
-    }
-
-    public String getXml_research4() {
-        return xml_research4;
-    }
-
-    public void setXml_research4(String xml_research4) {
-        this.xml_research4 = xml_research4;
-    }
-
-    public String getXml_research5() {
-        return xml_research5;
-    }
-
-    public void setXml_research5(String xml_research5) {
-        this.xml_research5 = xml_research5;
-    }
-
-    public String getQuickList() {
-        return quickList;
-    }
-
-    public void setQuickList(String quickList) {
-        this.quickList = quickList;
-    }
-
-    public String[] getQuickListItems() {
-        return quickListItems;
-    }
-
-    public void setQuickListItems(String[] quickListItems) {
-        this.quickListItems = quickListItems;
-    }
-
-    public String getForward() {
-        return forward;
-    }
-
-    public void setForward(String forward) {
-        this.forward = forward;
-    }
-
-    public String getSelectedCodingSystem() {
-        return curCodingSystem;
-    }
-
-    public void setSelectedCodingSystem(@FormField String cs) {
-        curCodingSystem = cs;
     }
 }

@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
@@ -38,6 +37,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -56,13 +56,6 @@ public class RotateSmartSigningKeyController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final ObjectProvider<SmartAdminService> adminService;
 
-    @FormField
-    private String algorithm;
-    @FormField
-    private String deactivateKid;
-    @FormField
-    private String actionMode;
-
     public RotateSmartSigningKeyController(
             SecurityInfoManager securityInfoManager,
             ObjectProvider<SmartAdminService> adminService) {
@@ -70,20 +63,8 @@ public class RotateSmartSigningKeyController extends PageSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    public void setAlgorithm(String algorithm) {
-        this.algorithm = algorithm;
-    }
-
-    public void setDeactivateKid(String deactivateKid) {
-        this.deactivateKid = deactivateKid;
-    }
-
-    public void setActionMode(String actionMode) {
-        this.actionMode = actionMode;
-    }
-
     @RequestMapping(path = "/admin/smart/rotateKey", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RotateSmartSigningKeyForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
@@ -97,19 +78,19 @@ public class RotateSmartSigningKeyController extends PageSupport {
 
         boolean deactivated = false;
         try {
-            if ("deactivate".equals(actionMode)) {
-                if (deactivateKid == null || deactivateKid.isBlank()) {
+            if ("deactivate".equals(form.getActionMode())) {
+                if (form.getDeactivateKid() == null || form.getDeactivateKid().isBlank()) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                adminService.getObject().deactivateSigningKey(loggedInInfo, deactivateKid);
+                adminService.getObject().deactivateSigningKey(loggedInInfo, form.getDeactivateKid());
                 deactivated = true;
-            } else if ("rotate".equals(actionMode)) {
-                if (deactivateKid != null && !deactivateKid.isBlank()) {
+            } else if ("rotate".equals(form.getActionMode())) {
+                if (form.getDeactivateKid() != null && !form.getDeactivateKid().isBlank()) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                String selected = algorithm == null || algorithm.isBlank() ? "RS256" : algorithm.trim();
+                String selected = form.getAlgorithm() == null || form.getAlgorithm().isBlank() ? "RS256" : form.getAlgorithm().trim();
                 if (!"ES384".equals(selected) && !"RS256".equals(selected)) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;

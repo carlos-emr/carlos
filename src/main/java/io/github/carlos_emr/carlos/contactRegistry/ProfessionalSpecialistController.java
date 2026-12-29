@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.utility.JsonUtil;
@@ -49,43 +48,6 @@ public class ProfessionalSpecialistController extends PageSupport {
             ProfessionalSpecialistsManager professionalSpecialistsManager) {
         this.securityInfoManager = securityInfoManager;
         this.professionalSpecialistsManager = professionalSpecialistsManager;
-    }
-
-    /**
-     * Main execution entry point for backwards-compatible action routing.
-     *
-     * <p>This method provides dispatch routing based on the actionType parameter to maintain
-     * backwards compatibility with legacy URL patterns. Modern integrations should invoke
-     * the get() or search() methods directly rather than relying on this dispatch mechanism.</p>
-     *
-     * <p>Supported action types:</p>
-     * <ul>
-     *   <li>/getProfessionalSpecialist - Routes to get() method for retrieving a single specialist by ID</li>
-     *   <li>/searchProfessionalSpecialist - Routes to search() method for keyword-based specialist search</li>
-     * </ul>
-     *
-     * @return String always returns null as this action writes directly to the response stream
-     */
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
-        }
-
-
-        /*
-         * Designed for backwards compatibility.
-         * Otherwise use the dispatch action methods.
-         */
-        if ("/getProfessionalSpecialist".equals(actionType)) {
-            this.get(request, response);
-        }
-
-        if ("/searchProfessionalSpecialist".equals(actionType)) {
-            this.search(request, response);
-        }
-
-        return null;
     }
 
     /**
@@ -166,34 +128,5 @@ public class ProfessionalSpecialistController extends PageSupport {
             String professionalSpecialistJSON = JsonUtil.pojoCollectionToJson(professionalSpecialist);
             JSONUtil.jsonResponse(response, professionalSpecialistJSON);
         }
-    }
-
-    @FormField
-    private String actionType; // Determines the type of action
-
-    /**
-     * Retrieves the action type used for backwards-compatible dispatch routing.
-     *
-     * <p>The action type determines which method is invoked by the execute() method's dispatch
-     * logic. This field supports legacy URL patterns that specify the operation type as a
-     * parameter value.</p>
-     *
-     * @return String the action type path (e.g., "/getProfessionalSpecialist", "/searchProfessionalSpecialist")
-     */
-    public String getActionType() {
-        return actionType;
-    }
-
-    /**
-     * Sets the action type for backwards-compatible dispatch routing.
-     *
-     * <p>This setter is invoked by Struts2's parameter interceptor to populate the actionType
-     * field from the request parameters, enabling the execute() method to route to the
-     * appropriate operation handler.</p>
-     *
-     * @param actionType String the action type path that determines which method to invoke
-     */
-    public void setActionType(String actionType) {
-        this.actionType = actionType;
     }
 }

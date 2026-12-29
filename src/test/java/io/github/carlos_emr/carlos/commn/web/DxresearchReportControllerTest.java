@@ -76,6 +76,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
     private MyGroupDao mockMyGroupDao;
 
     private DxresearchReportController action;
+    private final DxresearchReportForm form = new DxresearchReportForm();
     private CodingSystemManager codingSystemManager;
 
     @BeforeEach
@@ -107,7 +108,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         void shouldReturnError_whenProviderNoIsNull() throws Exception {
             addRequestParameter("method", "patientRegistedAll");
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.ERROR);
         }
@@ -124,7 +125,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("method", "patientRegistedAll");
             addRequestParameter("provider_no", providerNo);
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.ERROR);
         }
@@ -136,7 +137,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("provider_no", "999998");
             when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(new ArrayList<>());
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo("success");
         }
@@ -149,7 +150,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             when(mockMyGroupDao.getGroupDoctors("team1")).thenReturn(List.of("doc1"));
             when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(new ArrayList<>());
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo("success");
         }
@@ -161,7 +162,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("provider_no", "*");
             when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(new ArrayList<>());
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo("success");
         }
@@ -178,7 +179,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         void shouldReturnError_whenProviderNoIsNull() throws Exception {
             addRequestParameter("method", "patientExcelReport");
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
@@ -190,7 +191,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("method", "patientExcelReport");
             addRequestParameter("provider_no", "../etc/passwd");
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
@@ -208,7 +209,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
 
             // patientExcelReport returns NONE after writing directly to the output stream
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getContentType())
@@ -226,7 +227,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
     void shouldReturnBadRequest_whenExportTokenIsMissing() throws Exception {
         addRequestParameter("method", "patientExcelReport");
         addRequestParameter("provider_no", "doc1");
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
     }
@@ -236,7 +237,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         addRequestParameter("method", "patientExcelReport");
         addRequestParameter("provider_no", "doc1");
         addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, "0".repeat(64));
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(410);
         assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
         assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
@@ -255,7 +256,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         addRequestParameter("method", "patientRegistedAll");
         addRequestParameter("provider_no", TEST_PROVIDER);
         when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(List.of(cohortA));
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
         String tokenA = (String) getMockRequest().getAttribute(DxresearchReportController.EXPORT_TOKEN_ATTRIBUTE);
         assertThat(tokenA).isNotBlank();
         assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo("patientRegistedAll");
@@ -266,7 +267,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         addRequestParameter("method", "patientRegistedActive");
         addRequestParameter("provider_no", TEST_PROVIDER);
         when(mockDxresearchDAO.patientRegistedActive(any(), any())).thenReturn(List.of(cohortB));
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
         String tokenB = (String) getMockRequest().getAttribute(DxresearchReportController.EXPORT_TOKEN_ATTRIBUTE);
         assertThat(tokenB).isNotBlank().isNotEqualTo(tokenA);
         assertThat(getMockRequest().getAttribute("radiovaluestatus")).isEqualTo("patientRegistedActive");
@@ -277,7 +278,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         addRequestParameter("method", "patientExcelReport");
         addRequestParameter("provider_no", TEST_PROVIDER);
         addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, tokenA);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(200);
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(getMockResponse().getContentAsByteArray()))) {
             StringBuilder xml = new StringBuilder();
@@ -306,7 +307,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             excel.when(() -> io.github.carlos_emr.carlos.report.export.DxResearchExcel.write(any(), any()))
                     .thenThrow(new java.io.IOException("synthetic disk full"));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(500);
             assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
         }
@@ -318,14 +319,14 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         addRequestParameter("method", "patientRegistedAll");
         addRequestParameter("provider_no", TEST_PROVIDER);
         when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn(null);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
         assertThat(getMockRequest().getAttribute(DxresearchReportController.EXPORT_TOKEN_ATTRIBUTE)).isNull();
         assertThat(getMockSession().getAttribute("Counter")).isEqualTo(0);
 
         List mixed = new ArrayList();
         mixed.add("ignored-non-dto");
         when(mockDxresearchDAO.patientRegistedAll(any(), any())).thenReturn((List<DxRegistedPTInfo>) mixed);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
         assertThat(getMockRequest().getAttribute(DxresearchReportController.EXPORT_TOKEN_ATTRIBUTE)).isNull();
         assertThat(getMockSession().getAttribute("Counter")).isEqualTo(0);
     }
@@ -342,7 +343,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("method", "patientRegistedActive");
             addRequestParameter("provider_no", "abc-xyz!");
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.ERROR);
         }
@@ -354,7 +355,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("provider_no", "doc1");
             when(mockDxresearchDAO.patientRegistedActive(any(), any())).thenReturn(new ArrayList<>());
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo("success");
         }
@@ -372,7 +373,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("method", "patientRegistedDeleted");
             addRequestParameter("provider_no", "DROP TABLE;");
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.ERROR);
         }
@@ -384,7 +385,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("provider_no", "999998");
             when(mockDxresearchDAO.patientRegistedDeleted(any(), any())).thenReturn(new ArrayList<>());
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo("success");
         }
@@ -402,7 +403,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("method", "patientRegistedResolve");
             addRequestParameter("provider_no", "a b c");
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.ERROR);
         }
@@ -414,7 +415,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("provider_no", "999998");
             when(mockDxresearchDAO.patientRegistedResolve(any(), any())).thenReturn(new ArrayList<>());
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo("success");
         }
@@ -432,7 +433,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("method", "patientRegistedDistincted");
             addRequestParameter("provider_no", "${jndi:ldap://evil}");
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.ERROR);
         }
@@ -444,7 +445,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("provider_no", "999998");
             when(mockDxresearchDAO.patientRegistedDistincted(any(), any())).thenReturn(new ArrayList<>());
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo("success");
         }
@@ -487,7 +488,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("method", report);
             addRequestParameter("provider_no", "_grp_" + group);
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(asked).containsExactly(List.of("doc1", "doc2"));
             assertThat((List<?>) getMockRequest().getAttribute("listview")).hasSize(1);
@@ -506,7 +507,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
                             "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
             addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
 
             assertThat(getMockResponse().getStatus()).isEqualTo(200);
             assertThat(getMockResponse().getContentAsByteArray())
@@ -527,7 +528,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
                 addRequestParameter("method", report);
                 addRequestParameter("provider_no", group);
 
-                assertThat(executeAction(action)).as(report).isEqualTo(PageSupport.SUCCESS);
+                assertThat(executeAction(action, form)).as(report).isEqualTo(PageSupport.SUCCESS);
 
                 assertThat(getMockRequest().getAttribute("dxReportUnknownGroup")).as(report).isEqualTo(Boolean.TRUE);
                 assertThat((List<?>) getMockRequest().getAttribute("listview")).as(report).isEmpty();
@@ -552,7 +553,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
 
             when(mockDxresearchDAO.getQuickListItems(any())).thenReturn(new ArrayList<>());
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.ERROR);
         }
@@ -566,7 +567,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
 
             when(mockDxresearchDAO.getQuickListItems(any())).thenReturn(new ArrayList<>());
 
-            String result = executeAction(action);
+            String result = executeAction(action, form);
 
             assertThat(result).isEqualTo(PageSupport.ERROR);
         }
@@ -590,13 +591,13 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         @Test
         void shouldAddEveryNamedListCodeOnce_acrossRepeatedApplications() throws Exception {
             addRequestParameter("method", "addSearchCode");
-            action.setQuickListName("Clinic \"A\"&");
+            form.setQuickListName("Clinic \"A\"&");
             List<dxCodeSearchBean> stored = List.of(code("icd9", "250"), code("icd9", "401"), code("icd9", "250"));
             when(mockDxresearchDAO.getQuickListItems("Clinic \"A\"&")).thenReturn(stored);
             setSessionAttribute("codeSearch", List.of(code("icd9", "401")));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat((List<?>) mockSession.getAttribute("codeSearch"))
                     .extracting("type", "dxSearchCode").containsExactly(tuple("icd9", "250"), tuple("icd9", "401"));
@@ -610,12 +611,12 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("method", "addSearchCode");
             addRequestParameter("codesystem", system);
             addRequestParameter("codesearch", "250");
-            action.setQuickListName("Diabetes");
+            form.setQuickListName("Diabetes");
             when(mockDxresearchDAO.getQuickListItems("Diabetes")).thenReturn(List.of(code("icd9", "250")));
             when(codingSystemManager.getCodeDescription("icd9", "250")).thenReturn("Diabetes mellitus");
             setSessionAttribute("codeSearch", List.of(code("icd10", "250")));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat((List<?>) mockSession.getAttribute("codeSearch"))
                     .extracting("type", "dxSearchCode").containsExactly(tuple("icd9", "250"), tuple("icd10", "250"));
@@ -627,14 +628,14 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("method", "addSearchCode");
             addRequestParameter("codesystem", "ichppccode");
             addRequestParameter("codesearch", manualCode);
-            action.setQuickListName("Alphabetic");
+            form.setQuickListName("Alphabetic");
             when(mockDxresearchDAO.getQuickListItems("Alphabetic"))
                     .thenReturn(List.of(code("ichppccode", "ABC")));
             when(codingSystemManager.getCodeDescription("ichppccode", manualCode)).thenReturn("Alphabetic code");
             setSessionAttribute("codeSearch", List.of(code("ichppccode", "abc"), code("icd10", "ABC")));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat((List<?>) mockSession.getAttribute("codeSearch"))
                     .extracting("type", "dxSearchCode")
@@ -644,11 +645,11 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         @Test
         void shouldRetainExistingCriteria_whenSelectedListHasNoItems() throws Exception {
             addRequestParameter("method", "addSearchCode");
-            action.setQuickListName("retired");
+            form.setQuickListName("retired");
             when(mockDxresearchDAO.getQuickListItems("retired")).thenReturn(List.of());
             setSessionAttribute("codeSearch", List.of(code("icd9", "401")));
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat((List<?>) mockSession.getAttribute("codeSearch"))
                     .extracting("type", "dxSearchCode").containsExactly(tuple("icd9", "401"));
@@ -686,7 +687,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should render the report's own unselected quick lists when the report opens")
         void shouldRenderUnselectedReportQuickLists_whenReportOpens() throws Exception {
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(reportQuickListNames()).containsExactly(tuple("Diabetes", ""), tuple("Hypertension", ""));
             assertThat(mockSession.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS)).isNull();
@@ -698,7 +699,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             when(quickListDao.findDistinct()).thenReturn(List.of("Diabetes", "Hypertension", "Asthma"));
             addRequestParameter("method", "addSearchCode");
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(reportQuickListNames())
                     .containsExactly(tuple("Diabetes", ""), tuple("Hypertension", ""), tuple("Asthma", ""));
@@ -710,7 +711,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             dxQuickListBeanHandler registryLists = new dxQuickListBeanHandler(TEST_PROVIDER);
             setSessionAttribute("allQuickLists", registryLists);
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(mockSession.getAttribute("allQuickLists")).isSameAs(registryLists);
             assertThat(mockRequest.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS))
@@ -735,7 +736,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addRequestParameter("codesearch", "401");
             when(codingSystemManager.getCodeDescription("icd9", "401")).thenReturn("Essential hypertension");
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat((List<?>) mockSession.getAttribute("codeSearch"))
                     .extracting("type", "dxSearchCode").containsExactly(tuple("icd9", "401"));
@@ -753,7 +754,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
                             "icd9", "250", "2026-01-01", "2026-08-06", "A"))).orElseThrow();
             addRequestParameter(io.github.carlos_emr.carlos.report.export.ScopedExportDrafts.TOKEN_PARAMETER, token);
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
 
             assertThat(mockRequest.getAttribute(DxresearchReportController.REPORT_QUICK_LISTS)).isNull();
             verifyNoInteractions(quickListDao);
@@ -805,7 +806,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addEditDescParameters();
 
             try (MockedStatic<dxQuickListItemsHandler> handler = mockStatic(dxQuickListItemsHandler.class)) {
-                assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+                assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
 
                 assertThat(getMockResponse().getStatus()).isEqualTo(405);
                 assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
@@ -822,7 +823,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addEditDescParameters();
 
             try (MockedStatic<dxQuickListItemsHandler> handler = mockStatic(dxQuickListItemsHandler.class)) {
-                assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+                assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
 
                 handler.verify(() -> dxQuickListItemsHandler.updatePatientCodeDesc("icd9", "250", "FAKE description"));
             }
@@ -837,7 +838,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
             addEditDescParameters();
 
             try (MockedStatic<dxQuickListItemsHandler> handler = mockStatic(dxQuickListItemsHandler.class)) {
-                assertThatThrownBy(() -> executeAction(action))
+                assertThatThrownBy(() -> executeAction(action, form))
                         .isInstanceOf(SecurityException.class)
                         .hasMessage("missing required sec object (_admin)");
                 handler.verifyNoInteractions();
@@ -849,7 +850,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
         void shouldOpenReport_whenGetHasNoMethod() throws Exception {
             getMockRequest().setMethod("GET");
 
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, form)).isEqualTo(PageSupport.SUCCESS);
             assertThat(getMockResponse().getStatus()).isEqualTo(200);
         }
     }
@@ -864,7 +865,7 @@ class DxresearchReportControllerTest extends CarlosWebTestBase {
     void shouldSeedEmptyResultList_whenNoMethodIsRequested() throws Exception {
         setSessionAttribute("radiovaluestatus", "patientRegistedAll");
 
-        executeAction(action);
+        executeAction(action, form);
 
         assertThat(getMockRequest().getSession().getAttribute("listview")).isNull();
         Object listview = getMockRequest().getAttribute("listview");

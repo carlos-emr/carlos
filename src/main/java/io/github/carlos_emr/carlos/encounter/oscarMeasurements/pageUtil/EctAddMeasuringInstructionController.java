@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -56,6 +55,7 @@ import io.github.carlos_emr.carlos.messenger.util.MsgStringQuote;
 
 
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -81,7 +81,8 @@ public class EctAddMeasuringInstructionController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages pageMessages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctAddMeasuringInstructionForm form,
+            PageMessages pageMessages)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
@@ -95,9 +96,9 @@ public class EctAddMeasuringInstructionController extends PageSupport {
             String requestId = "";
             List messages = new LinkedList();
 
-            String typeDisplayName = this.getTypeDisplayName();
-            String measuringInstrc = this.getMeasuringInstrc();
-            String validation = this.getValidation();
+            String typeDisplayName = form.getTypeDisplayName();
+            String measuringInstrc = form.getMeasuringInstrc();
+            String validation = form.getValidation();
 
             if (typeDisplayName == null || typeDisplayName.isEmpty() || measuringInstrc == null || measuringInstrc.isEmpty()) {
                 pageMessages.addError("errors.invalid", "Display name and measuring instruction are required");
@@ -169,37 +170,4 @@ public class EctAddMeasuringInstructionController extends PageSupport {
         }
 
     }
-
-    @FormField
-    String typeDisplayName;
-    @FormField
-    String measuringInstrc;
-    @FormField
-    String validation;
-
-    public String getTypeDisplayName() {
-        return this.typeDisplayName;
-    }
-
-    public void setTypeDisplayName(String typeDisplayName) {
-        this.typeDisplayName = typeDisplayName;
-    }
-
-    public String getMeasuringInstrc() {
-        return this.measuringInstrc;
-    }
-
-    public void setMeasuringInstrc(String measuringInstrc) {
-        this.measuringInstrc = measuringInstrc;
-    }
-
-    public String getValidation() {
-        return this.validation;
-    }
-
-    public void setValidation(String validation) {
-        this.validation = validation;
-    }
-
-
 }

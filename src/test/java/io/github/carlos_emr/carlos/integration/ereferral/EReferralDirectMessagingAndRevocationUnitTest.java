@@ -74,11 +74,16 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirect
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
 import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueForm;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -2424,8 +2429,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao,
                 new SdcQuestionnaireService());
-        action.setServiceRequestId(srId);
-        return show(action, "/ereferral/viewDetail");
+        ViewEReferralDetailForm form = new ViewEReferralDetailForm();
+        form.setServiceRequestId(srId);
+        return show(action, form, "/ereferral/viewDetail");
     }
 
     private MockHttpServletRequest showWorkqueue() throws Exception {
@@ -2437,7 +2443,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(securityInfoManager.readOnlySnapshot(any(), any())).thenReturn(access);
         return show(new ViewEReferralWorkqueueController(
                 securityInfoManager, onAvailability, providerOf(requestDao), providerOf(communicationDao),
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), registered(CaseManagementManager.class)), "/ereferral/viewWorkqueue");
+                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), registered(CaseManagementManager.class)), new ViewEReferralWorkqueueForm(),
+                "/ereferral/viewWorkqueue");
     }
 
     private void convert(String srId) throws Exception {
@@ -2445,23 +2452,24 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
         var action = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, providerOf(requestDao),
                 providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService.class), fixedClock)), registered(CaseManagementManager.class));
-        action.setServiceRequestId(srId);
-        assertThat(run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"))).isEqualTo("none");
+        ConvertEConsultToReferralForm form = new ConvertEConsultToReferralForm();
+        form.setServiceRequestId(srId);
+        assertThat(run(action, form, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"))).isEqualTo("none");
     }
 
-    private MockHttpServletRequest show(PageSupport action, String path) throws Exception {
+    private MockHttpServletRequest show(PageSupport action, Object form, String path) throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
-        assertThat(run(action, request)).isEqualTo("success");
+        assertThat(run(action, form, request)).isEqualTo("success");
         return request;
     }
 
-    private static String run(PageSupport action, MockHttpServletRequest request) throws Exception {
+    private static String run(PageSupport action, Object form, MockHttpServletRequest request) throws Exception {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        return PageRequests.call(action, "execute", request, new MockHttpServletResponse());
+        return PageRequests.call(action, "execute", request, new MockHttpServletResponse(), form);
     }
 
     private static String jsp(String name) throws Exception {
@@ -2772,9 +2780,10 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         configDao.findSingleton().orElseThrow().setPccgEndpointUrl(PARTNER_ADDRESS);
         var action = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, providerOf(requestDao),
                 providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService.class), fixedClock)), registered(CaseManagementManager.class));
-        action.setServiceRequestId(srId);
+        ConvertEConsultToReferralForm form = new ConvertEConsultToReferralForm();
+        form.setServiceRequestId(srId);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"), response);
+        run(action, form, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"), response);
         return response;
     }
 
@@ -2797,7 +2806,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         return sent.getValue();
     }
 
-    private String run(PageSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
+    private String run(PageSupport action, Object form, MockHttpServletRequest request,
+                       MockHttpServletResponse response)
             throws Exception {
         for (String privilege : List.of("r", "w")) {
             when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq(privilege),
@@ -2808,7 +2818,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        return PageRequests.call(action, "execute", request, response);
+        return PageRequests.call(action, "execute", request, response, form);
     }
 
     private static String readPage(String name) throws Exception {
@@ -3048,11 +3058,14 @@ class EReferralDirectMessagingAndRevocationUnitTest {
             throws Exception {
         var packet = newController(PrintEReferralPacketController.class, securityInfoManager, onAvailability, requestDao, qrDao,
                 new SdcQuestionnaireService(), new EReferralPdfComposer(), consultations, communicationDao, mock(DemographicDao.class));
-        packet.setServiceRequestId(srId);
+        PrintEReferralPacketForm form = new PrintEReferralPacketForm();
+        form.setServiceRequestId(srId);
         var summary = newController(EReferralPdfDownloadController.class, onAvailability, requestDao, qrDao,
                 new SdcQuestionnaireService(), new EReferralPdfComposer(), securityInfoManager, consultations, communicationDao, mock(DemographicDao.class));
-        summary.setServiceRequestId(srId);
-        return List.of(readDetailPage(srId, consultations, directory), readPdf(packet), readPdf(summary));
+        EReferralPdfDownloadForm summaryForm = new EReferralPdfDownloadForm();
+        summaryForm.setServiceRequestId(srId);
+        return List.of(readDetailPage(srId, consultations, directory), readPdf(packet, form),
+                readPdf(summary, summaryForm));
     }
 
     private String readDetailPage(String srId, ConsultationRequestDao consultations, Path directory)
@@ -3061,9 +3074,10 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
                 mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao,
                 new SdcQuestionnaireService(), consultations);
-        action.setServiceRequestId(srId);
+        ViewEReferralDetailForm form = new ViewEReferralDetailForm();
+        form.setServiceRequestId(srId);
         MockHttpServletRequest shown = new MockHttpServletRequest("GET", "/ereferral/viewDetail");
-        assertThat(run(action, shown, new MockHttpServletResponse())).isEqualTo("success");
+        assertThat(run(action, form, shown, new MockHttpServletResponse())).isEqualTo("success");
         String page = "/WEB-INF/jsp/integration/ereferral/detail.jsp";
         try (var server = JspRenderServer.builder(directory).jsp(page).start()) {
             return server.render(page, request -> shown.getAttributeNames().asIterator()
@@ -3072,9 +3086,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         }
     }
 
-    private String readPdf(PageSupport action) throws Exception {
+    private String readPdf(PageSupport action, Object form) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, new MockHttpServletRequest("GET", "/ereferral/printPacket"), response);
+        run(action, form, new MockHttpServletRequest("GET", "/ereferral/printPacket"), response);
         StringBuilder text = new StringBuilder();
         try (PdfReader pdf = new PdfReader(response.getContentAsByteArray())) {
             for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
@@ -3483,9 +3497,10 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
         var closedAction = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, providerOf(requestDao),
                 providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService.class), fixedClock)), registered(CaseManagementManager.class));
-        closedAction.setServiceRequestId(srId);
+        ConvertEConsultToReferralForm form = new ConvertEConsultToReferralForm();
+        form.setServiceRequestId(srId);
         org.assertj.core.api.Assertions.assertThatThrownBy(
-                        () -> run(closedAction, new MockHttpServletRequest("POST", "/ereferral/convertToReferral")))
+                        () -> run(closedAction, form, new MockHttpServletRequest("POST", "/ereferral/convertToReferral")))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic/_con)");
 
@@ -3508,8 +3523,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         factory.addAdvice(transaction);
         var okAction = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, providerOf(requestDao),
                 providerOf((EReferralWorkflowService) factory.getProxy()), registered(CaseManagementManager.class));
-        okAction.setServiceRequestId(srId);
-        assertThat(run(okAction, new MockHttpServletRequest("POST", "/ereferral/convertToReferral")))
+        ConvertEConsultToReferralForm okActionForm = new ConvertEConsultToReferralForm();
+        okActionForm.setServiceRequestId(srId);
+        assertThat(run(okAction, okActionForm, new MockHttpServletRequest("POST", "/ereferral/convertToReferral")))
                 .isEqualTo("none");
         var order = org.mockito.Mockito.inOrder(txManager, requestDao, messageLogDao);
         order.verify(txManager).getTransaction(any());

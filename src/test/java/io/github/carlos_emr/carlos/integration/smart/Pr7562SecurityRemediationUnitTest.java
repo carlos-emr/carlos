@@ -65,6 +65,7 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultForm;
 import io.github.carlos_emr.carlos.integration.ereferral.analytics.CwmAnalyticsContributorService;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
@@ -90,12 +91,20 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutbou
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageForm;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueForm;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4ResourcePolicy;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestEndpointDispatcher;
 import io.github.carlos_emr.carlos.integration.fhir.r4.FhirR4RestService;
@@ -122,6 +131,7 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationS
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
 import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController;
+import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsForm;
 import io.github.carlos_emr.carlos.integration.smart.web.ViewSmartClientsController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -598,9 +608,10 @@ class Pr7562SecurityRemediationUnitTest {
                 null, sec, audit, FIXED_CLOCK);
         service.setRevocationCollaborator(revCollab);
         RevokeSmartGrantsController action = new RevokeSmartGrantsController(sec, providerOf(service));
-        action.setScope("client");
-        action.setTargetClientId(CLIENT_ID);
-        action.execute(revokeReq, revokeResp);
+        RevokeSmartGrantsForm form = new RevokeSmartGrantsForm();
+        form.setScope("client");
+        form.setTargetClientId(CLIENT_ID);
+        action.execute(revokeReq, revokeResp, form);
         assertThat(revokeResp.getStatus()).isEqualTo(303);
         verify(audit).recordSuccess("999998", null, "ADMIN_SMART_CLIENT_REVOKE", "ADMIN", CLIENT_ID, null, null);
     }
@@ -831,8 +842,9 @@ class Pr7562SecurityRemediationUnitTest {
                 ViewEReferralWorkqueueController action = new ViewEReferralWorkqueueController(sec, onAvail, providerOf(reqDao),
                         providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class)),
                         org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), registered(CaseManagementManager.class));
-                action.setDemographicNo(badDemo);
-                action.execute(req, resp);
+                ViewEReferralWorkqueueForm form = new ViewEReferralWorkqueueForm();
+                form.setDemographicNo(badDemo);
+                action.execute(req, resp, form);
             }
             assertThat(resp.getStatus()).as("bad demographicNo '%s' must return 400", badDemo).isEqualTo(400);
         }
@@ -860,7 +872,7 @@ class Pr7562SecurityRemediationUnitTest {
                 ViewEReferralWorkqueueController action = new ViewEReferralWorkqueueController(sec, onAvail, providerOf(reqDao),
                         providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class)),
                         org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), cmMgr);
-                action.execute(req, resp);
+                action.execute(req, resp, new ViewEReferralWorkqueueForm());
             }
             @SuppressWarnings("unchecked")
             List<EReferralRequest> visible = (List<EReferralRequest>) req.getAttribute("ereferralRequests");
@@ -883,8 +895,9 @@ class Pr7562SecurityRemediationUnitTest {
                 EReferralPdfDownloadController pdfAction = newController(EReferralPdfDownloadController.class,
                         onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
                         new SdcQuestionnaireService(), mock(EReferralPdfComposer.class), conOnlySec, cmMgr);
-                pdfAction.setServiceRequestId("FAKE-sr-2");
-                pdfAction.execute(pdfReq, pdfResp);
+                EReferralPdfDownloadForm pdfActionForm = new EReferralPdfDownloadForm();
+                pdfActionForm.setServiceRequestId("FAKE-sr-2");
+                pdfAction.execute(pdfReq, pdfResp, pdfActionForm);
             }).isInstanceOf(SecurityException.class);
 
             MockHttpServletRequest printReq = new MockHttpServletRequest("GET", "/carlos/ereferral/print");
@@ -894,8 +907,9 @@ class Pr7562SecurityRemediationUnitTest {
                 PrintEReferralPacketController printAction = newController(PrintEReferralPacketController.class,
                         conOnlySec, onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
                         new SdcQuestionnaireService(), mock(EReferralPdfComposer.class), cmMgr);
-                printAction.setServiceRequestId("FAKE-sr-2");
-                printAction.execute(printReq, printResp);
+                PrintEReferralPacketForm printActionForm = new PrintEReferralPacketForm();
+                printActionForm.setServiceRequestId("FAKE-sr-2");
+                printAction.execute(printReq, printResp, printActionForm);
             }).isInstanceOf(SecurityException.class);
         });
 
@@ -912,8 +926,9 @@ class Pr7562SecurityRemediationUnitTest {
                     assertThatThrownBy(() -> {
                         RevokeEReferralRequestController a = new RevokeEReferralRequestController(
                                 sec, onAvail, providerOf(reqDao), providerOf(mock(EReferralRevocationService.class)), registered(CaseManagementManager.class));
-                        a.setServiceRequestId("FAKE-sr-rev");
-                        a.execute(req, resp);
+                        RevokeEReferralRequestForm aForm = new RevokeEReferralRequestForm();
+                        aForm.setServiceRequestId("FAKE-sr-rev");
+                        a.execute(req, resp, aForm);
                     }).isInstanceOf(SecurityException.class);
                 },
                 () -> {
@@ -923,9 +938,10 @@ class Pr7562SecurityRemediationUnitTest {
                         SendEReferralMessageController a = newController(SendEReferralMessageController.class,
                                 sec, onAvail, mock(EReferralConfigDao.class), reqDao,
                                 mock(EReferralCommunicationDao.class), mock(EReferralMessageLogDao.class), FIXED_CLOCK);
-                        a.setServiceRequestId("FAKE-sr-rev");
-                        a.setMessageText("FAKE follow-up");
-                        a.execute(req, resp);
+                        SendEReferralMessageForm aForm2 = new SendEReferralMessageForm();
+                        aForm2.setServiceRequestId("FAKE-sr-rev");
+                        aForm2.setMessageText("FAKE follow-up");
+                        a.execute(req, resp, aForm2);
                     }).isInstanceOf(SecurityException.class);
                 },
                 () -> {
@@ -936,8 +952,9 @@ class Pr7562SecurityRemediationUnitTest {
                                 providerOf(reqDao),
                                 providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class)),
                                 providerOf(mock(SmartAuditService.class)), providerOf(mock(EReferralWorkflowService.class)), registered(CaseManagementManager.class));
-                        a.setServiceRequestId("FAKE-sr-rev");
-                        a.execute(req, resp);
+                        ReconcileEReferralCorrectionForm aForm22 = new ReconcileEReferralCorrectionForm();
+                        aForm22.setServiceRequestId("FAKE-sr-rev");
+                        a.execute(req, resp, aForm22);
                     }).isInstanceOf(SecurityException.class);
                 },
                 () -> {
@@ -946,8 +963,9 @@ class Pr7562SecurityRemediationUnitTest {
                     assertThatThrownBy(() -> {
                         ConvertEConsultToReferralController a = new ConvertEConsultToReferralController(
                                 sec, onAvail, providerOf(reqDao), providerOf(mock(EReferralWorkflowService.class)), registered(CaseManagementManager.class));
-                        a.setServiceRequestId("FAKE-sr-rev");
-                        a.execute(req, resp);
+                        ConvertEConsultToReferralForm aForm222 = new ConvertEConsultToReferralForm();
+                        aForm222.setServiceRequestId("FAKE-sr-rev");
+                        a.execute(req, resp, aForm222);
                     }).isInstanceOf(SecurityException.class);
                 });
         for (Runnable mutatorCheck : mutatorChecks) {
@@ -965,8 +983,9 @@ class Pr7562SecurityRemediationUnitTest {
         {
             RevokeEReferralRequestController a = new RevokeEReferralRequestController(
                     sec, onAvail, providerOf(reqDao), providerOf(revSvc), everyPatient);
-            a.setServiceRequestId("FAKE-sr-rev");
-            a.execute(revConflictReq, revConflictResp);
+            RevokeEReferralRequestForm aForm2222 = new RevokeEReferralRequestForm();
+            aForm2222.setServiceRequestId("FAKE-sr-rev");
+            a.execute(revConflictReq, revConflictResp, aForm2222);
         }
         assertThat(revConflictResp.getStatus()).isEqualTo(303);
         assertThat(revConflictResp.getHeader("Location")).endsWith("/ereferral/viewDetail?serviceRequestId=FAKE-sr-rev");
@@ -1428,10 +1447,11 @@ class Pr7562SecurityRemediationUnitTest {
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
                     mock(EReferralConfigDao.class),
                     new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService(), cm);
+            ViewEReferralDetailForm form = new ViewEReferralDetailForm();
             when(cm.isClientInProgramDomain("999998", "1001")).thenReturn(true);
-            detAction.setServiceRequestId("FAKE-sr-map");
-            assertThat(detAction.getServiceRequestId()).isEqualTo("FAKE-sr-map");
-            assertThat(detAction.execute(detReq, detResp)).isEqualTo("success");
+            form.setServiceRequestId("FAKE-sr-map");
+            assertThat(form.getServiceRequestId()).isEqualTo("FAKE-sr-map");
+            assertThat(detAction.execute(detReq, detResp, form)).isEqualTo("success");
         }
         assertThat(detReq.getAttribute("ereferralCanWrite")).isEqualTo(Boolean.TRUE);
 
@@ -1444,8 +1464,9 @@ class Pr7562SecurityRemediationUnitTest {
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
                     mock(EReferralConfigDao.class),
                     new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService(), cm);
-            detAction.setServiceRequestId("FAKE-sr-map");
-            detAction.execute(detReq, new MockHttpServletResponse());
+            ViewEReferralDetailForm detActionForm = new ViewEReferralDetailForm();
+            detActionForm.setServiceRequestId("FAKE-sr-map");
+            detAction.execute(detReq, new MockHttpServletResponse(), detActionForm);
         }).isInstanceOf(SecurityException.class);
 
         // EConsultController CAISI denial and non-positive demographicNo 400.
@@ -1456,15 +1477,17 @@ class Pr7562SecurityRemediationUnitTest {
         {
             var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
                     detailSec, launchServiceMock, cm, onAvail);
-            ecAction.setDemographicNo("0");
-            ecAction.execute(ecReq, ecBadResp);
+            EConsultForm ecActionForm = new EConsultForm();
+            ecActionForm.setDemographicNo("0");
+            ecAction.execute(ecReq, ecBadResp, ecActionForm);
         }
         assertThat(ecBadResp.getStatus()).isEqualTo(400);
         assertThatThrownBy(() -> {
             var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
                     detailSec, launchServiceMock, cm, onAvail);
-            ecAction.setDemographicNo("1001");
-            ecAction.execute(ecReq, new MockHttpServletResponse());
+            EConsultForm ecActionForm2 = new EConsultForm();
+            ecActionForm2.setDemographicNo("1001");
+            ecAction.execute(ecReq, new MockHttpServletResponse(), ecActionForm2);
         }).isInstanceOf(SecurityException.class);
 
         // SendEReferralMessageController with entered-in-error returns 409 and honors setTransactionManager/setCaseManagementManager.
@@ -1479,9 +1502,10 @@ class Pr7562SecurityRemediationUnitTest {
         var sendAction = newController(SendEReferralMessageController.class,
                 detailSec, onAvail, mock(EReferralConfigDao.class), refReqDao,
                 mock(EReferralCommunicationDao.class), mock(EReferralMessageLogDao.class), FIXED_CLOCK, mock(PlatformTransactionManager.class), cm);
-        sendAction.setServiceRequestId("FAKE-sr-err");
-        sendAction.setMessageText("FAKE note");
-        sendAction.execute(sendErrReq, sendErrResp);
+        SendEReferralMessageForm sendActionForm = new SendEReferralMessageForm();
+        sendActionForm.setServiceRequestId("FAKE-sr-err");
+        sendActionForm.setMessageText("FAKE note");
+        sendAction.execute(sendErrReq, sendErrResp, sendActionForm);
         assertThat(sendErrResp.getStatus()).isEqualTo(409);
 
         // 4. SmartAuthorizationService pending-consent invalidation helpers (populated + empty) & optional setters.
@@ -1723,8 +1747,9 @@ class Pr7562SecurityRemediationUnitTest {
             {
                 var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
                         erefOnlySec, launchServiceMock, onAvail);
-                ecAction.setDemographicNo(badDemo);
-                ecAction.execute(ecGetReq, ecNanResp);
+                EConsultForm ecActionForm22 = new EConsultForm();
+                ecActionForm22.setDemographicNo(badDemo);
+                ecAction.execute(ecGetReq, ecNanResp, ecActionForm22);
             }
             assertThat(ecNanResp.getStatus()).isEqualTo(400);
         }
@@ -1738,8 +1763,9 @@ class Pr7562SecurityRemediationUnitTest {
         {
             var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
                     erefOnlySec, launchServiceMock, cm, onAvail, mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
-            ecAction.setDemographicNo("1001");
-            assertThat(ecAction.execute(ecRootReq, ecRootResp)).isEqualTo("chooseOrganisation");
+            EConsultForm ecActionForm222 = new EConsultForm();
+            ecActionForm222.setDemographicNo("1001");
+            assertThat(ecAction.execute(ecRootReq, ecRootResp, ecActionForm222)).isEqualTo("chooseOrganisation");
         }
         assertThat(ecRootResp.getRedirectedUrl()).isNull();
         when(launchServiceMock.prepareLaunch(any(), eq(staff), any())).thenReturn(
@@ -1751,8 +1777,9 @@ class Pr7562SecurityRemediationUnitTest {
         {
             var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
                     erefOnlySec, launchServiceMock, cm, onAvail, mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
-            ecAction.setDemographicNo("1001");
-            assertThat(ecAction.execute(ecSuReq, new MockHttpServletResponse())).isEqualTo("stepUp");
+            EConsultForm ecActionForm2222 = new EConsultForm();
+            ecActionForm2222.setDemographicNo("1001");
+            assertThat(ecAction.execute(ecSuReq, new MockHttpServletResponse(), ecActionForm2222)).isEqualTo("stepUp");
         }
 
         // Successful launch audit shares the launch transaction. Denials are written separately.

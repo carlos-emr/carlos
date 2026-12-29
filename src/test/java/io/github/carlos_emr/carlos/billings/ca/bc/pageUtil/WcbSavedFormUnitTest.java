@@ -72,6 +72,8 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private BillingmasterDAO billingmasterDao;
+    /** The form of the controller that was made last. */
+    private WcbFormForm form;
 
     @BeforeEach
     void wire() {
@@ -90,8 +92,9 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
 
     private WcbFormController postedForm() {
         WcbFormController action = newController(WcbFormController.class);
-        action.setDemographic_no("42");
-        action.setW_duration("1");
+        form = new WcbFormForm();
+        form.setDemographic_no("42");
+        form.setW_duration("1");
         return action;
     }
 
@@ -101,7 +104,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("wcbFormId", "7");
         request.setParameter("saveAndClose", "Save and Close");
 
-        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
@@ -119,7 +122,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
         }
         request.setParameter("saveAndClose", "Save and Close");
 
-        assertThat(postedForm().execute(request, response)).isEqualTo("saveAndClose");
+        assertThat(postedForm().execute(request, response, form)).isEqualTo("saveAndClose");
 
         verify(billingmasterDao).save(any(WCB.class));
     }
@@ -132,7 +135,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(billingmasterDao).save(any(WCB.class));
 
-        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/viewformwcb?demographic_no=42&formId=55");
     }

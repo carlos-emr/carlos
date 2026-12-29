@@ -44,6 +44,7 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     private List<String> deletedDocNos;
     private List<String> documentOperations;
     private TestDocumentDeleteController action;
+    private final DocumentDeleteForm form = new DocumentDeleteForm();
 
     static class TestDocumentDeleteController extends DocumentDeleteController {
         TestDocumentDeleteController() {
@@ -101,8 +102,8 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenPrivilegeMissing() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
             .thenReturn(false);
-        action.setDelDocumentNo("42");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        form.setDelDocumentNo("42");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
             .isInstanceOf(SecurityException.class)
             .hasMessageContaining("_edoc w");
         assertThat(deletedDocNos).isEmpty();
@@ -113,8 +114,8 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     @DisplayName("should return methodNotAllowed on every non-POST verb")
     void shouldReturnMethodNotAllowed_onNonPost(String verb) throws Exception {
         mockRequest.setMethod(verb);
-        action.setDelDocumentNo("42");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("methodNotAllowed");
+        form.setDelDocumentNo("42");
+        assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("methodNotAllowed");
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(deletedDocNos).isEmpty();
     }
@@ -122,8 +123,8 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject non-numeric delDocumentNo with 400")
     void shouldReject_whenDocNoNotNumeric() throws Exception {
-        action.setDelDocumentNo("abc; DROP TABLE");
-        action.execute(mockRequest, mockResponse);
+        form.setDelDocumentNo("abc; DROP TABLE");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(deletedDocNos).isEmpty();
     }
@@ -131,11 +132,11 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should delete and redirect to report view by default")
     void shouldDeleteAndRedirectToReport_byDefault() throws Exception {
-        action.setDelDocumentNo("42");
-        action.setFunction("demographic");
-        action.setFunctionid("1001");
-        action.setViewstatus("active");
-        action.execute(mockRequest, mockResponse);
+        form.setDelDocumentNo("42");
+        form.setFunction("demographic");
+        form.setFunctionid("1001");
+        form.setViewstatus("active");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(deletedDocNos).containsExactly("42");
         assertThat(documentOperations).containsExactly("authorize 42", "delete 42");
         assertThat(mockResponse.getRedirectedUrl())
@@ -148,10 +149,10 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should redirect to browser view when source=browser")
     void shouldRedirectToBrowser_whenSourceBrowser() throws Exception {
-        action.setDelDocumentNo("42");
-        action.setSource("browser");
-        action.setCategorykey("Private Documents");
-        action.execute(mockRequest, mockResponse);
+        form.setDelDocumentNo("42");
+        form.setSource("browser");
+        form.setCategorykey("Private Documents");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(mockResponse.getRedirectedUrl())
             .contains("/documentManager/ViewDocumentBrowser")
             .contains("categorykey=");
@@ -160,15 +161,15 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should preserve all seven redirect params")
     void shouldPreserveAllParams_onRedirect() throws Exception {
-        action.setDelDocumentNo("42");
-        action.setFunction("demographic");
-        action.setFunctionid("1001");
-        action.setDoctype("lab");
-        action.setCurUser("provA");
-        action.setView("all");
-        action.setViewstatus("active");
-        action.setCategorykey("Private");
-        action.execute(mockRequest, mockResponse);
+        form.setDelDocumentNo("42");
+        form.setFunction("demographic");
+        form.setFunctionid("1001");
+        form.setDoctype("lab");
+        form.setCurUser("provA");
+        form.setView("all");
+        form.setViewstatus("active");
+        form.setCategorykey("Private");
+        action.execute(mockRequest, mockResponse, form);
         String url = mockResponse.getRedirectedUrl();
         assertThat(url)
             .contains("function=demographic")
@@ -186,24 +187,24 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
         // documentReport.jsp's submitDocAction() already posts scheduleNav=1; the redirect back
         // has to carry it or the report re-renders without the navigation header tabs.
         mockRequest.addParameter("scheduleNav", "1");
-        action.setDelDocumentNo("42");
-        action.execute(mockRequest, mockResponse);
+        form.setDelDocumentNo("42");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(mockResponse.getRedirectedUrl()).contains("scheduleNav=1");
     }
 
     @Test
     @DisplayName("should omit scheduleNav from the redirect outside the schedule shell")
     void shouldOmitScheduleNav_whenNotInScheduleShell() throws Exception {
-        action.setDelDocumentNo("42");
-        action.execute(mockRequest, mockResponse);
+        form.setDelDocumentNo("42");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(mockResponse.getRedirectedUrl()).doesNotContain("scheduleNav");
     }
 
     @Test
     @DisplayName("should redirect without deleting when delDocumentNo is empty")
     void shouldRedirectWithoutDeleting_whenEmpty() throws Exception {
-        action.setDelDocumentNo("");
-        action.execute(mockRequest, mockResponse);
+        form.setDelDocumentNo("");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(deletedDocNos).isEmpty();
         assertThat(mockResponse.getStatus()).isNotEqualTo(400);
         assertThat(mockResponse.getRedirectedUrl()).contains("ViewDocumentReport");
@@ -211,10 +212,10 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseDelete_whenStoredDocumentAccessIsDenied() {
-        action.setDelDocumentNo("42");
+        form.setDelDocumentNo("42");
         action.denyDocumentAccess = true;
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form)).isInstanceOf(SecurityException.class);
         assertThat(documentOperations).containsExactly("authorize 42");
         assertThat(deletedDocNos).isEmpty();
         assertThat(mockResponse.getRedirectedUrl()).isNull();
@@ -222,20 +223,20 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldClosePopup_afterAuthorizedDelete() throws Exception {
-        action.setSource("popup");
-        action.setDelDocumentNo("42");
+        form.setSource("popup");
+        form.setDelDocumentNo("42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("closePopup");
+        assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("closePopup");
         assertThat(documentOperations).containsExactly("authorize 42", "delete 42");
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
 
     @Test
     void shouldClosePopup_withoutCheckingOrDeletingAnEmptySelection() throws Exception {
-        action.setSource("popup");
-        action.setDelDocumentNo("");
+        form.setSource("popup");
+        form.setDelDocumentNo("");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("closePopup");
+        assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("closePopup");
         assertThat(documentOperations).isEmpty();
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }

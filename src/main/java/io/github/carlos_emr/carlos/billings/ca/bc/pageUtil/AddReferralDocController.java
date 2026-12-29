@@ -38,7 +38,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
@@ -50,6 +49,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
  * @author Jay Gallagher
  */
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -63,7 +63,7 @@ public class AddReferralDocController extends PageSupport {
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingManageReferralDoc.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/BC/billingAddReferralDoc.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AddReferralDocForm form) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -76,7 +76,7 @@ public class AddReferralDocController extends PageSupport {
         String id = request.getParameter("id");
         Billingreferral row = id == null ? new Billingreferral() : billingReferralDao.getById(Integer.parseInt(id));
         if (row == null) return SUCCESS;
-        List<Billingreferral> holders = billingReferralDao.getBillingreferral(referral_no);
+        List<Billingreferral> holders = billingReferralDao.getBillingreferral(form.getReferral_no());
         if (holders != null && (id == null || holders.stream()
                 .anyMatch(holder -> !row.getBillingreferralNo().equals(holder.getBillingreferralNo())))) {
             request.setAttribute("Error", "Billing # already in use");
@@ -91,15 +91,15 @@ public class AddReferralDocController extends PageSupport {
         var checked = phones.check();
         if (checked.refused()) return phones.refuse(checked, response);
         phones.save(checked, () -> {
-            row.setReferralNo(referral_no);
-            row.setLastName(last_name);
-            row.setFirstName(first_name);
-            row.setAddress1(address1);
-            row.setAddress2(address2);
-            row.setCity(city);
-            row.setProvince(province);
-            row.setPostal(postal);
-            row.setSpecialty(specialty);
+            row.setReferralNo(form.getReferral_no());
+            row.setLastName(form.getLast_name());
+            row.setFirstName(form.getFirst_name());
+            row.setAddress1(form.getAddress1());
+            row.setAddress2(form.getAddress2());
+            row.setCity(form.getCity());
+            row.setProvince(form.getProvince());
+            row.setPostal(form.getPostal());
+            row.setSpecialty(form.getSpecialty());
             if (id == null) row.setCountry("Canada");
             billingReferralDao.updateBillingreferral(row);
         }, row::getBillingreferralNo);
@@ -109,226 +109,5 @@ public class AddReferralDocController extends PageSupport {
     public AddReferralDocController(SecurityInfoManager securityInfoManager, BillingreferralDao billingReferralDao) {
         this.securityInfoManager = securityInfoManager;
         this.billingReferralDao = billingReferralDao;
-    }
-    @FormField
-    String referral_no;
-    @FormField
-    String last_name;
-
-    @FormField
-    String first_name;
-    @FormField
-    String specialty;
-    @FormField
-    String address1;
-    @FormField
-    String address2;
-    @FormField
-    String city;
-    @FormField
-    String province;
-    @FormField
-    String postal;
-    @FormField
-    String phone;
-    @FormField
-    String fax;
-
-    /**
-     * Getter for property referral_no.
-     *
-     * @return Value of property referral_no.
-     */
-    public String getReferral_no() {
-        return referral_no;
-    }
-
-    /**
-     * Setter for property referral_no.
-     *
-     * @param referral_no New value of property referral_no.
-     */
-    public void setReferral_no(String referral_no) {
-        this.referral_no = referral_no;
-    }
-
-    /**
-     * Getter for property last_name.
-     *
-     * @return Value of property last_name.
-     */
-    public String getLast_name() {
-        return last_name;
-    }
-
-    /**
-     * Setter for property last_name.
-     *
-     * @param last_name New value of property last_name.
-     */
-    public void setLast_name(String last_name) {
-        this.last_name = last_name;
-    }
-
-    /**
-     * Getter for property first_name.
-     *
-     * @return Value of property first_name.
-     */
-    public String getFirst_name() {
-        return first_name;
-    }
-
-    /**
-     * Setter for property first_name.
-     *
-     * @param first_name New value of property first_name.
-     */
-    public void setFirst_name(String first_name) {
-        this.first_name = first_name;
-    }
-
-    /**
-     * Getter for property specialty.
-     *
-     * @return Value of property specialty.
-     */
-    public String getSpecialty() {
-        return specialty;
-    }
-
-    /**
-     * Setter for property specialty.
-     *
-     * @param specialty New value of property specialty.
-     */
-    public void setSpecialty(String specialty) {
-        this.specialty = specialty;
-    }
-
-    /**
-     * Getter for property address1.
-     *
-     * @return Value of property address1.
-     */
-    public String getAddress1() {
-        return address1;
-    }
-
-    /**
-     * Setter for property address1.
-     *
-     * @param address1 New value of property address1.
-     */
-    public void setAddress1(String address1) {
-        this.address1 = address1;
-    }
-
-    /**
-     * Getter for property address2.
-     *
-     * @return Value of property address2.
-     */
-    public String getAddress2() {
-        return address2;
-    }
-
-    /**
-     * Setter for property address2.
-     *
-     * @param address2 New value of property address2.
-     */
-    public void setAddress2(String address2) {
-        this.address2 = address2;
-    }
-
-    /**
-     * Getter for property city.
-     *
-     * @return Value of property city.
-     */
-    public String getCity() {
-        return city;
-    }
-
-    /**
-     * Setter for property city.
-     *
-     * @param city New value of property city.
-     */
-    public void setCity(String city) {
-        this.city = city;
-    }
-
-    /**
-     * Getter for property province.
-     *
-     * @return Value of property province.
-     */
-    public String getProvince() {
-        return province;
-    }
-
-    /**
-     * Setter for property province.
-     *
-     * @param province New value of property province.
-     */
-    public void setProvince(String province) {
-        this.province = province;
-    }
-
-    /**
-     * Getter for property postal.
-     *
-     * @return Value of property postal.
-     */
-    public String getPostal() {
-        return postal;
-    }
-
-    /**
-     * Setter for property postal.
-     *
-     * @param postal New value of property postal.
-     */
-    public void setPostal(String postal) {
-        this.postal = postal;
-    }
-
-    /**
-     * Getter for property phone.
-     *
-     * @return Value of property phone.
-     */
-    public String getPhone() {
-        return phone;
-    }
-
-    /**
-     * Setter for property phone.
-     *
-     * @param phone New value of property phone.
-     */
-    public void setPhone(String phone) {
-        this.phone = phone;
-    }
-
-    /**
-     * Getter for property fax.
-     *
-     * @return Value of property fax.
-     */
-    public String getFax() {
-        return fax;
-    }
-
-    /**
-     * Setter for property fax.
-     *
-     * @param fax New value of property fax.
-     */
-    public void setFax(String fax) {
-        this.fax = fax;
     }
 }

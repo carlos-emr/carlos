@@ -61,6 +61,7 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
     private MessageListDao mockMessageListDao;
 
     private MsgDisplayMessagesController action;
+    private final MsgDisplayMessagesForm form = new MsgDisplayMessagesForm();
 
     private static final String TEST_PROVIDER = "999998";
 
@@ -95,8 +96,8 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         mockRequest.setMethod("GET");
         allowPrivilege("_msg", "r");
         addRequestParameter(button, "");
-        action.setMessageNo(new String[]{"100"});
-        executeAction(action);
+        form.setMessageNo(new String[]{"100"});
+        executeAction(action, form);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         org.mockito.Mockito.verifyNoInteractions(mockMessageListDao);
@@ -110,7 +111,7 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         setSessionAttribute(loggedInInfoKey, null);
 
         // When/Then
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("No valid session");
     }
@@ -124,7 +125,7 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         denyPrivilege("_msg", "r");
 
         // When/Then
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_msg");
     }
@@ -137,10 +138,10 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         denyPrivilege("_msg", "w");
         mockRequest.setMethod("POST");
         addRequestParameter("btnDelete", "true");
-        action.setMessageNo(new String[]{"100"});
+        form.setMessageNo(new String[]{"100"});
 
         // When/Then
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("write");
     }
@@ -153,10 +154,10 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         denyPrivilege("_msg", "w");
         mockRequest.setMethod("POST");
         addRequestParameter("btnRead", "true");
-        action.setMessageNo(new String[]{"100"});
+        form.setMessageNo(new String[]{"100"});
 
         // When/Then
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("write");
     }
@@ -169,10 +170,10 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         denyPrivilege("_msg", "w");
         mockRequest.setMethod("POST");
         addRequestParameter("btnUnread", "true");
-        action.setMessageNo(new String[]{"100"});
+        form.setMessageNo(new String[]{"100"});
 
         // When/Then
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("write");
     }
@@ -184,7 +185,7 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         allowPrivilege("_msg", "r");
 
         // When
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         // Then
         assertThat(result).isEqualTo("success");
@@ -202,14 +203,14 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         allowPrivilege("_msg", "w");
         mockRequest.setMethod("POST");
         addRequestParameter("btnDelete", "true");
-        action.setMessageNo(new String[]{"100"});
+        form.setMessageNo(new String[]{"100"});
 
         MessageList mockMsg = mock(MessageList.class);
         when(mockMessageListDao.findByProviderNoAndMessageNo(TEST_PROVIDER, 100L))
                 .thenReturn(List.of(mockMsg));
 
         // When
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         // Then
         assertThat(result).isEqualTo("success");
@@ -225,14 +226,14 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         allowPrivilege("_msg", "w");
         mockRequest.setMethod("POST");
         addRequestParameter("btnRead", "true");
-        action.setMessageNo(new String[]{"100"});
+        form.setMessageNo(new String[]{"100"});
 
         MessageList mockMsg = mock(MessageList.class);
         when(mockMessageListDao.findByProviderNoAndMessageNo(TEST_PROVIDER, 100L))
                 .thenReturn(List.of(mockMsg));
 
         // When
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         // Then
         assertThat(result).isEqualTo("success");
@@ -248,14 +249,14 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         allowPrivilege("_msg", "w");
         mockRequest.setMethod("POST");
         addRequestParameter("btnUnread", "true");
-        action.setMessageNo(new String[]{"100"});
+        form.setMessageNo(new String[]{"100"});
 
         MessageList mockMsg = mock(MessageList.class);
         when(mockMessageListDao.findByProviderNoAndMessageNo(TEST_PROVIDER, 100L))
                 .thenReturn(List.of(mockMsg));
 
         // When
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         // Then
         assertThat(result).isEqualTo("success");
@@ -270,7 +271,7 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         allowPrivilege("_msg", "r");
 
         // When
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         // Then
         assertThat(result).isEqualTo("success");

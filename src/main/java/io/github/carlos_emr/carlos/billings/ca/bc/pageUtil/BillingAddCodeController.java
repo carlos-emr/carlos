@@ -39,12 +39,12 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -64,7 +64,8 @@ public final class BillingAddCodeController extends PageSupport {
     @Outcome(name = "normalCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddCode.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
     @Outcome(name = "privateCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingAddCodeForm form,
+            PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -77,36 +78,36 @@ public final class BillingAddCodeController extends PageSupport {
             return "Logout";
         }
 
-        String pCode = code;
+        String pCode = form.getCode();
         String returnMessage = null;
         boolean added = true;
 
-        if (whereTo != null && whereTo.equals("private")) {
-            code = "A" + code;
+        if (form.getWhereTo() != null && form.getWhereTo().equals("private")) {
+            form.setCode("A" + form.getCode());
         }
 
         BillingCodeData bcd = new BillingCodeData();
-        List list = bcd.findBillingCodesByCode(code, 1);
+        List list = bcd.findBillingCodesByCode(form.getCode(), 1);
 
-        value = StringUtils.trimToEmpty(value);
-        if (!BillingCodeData.isPrice(value)) {
+        form.setValue(StringUtils.trimToEmpty(form.getValue()));
+        if (!BillingCodeData.isPrice(form.getValue())) {
             added = false;
             returnMessage = messages.text("billing.bc.fee.invalidPrice");
         } else if (list.size() == 0) {
-            bcd.addBillingCode(code, desc, value);
+            bcd.addBillingCode(form.getCode(), form.getDesc(), form.getValue());
             returnMessage = "Code Added Successfully";
         } else {
             added = false;
             returnMessage = "Code Already in use";
             request.setAttribute("code", pCode);
-            request.setAttribute("desc", desc);
-            request.setAttribute("value", value);
+            request.setAttribute("desc", form.getDesc());
+            request.setAttribute("value", form.getValue());
 
         }
 
         request.setAttribute("returnMessage", returnMessage);
         String retval;
-        if (whereTo == null || whereTo.equals("")) {
+        if (form.getWhereTo() == null || form.getWhereTo().equals("")) {
             if (added) {
                 retval = SUCCESS;
                 MiscUtils.getLogger().debug("success");
@@ -125,105 +126,5 @@ public final class BillingAddCodeController extends PageSupport {
         }
 
         return retval;
-    }
-    @FormField
-    String codeId;
-    @FormField
-    String code;
-    @FormField
-    String desc;
-    @FormField
-    String value;
-    @FormField
-    String whereTo;
-
-    /**
-     * Getter for property codeId.
-     *
-     * @return Value of property codeId.
-     */
-    public String getCodeId() {
-        return codeId;
-    }
-
-    /**
-     * Setter for property codeId.
-     *
-     * @param codeId New value of property codeId.
-     */
-    public void setCodeId(String codeId) {
-        this.codeId = codeId;
-    }
-
-    /**
-     * Getter for property code.
-     *
-     * @return Value of property code.
-     */
-    public String getCode() {
-        return code;
-    }
-
-    /**
-     * Setter for property code.
-     *
-     * @param code New value of property code.
-     */
-    public void setCode(String code) {
-        this.code = code;
-    }
-
-    /**
-     * Getter for property desc.
-     *
-     * @return Value of property desc.
-     */
-    public String getDesc() {
-        return desc;
-    }
-
-    /**
-     * Setter for property desc.
-     *
-     * @param desc New value of property desc.
-     */
-    public void setDesc(String desc) {
-        this.desc = desc;
-    }
-
-    /**
-     * Getter for property value.
-     *
-     * @return Value of property value.
-     */
-    public String getValue() {
-        return value;
-    }
-
-    /**
-     * Setter for property value.
-     *
-     * @param value New value of property value.
-     */
-    public void setValue(String value) {
-        this.value = value;
-    }
-
-    /**
-     * Getter for property whereTo.
-     *
-     * @return Value of property whereTo.
-     */
-    public String getWhereTo() {
-        return whereTo;
-    }
-
-    /**
-     * Setter for property whereTo.
-     *
-     * @param whereTo New value of property whereTo.
-     */
-    public void setWhereTo(String whereTo) {
-        this.whereTo = whereTo;
     }
 }

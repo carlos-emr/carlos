@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -51,6 +50,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -119,7 +119,8 @@ public class AppointmentTypeController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "redirect", redirect = "/appointment/appointmentTypeAction")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AppointmentTypeForm form,
+            Model model, PageMessages messages)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)
@@ -152,7 +153,7 @@ public class AppointmentTypeController extends PageSupport {
             messages.addError("appointment.type.number.error");
         }
         if (!messages.errors().isEmpty()) {
-            return failure(request, model);
+            return failure(request, form, model);
         }
 
         if (sOper != null) {
@@ -161,50 +162,50 @@ public class AppointmentTypeController extends PageSupport {
             if (EDIT.equals(sOper)) {
                 AppointmentType dbBean = appDao.find(typeNo);
                 if (dbBean != null) {
-                    this.setId(dbBean.getId());
-                    this.setName(dbBean.getName());
-                    this.setDuration(Integer.toString(dbBean.getDuration()));
-                    this.setLocation(normalize(dbBean.getLocation()));
-                    this.setNotes(dbBean.getNotes());
-                    this.setReason(dbBean.getReason());
-                    this.setResources(dbBean.getResources());
+                    form.setId(dbBean.getId());
+                    form.setName(dbBean.getName());
+                    form.setDuration(Integer.toString(dbBean.getDuration()));
+                    form.setLocation(normalize(dbBean.getLocation()));
+                    form.setNotes(dbBean.getNotes());
+                    form.setReason(dbBean.getReason());
+                    form.setResources(dbBean.getResources());
                 } else {
                     messages.addError("appointment.type.notfound.error");
-                    return failure(request, model);
+                    return failure(request, form, model);
                 }
             } else if (SAVE.equals(sOper)) {
                 AppointmentType existing = typeNo > 0 ? appDao.find(typeNo) : null;
                 if (typeNo > 0 && existing == null) {
                     messages.addError("appointment.type.notfound.error");
-                    return failure(request, model);
+                    return failure(request, form, model);
                 }
 
                 // The record is loaded before validation so the multisite location check can
                 // grandfather the value already stored on it: sites get renamed and deactivated,
                 // and an edit to an unrelated field must not be blocked by a location the user
                 // never touched.
-                Integer parsedDuration = validateSave(messages, existing == null ? null : existing.getLocation());
+                Integer parsedDuration = validateSave(form, messages, existing == null ? null : existing.getLocation());
                 if (parsedDuration != null) {
                     // Canonical form for any re-render: padding this accepted ("  0030 ") comes
                     // back as "30", so the field shows what would be saved and the input's
                     // pattern needs to admit only canonical values. Must happen before the error
                     // check below, since a failure on another field is what re-renders the form.
-                    duration = Integer.toString(parsedDuration);
+                    form.setDuration(Integer.toString(parsedDuration));
                 }
                 // A null duration always arrives with an action error today, but populateBean takes
                 // an int and would unbox it. Pair the two conditions rather than leaning on that
                 // coupling, so adding an error-free early return to validateSave cannot turn this
                 // into a null dereference.
                 if (!messages.errors().isEmpty() || parsedDuration == null) {
-                    return failure(request, model);
+                    return failure(request, form, model);
                 }
 
                 if (existing == null) {
                     AppointmentType bean = new AppointmentType();
-                    populateBean(bean, parsedDuration);
+                    populateBean(form, bean, parsedDuration);
                     appDao.persist(bean);
                 } else {
-                    populateBean(existing, parsedDuration);
+                    populateBean(form, existing, parsedDuration);
                     appDao.merge(existing);
                 }
                 // Redirect rather than render: a refresh on the save response would otherwise
@@ -221,7 +222,7 @@ public class AppointmentTypeController extends PageSupport {
                 } catch (Exception e) {
                     MiscUtils.getLogger().error("Could not delete appointment type {}", typeNo, e);
                     messages.addError("appointment.type.delete.error");
-                    return failure(request, model);
+                    return failure(request, form, model);
                 }
 
                 // remove(id) returns false for an already-deleted record instead of throwing, so a
@@ -229,18 +230,18 @@ public class AppointmentTypeController extends PageSupport {
                 // that never happened.
                 if (!removed) {
                     messages.addError("appointment.type.notfound.error");
-                    return failure(request, model);
+                    return failure(request, form, model);
                 }
                 setFlashMessage(request, "appointment.type.deleted.message");
                 return "redirect";
             } else {
                 messages.addError("appointment.type.oper.error");
-                return failure(request, model);
+                return failure(request, form, model);
             }
         }
 
         populateLocations(request);
-        showForm(model);
+        showForm(form, model);
 
         return SUCCESS;
     }
@@ -257,21 +258,21 @@ public class AppointmentTypeController extends PageSupport {
         }
     }
 
-    private String failure(HttpServletRequest request, Model model) {
+    private String failure(HttpServletRequest request, AppointmentTypeForm form, Model model) {
         populateLocations(request);
-        showForm(model);
+        showForm(form, model);
         return "failure";
     }
 
     /** What the form shows: the record that was loaded, or the values as they were sent. */
-    private void showForm(Model model) {
-        model.addAttribute("id", id);
-        model.addAttribute("name", name);
-        model.addAttribute("duration", duration);
-        model.addAttribute("location", location);
-        model.addAttribute("notes", notes);
-        model.addAttribute("reason", reason);
-        model.addAttribute("resources", resources);
+    private void showForm(AppointmentTypeForm form, Model model) {
+        model.addAttribute("id", form.getId());
+        model.addAttribute("name", form.getName());
+        model.addAttribute("duration", form.getDuration());
+        model.addAttribute("location", form.getLocation());
+        model.addAttribute("notes", form.getNotes());
+        model.addAttribute("reason", form.getReason());
+        model.addAttribute("resources", form.getResources());
     }
 
     private void populateLocations(HttpServletRequest request) {
@@ -323,17 +324,17 @@ public class AppointmentTypeController extends PageSupport {
      *         must consult {@link #hasActionErrors()} rather than this value alone, since a
      *         failure on another field still yields a parsed duration
      */
-    private Integer validateSave(PageMessages messages, String storedLocation) {
-        if (name == null || name.trim().isEmpty() || name.trim().length() > NAME_MAX_LENGTH) {
+    private Integer validateSave(AppointmentTypeForm form, PageMessages messages, String storedLocation) {
+        if (form.getName() == null || form.getName().trim().isEmpty() || form.getName().trim().length() > NAME_MAX_LENGTH) {
             messages.addError("appointment.type.name.error");
         }
-        validateLength(messages, normalize(reason), TEXT_MAX_LENGTH, "appointment.type.reason.length.error");
-        validateLength(messages, normalize(notes), TEXT_MAX_LENGTH, "appointment.type.notes.length.error");
-        validateLength(messages, normalize(location), LOCATION_MAX_LENGTH, "appointment.type.location.length.error");
-        validateLength(messages, normalize(resources), RESOURCES_MAX_LENGTH, "appointment.type.resources.length.error");
-        validateMultisiteLocation(messages, storedLocation);
+        validateLength(messages, normalize(form.getReason()), TEXT_MAX_LENGTH, "appointment.type.reason.length.error");
+        validateLength(messages, normalize(form.getNotes()), TEXT_MAX_LENGTH, "appointment.type.notes.length.error");
+        validateLength(messages, normalize(form.getLocation()), LOCATION_MAX_LENGTH, "appointment.type.location.length.error");
+        validateLength(messages, normalize(form.getResources()), RESOURCES_MAX_LENGTH, "appointment.type.resources.length.error");
+        validateMultisiteLocation(form, messages, storedLocation);
 
-        String normalizedDuration = normalize(duration);
+        String normalizedDuration = normalize(form.getDuration());
         if (normalizedDuration == null || normalizedDuration.isEmpty()
                 || !normalizedDuration.matches("\\d+")) {
             messages.addError(DURATION_ERROR);
@@ -358,7 +359,7 @@ public class AppointmentTypeController extends PageSupport {
         }
     }
 
-    private void validateMultisiteLocation(PageMessages messages, String storedLocation) {
+    private void validateMultisiteLocation(AppointmentTypeForm form, PageMessages messages, String storedLocation) {
         if (!isMultisitesEnabled()) {
             return;
         }
@@ -366,7 +367,7 @@ public class AppointmentTypeController extends PageSupport {
         // Location stays optional under multisite: the list page submits an empty value for the
         // "Select Location" placeholder, and requiring a site would make the form unsubmittable
         // for clinics that do not tag appointment types by site.
-        String normalizedLocation = normalize(location);
+        String normalizedLocation = normalize(form.getLocation());
         if (normalizedLocation == null || normalizedLocation.isEmpty()) {
             return;
         }
@@ -396,13 +397,13 @@ public class AppointmentTypeController extends PageSupport {
         return activeSites;
     }
 
-    private void populateBean(AppointmentType bean, int parsedDuration) {
-        bean.setName(normalize(name));
+    private void populateBean(AppointmentTypeForm form, AppointmentType bean, int parsedDuration) {
+        bean.setName(normalize(form.getName()));
         bean.setDuration(parsedDuration);
-        bean.setLocation(normalize(location));
-        bean.setNotes(normalize(notes));
-        bean.setReason(normalize(reason));
-        bean.setResources(normalize(resources));
+        bean.setLocation(normalize(form.getLocation()));
+        bean.setNotes(normalize(form.getNotes()));
+        bean.setReason(normalize(form.getReason()));
+        bean.setResources(normalize(form.getResources()));
     }
 
     private String normalize(String value) {
@@ -412,76 +413,4 @@ public class AppointmentTypeController extends PageSupport {
     protected boolean isMultisitesEnabled() {
         return IsPropertiesOn.isMultisitesEnable();
     }
-
-    @FormField
-    private Integer id;
-    @FormField
-    private String name;
-    @FormField
-    private String notes;
-    @FormField
-    private String reason;
-    @FormField
-    private String location;
-    @FormField
-    private String resources;
-    @FormField
-    private String duration;
-
-    public Integer getId() {
-        return id;
-    }
-
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getNotes() {
-        return notes;
-    }
-
-    public void setNotes(String notes) {
-        this.notes = notes;
-    }
-
-    public String getReason() {
-        return reason;
-    }
-
-    public void setReason(String reason) {
-        this.reason = reason;
-    }
-
-    public String getLocation() {
-        return location;
-    }
-
-    public void setLocation(String location) {
-        this.location = location;
-    }
-
-    public String getResources() {
-        return resources;
-    }
-
-    public void setResources(String resources) {
-        this.resources = resources;
-    }
-
-    public String getDuration() {
-        return duration;
-    }
-
-    public void setDuration(String duration) {
-        this.duration = duration;
-    }
-
 }

@@ -42,6 +42,7 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private TestDocumentRefileController action;
+    private final DocumentRefileForm form = new DocumentRefileForm();
 
     /** Subclass that overrides the EDocUtil.refileDocument seam. */
     static class TestDocumentRefileController extends DocumentRefileController {
@@ -95,26 +96,26 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenPrivilegeMissing() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("w"), isNull()))
             .thenReturn(false);
-        action.setRefileDocumentNo("42");
-        action.setQueueId("1");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        form.setRefileDocumentNo("42");
+        form.setQueueId("1");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     @DisplayName("should return methodNotAllowed on GET")
     void shouldReturnMethodNotAllowed_onGet() throws Exception {
         mockRequest.setMethod("GET");
-        action.setRefileDocumentNo("42");
-        action.setQueueId("1");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("methodNotAllowed");
+        form.setRefileDocumentNo("42");
+        form.setQueueId("1");
+        assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("methodNotAllowed");
     }
 
     @Test
     @DisplayName("should reject non-numeric params with 400")
     void shouldReject_whenNonNumeric() throws Exception {
-        action.setRefileDocumentNo("abc");
-        action.setQueueId("1");
-        action.execute(mockRequest, mockResponse);
+        form.setRefileDocumentNo("abc");
+        form.setQueueId("1");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.refileCalls).isEmpty();
     }
@@ -125,9 +126,9 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
         // Simulate an IOException whose message contains PHI-adjacent data.
         action.throwOnRefile = new RuntimeException("Cannot refile document #42 Patient X-ray results ...");
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provA");
-        action.setRefileDocumentNo("42");
-        action.setQueueId("1");
-        action.execute(mockRequest, mockResponse);
+        form.setRefileDocumentNo("42");
+        form.setQueueId("1");
+        action.execute(mockRequest, mockResponse, form);
         String url = mockResponse.getRedirectedUrl();
         assertThat(url)
             .contains("/documentManager/ViewDocumentBrowser")
@@ -140,18 +141,18 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
     @DisplayName("should propagate SecurityException (never swallow auth failures)")
     void shouldPropagate_whenRefileThrowsSecurityException() {
         action.throwOnRefile = new SecurityException("nope");
-        action.setRefileDocumentNo("42");
-        action.setQueueId("1");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        form.setRefileDocumentNo("42");
+        form.setQueueId("1");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
             .isInstanceOf(SecurityException.class);
     }
 
     @Test
     @DisplayName("should reject when queueId is missing")
     void shouldReject_whenQueueIdMissing() throws Exception {
-        action.setRefileDocumentNo("42");
-        action.setQueueId(null);
-        action.execute(mockRequest, mockResponse);
+        form.setRefileDocumentNo("42");
+        form.setQueueId(null);
+        action.execute(mockRequest, mockResponse, form);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.refileCalls).isEmpty();
     }
@@ -159,10 +160,10 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refile and redirect to browser on success")
     void shouldRefileAndRedirect_onSuccess() throws Exception {
-        action.setRefileDocumentNo("42");
-        action.setQueueId("1");
-        action.setCategorykey("Inbox");
-        action.execute(mockRequest, mockResponse);
+        form.setRefileDocumentNo("42");
+        form.setQueueId("1");
+        form.setCategorykey("Inbox");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(action.refileCalls).hasSize(1);
         assertThat(action.refileCalls.get(0)).containsExactly("42", "1");
         assertThat(mockResponse.getRedirectedUrl())
@@ -171,19 +172,19 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
     }
     @Test
     void shouldRejectDeniedDestinationBeforeRefiling() {
-        action.setRefileDocumentNo("42");
-        action.setQueueId("2");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        form.setRefileDocumentNo("42");
+        form.setQueueId("2");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form)).isInstanceOf(SecurityException.class);
         assertThat(action.refileCalls).isEmpty();
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
 
     @Test
     void shouldAllowAuthorizedNamedDestination() throws Exception {
-        action.setRefileDocumentNo("42");
-        action.setQueueId("2");
+        form.setRefileDocumentNo("42");
+        form.setQueueId("2");
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_queue.2", "r", (String) null)).thenReturn(true);
-        action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse, form);
         assertThat(action.refileCalls).singleElement().satisfies(call -> assertThat(call).containsExactly("42", "2"));
     }
 
@@ -195,9 +196,9 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
         source.setQueueId(2);
         source.setStatus("A");
         when(links.getQueueFromDocument(42)).thenReturn(List.of(source));
-        action.setRefileDocumentNo("42");
-        action.setQueueId("1");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        form.setRefileDocumentNo("42");
+        form.setQueueId("1");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form)).isInstanceOf(SecurityException.class);
         assertThat(action.refileCalls).isEmpty();
     }
 
@@ -213,9 +214,9 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
         active.setStatus("A");
         when(links.getQueueFromDocument(42)).thenReturn(List.of(historic, active));
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_queue.3", "r", (String) null)).thenReturn(true);
-        action.setRefileDocumentNo("42");
-        action.setQueueId("1");
-        action.execute(mockRequest, mockResponse);
+        form.setRefileDocumentNo("42");
+        form.setQueueId("1");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(action.refileCalls).hasSize(1);
         verify(mockSecurityInfoManager, never()).hasPrivilege(mockLoggedInInfo, "_queue.2", "r", (String) null);
     }
@@ -227,9 +228,9 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
         var source = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
         source.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", 100, 42));
         when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(source));
-        action.setRefileDocumentNo("42");
-        action.setQueueId("1");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        form.setRefileDocumentNo("42");
+        form.setQueueId("1");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form)).isInstanceOf(SecurityException.class);
         assertThat(action.refileCalls).isEmpty();
     }
 

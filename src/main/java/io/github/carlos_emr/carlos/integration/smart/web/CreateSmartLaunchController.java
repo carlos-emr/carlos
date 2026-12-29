@@ -26,8 +26,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
@@ -40,6 +40,8 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -55,22 +57,10 @@ public class CreateSmartLaunchController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final ObjectProvider<SmartEhrLaunchService> launchService;
-    @FormField
-    private int demographicNo;
-    @FormField
-    private String clientId;
 
     public CreateSmartLaunchController(SecurityInfoManager securityInfoManager, ObjectProvider<SmartEhrLaunchService> launchService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.launchService = Objects.requireNonNull(launchService, "launchService");
-    }
-
-    public void setDemographicNo(int demographicNo) {
-        this.demographicNo = demographicNo;
-    }
-
-    public void setClientId(String clientId) {
-        this.clientId = clientId;
     }
 
     @RequestMapping(path = "/smart/launch", method = {RequestMethod.GET, RequestMethod.POST})
@@ -78,7 +68,11 @@ public class CreateSmartLaunchController extends PageSupport {
     @SuppressFBWarnings(
             value = "SERVLET_QUERY_STRING",
             justification = "Strictly checks for presence of any query string only to reject the request with 403; never parses or trusts query parameters")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CreateSmartLaunchForm form, BindingResult problems, PageMessages messages) throws IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
         if (!"POST".equals(request.getMethod())) {
@@ -95,15 +89,15 @@ public class CreateSmartLaunchController extends PageSupport {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
-        if (demographicNo <= 0 || (clientId != null && clientId.isBlank())) {
+        if (form.getDemographicNo() <= 0 || (form.getClientId() != null && form.getClientId().isBlank())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", String.valueOf(demographicNo))) {
+        if (!securityInfoManager.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", String.valueOf(form.getDemographicNo()))) {
             throw new SecurityException("missing required sec object (" + SmartPrivileges.DEMOGRAPHIC + ")");
         }
         try {
-            var launch = launchService.getObject().createEhrLaunch(staff, demographicNo, null, null, null, null, clientId);
+            var launch = launchService.getObject().createEhrLaunch(staff, form.getDemographicNo(), null, null, null, null, form.getClientId());
             String issuer = launch.fhirBaseUrl();
             if (issuer == null || issuer.isBlank()) {
                 response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);

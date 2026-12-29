@@ -234,10 +234,10 @@ abstract class DemographicExportExecuteUnitTestBase extends DemographicExportAct
         });
         // Built again: the base class built it before the mocks above were registered.
         action = newController(DemographicExportController.class);
-        action.setTemplate(String.valueOf(DemographicExportController.CMS4));
-        action.setPatientSet(PATIENT_SET);
-        action.setProviderNo("-1");
-        action.setPgpReady("No");
+        form.setTemplate(String.valueOf(DemographicExportController.CMS4));
+        form.setPatientSet(PATIENT_SET);
+        form.setProviderNo("-1");
+        form.setPgpReady("No");
     }
 
     @AfterEach

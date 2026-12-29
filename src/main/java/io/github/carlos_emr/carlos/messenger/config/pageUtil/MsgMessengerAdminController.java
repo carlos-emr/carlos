@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.messenger.config.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.GroupsDao;
 import io.github.carlos_emr.carlos.commn.model.Groups;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
@@ -53,6 +52,7 @@ import java.util.Map;
 import java.util.ResourceBundle;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -120,7 +120,7 @@ public class MsgMessengerAdminController extends PageSupport {
     @RequestMapping(path = "/messenger", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgMessengerAdminForm form) throws java.io.IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");
 
@@ -159,9 +159,9 @@ public class MsgMessengerAdminController extends PageSupport {
         } else if ("create".equals(method)) {
             return create(request, response);
         } else if ("delete".equals(method)) {
-            return delete(request, response);
+            return delete(request, response, form);
         } else if ("update".equals(method)) {
-            return update(request, response);
+            return update(request, response, form);
         }
         return fetch(request);
     }
@@ -386,8 +386,8 @@ public class MsgMessengerAdminController extends PageSupport {
      */
     @Deprecated
     @SuppressWarnings("unused")
-    public String delete(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
-        Integer groupId = parseGroupId(grpNo);
+    public String delete(HttpServletRequest request, HttpServletResponse response, MsgMessengerAdminForm form) throws java.io.IOException {
+        Integer groupId = parseGroupId(form.getGrpNo());
         if (groupId == null || groupId == 0) return writeMutationResult(response,
                 HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         Groups group = groupsDao.find(groupId);
@@ -423,21 +423,21 @@ public class MsgMessengerAdminController extends PageSupport {
      */
     @Deprecated
     @SuppressWarnings("unused")
-    public String update(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
+    public String update(HttpServletRequest request, HttpServletResponse response, MsgMessengerAdminForm form) throws java.io.IOException {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(info, "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", request.getLocale());
-        boolean updating = bundle.getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers").equals(update);
-        boolean deleting = bundle.getString("messenger.config.MessengerAdmin.btnDeleteThisGroup").equals(delete);
+        boolean updating = bundle.getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers").equals(form.getUpdate());
+        boolean deleting = bundle.getString("messenger.config.MessengerAdmin.btnDeleteThisGroup").equals(form.getDelete());
         if (updating == deleting) {
             return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
-        if (deleting) return delete(request, response);
-        Integer groupId = parseGroupId(grpNo);
-        String[] providers = getProviders();
-        if (grpNo == null || grpNo.isEmpty() || groupId == null || !validLegacyProviders(providers)) {
+        if (deleting) return delete(request, response, form);
+        Integer groupId = parseGroupId(form.getGrpNo());
+        String[] providers = form.getProviders();
+        if (form.getGrpNo() == null || form.getGrpNo().isEmpty() || groupId == null || !validLegacyProviders(providers)) {
             return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
         try {
@@ -446,7 +446,7 @@ public class MsgMessengerAdminController extends PageSupport {
             return writeMutationResult(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REASON);
         }
         new MsgAddressBookMaker().updateAddressBook();
-        request.setAttribute("groupNo", grpNo);
+        request.setAttribute("groupNo", form.getGrpNo());
         return SUCCESS;
     }
 
@@ -457,132 +457,4 @@ public class MsgMessengerAdminController extends PageSupport {
         }
         return true;
     }
-
-    /**
-     * The group number/ID being operated on (for legacy methods).
-     */
-    @FormField
-    String grpNo;
-    
-    /**
-     * Array of provider IDs selected for group membership (for legacy update method).
-     */
-    @FormField
-    String[] provider;
-    
-    /**
-     * Button value for update operation (compared against resource bundle).
-     */
-    @FormField
-    String update;
-    
-    /**
-     * Button value for delete operation (compared against resource bundle).
-     */
-    @FormField
-    String delete;
-
-
-    /**
-     * Gets the update button value for form submission comparison.
-     * 
-     * @return The update button value, or empty string if not set
-     */
-    public String getUpdate() {
-        if (this.update == null) {
-            this.update = new String();
-        }
-        return update;
-    }
-
-    /**
-     * Sets the update button value from form submission.
-     * 
-     * @param update The button value to set
-     */
-    public void setUpdate(String update) {
-        this.update = update;
-    }
-
-    /**
-     * Gets the delete button value for form submission comparison.
-     * 
-     * @return The delete button value, or empty string if not set
-     */
-    public String getDelete() {
-        if (this.delete == null) {
-            this.delete = new String();
-        }
-        return delete;
-    }
-
-    /**
-     * Sets the delete button value from form submission.
-     * 
-     * @param delete The button value to set
-     */
-    public void setDelete(String delete) {
-        this.delete = delete;
-    }
-
-    /**
-     * Gets the array of selected provider IDs.
-     * 
-     * @return The provider ID array
-     */
-    public String[] getProvider() {
-        return provider;
-    }
-
-    /**
-     * Sets the array of selected provider IDs.
-     * 
-     * @param provider The provider ID array to set
-     */
-    public void setProvider(String[] provider) {
-        this.provider = provider;
-    }
-
-    /**
-     * Gets the array of selected provider IDs with null safety.
-     * 
-     * @return The provider ID array, or empty array if not set
-     */
-    public String[] getProviders() {
-        if (this.provider == null) {
-            this.provider = new String[]{};
-        }
-        return this.provider;
-    }
-
-    /**
-     * Sets the array of selected provider IDs (alternate setter).
-     * 
-     * @param prov The provider ID array to set
-     */
-    public void setProviders(@FormField String[] prov) {
-        this.provider = prov;
-    }
-
-    /**
-     * Gets the group number/ID being operated on.
-     * 
-     * @return The group number, or empty string if not set
-     */
-    public String getGrpNo() {
-        if (this.grpNo == null) {
-            this.grpNo = new String();
-        }
-        return this.grpNo;
-    }
-
-    /**
-     * Sets the group number/ID to operate on.
-     * 
-     * @param grpNo The group number to set
-     */
-    public void setGrpNo(String grpNo) {
-        this.grpNo = grpNo;
-    }
-
 }

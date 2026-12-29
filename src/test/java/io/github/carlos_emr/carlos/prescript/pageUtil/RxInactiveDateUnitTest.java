@@ -41,7 +41,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
         Vector<Object> dates = new Vector<>();
         dates.add(java.sql.Date.valueOf("2018-07-24"));
         when(drugref.getInactiveDate("02245547")).thenReturn(dates);
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, new RxSearchDrugForm())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(result().get("checked").asBoolean()).isTrue();
         assertThat(result().get("inactiveDate").asText()).isEqualTo("2018-07-24");
@@ -53,7 +53,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
         String rowId = "</script><script>alert(1)</script>\n\"";
         mockRequest.setParameter("id", rowId);
         when(drugref.getInactiveDate("02245547")).thenReturn(new Vector<>());
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, new RxSearchDrugForm())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(mockResponse.getContentType()).isEqualTo("application/json");
         assertThat(result().get("checked").asBoolean()).isTrue();
@@ -64,7 +64,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
     @Test void shouldReturn503WithoutSensitiveDetails_whenRemoteLookupFails() throws Exception {
         RxSearchDrugController action = action();
         when(drugref.getInactiveDate("02245547")).thenThrow(new Exception("sensitive remote detail"));
-        action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse, new RxSearchDrugForm());
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         assertThat(result().get("checked").asBoolean()).isFalse();
         assertThat(mockResponse.getContentAsString()).doesNotContain("sensitive remote detail", "inactiveDate");
@@ -75,7 +75,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
         Vector<Object> dates = new Vector<>();
         dates.add("unexpected value");
         when(drugref.getInactiveDate("02245547")).thenReturn(dates);
-        action.execute(mockRequest, mockResponse);
+        action.execute(mockRequest, mockResponse, new RxSearchDrugForm());
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         assertThat(result().get("checked").asBoolean()).isFalse();
     }
@@ -83,7 +83,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
     @Test void shouldReturnForbiddenWithoutDrugrefCall_whenReadDenied() throws Exception {
         RxSearchDrugController action = action();
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, new RxSearchDrugForm())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(403);
         assertThat(mockResponse.getErrorMessage()).isEqualTo("missing required sec object (_rx)");
         verifyNoInteractions(drugref);

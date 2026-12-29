@@ -62,9 +62,10 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
-        action.setMessageNo(new String[]{"100"});
+        MsgDisplayDemographicMessagesForm form = new MsgDisplayDemographicMessagesForm();
+        form.setMessageNo(new String[]{"100"});
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -102,7 +103,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
         try (LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessagesController.class)) {
             MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
 
-            assertThat(action.execute(request, response)).isEqualTo("demoMsg");
+            assertThat(action.execute(request, response, new MsgDisplayDemographicMessagesForm())).isEqualTo("demoMsg");
 
             MsgSessionBean stored = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");
             assertThat(stored).isSameAs(draft);
@@ -129,7 +130,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
         try (LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessagesController.class)) {
             MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
 
-            assertThat(action.execute(request, response)).isEqualTo("none");
+            assertThat(action.execute(request, response, new MsgDisplayDemographicMessagesForm())).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(404);
 
             LogEvent event = capture.events().stream()
@@ -158,7 +159,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
 
         MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, new MsgDisplayDemographicMessagesForm())).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(providerManager);
     }
@@ -186,8 +187,9 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
             access.when(() -> MsgAttachmentAccess.find(login, 42)).thenReturn(message);
             org.mockito.Mockito.doThrow(new IllegalStateException()).when(mappings).remove(42, 123);
             var action = newController(MsgDisplayDemographicMessagesController.class);
-            action.setMessageNo(new String[]{"41", "42"});
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse())).isInstanceOf(IllegalStateException.class);
+            MsgDisplayDemographicMessagesForm form = new MsgDisplayDemographicMessagesForm();
+            form.setMessageNo(new String[]{"41", "42"});
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), form)).isInstanceOf(IllegalStateException.class);
             org.mockito.Mockito.verify(mappings).remove(41, 123);
             org.mockito.Mockito.verify(transactions).rollback(status);
             org.mockito.Mockito.verify(transactions, org.mockito.Mockito.never()).commit(any());
@@ -272,10 +274,11 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
             try (var access = mockStatic(MsgAttachmentAccess.class)) {
                 access.when(() -> MsgAttachmentAccess.canReadChart(login, "123")).thenReturn(true);
                 var action = newController(MsgDisplayDemographicMessagesController.class);
+                MsgDisplayDemographicMessagesForm form = new MsgDisplayDemographicMessagesForm();
                 if (selection != null) {
-                    action.setMessageNo(selection);
+                    form.setMessageNo(selection);
                 }
-                return action.execute(request, new MockHttpServletResponse());
+                return action.execute(request, new MockHttpServletResponse(), form);
             }
         }
     }

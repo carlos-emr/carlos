@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
@@ -48,6 +47,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -138,7 +138,7 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/DisplayDemographicMessages", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "demoMsg", view = "/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgDisplayDemographicMessagesForm form)
             throws IOException, ServletException {
 
         // Verify user has permission to read messages
@@ -163,7 +163,7 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
             return NONE;
         }
 
-        boolean unlink = messageNo != null && messageNo.length > 0;
+        boolean unlink = form.getMessageNo() != null && form.getMessageNo().length > 0;
         if (unlink && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -177,7 +177,7 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
                 throw new SecurityException("missing required sec object (_msg)");
             }
             // Validate the complete selection before changing any links.
-            for (String selectedMessage : messageNo) {
+            for (String selectedMessage : form.getMessageNo()) {
                 if (MsgAttachmentAccess.find(LoggedInInfo.getLoggedInInfoFromSession(request),
                         io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(selectedMessage)) == null) {
                     response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -186,7 +186,7 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
             }
             int patient = Integer.parseInt(demographicNo);
             new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
-                for (String message : messageNo) {
+                for (String message : form.getMessageNo()) {
                     msgDemoMapDao.remove(Integer.valueOf(message), patient);
                 }
             });
@@ -200,41 +200,5 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
         bean.setDemographic_no(demographicNo);
         request.getSession().setAttribute("msgSessionBean", bean);
         return "demoMsg";
-    }
-
-
-    /**
-     * Array of message IDs to be unlinked from the demographic.
-     * Populated from form submission when user selects messages to unlink.
-     */
-    @FormField
-    String[] messageNo;
-
-    /**
-     * Gets the array of message IDs selected for unlinking.
-     * 
-     * <p>This method ensures that a non-null array is always returned,
-     * initializing an empty array if messageNo is null to prevent
-     * NullPointerExceptions in calling code.</p>
-     *
-     * @return String[] array of message IDs to unlink, never null
-     */
-    public String[] getMessageNo() {
-        if (messageNo == null) {
-            messageNo = new String[]{};
-        }
-        return messageNo;
-    }
-
-    /**
-     * Sets the array of message IDs to be unlinked from the demographic.
-     * 
-     * <p>This method is called by the Struts framework when processing
-     * form submissions containing selected messages for unlinking.</p>
-     *
-     * @param mess String[] array of message IDs selected for unlinking
-     */
-    public void setMessageNo(String[] mess) {
-        this.messageNo = mess;
     }
 }

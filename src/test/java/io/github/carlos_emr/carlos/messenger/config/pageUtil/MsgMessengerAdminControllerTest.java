@@ -82,6 +82,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
     private GroupsDao mockGroupsDao;
 
     private MsgMessengerAdminController action;
+    private final MsgMessengerAdminForm form = new MsgMessengerAdminForm();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -103,7 +104,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998\nFORGED");
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("r"), any())).thenReturn(false);
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(MsgMessengerAdminController.class)) {
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form)).isInstanceOf(SecurityException.class);
             assertThat(logs.messages()).anySatisfy(message -> {
                 assertThat(message).contains("MsgMessengerAdmin denied", "FORGED");
                 assertThat(message).doesNotContain("\r", "\n", "\u2028");
@@ -120,7 +121,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         getMockRequest().setMethod("POST");
         addRequestParameter("method", method);
 
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
@@ -133,7 +134,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         getMockRequest().setMethod("GET");
         addRequestParameter("method", method);
 
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -145,7 +146,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
     void shouldDenyFetch_whenAdminReadMissing() {
         denyPrivilege("_admin", "r");
 
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
@@ -159,7 +160,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         when(mockGroupManager.getAllGroupsWithMembers(any())).thenReturn(groups);
         when(mockGroupManager.getAllLocalMessengerContactList(any())).thenReturn(contacts);
 
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(getMockRequest().getAttribute("groups")).isSameAs(groups);
@@ -177,7 +178,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
 
         when(mockGroupManager.addMemberIfAbsent(any(), any(), eq(7)))
                 .thenReturn(new MessengerGroupManager.AddMemberResult(1, true));
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(mockGroupManager).addMemberIfAbsent(any(), any(), eq(7));
@@ -197,7 +198,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         when(mockGroupManager.addMemberIfAbsent(any(), any(), eq(7)))
                 .thenReturn(new MessengerGroupManager.AddMemberResult(1, false));
 
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -215,7 +216,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         addRequestParameter("member", TEST_PROVIDER + "-0-1");
         addRequestParameter("group", groupId);
 
-        String result = executeAction(action);
+        String result = executeAction(action, form);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -231,7 +232,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         addRequestParameter("method", "add");
         addRequestParameter("member", member);
         addRequestParameter("group", "7");
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         assertThat(getMockResponse().getContentAsString()).contains("\"reason\":\"invalid\"");
         verifyNoInteractions(mockGroupManager);
@@ -246,7 +247,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         addRequestParameter("group", "7");
         when(mockGroupManager.addMemberIfAbsent(any(), any(), eq(7)))
                 .thenThrow(new MessengerGroupManager.UnknownGroupException());
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
     }
 
@@ -259,7 +260,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         addRequestParameter("group", "7");
         when(mockGroupManager.addMemberIfAbsent(any(), any(), eq(7)))
                 .thenReturn(new MessengerGroupManager.AddMemberResult(1, true));
-        executeAction(action);
+        executeAction(action, form);
         var contact = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.messenger.data.ContactIdentifier.class);
         verify(mockGroupManager).addMemberIfAbsent(any(), contact.capture(), eq(7));
         assertThat(contact.getValue().getContactId()).isEqualTo("123");
@@ -276,7 +277,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         addRequestParameter("method", "add");
         addRequestParameter("group", "7");
 
-        executeAction(action);
+        executeAction(action, form);
 
         assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockGroupManager);
@@ -293,7 +294,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         when(mockGroupManager.getAllGroupsWithMembers(any())).thenReturn(new HashMap<>());
         when(mockGroupManager.getAllLocalMessengerContactList(any())).thenReturn(List.of());
 
-        executeAction(action);
+        executeAction(action, form);
 
         verify(mockGroupManager).addGroup(any(), eq("Clinicians"), eq(0));
     }
@@ -307,7 +308,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         addRequestParameter("group", "7");
         when(mockGroupManager.removeGroup(any(), eq(7))).thenReturn(true);
 
-        executeAction(action);
+        executeAction(action, form);
 
         verify(mockGroupManager).removeGroup(any(), eq(7));
     }
@@ -324,10 +325,10 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         addRequestParameter("group", group);
         addRequestParameter("parentId", group);
         addRequestParameter("groupName", "Valid");
-        action.setGrpNo(group);
-        action.setUpdate(java.util.ResourceBundle.getBundle("oscarResources", getMockRequest().getLocale())
+        form.setGrpNo(group);
+        form.setUpdate(java.util.ResourceBundle.getBundle("oscarResources", getMockRequest().getLocale())
                 .getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers"));
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         verifyNoInteractions(mockGroupManager, mockGroupsDao);
     }
@@ -339,7 +340,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         getMockRequest().setMethod("POST");
         addRequestParameter("method", "remove");
         addRequestParameter("member", member);
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         verifyNoInteractions(mockGroupManager);
     }
@@ -349,12 +350,12 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         allowPrivilege("_admin", "w");
         getMockRequest().setMethod("POST");
         addRequestParameter("method", "update");
-        action.setGrpNo("7");
-        action.setUpdate(java.util.ResourceBundle.getBundle("oscarResources", getMockRequest().getLocale())
+        form.setGrpNo("7");
+        form.setUpdate(java.util.ResourceBundle.getBundle("oscarResources", getMockRequest().getLocale())
                 .getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers"));
         doThrow(new MessengerGroupManager.UnknownGroupException()).when(mockGroupManager)
                 .replaceGroupMembers(any(), eq(7), any());
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
     }
 
@@ -363,7 +364,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         allowPrivilege("_admin", "w");
         getMockRequest().setMethod("POST");
         addRequestParameter("method", "update");
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         verifyNoInteractions(mockGroupManager);
     }
@@ -373,11 +374,11 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         allowPrivilege("_admin", "w");
         getMockRequest().setMethod("POST");
         addRequestParameter("method", "update");
-        action.setGrpNo("7");
+        form.setGrpNo("7");
         var bundle = java.util.ResourceBundle.getBundle("oscarResources", getMockRequest().getLocale());
-        action.setUpdate(bundle.getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers"));
-        action.setDelete(bundle.getString("messenger.config.MessengerAdmin.btnDeleteThisGroup"));
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        form.setUpdate(bundle.getString("messenger.config.MessengerAdmin.btnUpdateGroupMembers"));
+        form.setDelete(bundle.getString("messenger.config.MessengerAdmin.btnDeleteThisGroup"));
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         verifyNoInteractions(mockGroupManager, mockGroupsDao);
     }
@@ -389,7 +390,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         addRequestParameter("method", "remove");
         addRequestParameter("group", "7");
         when(mockGroupManager.removeGroup(any(), eq(7))).thenThrow(new MessengerGroupManager.GroupHasChildrenException());
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(409);
         assertThat(getMockResponse().getContentAsString()).contains("\"reason\":\"children\"");
     }
@@ -400,10 +401,11 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         allowPrivilege("_admin", "w");
         getMockRequest().setMethod(method);
         var legacy = newController(MsgMessengerCreateGroupController.class);
-        legacy.setGroupName("Child");
-        legacy.setParentID("7");
-        legacy.setType2("1");
-        assertThat(legacy.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        MsgMessengerCreateGroupForm form = new MsgMessengerCreateGroupForm();
+        form.setGroupName("Child");
+        form.setParentID("7");
+        form.setType2("1");
+        assertThat(legacy.execute(mockRequest, mockResponse, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(405);
         verifyNoInteractions(mockGroupManager);
     }
@@ -414,15 +416,16 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         allowPrivilege("_admin", "w");
         getMockRequest().setMethod("POST");
         var legacy = newController(MsgMessengerCreateGroupController.class);
-        legacy.setGroupName("Child");
-        legacy.setParentID("7");
-        legacy.setType2(operation);
+        MsgMessengerCreateGroupForm form = new MsgMessengerCreateGroupForm();
+        form.setGroupName("Child");
+        form.setParentID("7");
+        form.setType2(operation);
         if ("1".equals(operation)) {
             when(mockGroupManager.addGroup(any(), any(), eq(7))).thenThrow(new MessengerGroupManager.UnknownGroupException());
         } else {
             doThrow(new MessengerGroupManager.UnknownGroupException()).when(mockGroupManager).renameGroup(any(), eq(7), any());
         }
-        assertThat(legacy.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(legacy.execute(mockRequest, mockResponse, form)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
     }
 }

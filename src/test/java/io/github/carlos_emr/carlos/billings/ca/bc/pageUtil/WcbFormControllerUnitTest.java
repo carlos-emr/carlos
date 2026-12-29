@@ -69,6 +69,8 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private BillingmasterDAO billingmasterDao;
     private OriginalFormTable originals;
+    /** The form of the controller that was made last. */
+    private WcbFormForm form;
 
     @BeforeEach
     void wire() {
@@ -88,9 +90,10 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
 
     private WcbFormController postedForm() {
         WcbFormController action = newController(WcbFormController.class);
-        action.setDemographic_no("42");
-        action.setW_duration("1");
-        action.setW_lname("FAKE-PW-saved");
+        form = new WcbFormForm();
+        form.setDemographic_no("42");
+        form.setW_duration("1");
+        form.setW_lname("FAKE-PW-saved");
         return action;
     }
 
@@ -100,7 +103,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutSaving_forMethodOtherThanPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -115,7 +118,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter(button, "FAKE");
         doThrow(new StaleFormRevisionException()).when(originals).requireWritable("wcb");
 
-        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.nativeForm.staleEditor");
@@ -129,7 +132,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldSaveTheForm_forPost() throws Exception {
         request.setMethod("POST");
 
-        assertThat(postedForm().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(postedForm().execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(saved.capture());
@@ -144,13 +147,13 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldStoreASpaceForEachLineBreak_inTheReportTexts() throws Exception {
         request.setMethod("POST");
         WcbFormController action = postedForm();
-        action.setW_clinicinfo("FAKE fracture seen.\r\nNo numbness.");
-        action.setW_problem("FAKE none.\r\nOld strain.");
-        action.setW_capreason("No lifting.\r\nNo bending.");
-        action.setW_diagnosis("FAKE sprain\r\nleft wrist");
-        action.setW_ftreatment("FAKE\r\nclinic");
+        form.setW_clinicinfo("FAKE fracture seen.\r\nNo numbness.");
+        form.setW_problem("FAKE none.\r\nOld strain.");
+        form.setW_capreason("No lifting.\r\nNo bending.");
+        form.setW_diagnosis("FAKE sprain\r\nleft wrist");
+        form.setW_ftreatment("FAKE\r\nclinic");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(saved.capture());
@@ -167,13 +170,13 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldStoreOneBlank_forEachLineBreak() throws Exception {
         request.setMethod("POST");
         WcbFormController action = postedForm();
-        action.setW_ftreatment("FAKE a\r\nb");
-        action.setW_problem("FAKE first line\r\nsecond line");
-        action.setW_diagnosis("FAKE c\nd");
-        action.setW_clinicinfo("FAKE one\r\n\r\ntwo");
-        action.setW_capreason("FAKE lifting\r\nbending");
+        form.setW_ftreatment("FAKE a\r\nb");
+        form.setW_problem("FAKE first line\r\nsecond line");
+        form.setW_diagnosis("FAKE c\nd");
+        form.setW_clinicinfo("FAKE one\r\n\r\ntwo");
+        form.setW_capreason("FAKE lifting\r\nbending");
 
-        action.execute(request, response);
+        action.execute(request, response, form);
 
         ArgumentCaptor<WCB> saved = ArgumentCaptor.forClass(WCB.class);
         verify(billingmasterDao).save(saved.capture());

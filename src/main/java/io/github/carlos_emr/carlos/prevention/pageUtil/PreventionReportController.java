@@ -50,7 +50,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -83,39 +83,39 @@ public class PreventionReportController extends PageSupport {
 
     @RequestMapping(path = "/prevention/PreventionReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/prevention/PreventionReporting.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute PreventionReportForm form) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
         }
 
-        if (patientSet == null) patientSet = request.getParameter("patientSet");
-        if (prevention == null) prevention = request.getParameter("prevention");
-        if (asofDate == null) asofDate = request.getParameter("asofDate");
+        if (form.getPatientSet() == null) form.setPatientSet(request.getParameter("patientSet"));
+        if (form.getPrevention() == null) form.setPrevention(request.getParameter("prevention"));
+        if (form.getAsofDate() == null) form.setAsofDate(request.getParameter("asofDate"));
 
         // This action is both the GET view for the Ontario prevention-report page and the
         // report runner. The initial navigation has no selections, and the form uses "-1"
         // for its two placeholder options. Do not send either case through the saved-query
         // loader, which requires a numeric database id and otherwise turns the page load into
         // the generic HTTP-200 "CARLOS Error: 0" response.
-        if (!hasValidPatientSet(patientSet) || prevention == null || "-1".equals(prevention)) {
+        if (!hasValidPatientSet(form.getPatientSet()) || form.getPrevention() == null || "-1".equals(form.getPrevention())) {
             return SUCCESS;
         }
 
-        PreventionReport report = PreventionReportFactory.getPreventionReport(prevention);
+        PreventionReport report = PreventionReportFactory.getPreventionReport(form.getPrevention());
         if (report == null) {
             return SUCCESS;
         }
 
-        Date asDate = UtilDateUtilities.getDateFromString(asofDate, "yyyy-MM-dd");
+        Date asDate = UtilDateUtilities.getDateFromString(form.getAsofDate(), "yyyy-MM-dd");
 
         RptDemographicReport2Form frm = new RptDemographicReport2Form();
-        frm.setSavedQuery(patientSet);
+        frm.setSavedQuery(form.getPatientSet());
         RptDemographicQueryLoader demoL = new RptDemographicQueryLoader();
         frm = demoL.queryLoader(frm);
         frm.addDemoIfNotPresent();
-        frm.setAsofDate(asofDate);
+        frm.setAsofDate(form.getAsofDate());
         RptDemographicQueryBuilder demoQ = new RptDemographicQueryBuilder();
         // Use the overload without asofRosterDate so results are based on the demographic query and
         // asofDate only. The overload that accepts an asofRosterDate may additionally apply a post-query
@@ -135,8 +135,8 @@ public class PreventionReportController extends PageSupport {
         }
         request.setAttribute("asDate", asDate);
 
-        if ("ChildImmunizations".equals(prevention)) {
-            request.setAttribute("ReportType", prevention);
+        if ("ChildImmunizations".equals(form.getPrevention())) {
+            request.setAttribute("ReportType", form.getPrevention());
         }
 
         Hashtable h;
@@ -186,11 +186,11 @@ public class PreventionReportController extends PageSupport {
         request.setAttribute("followUpType", h.get("followUpType"));
         request.setAttribute("BillCode", h.get("BillCode"));
 
-        request.setAttribute("prevType", prevention);
-        request.setAttribute("patientSet", patientSet);
-        request.setAttribute("prevention", prevention);
+        request.setAttribute("prevType", form.getPrevention());
+        request.setAttribute("patientSet", form.getPatientSet());
+        request.setAttribute("prevention", form.getPrevention());
 
-        log.debug("setting prevention type to {}", LogSafe.sanitize(prevention));
+        log.debug("setting prevention type to {}", LogSafe.sanitize(form.getPrevention()));
 
         return SUCCESS;
     }
@@ -209,36 +209,5 @@ public class PreventionReportController extends PageSupport {
         } catch (NumberFormatException _) {
             return false;
         }
-    }
-
-    @FormField
-    private String patientSet;
-    @FormField
-    private String prevention;
-    @FormField
-    private String asofDate;
-
-    public String getPatientSet() {
-        return patientSet;
-    }
-
-    public void setPatientSet(String patientSet) {
-        this.patientSet = patientSet;
-    }
-
-    public String getPrevention() {
-        return prevention;
-    }
-
-    public void setPrevention(String prevention) {
-        this.prevention = prevention;
-    }
-
-    public String getAsofDate() {
-        return asofDate;
-    }
-
-    public void setAsofDate(String asofDate) {
-        this.asofDate = asofDate;
     }
 }

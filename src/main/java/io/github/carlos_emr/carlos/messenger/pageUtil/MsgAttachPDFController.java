@@ -51,13 +51,13 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import org.openpdf.text.DocumentException;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
@@ -189,7 +189,7 @@ public class MsgAttachPDFController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/Doc2PDF", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/selfCloseAndRefreshOpener.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgAttachPDFForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
             logger.warn("MsgAttachPDFController denied: provider {} lacks _msg write", providerNo(loggedInInfo));
@@ -205,7 +205,7 @@ public class MsgAttachPDFController extends PageSupport {
             return NONE;
         }
 
-        int demographicNo = parsePositiveInt(demographicNoParam);
+        int demographicNo = parsePositiveInt(form.getDemographic_no());
         if (demographicNo <= 0) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "A patient is required");
             return NONE;
@@ -218,10 +218,10 @@ public class MsgAttachPDFController extends PageSupport {
         // fall back to the server locale instead.
         ResourceBundle labels = MsgPdfAttachmentResolver.labels(LocaleUtils.resolveBundleLocale(request));
 
-        if (isPreview) {
-            return preview(request, response, loggedInInfo, demographicNo, labels);
+        if (form.isPreview()) {
+            return preview(request, response, form, loggedInInfo, demographicNo, labels);
         }
-        return attach(request, response, loggedInInfo, demographicNo, labels);
+        return attach(request, response, form, loggedInInfo, demographicNo, labels);
     }
 
     /**
@@ -238,9 +238,9 @@ public class MsgAttachPDFController extends PageSupport {
     }
 
     private String preview(HttpServletRequest request, HttpServletResponse response,
-            LoggedInInfo loggedInInfo, int demographicNo, ResourceBundle labels)
+            MsgAttachPDFForm form, LoggedInInfo loggedInInfo, int demographicNo, ResourceBundle labels)
             throws IOException {
-        Optional<Item> item = Item.fromKey(previewItem);
+        Optional<Item> item = Item.fromKey(form.getPreviewItem());
         if (item.isEmpty()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown attachment item");
             return NONE;
@@ -295,9 +295,9 @@ public class MsgAttachPDFController extends PageSupport {
     }
 
     private String attach(HttpServletRequest request, HttpServletResponse response,
-            LoggedInInfo loggedInInfo, int demographicNo, ResourceBundle labels)
+            MsgAttachPDFForm form, LoggedInInfo loggedInInfo, int demographicNo, ResourceBundle labels)
             throws IOException {
-        if (!MsgAttachmentStaging.isKey(attachmentKey)) {
+        if (!MsgAttachmentStaging.isKey(form.getAttachmentKey())) {
             // The chooser is opened from a compose window and posts that window's key; without one
             // there is no message to attach to.
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "No message is being composed");
@@ -308,8 +308,8 @@ public class MsgAttachPDFController extends PageSupport {
         // the message's existing attachments as they were. Unknown keys are ignored, duplicates
         // collapse, and items render in the chooser's order.
         Set<Item> selected = EnumSet.noneOf(Item.class);
-        if (items != null) {
-            for (String key : items) {
+        if (form.getItems() != null) {
+            for (String key : form.getItems()) {
                 Item.fromKey(key).ifPresent(selected::add);
             }
         }
@@ -396,7 +396,7 @@ public class MsgAttachPDFController extends PageSupport {
             // nothing is staged.
             chartNotesAudit.record(loggedInInfo, demographicNo, false);
         }
-        MsgAttachmentStaging.stagePdfs(request.getSession(), attachmentKey, demographicNo, stored);
+        MsgAttachmentStaging.stagePdfs(request.getSession(), form.getAttachmentKey(), demographicNo, stored);
         return SUCCESS;
     }
 
@@ -600,59 +600,5 @@ public class MsgAttachPDFController extends PageSupport {
         } catch (NumberFormatException e) {
             return 0;
         }
-    }
-
-    private String demographicNoParam;
-    @FormField
-    private String attachmentKey;
-    private String[] items;
-    @FormField
-    private String previewItem;
-    @FormField
-    private boolean isPreview = false;
-
-    public String getDemographic_no() {
-        return demographicNoParam;
-    }
-
-    /** @param demographicNo the patient whose chart items are rendered */
-    public void setDemographic_no(@FormField String demographicNo) {
-        this.demographicNoParam = demographicNo;
-    }
-
-    public String getAttachmentKey() {
-        return attachmentKey;
-    }
-
-    /** @param attachmentKey the key of the compose window the PDFs are attached to */
-    public void setAttachmentKey(String attachmentKey) {
-        this.attachmentKey = attachmentKey;
-    }
-
-    public String[] getItem() {
-        return items == null ? null : items.clone();
-    }
-
-    /** @param items keys of the ticked items ({@link Item#key()}) to attach */
-    public void setItem(@FormField String[] items) {
-        this.items = items == null ? null : items.clone();
-    }
-
-    public String getPreviewItem() {
-        return previewItem;
-    }
-
-    /** @param previewItem key of the single item to preview */
-    public void setPreviewItem(String previewItem) {
-        this.previewItem = previewItem;
-    }
-
-    public boolean isPreview() {
-        return isPreview;
-    }
-
-    /** @param preview {@code true} to stream one item back instead of attaching */
-    public void setIsPreview(boolean preview) {
-        isPreview = preview;
     }
 }

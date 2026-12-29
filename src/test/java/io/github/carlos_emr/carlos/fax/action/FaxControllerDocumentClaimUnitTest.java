@@ -89,6 +89,8 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    /** The form of the controller that was made last. */
+    private FaxForm form;
 
     private void setUpCommonMocks() {
         faxManager = mock(FaxManager.class);
@@ -165,11 +167,12 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
     private FaxController documentFaxAction(String faxFilePath, int submittedDemographicNo) {
         FaxController action = newController(FaxController.class);
-        action.setTransactionType("DOCUMENT");
-        action.setTransactionId(DOCUMENT_NO);
-        action.setDemographicNo(submittedDemographicNo);
-        action.setRecipientFaxNumber("6045550101");
-        action.setFaxFilePath(faxFilePath);
+        form = new FaxForm();
+        form.setTransactionType("DOCUMENT");
+        form.setTransactionId(DOCUMENT_NO);
+        form.setDemographicNo(submittedDemographicNo);
+        form.setRecipientFaxNumber("6045550101");
+        form.setFaxFilePath(faxFilePath);
         return action;
     }
 
@@ -191,7 +194,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                         DEMOGRAPHIC_NO, "999998", false)));
         request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
         try {
-            assertThatThrownBy(() -> documentFaxAction(staged.toString()).queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> documentFaxAction(staged.toString()).queue(request, response, form, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
             assertThat(Files.exists(staged)).isFalse();
             assertThat(claims).isEmpty();
             org.mockito.Mockito.verifyNoInteractions(metadata);
@@ -212,7 +215,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         try {
             FaxController action = documentFaxAction(unclaimed.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages()))
+            assertThatThrownBy(() -> action.queue(request, response, form, new ExtendedModelMap(), PageRequests.messages()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Unclaimed fax file path");
         } finally {
@@ -239,7 +242,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         try {
             FaxController action = documentFaxAction(substituted.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, form, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
             Files.deleteIfExists(substituted);
@@ -263,7 +266,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                                 DEMOGRAPHIC_NO, "999998", false))));
 
         try {
-            documentFaxAction(staged.toString()).queue(request, response, new ExtendedModelMap(), PageRequests.messages());
+            documentFaxAction(staged.toString()).queue(request, response, form, new ExtendedModelMap(), PageRequests.messages());
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -297,7 +300,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         try {
             FaxController action = documentFaxAction(staged.toString(), DEMOGRAPHIC_NO + 1);
 
-            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages()))
+            assertThatThrownBy(() -> action.queue(request, response, form, new ExtendedModelMap(), PageRequests.messages()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Unclaimed fax file path");
         } finally {
@@ -325,13 +328,14 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
         try {
             FaxController action = newController(FaxController.class);
-            action.setTransactionType("DOCUMENT");
-            action.setTransactionId(DOCUMENT_NO + 9999);
-            action.setDemographicNo(DEMOGRAPHIC_NO);
-            action.setRecipientFaxNumber("6045550101");
-            action.setFaxFilePath(staged.toString());
+            FaxForm actionForm = new FaxForm();
+            actionForm.setTransactionType("DOCUMENT");
+            actionForm.setTransactionId(DOCUMENT_NO + 9999);
+            actionForm.setDemographicNo(DEMOGRAPHIC_NO);
+            actionForm.setRecipientFaxNumber("6045550101");
+            actionForm.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -355,12 +359,13 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
         try {
             FaxController action = newController(FaxController.class);
-            action.setTransactionType("DOCUMENT");
-            action.setDemographicNo(DEMOGRAPHIC_NO);
-            action.setRecipientFaxNumber("6045550101");
-            action.setFaxFilePath(staged.toString());
+            FaxForm actionForm = new FaxForm();
+            actionForm.setTransactionType("DOCUMENT");
+            actionForm.setDemographicNo(DEMOGRAPHIC_NO);
+            actionForm.setRecipientFaxNumber("6045550101");
+            actionForm.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -379,10 +384,11 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             // Seed through the PRODUCTION recorder, so the stored form is whatever the code
             // actually writes. Hand-building it would make this test agree with itself.
             FaxController staging = newController(FaxController.class);
-            staging.setTransactionType("DOCUMENT");
-            staging.setTransactionId(DOCUMENT_NO);
-            staging.setDemographicNo(DEMOGRAPHIC_NO);
-            staging.recordClaimedFaxFilePathInSession(request, staged);
+            FaxForm stagingForm = new FaxForm();
+            stagingForm.setTransactionType("DOCUMENT");
+            stagingForm.setTransactionId(DOCUMENT_NO);
+            stagingForm.setDemographicNo(DEMOGRAPHIC_NO);
+            staging.recordClaimedFaxFilePathInSession(request, stagingForm, staged);
 
             // The claim is real: this session staged this file for DOCUMENT_NO. What is forged is
             // the transaction it is promoted under. DOCUMENT_NO + 1 is a real document filed
@@ -390,13 +396,14 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             // alone the promotion succeeded, faxing DOCUMENT_NO's bytes while the FaxJob and the
             // FaxClientLog recorded DOCUMENT_NO + 1.
             FaxController action = newController(FaxController.class);
-            action.setTransactionType("DOCUMENT");
-            action.setTransactionId(DOCUMENT_NO + 1);
-            action.setDemographicNo(DEMOGRAPHIC_NO);
-            action.setRecipientFaxNumber("6045550101");
-            action.setFaxFilePath(staged.toString());
+            FaxForm actionForm = new FaxForm();
+            actionForm.setTransactionType("DOCUMENT");
+            actionForm.setTransactionId(DOCUMENT_NO + 1);
+            actionForm.setDemographicNo(DEMOGRAPHIC_NO);
+            actionForm.setRecipientFaxNumber("6045550101");
+            actionForm.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages()))
+            assertThatThrownBy(() -> action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Unclaimed fax file path");
         } finally {
@@ -418,13 +425,14 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         // Naming another patient's stored document under one of those types faxed it.
         try {
             FaxController action = newController(FaxController.class);
-            action.setTransactionType("CONSULTATION");
-            action.setTransactionId(1);
-            action.setDemographicNo(DEMOGRAPHIC_NO);
-            action.setRecipientFaxNumber("6045550101");
-            action.setFaxFilePath(stored.toString());
+            FaxForm actionForm = new FaxForm();
+            actionForm.setTransactionType("CONSULTATION");
+            actionForm.setTransactionId(1);
+            actionForm.setDemographicNo(DEMOGRAPHIC_NO);
+            actionForm.setRecipientFaxNumber("6045550101");
+            actionForm.setFaxFilePath(stored.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(stored);
             Files.deleteIfExists(documentDir);

@@ -34,7 +34,6 @@ import java.io.IOException;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 
 import jakarta.servlet.ServletException;
@@ -43,8 +42,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -62,14 +61,14 @@ public class EctConShowAllServicesController extends PageSupport {
     @RequestMapping(path = "/encounter/ShowAllServices", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DisplayService.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConShowAllServicesForm form)
             throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_con", "r", null)) {
             throw new SecurityException("missing required sec object (_con)");
         }
 
-        String serviceId = this.getServiceId();
+        String serviceId = form.getServiceId();
         if (serviceId.isBlank()) {
             return "list";
         }
@@ -83,33 +82,7 @@ public class EctConShowAllServicesController extends PageSupport {
             return NONE;
         }
         request.setAttribute("serviceId", serviceId);
-        request.setAttribute("serviceDesc", serviceDesc);
+        request.setAttribute("serviceDesc", form.getServiceDesc());
         return SUCCESS;
     }
-
-    public String getServiceId() {
-        MiscUtils.getLogger().debug("getter showall.Service");
-        if (service == null)
-            service = new String();
-        return service;
-    }
-
-    public void setServiceId(@FormField String str) {
-        MiscUtils.getLogger().debug("setter showall.Service");
-        service = str;
-    }
-
-    public String getServiceDesc() {
-        if (serviceDesc == null)
-            serviceDesc = new String();
-        return serviceDesc;
-    }
-
-    public void setServiceDesc(String str) {
-        serviceDesc = str;
-    }
-
-    String service;
-    @FormField
-    String serviceDesc;
 }

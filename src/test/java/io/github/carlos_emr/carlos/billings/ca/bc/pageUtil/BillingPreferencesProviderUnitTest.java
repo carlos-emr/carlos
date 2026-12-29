@@ -114,15 +114,16 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"", "222222"})
     void shouldStoreEveryPreference_underTheSignedInProvider(String postedProviderNo) {
         SaveBillingPreferencesController save = newController(SaveBillingPreferencesController.class);
-        save.setProviderNo(postedProviderNo);
-        save.setReferral("2");
-        save.setPayeeProviderNo("CUSTOM");
-        save.setInvoicePayeeInfo("FAKE payee");
-        save.setDefaultBillingForm("ER");
-        save.setDefaultBillingProvider("clinicdefault");
-        save.setDefaultServiceLocation("A");
+        SaveBillingPreferencesForm form = new SaveBillingPreferencesForm();
+        form.setProviderNo(postedProviderNo);
+        form.setReferral("2");
+        form.setPayeeProviderNo("CUSTOM");
+        form.setInvoicePayeeInfo("FAKE payee");
+        form.setDefaultBillingForm("ER");
+        form.setDefaultBillingProvider("clinicdefault");
+        form.setDefaultServiceLocation("A");
 
-        save.execute(request, response);
+        save.execute(request, response, form);
 
         ArgumentCaptor<Property> properties = ArgumentCaptor.forClass(Property.class);
         verify(propertyDao, atLeastOnce()).persist(properties.capture());
@@ -140,9 +141,10 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWith405_whenTheSaveIsNotPosted(String httpMethod) throws Exception {
         when(request.getMethod()).thenReturn(httpMethod);
         SaveBillingPreferencesController save = newController(SaveBillingPreferencesController.class);
-        save.setDefaultBillingForm("ER");
+        SaveBillingPreferencesForm form = new SaveBillingPreferencesForm();
+        form.setDefaultBillingForm("ER");
 
-        assertThat(save.execute(request, response)).isEqualTo("none");
+        assertThat(save.execute(request, response, form)).isEqualTo("none");
 
         verify(response).setHeader("Allow", "POST");
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -163,13 +165,14 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         when(propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.auto_populate_refer, SIGNED_IN)).thenReturn(List.of(own));
         // The page disables the box then, so the form posts nothing for it.
         SaveBillingPreferencesController save = newController(SaveBillingPreferencesController.class);
-        save.setReferral("1");
-        save.setPayeeProviderNo("NONE");
-        save.setDefaultBillingForm("clinicdefault");
-        save.setDefaultBillingProvider("clinicdefault");
-        save.setDefaultServiceLocation("clinicdefault");
+        SaveBillingPreferencesForm form = new SaveBillingPreferencesForm();
+        form.setReferral("1");
+        form.setPayeeProviderNo("NONE");
+        form.setDefaultBillingForm("clinicdefault");
+        form.setDefaultBillingProvider("clinicdefault");
+        form.setDefaultServiceLocation("clinicdefault");
 
-        save.execute(request, response);
+        save.execute(request, response, form);
 
         assertThat(own.getValue()).isEqualTo("true");
         verify(propertyDao, never()).merge(own);

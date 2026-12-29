@@ -801,11 +801,12 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
             mockRequest.setMethod("POST");
             mockRequest.setParameter("actionChosen", actionChosen);
             WLEditWaitingListNameController action = newController(WLEditWaitingListNameController.class);
-            action.setWlNewName("Physiotherapy");
-            action.setSelectedWL("3");
-            action.setSelectedWL2("3");
+            WLEditWaitingListNameForm form = new WLEditWaitingListNameForm();
+            form.setWlNewName("Physiotherapy");
+            form.setSelectedWL("3");
+            form.setSelectedWL2("3");
 
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_demographic w");
             waitingListNameUtilMock.verifyNoInteractions();

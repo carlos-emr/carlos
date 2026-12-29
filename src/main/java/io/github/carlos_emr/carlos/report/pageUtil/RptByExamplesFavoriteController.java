@@ -41,8 +41,8 @@ import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesFavoriteDao;
@@ -82,7 +82,8 @@ public class RptByExamplesFavoriteController extends PageSupport {
     @Outcome(name = "edit", view = "/WEB-INF/jsp/oscarReport/RptByExamplesFavorite.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExamplesAllFavorites.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RptByExamplesFavoriteForm form,
+            Model model)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
@@ -97,28 +98,28 @@ public class RptByExamplesFavoriteController extends PageSupport {
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        if (!StringUtils.isEmpty(this.getNewQuery())) {
+        if (!StringUtils.isEmpty(form.getNewQuery())) {
             // Edit case
-            if (hasFavoriteId()) {
-                ReportByExamplesFavorite favorite = requireOwnedFavorite(providerNo, this.getId());
-                this.setQuery(favorite.getQuery());
-                this.setFavoriteName(favorite.getName());
+            if (hasFavoriteId(form)) {
+                ReportByExamplesFavorite favorite = requireOwnedFavorite(providerNo, form.getId());
+                form.setQuery(favorite.getQuery());
+                form.setFavoriteName(favorite.getName());
             } else {
-                prepareNewFavorite(providerNo);
+                prepareNewFavorite(form, providerNo);
             }
-            model.addAttribute("favoriteName", favoriteName);
-            model.addAttribute("id", id);
-            model.addAttribute("query", query);
+            model.addAttribute("favoriteName", form.getFavoriteName());
+            model.addAttribute("id", form.getId());
+            model.addAttribute("query", form.getQuery());
             return "edit";
-        } else if ("true".equalsIgnoreCase(this.getToDelete())) {
+        } else if ("true".equalsIgnoreCase(form.getToDelete())) {
             // Deletion case
-            deleteQuery(providerNo, this.getId());
-        } else if (hasFavoriteId()) {
-            updateFavorite(providerNo, this.getId(), this.getFavoriteName(), this.getQuery());
+            deleteQuery(providerNo, form.getId());
+        } else if (hasFavoriteId(form)) {
+            updateFavorite(providerNo, form.getId(), form.getFavoriteName(), form.getQuery());
         } else {
             // Add to favorite case
-            String favoriteName = this.getFavoriteName();
-            String query = this.getQuery();
+            String favoriteName = form.getFavoriteName();
+            String query = form.getQuery();
             String queryWithEscapeChar = StringUtils.defaultString(query);
             write2Database(providerNo, favoriteName, queryWithEscapeChar);
         }
@@ -177,15 +178,15 @@ public class RptByExamplesFavoriteController extends PageSupport {
         dao.remove(requireOwnedFavorite(providerNo, id).getId());
     }
 
-    private void prepareNewFavorite(String providerNo) {
-        this.setQuery(this.getNewQuery());
-        if (!StringUtils.isEmpty(this.getNewName())) {
-            this.setFavoriteName(this.getNewName());
+    private void prepareNewFavorite(RptByExamplesFavoriteForm form, String providerNo) {
+        form.setQuery(form.getNewQuery());
+        if (!StringUtils.isEmpty(form.getNewName())) {
+            form.setFavoriteName(form.getNewName());
             return;
         }
-        List<ReportByExamplesFavorite> favorites = dao.findByProviderAndQuery(providerNo, this.getNewQuery());
+        List<ReportByExamplesFavorite> favorites = dao.findByProviderAndQuery(providerNo, form.getNewQuery());
         if (!favorites.isEmpty()) {
-            this.setFavoriteName(favorites.get(0).getName());
+            form.setFavoriteName(favorites.get(0).getName());
         }
     }
 
@@ -210,69 +211,7 @@ public class RptByExamplesFavoriteController extends PageSupport {
         return favorite;
     }
 
-    private boolean hasFavoriteId() {
-        return StringUtils.isNotBlank(this.getId()) && !"error".equals(this.getId());
-    }
-
-
-    @FormField
-    String favoriteName = "";
-    @FormField
-    String query;
-    @FormField
-    String newQuery;
-    @FormField
-    String newName;
-    @FormField
-    String toDelete;
-    @FormField
-    String id;
-
-    public String getFavoriteName() {
-        return favoriteName;
-    }
-
-    public void setFavoriteName(String favoriteName) {
-        this.favoriteName = favoriteName;
-    }
-
-    public String getQuery() {
-        return query;
-    }
-
-    public void setQuery(String query) {
-        this.query = query;
-    }
-
-    public String getNewQuery() {
-        return newQuery;
-    }
-
-    public void setNewQuery(String newQuery) {
-        this.newQuery = newQuery;
-    }
-
-    public String getNewName() {
-        return newName;
-    }
-
-    public void setNewName(String newName) {
-        this.newName = newName;
-    }
-
-    public String getToDelete() {
-        return toDelete;
-    }
-
-    public void setToDelete(String toDelete) {
-        this.toDelete = toDelete;
-    }
-
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
+    private boolean hasFavoriteId(RptByExamplesFavoriteForm form) {
+        return StringUtils.isNotBlank(form.getId()) && !"error".equals(form.getId());
     }
 }

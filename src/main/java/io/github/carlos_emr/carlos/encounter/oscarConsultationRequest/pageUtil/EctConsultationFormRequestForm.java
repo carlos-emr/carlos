@@ -32,55 +32,41 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import org.apache.commons.lang3.StringUtils;
 
-public final class EctConsultationFormRequestForm {
+/**
+ * The fields of a request to {@link EctConsultationFormRequestController}.
+ *
+ * @since 2026-12-29
+ */
+public class EctConsultationFormRequestForm {
 
-    String allergies;
-
-    String appointmentDate;
-
-    String appointmentHour;
-
-    String appointmentMinute;
-
-    String appointmentNotes;
-
-    String appointmentPm;
-
-    String appointmentTime;
-
-    String clinicalInformation;
-
-    String concurrentProblems;
-
-    String currentMedications;
-
-    String demographicNo;
+    private String allergies;
+    private String appointmentDate;
+    private String appointmentHour;
+    private String appointmentMinute;
+    private String appointmentNotes;
+    private String appointmentPm;
+    private String appointmentTime;
+    private String clinicalInformation;
+    private String concurrentProblems;
+    private String currentMedications;
+    private String demographicNo;
 
     // Patient Will Book Field, can be either "1" or "0"
-    String patientWillBook;
+    private String patientWillBook;
 
-    String providerNo;
-
-    String reasonForConsultation;
-
-    String referalDate;
-
-    String requestId;
-
-    String sendTo;
-
-    String service;
-
-    String specialist;
-
-    String status;
-
-    String submission;
-
-    String urgency;
+    private String providerNo;
+    private String reasonForConsultation;
+    private String referalDate;
+    private String requestId;
+    private String sendTo;
+    private String service;
+    private String specialist;
+    private String status;
+    private String submission;
+    private String urgency;
 
     //multi-site
-    String siteName;
+    private String siteName;
 
     private String signatureImg;
     private String patientFirstName;
@@ -105,27 +91,23 @@ public final class EctConsultationFormRequestForm {
     private String eReferralService = "";
     private String eReferralId = null;
     private Integer hl7TextMessageId;
-
-    private String letterheadName, letterheadAddress, letterheadPhone, letterheadFax;
-
+    private String letterheadName;
+    private String letterheadAddress;
+    private String letterheadPhone;
+    private String letterheadFax;
     private Integer fdid;
     private String source;
-
     private String appointmentInstructions;
     private String appointmentInstructionsLabel;
-
     private String[] docNo;
     private String[] labNo;
-
 	private String[] formNo;
 	private String[] eFormNo;
 	private String[] hrmNo;
-
 	private String faxAccount;
 
-
     public String getProfessionalSpecialistName() {
-        return (StringUtils.trimToEmpty(professionalSpecialistName));
+        return professionalSpecialistName;
     }
 
     public void setProfessionalSpecialistName(String professionalSpecialistName) {
@@ -133,7 +115,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getProfessionalSpecialistPhone() {
-        return (StringUtils.trimToEmpty(professionalSpecialistPhone));
+        return professionalSpecialistPhone;
     }
 
     public void setProfessionalSpecialistPhone(String professionalSpecialistPhone) {
@@ -141,7 +123,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getProfessionalSpecialistAddress() {
-        return (StringUtils.trimToEmpty(professionalSpecialistAddress));
+        return professionalSpecialistAddress;
     }
 
     public void setProfessionalSpecialistAddress(String professionalSpecialistAddress) {
@@ -173,7 +155,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getProviderName() {
-        return (StringUtils.trimToEmpty(providerName));
+        return providerName;
     }
 
     public void setProviderName(String providerName) {
@@ -181,7 +163,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientAge() {
-        return (StringUtils.trimToEmpty(patientAge));
+        return patientAge;
     }
 
     public void setPatientAge(String patientAge) {
@@ -213,7 +195,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getAppointmentTime() {
-        return (StringUtils.trimToEmpty(appointmentTime));
+        return appointmentTime;
     }
 
     public String getClinicalInformation() {
@@ -275,7 +257,6 @@ public final class EctConsultationFormRequestForm {
     public String getUrgency() {
         return (StringUtils.trimToEmpty(urgency));
     }
-
 
     public void setAllergies(String str) {
         allergies = str;
@@ -370,7 +351,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientAddress() {
-        return (StringUtils.trimToEmpty(patientAddress));
+        return patientAddress;
     }
 
     public void setPatientAddress(String patientAddress) {
@@ -378,7 +359,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientPhone() {
-        return (StringUtils.trimToEmpty(patientPhone));
+        return patientPhone;
     }
 
     public void setPatientPhone(String patientPhone) {
@@ -386,7 +367,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientWPhone() {
-        return (StringUtils.trimToEmpty(patientWPhone));
+        return patientWPhone;
     }
 
     public void setPatientWPhone(String patientWPhone) {
@@ -394,7 +375,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientCellPhone() {
-        return StringUtils.trimToEmpty(patientCellPhone);
+        return patientCellPhone;
     }
 
     public void setPatientCellPhone(String patientCellPhone) {
@@ -406,11 +387,11 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientEmail() {
-        return (StringUtils.trimToEmpty(patientEmail));
+        return patientEmail;
     }
 
     public String getPatientDOB() {
-        return (StringUtils.trimToEmpty(patientDOB));
+        return patientDOB;
     }
 
     public void setPatientDOB(String patientDOB) {
@@ -418,7 +399,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientSex() {
-        return (StringUtils.trimToEmpty(patientSex));
+        return patientSex;
     }
 
     public void setPatientSex(String patientSex) {
@@ -426,7 +407,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientHealthNum() {
-        return (StringUtils.trimToEmpty(patientHealthNum));
+        return patientHealthNum;
     }
 
     public void setPatientHealthNum(String patientHealthNum) {
@@ -434,7 +415,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientHealthCardVersionCode() {
-        return (StringUtils.trimToEmpty(patientHealthCardVersionCode));
+        return patientHealthCardVersionCode;
     }
 
     public void setPatientHealthCardVersionCode(String patientHealthCardVersionCode) {
@@ -442,7 +423,7 @@ public final class EctConsultationFormRequestForm {
     }
 
     public String getPatientHealthCardType() {
-        return (StringUtils.trimToEmpty(patientHealthCardType));
+        return patientHealthCardType;
     }
 
     public void setPatientHealthCardType(String patientHealthCardType) {
@@ -474,14 +455,18 @@ public final class EctConsultationFormRequestForm {
     }
 
     /**
-     * @return the followUpDate
+     * Returns the follow-up date for the consultation request.
+     *
+     * @return String the follow-up date in yyyy-MM-dd or yyyy/MM/dd format
      */
     public String getFollowUpDate() {
         return followUpDate;
     }
 
     /**
-     * @param followUpDate the followUpDate to set
+     * Sets the follow-up date for the consultation request.
+     *
+     * @param followUpDate String the follow-up date in yyyy-MM-dd or yyyy/MM/dd format
      */
     public void setFollowUpDate(String followUpDate) {
         this.followUpDate = followUpDate;
@@ -620,7 +605,7 @@ public final class EctConsultationFormRequestForm {
 		}
 		return hrmNo;
 	}
-	
+
 	public void setHrmNo(String[] hrmNo) {
 		this.hrmNo = hrmNo;
 	}

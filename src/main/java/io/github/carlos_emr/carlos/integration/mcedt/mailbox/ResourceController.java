@@ -38,10 +38,10 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -55,7 +55,6 @@ import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.TypeListResult;
 
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class ResourceController extends PageSupport {
@@ -65,34 +64,36 @@ public class ResourceController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp")
     @Outcome(name = "successUserDownload", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
     @Outcome(name = "successUserSent", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
-    public String kaimcedt(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
-        String outcome = execute(request, messages);
-        showFilter(model);
+    public String kaimcedt(HttpServletRequest request, @ModelAttribute MailboxFilterForm form,
+            Model model, PageMessages messages) throws Exception {
+        String outcome = execute(request, form, messages);
+        showFilter(form, model);
         return outcome;
     }
 
     /** What the lists of the page are filtered by. */
-    private void showFilter(Model model) {
-        model.addAttribute("pageNo", pageNo);
+    private void showFilter(MailboxFilterForm form, Model model) {
+        model.addAttribute("pageNo", form.getPageNo());
         model.addAttribute("resourceStatusValues", getResourceStatusValues());
-        model.addAttribute("resourceType", resourceType);
-        model.addAttribute("serviceIdSent", serviceIdSent);
-        model.addAttribute("status", status);
+        model.addAttribute("resourceType", form.getResourceType());
+        model.addAttribute("serviceIdSent", form.getServiceIdSent());
+        model.addAttribute("status", form.getStatus());
     }
 
     @RequestMapping(path = "/mcedt/openAutoUpload", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp")
-    public String openAutoUpload(HttpServletRequest request, PageMessages messages) throws Exception {
-        return execute(request, messages);
+    public String openAutoUpload(HttpServletRequest request, @ModelAttribute MailboxFilterForm form,
+            PageMessages messages) throws Exception {
+        return execute(request, form, messages);
     }
 
-    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
+    public String execute(HttpServletRequest request, MailboxFilterForm form, PageMessages messages) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("loadDownloadList".equals(method)) {
-            return loadDownloadList(request, messages);
+            return loadDownloadList(request, form, messages);
         } else if ("loadSentList".equals(method)) {
-            return loadSentList(request, messages);
+            return loadSentList(request, form, messages);
         } else if ("changeDisplay".equals(method)) {
             return changeDisplay(request);
         }
@@ -100,11 +101,12 @@ public class ResourceController extends PageSupport {
     }
 
     //----------------------------------
-    public String loadDownloadList(HttpServletRequest request, PageMessages messages) throws Exception {
+    public String loadDownloadList(HttpServletRequest request, MailboxFilterForm form,
+            PageMessages messages) throws Exception {
 
         List<DetailDataCustom> resourceList;
         try {
-            resourceList = loadList(request, messages, ResourceStatus.DOWNLOADABLE);
+            resourceList = loadList(request, form, messages, ResourceStatus.DOWNLOADABLE);
             request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
@@ -117,7 +119,8 @@ public class ResourceController extends PageSupport {
         return "successUserDownload";
     }
 
-    public String loadSentList(HttpServletRequest request, PageMessages messages) throws Exception {
+    public String loadSentList(HttpServletRequest request, MailboxFilterForm form,
+            PageMessages messages) throws Exception {
         List<DetailDataCustom> resourceList;
         List<DetailDataCustom> resourceListFiltered = new ArrayList<DetailDataCustom>();
 
@@ -126,8 +129,8 @@ public class ResourceController extends PageSupport {
                 EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
                 this.setTypeListResult(getTypeList(request, messages, delegate));
             }
-            this.setStatus("UPLOADED");
-            resourceList = loadList(request, messages, ResourceStatus.UPLOADED);
+            form.setStatus("UPLOADED");
+            resourceList = loadList(request, form, messages, ResourceStatus.UPLOADED);
             request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
             request.getSession().setAttribute("resourceStatus", "UPLOADED"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
         } catch (Exception e) {
@@ -136,7 +139,7 @@ public class ResourceController extends PageSupport {
         return "successUserSent";
     }
 
-    public List<DetailDataCustom> loadList(HttpServletRequest request, PageMessages messages,
+    public List<DetailDataCustom> loadList(HttpServletRequest request, MailboxFilterForm form, PageMessages messages,
             ResourceStatus resourceStatus) throws Exception {
         try {
             EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
@@ -148,7 +151,7 @@ public class ResourceController extends PageSupport {
                 this.setTypeListResult((TypeListResult) request.getSession().getAttribute("resourceTypeList"));
             }
 
-            return getResourceList(request, messages, delegate, resourceStatus);
+            return getResourceList(request, form, messages, delegate, resourceStatus);
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
             //saveErrors(request, ActionUtils.addMessage("resourceAction.getResourceList.fault", McedtMessageCreator.exceptionToString(e)));
@@ -160,18 +163,18 @@ public class ResourceController extends PageSupport {
     }
 
     private List<DetailDataCustom> getResourceList(HttpServletRequest request,
-            PageMessages messages, EDTDelegate delegate, ResourceStatus resourceStatus) {
+            MailboxFilterForm form, PageMessages messages, EDTDelegate delegate, ResourceStatus resourceStatus) {
         Detail result = ActionUtils.getDetails(request);
         List<DetailDataCustom> resourceList = new ArrayList<DetailDataCustom>();
 
 
         if (result == null) {
             try {
-                if (resourceType != null && resourceType.trim().isEmpty()) {
-                    resourceType = null;
+                if (form.getResourceType() != null && form.getResourceType().trim().isEmpty()) {
+                    form.setResourceType(null);
                 }
 
-                result = delegate.list(resourceType, resourceStatus, this.getPageNoAsBigInt());
+                result = delegate.list(form.getResourceType(), resourceStatus, form.getPageNoAsBigInt());
 
                 BigInteger resultSize = null;
                 if (result != null)
@@ -184,7 +187,7 @@ public class ResourceController extends PageSupport {
                     for (DetailData detailData : result.getData()) {
 
                         detailDataK = new DetailDataCustom();
-                        detailDataK = Action2Utils.mapDetailData(detailDataK, detailData, this.getTypeListResult().getData(), this.getServiceIdSent());
+                        detailDataK = Action2Utils.mapDetailData(detailDataK, detailData, this.getTypeListResult().getData(), form.getServiceIdSent());
                         resourceList.add(detailDataK);
                     }
 
@@ -222,17 +225,8 @@ public class ResourceController extends PageSupport {
         return result;
     }
 
-    @FormField
-    private String resourceType;
-    @FormField
-    private String status;
-    @FormField
-    private Integer pageNo;
-
     private TypeListResult typeListResult;
     private Detail detail;
-    @FormField
-    private String serviceIdSent;
 
     public TypeListResult getTypeListResult() {
         return typeListResult;
@@ -250,30 +244,6 @@ public class ResourceController extends PageSupport {
         this.detail = detail;
     }
 
-    public String getResourceType() {
-        return resourceType;
-    }
-
-    public void setResourceType(String resourceType) {
-        this.resourceType = resourceType;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Integer getPageNo() {
-        return pageNo;
-    }
-
-    public void setPageNo(Integer pageNo) {
-        this.pageNo = pageNo;
-    }
-
     public List<String> getResourceStatusValues() {
         List<String> result = new ArrayList<String>();
         for (ResourceStatus r : ResourceStatus.values()) {
@@ -282,36 +252,5 @@ public class ResourceController extends PageSupport {
             result.add(new String(name));
         }
         return result;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public ResourceStatus getStatusAsResourceStatus() {
-        if (getStatus() == null) {
-            return null;
-        }
-
-        for (ResourceStatus r : ResourceStatus.values()) {
-            if (r.name().equalsIgnoreCase(getStatus())) {
-                return r;
-            }
-        }
-
-        return null;
-    }
-
-    public BigInteger getPageNoAsBigInt() {
-        if (getPageNo() == null) {
-            return null;
-        }
-        return BigInteger.valueOf(getPageNo().longValue());
-    }
-
-    public String getServiceIdSent() {
-        return serviceIdSent;
-    }
-
-    public void setServiceIdSent(String serviceId) {
-        this.serviceIdSent = serviceId;
     }
 }

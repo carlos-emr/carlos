@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -169,17 +168,7 @@ public final class RxChoosePatientController extends PageSupport {
 
     }
 
-    @FormField
-    private String providerNo = null;
     private String demographicNo = null;
-
-    public String getProviderNo() {
-        return (this.providerNo);
-    }
-
-    public void setProviderNo(String RHS) {
-        this.providerNo = RHS;
-    }
 
     public String getDemographicNo() {
         return (this.demographicNo);

@@ -111,7 +111,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         grantBillingWrite(true);
         codeUpdate();
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingEditCodeController.class).execute(request, response, new BillingEditCodeForm(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -126,7 +126,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         codeUpdate();
 
         BillingEditCodeController action = newController(BillingEditCodeController.class);
-        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response, new BillingEditCodeForm(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(billingServices);
     }
 
@@ -140,7 +140,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         code.setBillingserviceNo(12);
         when(billingServices.find(12)).thenReturn(code);
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingEditCodeController.class).execute(request, response, new BillingEditCodeForm(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verify(billingServices).merge(code);
         assertThat(code.getValue()).isEqualTo("99.99");
@@ -162,7 +162,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         when(billingServices.find(12)).thenReturn(code);
         BillingEditCodeController action = newController(BillingEditCodeController.class);
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, new BillingEditCodeForm(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verify(billingServices, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(400);
@@ -176,12 +176,13 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         grantBillingWrite(true);
         when(billingServices.find(12)).thenReturn(new BillingService());
         BillingEditCodeController action = newController(BillingEditCodeController.class);
-        action.setSubmitButton("Edit");
-        action.setCodeId("12");
-        action.setCode("FAKE1");
-        action.setValue("12,50");
+        BillingEditCodeForm form = new BillingEditCodeForm();
+        form.setSubmitButton("Edit");
+        form.setCodeId("12");
+        form.setCode("FAKE1");
+        form.setValue("12,50");
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verify(billingServices, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(400);
@@ -197,7 +198,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         code.setBillingserviceNo(12);
         when(billingServices.find(12)).thenReturn(code);
 
-        newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages());
+        newController(BillingEditCodeController.class).execute(request, response, new BillingEditCodeForm(), PageRequests.messages());
 
         // billingEditCode.jsp reads id, value, billingserviceDate and terminationDate. The row has
         // no percentage-limit property any more (issue #5307), so serializing it touches no
@@ -218,7 +219,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().removeAttribute("user");
         codeUpdate();
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages())).isEqualTo("Logout");
+        assertThat(newController(BillingEditCodeController.class).execute(request, response, new BillingEditCodeForm(), PageRequests.messages())).isEqualTo("Logout");
         verifyNoInteractions(billingServices);
     }
 
@@ -228,7 +229,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         grantBillingWrite(true);
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingEditCodeController.class).execute(request, response, new BillingEditCodeForm(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(billingServices);
     }
 }

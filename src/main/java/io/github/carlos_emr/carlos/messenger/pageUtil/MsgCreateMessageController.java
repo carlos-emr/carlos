@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MsgMessageData;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
@@ -56,6 +55,7 @@ import java.util.List;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -137,7 +137,7 @@ public class MsgCreateMessageController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/messenger/SentMessage.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgCreateMessageForm form)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
@@ -181,14 +181,14 @@ public class MsgCreateMessageController extends PageSupport {
         switch (attempt.verdict()) {
             case PROCEED, ABSENT -> { }
             case ALREADY_SAVED -> {
-                return answerUsedForm(request, response, session, attempt.result());
+                return answerUsedForm(request, response, form, session, attempt.result());
             }
             default -> {
                 return FormSubmissionGuard.refuse(request, response, attempt.verdict());
             }
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            return send(request, loggedInInfo, userNo, userName, session, claim);
+            return send(request, form, loggedInInfo, userNo, userName, session, claim);
         }
     }
 
@@ -204,7 +204,7 @@ public class MsgCreateMessageController extends PageSupport {
      * delivers the changed message once.</p>
      */
     private String answerUsedForm(HttpServletRequest request, HttpServletResponse response,
-            HttpSession session, String savedResult) {
+            MsgCreateMessageForm form, HttpSession session, String savedResult) {
         String[] saved = savedResult == null ? new String[0] : savedResult.split(":", 3);
         String identity = saved.length == 3 ? saved[1] : "";
         boolean versioned = identity.startsWith(SAVED_SEND_VERSION);
@@ -212,10 +212,10 @@ public class MsgCreateMessageController extends PageSupport {
         String savedDigest = intentSeparator < 0 ? identity
                 : identity.substring(SAVED_SEND_VERSION.length(), intentSeparator);
         boolean sameMessage = saved.length == 3 && java.security.MessageDigest.isEqual(
-                contentDigest().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                contentDigest(form).getBytes(java.nio.charset.StandardCharsets.UTF_8),
                 savedDigest.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                 // Attachments staged for this window after it sent are not part of what was sent.
-                && MsgAttachmentStaging.peek(session, attachmentKey) == null;
+                && MsgAttachmentStaging.peek(session, form.getAttachmentKey()) == null;
         if (sameMessage) {
             // Confirm what the first send delivered, never what this repeat carries, with the same
             // after-send warnings: the browser ends on this page, so a warning the first send
@@ -245,10 +245,10 @@ public class MsgCreateMessageController extends PageSupport {
         MiscUtils.getLogger().info("Refused a changed message submitted from a compose form that had already sent");
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         response.setHeader("Cache-Control", "no-store");
-        String linkedPatient = demographic_no == null || demographic_no.isEmpty() || "null".equals(demographic_no)
-                ? null : demographic_no;
+        String linkedPatient = form.getDemographic_no() == null || form.getDemographic_no().isEmpty() || "null".equals(form.getDemographic_no())
+                ? null : form.getDemographic_no();
         // Nothing is taken from the window: anything it has staged since stays under its key.
-        return redisplay(request, session, null,
+        return redisplay(request, form, session, null,
                 LocaleUtils.getMessage(request, "messenger.CreateMessage.msgChangedAfterSend"),
                 ConversionUtils.fromIntString(linkedPatient));
     }
@@ -258,8 +258,8 @@ public class MsgCreateMessageController extends PageSupport {
      * An older result has an unversioned digest and its entire recipient field is literal text.
      */
     private String savedResult(HttpServletRequest request,
-            String messageId, String sentToWho, String afterSendWarnings) {
-        return messageId + ":" + SAVED_SEND_VERSION + contentDigest() + "." + archiveIntent(request) + ":"
+            MsgCreateMessageForm form, String messageId, String sentToWho, String afterSendWarnings) {
+        return messageId + ":" + SAVED_SEND_VERSION + contentDigest(form) + "." + archiveIntent(request) + ":"
                 + afterSendWarnings + ":" + (sentToWho == null ? "" : sentToWho);
     }
 
@@ -283,10 +283,10 @@ public class MsgCreateMessageController extends PageSupport {
      * the subject, the body and the linked patient. Two submissions of one rendered form are the
      * same message exactly when their digests are equal. Only the digest is kept in the session.
      */
-    private String contentDigest() {
+    private String contentDigest(MsgCreateMessageForm form) {
         List<String> recipients = new ArrayList<>();
-        if (provider != null) {
-            for (String id : provider) {
+        if (form.getProvider() != null) {
+            for (String id : form.getProvider()) {
                 if (id != null && !id.isBlank() && !recipients.contains(id.trim())) {
                     recipients.add(id.trim());
                 }
@@ -295,7 +295,7 @@ public class MsgCreateMessageController extends PageSupport {
         java.util.Collections.sort(recipients);
         try {
             java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
-            for (String part : new String[]{String.join(",", recipients), subject, message, demographic_no}) {
+            for (String part : new String[]{String.join(",", recipients), form.getSubject(), form.getMessage(), form.getDemographic_no()}) {
                 byte[] bytes = (part == null ? "" : part).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 // Length-prefixed, so text moved from one field to the next is a different message.
                 digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());
@@ -312,19 +312,19 @@ public class MsgCreateMessageController extends PageSupport {
      * that carried no token.
      */
     private String send(HttpServletRequest request,
-            LoggedInInfo loggedInInfo, String userNo, String userName, HttpSession session,
+            MsgCreateMessageForm form, LoggedInInfo loggedInInfo, String userNo, String userName, HttpSession session,
                         FormSubmissionGuard.Claim claim) {
         // This compose window's own attachments, taken once so a second submit of the same form
         // cannot send them again. Every path below that does not send puts them back.
-        MsgAttachmentStaging.Staged staged = MsgAttachmentStaging.take(session, attachmentKey);
+        MsgAttachmentStaging.Staged staged = MsgAttachmentStaging.take(session, form.getAttachmentKey());
         String att = staged == null ? null : staged.itemAttachment();
         String pdfAtt = staged == null ? null : staged.pdfAttachment();
         // A failure before the message is stored must not lose this window's attachments.
         boolean sent = false;
         try {
-            String message = this.getMessage();
-            String[] providers = this.getProvider();
-            String subject = this.getSubject();
+            String message = form.getMessage();
+            String[] providers = form.getProvider();
+            String subject = form.getSubject();
 
             // Counted, never listed: the ids are posted text naming providers.
             MiscUtils.getLogger().debug("Recipients ticked: {}", providers == null ? 0 : providers.length);
@@ -333,7 +333,7 @@ public class MsgCreateMessageController extends PageSupport {
 
             String sentToWho = null;
             String messageId = null;
-            String demographic_no = this.getDemographic_no();
+            String demographic_no = form.getDemographic_no();
             if (demographic_no != null && (demographic_no.equals("") || "null".equals(demographic_no))) {
                 demographic_no = null;
             }
@@ -344,10 +344,10 @@ public class MsgCreateMessageController extends PageSupport {
             // released this one's while it was open. Its page may show them, so the message is not
             // sent without them unannounced: the first send is refused with the reason, and sending
             // again goes out without them.
-            if (staged == null && MsgAttachmentStaging.claimDropped(session, attachmentKey)) {
+            if (staged == null && MsgAttachmentStaging.claimDropped(session, form.getAttachmentKey())) {
                 MiscUtils.getLogger().warn("Refused a message whose attachments were released before it was sent");
                 return redisplay(request,
-                        session, null, "This message was not sent: its attachments were released because"
+                        form, session, null, "This message was not sent: its attachments were released because"
                         + " attachments were being prepared in too many other windows at once. Attach them again,"
                         + " or send the message again without them.", parsedDemoNo);
             }
@@ -357,7 +357,7 @@ public class MsgCreateMessageController extends PageSupport {
             if (pdfAtt != null && staged.pdfDemographicNo() != parsedDemoNo) {
                 MiscUtils.getLogger().warn("Refused a message whose chart PDFs were attached for another patient");
                 return redisplay(request,
-                        session, staged, "The attached chart documents were prepared for a different patient"
+                        form, session, staged, "The attached chart documents were prepared for a different patient"
                         + " than the one this message is linked to. Attach them again for the linked patient,"
                         + " or clear the message.", parsedDemoNo);
             }
@@ -366,7 +366,7 @@ public class MsgCreateMessageController extends PageSupport {
             // rest off without a word, so what does not fit is refused here, with everything kept, and not stored in two.
             if (!MsgMessageData.pdfAttachmentFits(pdfAtt)) {
                 MiscUtils.getLogger().warn("Refused a message whose chart PDFs are larger than a message can hold");
-                return redisplay(request, session, staged, MsgAttachPDFController.PDFS_TOO_LARGE, parsedDemoNo);
+                return redisplay(request, form, session, staged, MsgAttachPDFController.PDFS_TOO_LARGE, parsedDemoNo);
             }
 
             java.util.ArrayList<MsgProviderData> providerListing;
@@ -379,7 +379,7 @@ public class MsgCreateMessageController extends PageSupport {
             // the check that holds.
             if (!MessageTbl.subjectFits(subject)) {
                 MiscUtils.getLogger().info("Refused a message whose subject is longer than a message subject can hold");
-                return redisplay(request, session, staged,
+                return redisplay(request, form, session, staged,
                         LocaleUtils.getMessage(request, "messenger.CreateMessage.msgSubjectTooLong"), parsedDemoNo);
             }
             if (subject.isEmpty()) {
@@ -394,7 +394,7 @@ public class MsgCreateMessageController extends PageSupport {
             if (providerListing == null || providerListing.isEmpty()) {
                 MiscUtils.getLogger().warn("No valid recipients after deduplication; message not sent");
                 return redisplay(request,
-                        session, staged, "No valid recipients selected. Please select at least one recipient.",
+                        form, session, staged, "No valid recipients selected. Please select at least one recipient.",
                         parsedDemoNo);
             }
 
@@ -435,12 +435,13 @@ public class MsgCreateMessageController extends PageSupport {
             if (claim != null && sent) {
                 // Recorded now, so a failure in the steps below still leaves the form sent; the
                 // repeat is answered only once the claim closes, with what is recorded last.
-                claim.saved(savedResult(request, messageId, sentToWho, afterSendWarnings(request, true)));
+                claim.saved(savedResult(request, form, messageId, sentToWho, afterSendWarnings(request, true)));
             }
 
             if (messageId == null || messageId.isEmpty()) {
                 MiscUtils.getLogger().error("sendMessage2 returned null or empty messageId");
-                return redisplay(request, session, staged, "Failed to send message. Please try again.", parsedDemoNo);
+                return redisplay(request, form,
+                        session, staged, "Failed to send message. Please try again.", parsedDemoNo);
             }
 
             request.setAttribute("SentMessageProvs", sentToWho);
@@ -462,7 +463,7 @@ public class MsgCreateMessageController extends PageSupport {
             // reply or forward of that message starts without them, as it did when sending cleared
             // the messenger bean (issue #4673).
             try {
-                MsgAttachmentStaging.releaseSource(session, attachmentKey, staged);
+                MsgAttachmentStaging.releaseSource(session, form.getAttachmentKey(), staged);
             } catch (RuntimeException failed) {
                 reportAfterSendFailure(request, ATTACHMENTS_AFTER_SEND_FAILED, "saved attachment cleanup", failed);
             }
@@ -478,12 +479,12 @@ public class MsgCreateMessageController extends PageSupport {
             }
             if (claim != null) {
                 // A repeat of this form (a double click, a reload) shows these warnings too.
-                claim.saved(savedResult(request, messageId, sentToWho, afterSendWarnings(request, false)));
+                claim.saved(savedResult(request, form, messageId, sentToWho, afterSendWarnings(request, false)));
             }
             return SUCCESS;
         } catch (RuntimeException e) {
             if (!sent) {
-                MsgAttachmentStaging.restore(session, attachmentKey, staged);
+                MsgAttachmentStaging.restore(session, form.getAttachmentKey(), staged);
             }
             throw e;
         }
@@ -496,22 +497,22 @@ public class MsgCreateMessageController extends PageSupport {
      * empty, and the attachments were already gone.)
      */
     private String redisplay(HttpServletRequest request,
-            HttpSession session, MsgAttachmentStaging.Staged staged, String error,
+            MsgCreateMessageForm form, HttpSession session, MsgAttachmentStaging.Staged staged, String error,
                              int demographicNo) {
-        if (MsgAttachmentStaging.isKey(attachmentKey)) {
-            MsgAttachmentStaging.restore(session, attachmentKey, staged);
-            request.setAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE, attachmentKey);
+        if (MsgAttachmentStaging.isKey(form.getAttachmentKey())) {
+            MsgAttachmentStaging.restore(session, form.getAttachmentKey(), staged);
+            request.setAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE, form.getAttachmentKey());
         }
         request.setAttribute("createMessageError", error);
-        request.setAttribute("ReSubject", subject);
-        request.setAttribute("ReText", message);
-        request.setAttribute("replyList", tickedRecipients(provider));
+        request.setAttribute("ReSubject", form.getSubject());
+        request.setAttribute("ReText", form.getMessage());
+        request.setAttribute("replyList", tickedRecipients(form.getProvider()));
         request.setAttribute("archiveMessageId", archiveMessageId(request));
         if (demographicNo > 0) {
             request.setAttribute("demographic_no", Integer.toString(demographicNo));
-        } else if (demographic_no != null && !demographic_no.isBlank() && !"null".equals(demographic_no)) {
+        } else if (form.getDemographic_no() != null && !form.getDemographic_no().isBlank() && !"null".equals(form.getDemographic_no())) {
             // An unreadable number is shown again as it was sent.
-            request.setAttribute("demographic_no", demographic_no);
+            request.setAttribute("demographic_no", form.getDemographic_no());
         }
         return ERROR;
     }
@@ -627,66 +628,5 @@ public class MsgCreateMessageController extends PageSupport {
             }
         }
         return ticked;
-    }
-
-    @FormField
-    private String[] provider = new String[0];
-    @FormField
-    private String message;
-    @FormField
-    private String subject;
-    @FormField
-    private String demographic_no;
-    @FormField
-    private String attachmentKey;
-
-    /** @return the key of the compose window this message was written in */
-    public String getAttachmentKey() {
-        return attachmentKey;
-    }
-
-    /** @param attachmentKey the key of the compose window this message was written in */
-    public void setAttachmentKey(String attachmentKey) {
-        this.attachmentKey = attachmentKey;
-    }
-
-    /** @return String[] array of recipient provider numbers */
-    public String[] getProvider() {
-        return provider;
-    }
-
-    /** @param provider String[] array of recipient provider numbers */
-    public void setProvider(String[] provider) {
-        this.provider = provider;
-    }
-
-    /** @return String the message body content (may contain HTML/Markdown) */
-    public String getMessage() {
-        return message;
-    }
-
-    /** @param message String the message body content */
-    public void setMessage(String message) {
-        this.message = message;
-    }
-
-    /** @return String the message subject line */
-    public String getSubject() {
-        return subject;
-    }
-
-    /** @param subject String the message subject line */
-    public void setSubject(String subject) {
-        this.subject = subject;
-    }
-
-    /** @return String the demographic number to associate with this message, or null */
-    public String getDemographic_no() {
-        return demographic_no;
-    }
-
-    /** @param demographic_no String the demographic number to associate with this message */
-    public void setDemographic_no(String demographic_no) {
-        this.demographic_no = demographic_no;
     }
 }

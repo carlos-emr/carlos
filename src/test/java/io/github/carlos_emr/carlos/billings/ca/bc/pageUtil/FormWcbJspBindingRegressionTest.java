@@ -59,7 +59,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -187,6 +187,8 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
     private static final List<String> EXPRESSIONS = new ArrayList<>();
     /** The JSP source of each named control in the WCBForm form, by name, in page order. */
     private static final Map<String, List<String>> CONTROLS = new LinkedHashMap<>();
+    /** The form of the controller that was made last. */
+    private WcbFormForm lastForm;
 
     @BeforeAll
     static void readPage() throws IOException {
@@ -401,8 +403,9 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
         for (String value : values) {
             WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"),
                     Map.of(field.name(), value));
+            WcbFormForm form = lastForm;
 
-            Object saved = column.invoke(save.getWCB());
+            Object saved = column.invoke(save.getWCB(form));
 
             Object expected = saved instanceof Date ? value : column.getReturnType() == int.class
                     ? (Object) Integer.parseInt(value) : value;
@@ -414,19 +417,21 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
         if (field.kind() == Kind.CHECKBOX) {
             // A clear box posts nothing.
             WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"));
-            assertThat(column.invoke(save.getWCB())).as("formNeeded clear, saved").isEqualTo(0);
+            WcbFormForm saveForm = lastForm;
+            assertThat(column.invoke(save.getWCB(saveForm))).as("formNeeded clear, saved").isEqualTo(0);
         }
     }
 
     /** The save of a request with these fields; a later value replaces an earlier one. */
     @SafeVarargs
-    private static WcbFormController post(Map<String, String>... fields) {
+    private WcbFormController post(Map<String, String>... fields) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/formwcb");
         for (Map<String, String> some : fields) {
             some.forEach(request::setParameter);
         }
         WcbFormController save = newController(WcbFormController.class);
-        assertThat(FormBinder.bind(save, request, Locale.ENGLISH)).as("refused values").isEmpty();
+        lastForm = new WcbFormForm();
+        assertThat(FormFields.fill(lastForm, request, Locale.ENGLISH)).as("refused values").isEmpty();
         return save;
     }
 

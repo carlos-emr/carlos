@@ -33,7 +33,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
@@ -82,7 +82,7 @@ public class EFormAttachDocsController extends PageSupport {
      * @return {@link ActionSupport#NONE} after writing the HTTP response directly
      */
     @RequestMapping(path = "/eform/attachDoc", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EFormAttachDocsForm form)
             throws ServletException, IOException {
         // HTTP method tokens are case-sensitive (RFC 9110 §9.1), so a plain equals is the
         // correct guard and keeps FindSecBugs IMPROPER_UNICODE out of the request path.
@@ -96,11 +96,11 @@ public class EFormAttachDocsController extends PageSupport {
             throw new SecurityException("missing required sec object (_eform)");
         }
 
-        if (StringUtils.isBlank(requestId) || !StringUtils.isNumeric(requestId)) {
+        if (StringUtils.isBlank(form.getRequestId()) || !StringUtils.isNumeric(form.getRequestId())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing requestId");
             return NONE;
         }
-        if (StringUtils.isBlank(demoNo) || !StringUtils.isNumeric(demoNo)) {
+        if (StringUtils.isBlank(form.getDemoNo()) || !StringUtils.isNumeric(form.getDemoNo())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing demoNo");
             return NONE;
         }
@@ -109,19 +109,19 @@ public class EFormAttachDocsController extends PageSupport {
         Integer requestIdInt;
         Integer demographicNoInt;
         try {
-            requestIdInt = Integer.valueOf(requestId);
-            demographicNoInt = Integer.valueOf(demoNo);
+            requestIdInt = Integer.valueOf(form.getRequestId());
+            demographicNoInt = Integer.valueOf(form.getDemoNo());
         } catch (NumberFormatException e) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid requestId or demoNo");
             return NONE;
         }
 
         try {
-            String[] documents = collectDocIds(request);
-            String[] labs = collectTypedIds(request, "labNo", 'L');
-            String[] reports = collectTypedIds(request, "hrmNo", 'H');
-            String[] eforms = collectTypedIds(request, "eFormNo", 'E');
-            String[] forms = collectTypedIds(request, "formNo", 'F');
+            String[] documents = collectDocIds(request, form);
+            String[] labs = collectTypedIds(request, form, "labNo", 'L');
+            String[] reports = collectTypedIds(request, form, "hrmNo", 'H');
+            String[] eforms = collectTypedIds(request, form, "eFormNo", 'E');
+            String[] forms = collectTypedIds(request, form, "formNo", 'F');
             // All five families are one clinical selection. A later failure must roll back earlier changes.
             new TransactionTemplate(
                     platformTransactionManager)
@@ -179,11 +179,11 @@ public class EFormAttachDocsController extends PageSupport {
         }
     }
 
-    private String[] collectDocIds(HttpServletRequest request) {
+    private String[] collectDocIds(HttpServletRequest request, EFormAttachDocsForm form) {
         Set<String> values = new LinkedHashSet<>();
         addTypedValues(values, request.getParameterValues("docNo"));
-        if (attachedDocs != null) {
-            for (String value : attachedDocs) {
+        if (form.getAttachedDocs() != null) {
+            for (String value : form.getAttachedDocs()) {
                 String docId = normalizeAttachedDocId(value);
                 if (docId != null) {
                     values.add(docId);
@@ -203,7 +203,8 @@ public class EFormAttachDocsController extends PageSupport {
         return value.charAt(0) == 'D' && value.length() > 1 ? numericIdOrNull(value.substring(1)) : null;
     }
 
-    private String[] collectTypedIds(HttpServletRequest request, String parameterName, char legacyPrefix) {
+    private String[] collectTypedIds(HttpServletRequest request, EFormAttachDocsForm form,
+            String parameterName, char legacyPrefix) {
         Set<String> values = new LinkedHashSet<>();
         if ("labNo".equals(parameterName)) {
             String[] submitted = request.getParameterValues(parameterName);
@@ -216,8 +217,8 @@ public class EFormAttachDocsController extends PageSupport {
         } else {
             addTypedValues(values, request.getParameterValues(parameterName));
         }
-        if (attachedDocs != null) {
-            for (String value : attachedDocs) {
+        if (form.getAttachedDocs() != null) {
+            for (String value : form.getAttachedDocs()) {
                 if (StringUtils.isBlank(value) || value.length() < 2) {
                     continue;
                 }
@@ -252,46 +253,5 @@ public class EFormAttachDocsController extends PageSupport {
         response.setContentType("text/plain");
         response.getWriter().write("ok");
         response.getWriter().flush();
-    }
-
-    @FormField
-    private String requestId;
-    @FormField
-    private String demoNo;
-    @FormField
-    private String providerNo;
-    @FormField
-    private String[] attachedDocs;
-
-    public String getRequestId() {
-        return requestId;
-    }
-
-    public void setRequestId(String requestId) {
-        this.requestId = requestId;
-    }
-
-    public String getDemoNo() {
-        return demoNo;
-    }
-
-    public void setDemoNo(String demoNo) {
-        this.demoNo = demoNo;
-    }
-
-    public String getProviderNo() {
-        return providerNo;
-    }
-
-    public void setProviderNo(String providerNo) {
-        this.providerNo = providerNo;
-    }
-
-    public String[] getAttachedDocs() {
-        return attachedDocs;
-    }
-
-    public void setAttachedDocs(String[] attachedDocs) {
-        this.attachedDocs = attachedDocs;
     }
 }

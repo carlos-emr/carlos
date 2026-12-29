@@ -202,16 +202,17 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
         try (var session = Mockito.mockStatic(LoggedInInfo.class)) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
             var action = newController(BillingUpdateBillingController.class);
+            BillingUpdateBillingForm form = new BillingUpdateBillingForm();
             ReflectionTestUtils.setField(action, "securityInfoManager", access);
-            action.setBillingNo(String.valueOf(billingNo));
-            action.setReceiptBillingNo(java.util.Arrays.stream(receipt).mapToObj(String::valueOf).toArray(String[]::new));
-            action.setRecipientName("FAKE Insurer");
-            action.setRecipientAddress("1 FAKE Road");
-            action.setRecipientCity("Testville");
-            action.setRecipientProvince("BC");
-            action.setRecipientPostal("V0V 0V0");
-            action.setMessageNotes("FAKE receipt note");
-            return action.execute(request, response);
+            form.setBillingNo(String.valueOf(billingNo));
+            form.setReceiptBillingNo(java.util.Arrays.stream(receipt).mapToObj(String::valueOf).toArray(String[]::new));
+            form.setRecipientName("FAKE Insurer");
+            form.setRecipientAddress("1 FAKE Road");
+            form.setRecipientCity("Testville");
+            form.setRecipientProvince("BC");
+            form.setRecipientPostal("V0V 0V0");
+            form.setMessageNotes("FAKE receipt note");
+            return action.execute(request, response, form);
         }
     }
 

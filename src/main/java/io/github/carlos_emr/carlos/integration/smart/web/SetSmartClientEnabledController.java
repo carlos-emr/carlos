@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -19,6 +18,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -36,11 +36,6 @@ public class SetSmartClientEnabledController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final ObjectProvider<SmartAdminService> adminService;
 
-    @FormField
-    private String clientId;
-    @FormField
-    private boolean enabled;
-
     public SetSmartClientEnabledController(
             SecurityInfoManager securityInfoManager,
             ObjectProvider<SmartAdminService> adminService) {
@@ -48,16 +43,8 @@ public class SetSmartClientEnabledController extends PageSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    public void setClientId(String clientId) {
-        this.clientId = clientId;
-    }
-
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
-
     @RequestMapping(path = "/admin/smart/setClientEnabled", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SetSmartClientEnabledForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
@@ -69,7 +56,7 @@ public class SetSmartClientEnabledController extends PageSupport {
             return NONE;
         }
 
-        adminService.getObject().setClientEnabled(loggedInInfo, clientId, enabled);
+        adminService.getObject().setClientEnabled(loggedInInfo, form.getClientId(), form.isEnabled());
 
         redirectToClients(request, response);
         return NONE;

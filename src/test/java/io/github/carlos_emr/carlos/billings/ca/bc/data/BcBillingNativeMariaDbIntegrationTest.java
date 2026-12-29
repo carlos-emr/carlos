@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportForm;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTaController;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
@@ -272,19 +273,20 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         var security = Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         Mockito.when(security.hasPrivilege(Mockito.any(), Mockito.eq("_billing"), Mockito.eq("r"), Mockito.isNull())).thenReturn(true);
         var action = newController(io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.class);
+        CreateBillingReportForm form = new CreateBillingReportForm();
         org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        action.setDocFormat("pdf");
-        action.setRepType(report);
-        action.setSelAccount("ALL");
-        action.setSelProv("ALL");
-        action.setSelPayee("81234");
-        action.setXml_vdate("");
-        action.setXml_appointment_date("");
-        for (var show : java.util.List.<java.util.function.Consumer<String>>of(action::setShowMSP, action::setShowPRIV,
-                action::setShowWCB, action::setShowICBC)) {
+        form.setDocFormat("pdf");
+        form.setRepType(report);
+        form.setSelAccount("ALL");
+        form.setSelProv("ALL");
+        form.setSelPayee("81234");
+        form.setXml_vdate("");
+        form.setXml_appointment_date("");
+        for (var show : java.util.List.<java.util.function.Consumer<String>>of(form::setShowMSP, form::setShowPRIV,
+                form::setShowWCB, form::setShowICBC)) {
             show.accept("true");
         }
-        action.execute(request, response);
+        action.execute(request, response, form);
         assertThat(response.getStatus()).as(report).isEqualTo(200);
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(response.getContentAsByteArray())) {
             return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replaceAll("\\s+", "");

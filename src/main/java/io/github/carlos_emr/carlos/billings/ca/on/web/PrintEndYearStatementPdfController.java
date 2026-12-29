@@ -31,12 +31,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -77,7 +77,8 @@ public class PrintEndYearStatementPdfController extends PageSupport {
     }
 
     @RequestMapping(path = "/billing/CA/ON/endYearStatement/pdf", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute PrintEndYearStatementPdfForm form,
+            PageMessages messages) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -88,20 +89,20 @@ public class PrintEndYearStatementPdfController extends PageSupport {
         // The statement on the page, never the statement another window searched last. The page
         // names it in its statement* fields: its date fields can be changed in place without
         // pressing Create Statement again, and the PDF must be the statement on screen.
-        boolean shown = statementDemographicNo != null && !statementDemographicNo.isEmpty();
-        if (shown && !STATEMENT_PATIENT.matcher(statementDemographicNo).matches()) {
+        boolean shown = form.getStatementDemographicNo() != null && !form.getStatementDemographicNo().isEmpty();
+        if (shown && !STATEMENT_PATIENT.matcher(form.getStatementDemographicNo()).matches()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        String demographicNo = shown ? statementDemographicNo : getDemographicNoParam();
-        String from = shown ? statementFromDate : getFromDateParam();
-        String to = shown ? statementToDate : getToDateParam();
+        String demographicNo = shown ? form.getStatementDemographicNo() : form.getDemographicNoParam();
+        String from = shown ? form.getStatementFromDate() : form.getFromDateParam();
+        String to = shown ? form.getStatementToDate() : form.getToDateParam();
         PatientEndYearStatementService.Result result;
         try {
             Date fromDate = PatientEndYearStatements.parseIso(from, "from date");
             Date toDate = PatientEndYearStatements.parseIso(to, "to date");
             Demographic demographic = statementService.findUniquePatient(loggedInInfo, demographicNo,
-                    shown ? null : getFirstNameParam(), shown ? null : getLastNameParam());
+                    shown ? null : form.getFirstNameParam(), shown ? null : form.getLastNameParam());
             result = statementService.aggregateInvoices(demographic, fromDate, toDate);
         } catch (PatientEndYearStatements.InvalidDateFilterException ex) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, ex.getMessage());
@@ -129,49 +130,4 @@ public class PrintEndYearStatementPdfController extends PageSupport {
         // Bypass Struts result-rendering — the PDF body is already on the wire.
         return NONE;
     }
-
-    @FormField
-    private String firstNameParam;
-    @FormField
-    private String lastNameParam;
-    @FormField
-    private String fromDateParam;
-    @FormField
-    private String toDateParam;
-    @FormField
-    private String demographicNoParam;
-
-    public String getFirstNameParam() { return firstNameParam; }
-    public void setFirstNameParam(String firstNameParam) { this.firstNameParam = firstNameParam; }
-
-    public String getLastNameParam() { return lastNameParam; }
-    public void setLastNameParam(String lastNameParam) { this.lastNameParam = lastNameParam; }
-
-    public String getFromDateParam() { return fromDateParam; }
-    public void setFromDateParam(String fromDateParam) { this.fromDateParam = fromDateParam; }
-
-    public String getToDateParam() { return toDateParam; }
-    public void setToDateParam(String toDateParam) { this.toDateParam = toDateParam; }
-
-    public String getDemographicNoParam() { return demographicNoParam; }
-    public void setDemographicNoParam(String demographicNoParam) { this.demographicNoParam = demographicNoParam; }
-
-    @FormField
-    private String statementDemographicNo;
-    @FormField
-    private String statementFromDate;
-    @FormField
-    private String statementToDate;
-
-    /** @return the patient of the statement the page shows, or null when it shows none */
-    public String getStatementDemographicNo() { return statementDemographicNo; }
-    public void setStatementDemographicNo(String statementDemographicNo) { this.statementDemographicNo = statementDemographicNo; }
-
-    /** @return the start date of the statement the page shows ({@code yyyy-MM-dd}, or empty for none) */
-    public String getStatementFromDate() { return statementFromDate; }
-    public void setStatementFromDate(String statementFromDate) { this.statementFromDate = statementFromDate; }
-
-    /** @return the end date of the statement the page shows ({@code yyyy-MM-dd}, or empty for none) */
-    public String getStatementToDate() { return statementToDate; }
-    public void setStatementToDate(String statementToDate) { this.statementToDate = statementToDate; }
 }

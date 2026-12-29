@@ -35,10 +35,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -46,31 +46,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class EditServiceCodeAssocController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
 
-    @FormField
-    private String svcCode;
-    @FormField
-    private String mode;
     private ServiceCodeAssociation serviceCodeAssociation;
 
     public EditServiceCodeAssocController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
-    }
-
-    // Action properties
-    public String getSvcCode() {
-        return svcCode;
-    }
-
-    public void setSvcCode(String svcCode) {
-        this.svcCode = svcCode;
-    }
-
-    public String getMode() {
-        return mode;
-    }
-
-    public void setMode(String mode) {
-        this.mode = mode;
     }
 
     public ServiceCodeAssociation getServiceCodeAssociation() {
@@ -88,22 +67,22 @@ public class EditServiceCodeAssocController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/editServiceCodeAssocAction",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
-    public String execute(HttpServletRequest request) {
+    public String execute(HttpServletRequest request, @ModelAttribute EditServiceCodeAssocForm form) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
-        String requested = svcCode != null ? svcCode : request.getParameter("svcCode");
+        String requested = form.getSvcCode() != null ? form.getSvcCode() : request.getParameter("svcCode");
         String code = requested == null ? "" : requested.trim();
         ServiceCodeAssociation found = code.isEmpty() ? null
                 : new BillingAssociationPersistence().getServiceCodeAssocByCode(code);
         // getServiceCodeAssocByCode names the code only when it has diagnoses; a code with none is a new association.
         boolean editing = found != null && found.getServiceCode() != null;
-        this.mode = editing ? "edit" : "";
+        form.setMode(editing ? "edit" : "");
         this.serviceCodeAssociation = editing ? found : new ServiceCodeAssociation();
 
-        request.setAttribute("mode", this.mode);
+        request.setAttribute("mode", form.getMode());
         request.setAttribute("serviceCodeAssociation", serviceCodeAssociation);
         return SUCCESS;
     }

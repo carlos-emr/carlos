@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -49,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -78,7 +78,7 @@ public class EctConAddServiceController extends PageSupport {
     @RequestMapping(path = "/encounter/AddService", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddService.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConAddServiceForm form)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
@@ -114,7 +114,7 @@ public class EctConAddServiceController extends PageSupport {
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             ConsultationServices cs = new ConsultationServices();
             cs.setActive(ConsultationServiceDao.ACTIVE);
-            cs.setServiceDesc(service);
+            cs.setServiceDesc(form.getService());
             // The insert commits in a transaction the claim observes: a rolled-back add leaves the
             // form submittable, and one whose commit could not be confirmed never does.
             new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
@@ -128,21 +128,8 @@ public class EctConAddServiceController extends PageSupport {
                 claim.saved(String.valueOf(cs.getId()));
             }
         }
-        request.setAttribute("SERVADD", service);
+        request.setAttribute("SERVADD", form.getService());
 
         return SUCCESS;
     }
-
-    public String getService() {
-        if (service == null)
-            service = new String();
-        return service;
-    }
-
-    public void setService(String str) {
-        service = str;
-    }
-
-    @FormField
-    String service;
 }

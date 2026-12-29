@@ -7,6 +7,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.LogTeleplanTx;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillForm;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -159,16 +160,17 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
                      }).when(note).addNote(Mockito.eq(line), Mockito.any(), Mockito.any()))) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
             var action = newController(BillingReProcessBillController.class);
+            BillingReProcessBillForm form = new BillingReProcessBillForm();
             ReflectionTestUtils.setField(action, "securityInfoManager", access);
-            action.setBillingmasterNo(line);
-            action.setLocationVisit("00");
-            action.setServiceDate("2026-10-15");
-            action.setStatus("W");
-            action.setService_code("19937");
-            action.setSubmissionCode("C");
-            action.setCorrespondenceCode("N");
-            action.setBillingAmount("12.50");
-            assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse())).isInstanceOf(IllegalStateException.class)
+            form.setBillingmasterNo(line);
+            form.setLocationVisit("00");
+            form.setServiceDate("2026-10-15");
+            form.setStatus("W");
+            form.setService_code("19937");
+            form.setSubmissionCode("C");
+            form.setCorrespondenceCode("N");
+            form.setBillingAmount("12.50");
+            assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), form)).isInstanceOf(IllegalStateException.class)
                     .hasMessage("synthetic note failure");
         } finally {
             if (previous == null) properties.remove("billregion");

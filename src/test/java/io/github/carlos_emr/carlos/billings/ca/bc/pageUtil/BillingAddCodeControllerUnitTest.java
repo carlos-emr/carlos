@@ -87,10 +87,11 @@ class BillingAddCodeControllerUnitTest extends CarlosUnitTestBase {
 
     private String add(String whereTo, String price) {
         BillingAddCodeController action = newController(BillingAddCodeController.class);
-        action.setWhereTo(whereTo);
-        action.setCode("FAKE1");
-        action.setDesc("FAKE service");
-        action.setValue(price);
-        return action.execute(request, new MockHttpServletResponse(), PageRequests.messages());
+        BillingAddCodeForm form = new BillingAddCodeForm();
+        form.setWhereTo(whereTo);
+        form.setCode("FAKE1");
+        form.setDesc("FAKE service");
+        form.setValue(price);
+        return action.execute(request, new MockHttpServletResponse(), form, PageRequests.messages());
     }
 }

@@ -661,7 +661,7 @@ class DemographicExportControllerDosageXmlUnitTest extends DemographicExportExec
         registerMock(DrugReasonDao.class, mock(DrugReasonDao.class));
         when(request.getParameter("exReportsReceived")).thenReturn(null);
         when(request.getParameter("exMedicationsAndTreatments")).thenReturn("on");
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         String patientFile = patientXml(patientId, "FAKE-Ann");

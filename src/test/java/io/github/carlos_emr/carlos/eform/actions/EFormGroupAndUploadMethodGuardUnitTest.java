@@ -119,14 +119,16 @@ class EFormGroupAndUploadMethodGuardUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(true);
 
         AddGroupController addGroup = newController(AddGroupController.class);
-        addGroup.setGroupName("FAKE-GROUP");
-        assertThat(addGroup.execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
+        AddGroupForm form = new AddGroupForm();
+        form.setGroupName("FAKE-GROUP");
+        assertThat(addGroup.execute(request, response, form)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 0);
 
         AddToGroupController addToGroup = newController(AddToGroupController.class);
-        addToGroup.setGroupName("FAKE-GROUP");
-        addToGroup.setFid("42");
-        assertThat(addToGroup.execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
+        AddToGroupForm addToGroupForm = new AddToGroupForm();
+        addToGroupForm.setGroupName("FAKE-GROUP");
+        addToGroupForm.setFid("42");
+        assertThat(addToGroup.execute(request, response, addToGroupForm)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=FAKE-GROUP");
         verify(eFormGroupDao).addActiveFormIfMissing("FAKE-GROUP", 42);
 
         request.setParameter("group_name", "FAKE-GROUP");

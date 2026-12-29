@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -53,6 +52,7 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -67,17 +67,17 @@ public final class RxUseFavoriteController extends PageSupport {
     @RequestMapping(path = "/carlosrx/useFavorite", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "useFav2", view = "/WEB-INF/jsp/carlosrx/prescribe.jsp")
-    public String useFavorite(HttpServletRequest request, HttpServletResponse response)
+    public String useFavorite(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxUseFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/useFavorite", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "useFav2", view = "/WEB-INF/jsp/rx/prescribe.jsp")
-    public String rxUseFavorite(HttpServletRequest request, HttpServletResponse response)
+    public String rxUseFavorite(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxUseFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     /**
@@ -92,7 +92,7 @@ public final class RxUseFavoriteController extends PageSupport {
      */
     // Staging and cursor selection use the same monitor as edits and closes in other windows.
     @SuppressWarnings("java:S2445")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxUseFavoriteForm form)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
@@ -127,7 +127,7 @@ public final class RxUseFavoriteController extends PageSupport {
         // Favourites are provider-owned: only the caller's own may be staged (400/404/403 otherwise),
         // so another provider's dosing and instruction text cannot be copied by guessing ids (#3908).
         try {
-            RxPrescriptionData.Favorite fav = RxFavoriteAccess.loadOwned(request, response, this.getFavoriteId());
+            RxPrescriptionData.Favorite fav = RxFavoriteAccess.loadOwned(request, response, form.getFavoriteId());
             if (fav == null) {
                 return NONE;
             }
@@ -231,16 +231,5 @@ public final class RxUseFavoriteController extends PageSupport {
         }
         response.sendError(HttpServletResponse.SC_CONFLICT);
         return null;
-    }
-
-    @FormField
-    private String favoriteId = null;
-
-    public String getFavoriteId() {
-        return (this.favoriteId);
-    }
-
-    public void setFavoriteId(String favoriteId) {
-        this.favoriteId = favoriteId;
     }
 }

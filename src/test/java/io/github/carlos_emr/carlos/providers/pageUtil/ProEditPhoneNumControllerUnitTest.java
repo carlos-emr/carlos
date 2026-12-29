@@ -180,7 +180,6 @@ class ProEditPhoneNumControllerUnitTest {
             grantSession(loggedInInfo, securityInfoManager);
 
             ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
-            action.setFaxNumber("5550100");
 
             String result = action.execute(request, response);
 

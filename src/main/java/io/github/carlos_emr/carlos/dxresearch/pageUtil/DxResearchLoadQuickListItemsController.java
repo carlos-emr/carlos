@@ -39,13 +39,13 @@ import jakarta.servlet.http.HttpSession;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -60,7 +60,7 @@ public class DxResearchLoadQuickListItemsController extends PageSupport {
     @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp")
-    public String execute(HttpServletRequest request)
+    public String execute(HttpServletRequest request, @ModelAttribute DxResearchLoadQuickListItemsForm form)
             throws ServletException, IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", "r", null)) {
             throw new SecurityException("missing required sec object (_dxresearch)");
@@ -68,7 +68,7 @@ public class DxResearchLoadQuickListItemsController extends PageSupport {
 
         //dxResearchLoadQuickListItemsForm frm = (dxResearchLoadQuickListItemsForm) form;
         //request.getSession().setAttribute("dxResearchLoadQuickListItemsFrm", frm);
-        String quickListName = getQuickListName();
+        String quickListName = form.getQuickListName();
 
         // CWE-501: validate quickListName at trust boundary -- reject control chars and excessive length
         if (quickListName == null || quickListName.isEmpty() || quickListName.length() > 100
@@ -87,16 +87,5 @@ public class DxResearchLoadQuickListItemsController extends PageSupport {
         session.setAttribute("quickListName", quickListName);
 
         return SUCCESS;
-    }
-
-    @FormField
-    private String quickListName;
-
-    public String getQuickListName() {
-        return quickListName;
-    }
-
-    public void setQuickListName(String quickListName) {
-        this.quickListName = quickListName;
     }
 }

@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultForm;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsPatientContext;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
@@ -258,10 +259,11 @@ class EConsultPatientContextMessageUnitTest {
     private String openFromChart() throws IOException {
         EConsultController action = new EConsultController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
                 providerOf(launchService), caseManagementManager, demographicDao);
-        action.setDemographicNo("1001");
-        action.setEncounterId("FAKE-e1");
-        action.setServiceRequestId("FAKE-s1");
-        return action.execute(request, response);
+        EConsultForm form = new EConsultForm();
+        form.setDemographicNo("1001");
+        form.setEncounterId("FAKE-e1");
+        form.setServiceRequestId("FAKE-s1");
+        return action.execute(request, response, form);
     }
 
     private void assertThatThePageNamesThePatient(String status) {

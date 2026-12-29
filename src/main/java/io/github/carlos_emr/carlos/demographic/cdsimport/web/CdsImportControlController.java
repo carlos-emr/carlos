@@ -23,8 +23,8 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.command.CdsImportReviewCommand;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
@@ -35,6 +35,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -44,19 +46,6 @@ public class CdsImportControlController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
     private final transient CdsImportService imports;
-    @FormField
-    private String operation,
-            runId,
-            kind,
-            patientKey,
-            unitKey,
-            sourceXPath,
-            replacementValue,
-            reason;
-    @FormField
-    private Long diagnosticId;
-    @FormField
-    private long expectedVersion = -1;
 
     public CdsImportControlController(
             CdsWebService web, CdsImportService imports, SecurityInfoManager securityInfoManager) {
@@ -67,7 +56,11 @@ public class CdsImportControlController extends PageSupport {
 
     @RequestMapping(path = "/form/cdsImportControl", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsImportControlForm form, BindingResult problems, PageMessages messages) throws Exception {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -100,69 +93,29 @@ public class CdsImportControlController extends PageSupport {
                             "sourceXPath",
                             "replacementValue",
                             "reason"));
-            if ("cancel".equals(operation)) imports.cancel(actor, runId);
-            else if ("resume".equals(operation)) imports.resume(actor, runId);
-            else if ("review".equals(operation))
+            if ("cancel".equals(form.getOperation())) imports.cancel(actor, form.getRunId());
+            else if ("resume".equals(form.getOperation())) imports.resume(actor, form.getRunId());
+            else if ("review".equals(form.getOperation()))
                 imports.resolveReview(
                         actor,
-                        runId,
+                        form.getRunId(),
                         new CdsImportReviewCommand(
-                                kind,
-                                diagnosticId,
-                                patientKey,
-                                unitKey,
-                                expectedVersion,
-                                sourceXPath,
-                                replacementValue,
-                                reason));
+                                form.getKind(),
+                                form.getDiagnosticId(),
+                                form.getPatientKey(),
+                                form.getUnitKey(),
+                                form.getExpectedVersion(),
+                                form.getSourceXPath(),
+                                form.getReplacementValue(),
+                                form.getReason()));
             else throw new CdsUploadException("IMPORT_CONTROL_INVALID", 400);
             web.json(
                     response,
                     200,
-                    Map.of("ok", true, "job", web.job(imports.status(actor, runId))));
+                    Map.of("ok", true, "job", web.job(imports.status(actor, form.getRunId()))));
         } catch (Exception failure) {
             web.failure(response, failure);
         }
         return NONE;
-    }
-
-    public void setOperation(String value) {
-        operation = value;
-    }
-
-    public void setRunId(String value) {
-        runId = value;
-    }
-
-    public void setKind(String value) {
-        kind = value;
-    }
-
-    public void setDiagnosticId(Long value) {
-        diagnosticId = value;
-    }
-
-    public void setPatientKey(String value) {
-        patientKey = value;
-    }
-
-    public void setUnitKey(String value) {
-        unitKey = value;
-    }
-
-    public void setExpectedVersion(long value) {
-        expectedVersion = value;
-    }
-
-    public void setSourceXPath(String value) {
-        sourceXPath = value;
-    }
-
-    public void setReplacementValue(String value) {
-        replacementValue = value;
-    }
-
-    public void setReason(String value) {
-        reason = value;
     }
 }

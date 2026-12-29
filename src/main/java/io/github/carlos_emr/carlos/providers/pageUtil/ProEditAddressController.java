@@ -34,13 +34,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -58,7 +58,7 @@ public class ProEditAddressController extends PageSupport {
     @RequestMapping(path = "/EditAddress", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providerAddress.jsp")
     @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditAddressForm form) throws Exception {
         String method = request.getMethod();
         boolean isPost = "POST".equals(request.getMethod());
         if (!isPost) {
@@ -86,10 +86,10 @@ public class ProEditAddressController extends PageSupport {
             return SUCCESS;
         }
 
-        createOrUpdateProperty(providerNo, "rxAddress", address);
-        createOrUpdateProperty(providerNo, "rxCity", city);
-        createOrUpdateProperty(providerNo, "rxProvince", province);
-        createOrUpdateProperty(providerNo, "rxPostal", postal);
+        createOrUpdateProperty(providerNo, "rxAddress", form.getAddress());
+        createOrUpdateProperty(providerNo, "rxCity", form.getCity());
+        createOrUpdateProperty(providerNo, "rxProvince", form.getProvince());
+        createOrUpdateProperty(providerNo, "rxPostal", form.getPostal());
         request.setAttribute("status", "complete");
         return SUCCESS;
     }
@@ -105,46 +105,5 @@ public class ProEditAddressController extends PageSupport {
             prop.setValue(value);
         }
         propertyDao.saveProp(prop);
-    }
-
-    @FormField
-    private String address;
-    @FormField
-    private String city;
-    @FormField
-    private String province;
-    @FormField
-    private String postal;
-
-    public String getAddress() {
-        return address;
-    }
-
-    public void setAddress(String address) {
-        this.address = address;
-    }
-
-    public String getCity() {
-        return city;
-    }
-
-    public void setCity(String city) {
-        this.city = city;
-    }
-
-    public String getProvince() {
-        return province;
-    }
-
-    public void setProvince(String province) {
-        this.province = province;
-    }
-
-    public String getPostal() {
-        return postal;
-    }
-
-    public void setPostal(String postal) {
-        this.postal = postal;
     }
 }

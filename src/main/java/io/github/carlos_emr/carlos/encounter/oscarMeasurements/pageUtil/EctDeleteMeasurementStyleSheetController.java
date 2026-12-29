@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
@@ -56,6 +55,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -78,7 +78,8 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet")
     @Outcome(name = "error",
             forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctDeleteMeasurementStyleSheetForm form,
+            PageMessages messages)
             throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -89,10 +90,10 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
 
 
-            if (deleteCheckbox != null) {
+            if (form.getDeleteCheckbox() != null) {
                 // Refuse the whole request before deleting anything if any selected
                 // style sheet is still mapped by a measurement group.
-                for (String id : deleteCheckbox) {
+                for (String id : form.getDeleteCheckbox()) {
                     Integer cssId = ConversionUtils.fromIntString(id);
                     MeasurementCSSLocation location = measurementCSSLocationDao.find(cssId);
                     if (location != null && !measurementGroupStyleDao.findByCssId(cssId).isEmpty()) {
@@ -101,7 +102,7 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
                     }
                 }
 
-                for (String id : deleteCheckbox) {
+                for (String id : form.getDeleteCheckbox()) {
                     Integer cssId = ConversionUtils.fromIntString(id);
                     MeasurementCSSLocation location = measurementCSSLocationDao.find(cssId);
                     if (location == null) {
@@ -147,16 +148,5 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
         } catch (IOException | RuntimeException e) {
             MiscUtils.getLogger().warn("Could not remove uploaded measurement style sheet file", e);
         }
-    }
-
-    @FormField
-    private String[] deleteCheckbox;
-
-    public String[] getDeleteCheckbox() {
-        return deleteCheckbox;
-    }
-
-    public void setDeleteCheckbox(String[] deleteCheckbox) {
-        this.deleteCheckbox = deleteCheckbox;
     }
 }

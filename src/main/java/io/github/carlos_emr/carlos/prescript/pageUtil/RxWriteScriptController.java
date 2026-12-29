@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -66,6 +65,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.Strings;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.DoseText;
@@ -169,25 +169,25 @@ public final class RxWriteScriptController extends PageSupport {
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
-    public String writeScript(HttpServletRequest request, HttpServletResponse response)
+    public String writeScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxScriptForm form)
             throws IOException, ServletException, Exception {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/carlosrx/writeScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
-    public String carlosrxWriteScript(HttpServletRequest request, HttpServletResponse response)
+    public String carlosrxWriteScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxScriptForm form)
             throws IOException, ServletException, Exception {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = {"/carlosrx/UpdateScript", "/carlosrx/search", "/rx/UpdateScript", "/rx/search"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String updateScript(HttpServletRequest request, HttpServletResponse response)
+    public String updateScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxScriptForm form)
             throws IOException, ServletException, Exception {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/WriteScript", method = {RequestMethod.GET, RequestMethod.POST})
@@ -195,18 +195,18 @@ public final class RxWriteScriptController extends PageSupport {
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
-    public String rxWriteScript(HttpServletRequest request, HttpServletResponse response)
+    public String rxWriteScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxScriptForm form)
             throws IOException, ServletException, Exception {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/writeScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "refresh", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "addAnother", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "viewScript", view = "/WEB-INF/jsp/rx/ViewScript2.jsp")
-    public String rxWriteScriptPage(HttpServletRequest request, HttpServletResponse response)
+    public String rxWriteScriptPage(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxScriptForm form)
             throws IOException, ServletException, Exception {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     /**
@@ -219,7 +219,7 @@ public final class RxWriteScriptController extends PageSupport {
      *
      * @return the Struts result for the dispatched operation
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxScriptForm form)
             throws IOException, ServletException, Exception {
         String method = request.getParameter("parameterValue");
         // A stale full-page form cannot submit the other open cards' fields. Reject it before
@@ -322,7 +322,7 @@ public final class RxWriteScriptController extends PageSupport {
         RxReprintWorkspace.Entry previousReprint = RxReprintWorkspace.find(request.getSession(), bean.getDemographicNo());
         try {
             synchronized (bean) {
-                fwd = updateSelectedCardLocked(request, response, bean, loggedInInfo);
+                fwd = updateSelectedCardLocked(request, response, form, bean, loggedInInfo);
             }
         } catch (RxStashSaveService.PrescriptionSaveException e) {
             RxSaveRefusals.reportIncompleteSave(request, response);
@@ -337,7 +337,7 @@ public final class RxWriteScriptController extends PageSupport {
 
     /** Updates the selected card and optionally saves it while its position is stable. */
     private String updateSelectedCardLocked(HttpServletRequest request, HttpServletResponse response,
-            RxSessionBean bean, LoggedInInfo loggedInInfo) throws IOException {
+            RxScriptForm rxScriptForm, RxSessionBean bean, LoggedInInfo loggedInInfo) throws IOException {
         String fwd = "refresh";
         // A request without an action parameter is a plain (re)render, not an update.
         if (this.getAction() != null && this.getAction().startsWith(ACTION_UPDATE_PREFIX)) {
@@ -361,16 +361,16 @@ public final class RxWriteScriptController extends PageSupport {
             try {
                 // rx_date/end_date are required database dates. Refuse a blank or malformed
                 // legacy form before changing the shared draft or inserting a prescription header.
-                submittedRxDate = parseLegacyDate(this.getRxDate(), true);
-                submittedWrittenDate = parseLegacyDate(this.getWrittenDate(), false);
+                submittedRxDate = parseLegacyDate(rxScriptForm.getRxDate(), true);
+                submittedWrittenDate = parseLegacyDate(rxScriptForm.getWrittenDate(), false);
             } catch (IllegalArgumentException e) {
                 return reportInvalidDraft(response);
             }
-            if (!validLegacyDose(this.getTakeMin(), rx.getTakeMin()) || !validLegacyDose(this.getTakeMax(), rx.getTakeMax())) {
+            if (!validLegacyDose(rxScriptForm.getTakeMin(), rx.getTakeMin()) || !validLegacyDose(rxScriptForm.getTakeMax(), rx.getTakeMax())) {
                 return reportInvalidDose(response);
             }
-            float submittedMinimum = org.apache.commons.lang3.StringUtils.isBlank(this.getTakeMin()) ? rx.getTakeMin() : this.getTakeMinFloat();
-            float submittedMaximum = org.apache.commons.lang3.StringUtils.isBlank(this.getTakeMax()) ? rx.getTakeMax() : this.getTakeMaxFloat();
+            float submittedMinimum = org.apache.commons.lang3.StringUtils.isBlank(rxScriptForm.getTakeMin()) ? rx.getTakeMin() : rxScriptForm.getTakeMinFloat();
+            float submittedMaximum = org.apache.commons.lang3.StringUtils.isBlank(rxScriptForm.getTakeMax()) ? rx.getTakeMax() : rxScriptForm.getTakeMaxFloat();
             try {
                 Drug.requireOrderableDose(submittedMinimum, submittedMaximum);
                 if (submittedMinimum > 0 && submittedMaximum == 0
@@ -384,23 +384,23 @@ public final class RxWriteScriptController extends PageSupport {
             }
             RxPrescriptionData.Prescription current = rx;
             rx = current.copyForCalculation();
-            if (!applyLegacyCourse(rx)) {
+            if (!applyLegacyCourse(rxScriptForm, rx)) {
                 var messages = java.util.ResourceBundle.getBundle("oscarResources", request.getLocale());
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, messages.getString("WriteScript.invalidCourseDuration"));
                 return NONE;
             }
 
-            if (org.apache.commons.lang3.StringUtils.isNotBlank(this.getBrandName())) {
-                if (!Objects.equals(current.getBrandName(), this.getBrandName())
-                        || !Objects.equals(current.getGCN_SEQNO(), this.getGCN_SEQNO())) {
+            if (org.apache.commons.lang3.StringUtils.isNotBlank(rxScriptForm.getBrandName())) {
+                if (!Objects.equals(current.getBrandName(), rxScriptForm.getBrandName())
+                        || !Objects.equals(current.getGCN_SEQNO(), rxScriptForm.getGCN_SEQNO())) {
                     rx.clearProductSpecificDetails();
                     rx.setCatalogRoute("");
                 }
-                rx.setBrandName(this.getBrandName());
-                rx.setGCN_SEQNO(this.getGCN_SEQNO());
-            } else if (current.usesCustomNameEditor() || "0".equals(this.getGCN_SEQNO())
-                    && org.apache.commons.lang3.StringUtils.isNotBlank(this.getCustomName())) {
-                String name = this.getCustomName() == null ? current.getCustomName() : this.getCustomName();
+                rx.setBrandName(rxScriptForm.getBrandName());
+                rx.setGCN_SEQNO(rxScriptForm.getGCN_SEQNO());
+            } else if (current.usesCustomNameEditor() || "0".equals(rxScriptForm.getGCN_SEQNO())
+                    && org.apache.commons.lang3.StringUtils.isNotBlank(rxScriptForm.getCustomName())) {
+                String name = rxScriptForm.getCustomName() == null ? current.getCustomName() : rxScriptForm.getCustomName();
                 if (!validCustomName(name, current.isCustomNote())) return reportInvalidDraft(response);
                 if (!Objects.equals(current.getPrescribingName(), name)) {
                     rx.clearProductSpecificDetails();
@@ -417,49 +417,49 @@ public final class RxWriteScriptController extends PageSupport {
             if (Float.compare(submittedMaximum, rx.getTakeMax()) != 0) {
                 rx.setTakeMax(submittedMaximum);
             }
-            rx.setFrequencyCode(this.getFrequencyCode());
-            String submittedQuantity = this.getQuantity();
+            rx.setFrequencyCode(rxScriptForm.getFrequencyCode());
+            String submittedQuantity = rxScriptForm.getQuantity();
             if (!(org.apache.commons.lang3.StringUtils.isBlank(submittedQuantity) && rx.getRecordedQuantity() == null)
                     && !Objects.equals(submittedQuantity, rx.getRecordedQuantity())) {
                 rx.setQuantity(DoseText.ofNumericText(submittedQuantity));
             }
             if (rx.getRecordedRepeat() != null || org.apache.commons.lang3.StringUtils.isNotBlank(request.getParameter("repeat"))) {
-                rx.setRepeat(this.getRepeat());
+                rx.setRepeat(rxScriptForm.getRepeat());
             }
-            String submittedUnitName = this.getUnitName();
+            String submittedUnitName = rxScriptForm.getUnitName();
             if (!Objects.toString(submittedUnitName, "").equals(Objects.toString(rx.getUnitName(), ""))) {
                 rx.setUnitName(submittedUnitName);
             }
             if (rx.isFavoriteCourse()) RxUtil.applyMitteDuration(rx);
             if (rx.isFavoriteEndDateRequired()) {
                 try {
-                    rx.setEndDate(parseLegacyDate(getEndDate(), true));
+                    rx.setEndDate(parseLegacyDate(rxScriptForm.getEndDate(), true));
                 } catch (IllegalArgumentException invalid) {
                     return reportLegacyFavoriteEndDate(request, response);
                 }
                 if (!rx.hasValidFavoriteEndDate()) return reportLegacyFavoriteEndDate(request, response);
             }
-            rx.setLastRefillDate(RxUtil.StringToDate(this.getLastRefillDate(), "yyyy-MM-dd"));
-            rx.setNosubs(this.getNosubs());
-            rx.setPrn(this.getPrn());
-            rx.setSpecial(this.getSpecial());
-            rx.setAtcCode(this.getAtcCode());
-            rx.setRegionalIdentifier(this.getRegionalIdentifier());
-            if (this.getUnit() != null) rx.setUnit(removeExtraChars(this.getUnit()));
-            rx.setMethod(this.getMethod());
-            rx.setRoute(this.getRoute());
-            rx.setCustomInstr(this.getCustomInstr());
-            String submittedDosage = this.getDosage();
+            rx.setLastRefillDate(RxUtil.StringToDate(rxScriptForm.getLastRefillDate(), "yyyy-MM-dd"));
+            rx.setNosubs(rxScriptForm.getNosubs());
+            rx.setPrn(rxScriptForm.getPrn());
+            rx.setSpecial(rxScriptForm.getSpecial());
+            rx.setAtcCode(rxScriptForm.getAtcCode());
+            rx.setRegionalIdentifier(rxScriptForm.getRegionalIdentifier());
+            if (rxScriptForm.getUnit() != null) rx.setUnit(removeExtraChars(rxScriptForm.getUnit()));
+            rx.setMethod(rxScriptForm.getMethod());
+            rx.setRoute(rxScriptForm.getRoute());
+            rx.setCustomInstr(rxScriptForm.getCustomInstr());
+            String submittedDosage = rxScriptForm.getDosage();
             if (!Objects.toString(submittedDosage, "").equals(Objects.toString(rx.getDosage(), ""))) {
                 rx.setDosage(submittedDosage);
                 rx.clearProductSpecificDetails();
             }
-            rx.setOutsideProviderName(this.getOutsideProviderName());
-            rx.setOutsideProviderOhip(this.getOutsideProviderOhip());
-            rx.setLongTerm(this.getLongTerm());
-            rx.setShortTerm(this.getShortTerm());
-            rx.setPastMed(this.getPastMed());
-            rx.setPatientCompliance(this.getPatientCompliance());
+            rx.setOutsideProviderName(rxScriptForm.getOutsideProviderName());
+            rx.setOutsideProviderOhip(rxScriptForm.getOutsideProviderOhip());
+            rx.setLongTerm(rxScriptForm.getLongTerm());
+            rx.setShortTerm(rxScriptForm.getShortTerm());
+            rx.setPastMed(rxScriptForm.getPastMed());
+            rx.setPatientCompliance(rxScriptForm.getPatientCompliance());
 
             try {
                 String form = drugData.getDrugForm(rx.getGCN_SEQNO());
@@ -478,7 +478,7 @@ public final class RxWriteScriptController extends PageSupport {
                 if (rx.isCustom()) {
                     // The legacy form echoes catalogue fields in hidden inputs, even after a custom rename.
                     StagedSigCalculator.clearSelectedProduct(rx);
-                    if (this.getUnit() != null) rx.setUnit(removeExtraChars(this.getUnit()));
+                    if (rxScriptForm.getUnit() != null) rx.setUnit(removeExtraChars(rxScriptForm.getUnit()));
                     rx.clearProductSpecificDetails();
                 }
                 StagedSigCalculator.recordProductChange(current, rx);
@@ -622,14 +622,14 @@ public final class RxWriteScriptController extends PageSupport {
         return NONE;
     }
 
-    private boolean applyLegacyCourse(RxPrescriptionData.Prescription card) {
+    private boolean applyLegacyCourse(RxScriptForm form, RxPrescriptionData.Prescription card) {
         // The HTML select posts an empty string for a missing unit. Preserve the original course
         // when both controls echo the favorite, including its exact spelling and absent unit.
-        if (card.isFavoriteCourse() && Objects.equals(card.getDuration(), getDuration())
-                && Objects.toString(card.getDurationUnit(), "").equals(Objects.toString(getDurationUnit(), ""))) {
+        if (card.isFavoriteCourse() && Objects.equals(card.getDuration(), form.getDuration())
+                && Objects.toString(card.getDurationUnit(), "").equals(Objects.toString(form.getDurationUnit(), ""))) {
             return true;
         }
-        LegacyCourse course = submittedLegacyCourse();
+        LegacyCourse course = submittedLegacyCourse(form);
         if (course == null) return false;
         card.setDuration(Objects.toString(course.amount(), null));
         card.setDurationUnit(course.unit());
@@ -640,9 +640,9 @@ public final class RxWriteScriptController extends PageSupport {
     private record LegacyCourse(Integer amount, String unit) {}
 
     /** Keep whole units as entered, or use exact days when the legacy duration is fractional. */
-    private LegacyCourse submittedLegacyCourse() {
-        String value = getDuration();
-        String courseUnit = getDurationUnit();
+    private LegacyCourse submittedLegacyCourse(RxScriptForm form) {
+        String value = form.getDuration();
+        String courseUnit = form.getDurationUnit();
         if (value == null || value.isBlank()) return new LegacyCourse(null, courseUnit);
         String trimmed = value.trim();
         if (trimmed.length() > 32 || !trimmed.matches("(?:\\d+(?:\\.\\d+)?|\\.\\d+)")) return null;
@@ -654,8 +654,8 @@ public final class RxWriteScriptController extends PageSupport {
             int days = amount.multiply(java.math.BigDecimal.valueOf(daysPerUnit)).intValueExact();
             // The database DATE ends in year 9999. Include every authorized fill before accepting the course.
             long available = java.time.temporal.ChronoUnit.DAYS.between(
-                    java.time.LocalDate.parse(getRxDate().trim()), java.time.LocalDate.of(9999, java.time.Month.DECEMBER, 31));
-            if (days > available / (1L + Math.max(0, getRepeat()))) return null;
+                    java.time.LocalDate.parse(form.getRxDate().trim()), java.time.LocalDate.of(9999, java.time.Month.DECEMBER, 31));
+            if (days > available / (1L + Math.max(0, form.getRepeat()))) return null;
             return days % daysPerUnit == 0 ? new LegacyCourse(days / daysPerUnit, courseUnit) : new LegacyCourse(days, "D");
         } catch (NumberFormatException | ArithmeticException _) {
             return null;
@@ -3135,75 +3135,7 @@ public final class RxWriteScriptController extends PageSupport {
     }
 
     private String action = "";
-    @FormField
-    int drugId = 0;
     int demographicNo = 0;
-    @FormField
-    String rxDate = null;       //cnv to Date
-    @FormField
-    String endDate = null;      //cnv to Date
-    @FormField
-    String writtenDate = null;    //cnv to Date
-    @FormField
-    String GN = null;
-    @FormField
-    String BN = null;
-    @FormField
-    String GCN_SEQNO = "0";
-    @FormField
-    String customName = null;
-    @FormField
-    String takeMin = null;
-    @FormField
-    String takeMax = null;
-    @FormField
-    String frequencyCode = null;
-    @FormField
-    String duration = null;
-    @FormField
-    String durationUnit = null;
-    @FormField
-    String quantity = null;
-    @FormField
-    int repeat = 0;
-    @FormField
-    String lastRefillDate = null;
-    @FormField
-    boolean nosubs = false;
-    @FormField
-    boolean prn = false;
-    @FormField
-    boolean customInstr = false;
-    @FormField
-    Boolean longTerm = null;
-    @FormField
-    boolean shortTerm = false;
-    @FormField
-    Boolean pastMed = null;
-    @FormField
-    boolean dispenseInternal = false;
-    @FormField
-    Boolean patientCompliance = null;
-    @FormField
-    String special = null;
-    @FormField
-    String atcCode = null;
-    @FormField
-    String regionalIdentifier = null;
-    @FormField
-    String method = null;
-    @FormField
-    String unit = null;
-    @FormField
-    String unitName = null;
-    @FormField
-    String route = null;
-    @FormField
-    String dosage = null;
-    @FormField
-    String outsideProviderName = null;
-    @FormField
-    String outsideProviderOhip = null;
 
 
     public String getAction() {
@@ -3213,14 +3145,6 @@ public final class RxWriteScriptController extends PageSupport {
     // The retired full-page editor must never bind its update/print selector from a request.
     void setAction(String RHS) {
         this.action = RHS;
-    }
-
-    public int getDrugId() {
-        return this.drugId;
-    }
-
-    public void setDrugID(@FormField int RHS) {
-        this.drugId = RHS;
     }
 
     public int getDemographicNo() {
@@ -3236,348 +3160,5 @@ public final class RxWriteScriptController extends PageSupport {
      */
     public void setDemographicNo(int RHS) {
         this.demographicNo = RHS;
-    }
-
-    public String getRxDate() {
-        return this.rxDate;
-    }
-
-    public void setRxDate(String RHS) {
-        this.rxDate = RHS;
-    }
-
-    public String getEndDate() {
-        return this.endDate;
-    }
-
-    public void setEndDate(String RHS) {
-        this.endDate = RHS;
-    }
-
-    public String getWrittenDate() {
-        return this.writtenDate;
-    }
-
-    public void setWrittenDate(String RHS) {
-        this.writtenDate = RHS;
-    }
-
-    public String getGenericName() {
-        return this.GN;
-    }
-
-    public void setGenericName(@FormField String RHS) {
-        this.GN = RHS;
-    }
-
-    public String getBrandName() {
-        return this.BN;
-    }
-
-    public void setBrandName(@FormField String RHS) {
-        this.BN = RHS;
-    }
-
-    public String getGCN_SEQNO() {
-        return this.GCN_SEQNO;
-    }
-
-    public void setGCN_SEQNO(String RHS) {
-        this.GCN_SEQNO = RHS;
-    }
-
-    public String getCustomName() {
-        return this.customName;
-    }
-
-    public void setCustomName(String RHS) {
-        this.customName = RHS;
-    }
-
-    public String getTakeMin() {
-        return this.takeMin;
-    }
-
-    public void setTakeMin(String RHS) {
-        this.takeMin = RHS;
-    }
-
-    public float getTakeMinFloat() {
-        try {
-            return Float.parseFloat(this.takeMin);
-        } catch (NumberFormatException | NullPointerException _) {
-            // -1 is the legacy "unspecified" sentinel. Absent/empty input maps to it as intended; a
-            // non-empty value that fails to parse is a data-quality problem, so surface it (previously
-            // swallowed silently) rather than corrupting the dose to -1 with no signal.
-            if (this.takeMin != null && !this.takeMin.trim().isEmpty()) {
-                logger.warn("Unparseable takeMin dose value; defaulting to the -1 unspecified sentinel");
-            }
-            return -1;
-        }
-    }
-
-    public String getTakeMax() {
-        return this.takeMax;
-    }
-
-    public void setTakeMax(String RHS) {
-        this.takeMax = RHS;
-    }
-
-    public float getTakeMaxFloat() {
-        try {
-            return Float.parseFloat(this.takeMax);
-        } catch (NumberFormatException | NullPointerException _) {
-            if (this.takeMax != null && !this.takeMax.trim().isEmpty()) {
-                logger.warn("Unparseable takeMax dose value; defaulting to the -1 unspecified sentinel");
-            }
-            return -1;
-        }
-    }
-
-    public String getFrequencyCode() {
-        return this.frequencyCode;
-    }
-
-    public void setFrequencyCode(String RHS) {
-        this.frequencyCode = RHS;
-    }
-
-    public String getDuration() {
-        return this.duration;
-    }
-
-    public void setDuration(String RHS) {
-        this.duration = RHS;
-    }
-
-    public String getDurationUnit() {
-        return this.durationUnit;
-    }
-
-    public void setDurationUnit(String RHS) {
-        this.durationUnit = RHS;
-    }
-
-    public String getQuantity() {
-        return this.quantity;
-    }
-
-    public void setQuantity(String RHS) {
-        this.quantity = RHS;
-    }
-
-    public int getRepeat() {
-        return this.repeat;
-    }
-
-    public void setRepeat(int RHS) {
-        this.repeat = RHS;
-    }
-
-    public String getLastRefillDate() {
-        return this.lastRefillDate;
-    }
-
-    public void setLastRefillDate(String RHS) {
-        this.lastRefillDate = RHS;
-    }
-
-    public boolean getNosubs() {
-        return this.nosubs;
-    }
-
-    public void setNosubs(boolean RHS) {
-        this.nosubs = RHS;
-    }
-
-    public boolean getPrn() {
-        return this.prn;
-    }
-
-    public void setPrn(boolean RHS) {
-        this.prn = RHS;
-    }
-
-    public String getSpecial() {
-        return this.special;
-    }
-
-    public void setSpecial(String RHS) {
-
-        if (RHS == null || RHS.length() < 6)
-            MiscUtils.getLogger().error("Prescription drug instructions are missing or empty");
-
-        this.special = RHS;
-    }
-
-    public boolean getCustomInstr() {
-        return this.customInstr;
-    }
-
-    public void setCustomInstr(boolean c) {
-        this.customInstr = c;
-    }
-
-    public Boolean getLongTerm() {
-        return this.longTerm;
-    }
-
-    public void setLongTerm(Boolean trueFalseNull) {
-        this.longTerm = trueFalseNull;
-    }
-
-    public boolean getShortTerm() {
-        return this.shortTerm;
-    }
-
-    public void setShortTerm(boolean st) {
-        this.shortTerm = st;
-    }
-
-    public Boolean getPastMed() {
-        return this.pastMed;
-    }
-
-    public void setPastMed(Boolean trueFalseNull) {
-        this.pastMed = trueFalseNull;
-    }
-
-    public boolean getDispenseInternal() {
-        return dispenseInternal;
-    }
-
-    public boolean isDispenseInternal() {
-        return dispenseInternal;
-    }
-
-    public void setDispenseInternal(boolean dispenseInternal) {
-        this.dispenseInternal = dispenseInternal;
-    }
-
-    public Boolean getPatientCompliance() {
-        return this.patientCompliance;
-    }
-
-    public void setPatientCompliance(Boolean trueFalseNull) {
-        this.patientCompliance = trueFalseNull;
-    }
-
-    /**
-     * Setter accepts String to handle both numeric IDs and composite IDs.
-     * Only sets the int property if the input is a pure integer.
-     */
-    public void setDrugId(String drugId) {
-        if (drugId != null) {
-            try {
-                this.drugId = Integer.parseInt(drugId);
-            } catch (NumberFormatException _) {
-                // Non-integer drugIds (like Vigilance composite IDs) are handled via request.getParameter()
-            }
-        }
-    }
-
-    public String getGN() {
-        return GN;
-    }
-
-    public void setGN(String GN) {
-        this.GN = GN;
-    }
-
-    public String getBN() {
-        return BN;
-    }
-
-    public void setBN(String BN) {
-        this.BN = BN;
-    }
-
-    public boolean isNosubs() {
-        return nosubs;
-    }
-
-    public boolean isPrn() {
-        return prn;
-    }
-
-    public boolean isCustomInstr() {
-        return customInstr;
-    }
-
-    public boolean isShortTerm() {
-        return shortTerm;
-    }
-
-    public String getAtcCode() {
-        return atcCode;
-    }
-
-    public void setAtcCode(String atcCode) {
-        this.atcCode = atcCode;
-    }
-
-    public String getRegionalIdentifier() {
-        return regionalIdentifier;
-    }
-
-    public void setRegionalIdentifier(String regionalIdentifier) {
-        this.regionalIdentifier = regionalIdentifier;
-    }
-
-    public String getMethod() {
-        return method;
-    }
-
-    public void setMethod(String method) {
-        this.method = method;
-    }
-
-    public String getUnit() {
-        return unit;
-    }
-
-    public void setUnit(String unit) {
-        this.unit = unit;
-    }
-
-    public String getUnitName() {
-        return unitName;
-    }
-
-    public void setUnitName(String unitName) {
-        this.unitName = unitName;
-    }
-
-    public String getRoute() {
-        return route;
-    }
-
-    public void setRoute(String route) {
-        this.route = route;
-    }
-
-    public String getDosage() {
-        return dosage;
-    }
-
-    public void setDosage(String dosage) {
-        this.dosage = dosage;
-    }
-
-    public String getOutsideProviderName() {
-        return outsideProviderName;
-    }
-
-    public void setOutsideProviderName(String outsideProviderName) {
-        this.outsideProviderName = outsideProviderName;
-    }
-
-    public String getOutsideProviderOhip() {
-        return outsideProviderOhip;
-    }
-
-    public void setOutsideProviderOhip(String outsideProviderOhip) {
-        this.outsideProviderOhip = outsideProviderOhip;
     }
 }

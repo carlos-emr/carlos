@@ -38,13 +38,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -115,7 +115,7 @@ public class MsgViewAttachmentController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/ViewAttach", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/ViewAttachment.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgViewAttachmentForm form)
             throws IOException, ServletException {
 
         // Verify user has read permission for messages
@@ -125,7 +125,7 @@ public class MsgViewAttachmentController extends PageSupport {
 
         // Retrieve message and extract attachment data
         MessageTbl m = MsgAttachmentAccess.find(LoggedInInfo.getLoggedInInfoFromSession(request),
-                ConversionUtils.fromIntString(attachId), request.getParameter("chartPatientNo"));
+                ConversionUtils.fromIntString(form.getAttachId()), request.getParameter("chartPatientNo"));
         if (m == null || m.getAttachment() == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -134,7 +134,7 @@ public class MsgViewAttachmentController extends PageSupport {
         
         // Set attachment data for display
         request.setAttribute("Attachment", att);
-        request.setAttribute("attId", attachId);
+        request.setAttribute("attId", form.getAttachId());
         // The message view this window was opened from: "Save Attachments" stages the ticked items
         // under its forwarding key, for the compose page its Compose link, Reply, Reply All or
         // Forward opens (issue #4673).
@@ -144,32 +144,5 @@ public class MsgViewAttachmentController extends PageSupport {
         }
 
         return SUCCESS;
-    }
-
-    /**
-     * The attachment/message ID to retrieve.
-     */
-    @FormField
-    String attachId;
-
-    /**
-     * Gets the attachment ID.
-     * 
-     * @return String the attachment ID, empty string if null
-     */
-    public String getAttachId() {
-        if (this.attachId == null) {
-            this.attachId = new String();
-        }
-        return this.attachId;
-    }
-
-    /**
-     * Sets the attachment ID to retrieve.
-     * 
-     * @param str String the attachment/message ID
-     */
-    public void setAttachId(String str) {
-        this.attachId = str;
     }
 }

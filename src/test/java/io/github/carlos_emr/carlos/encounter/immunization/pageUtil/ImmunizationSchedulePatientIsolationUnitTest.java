@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.model.ConfigImmunization;
 import io.github.carlos_emr.carlos.commn.model.Immunizations;
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetWriter;
 import io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetConfigController;
+import io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetConfigForm;
 import io.github.carlos_emr.carlos.encounter.immunization.data.EctImmImmunizationData;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -510,8 +511,9 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<EctImmImmunizationSetWriter> writers = mockConstruction(EctImmImmunizationSetWriter.class)) {
             EctImmCreateImmunizationSetConfigController action = newController(EctImmCreateImmunizationSetConfigController.class);
-            action.setName("Fixture template");
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            EctImmCreateImmunizationSetConfigForm form = new EctImmCreateImmunizationSetConfigForm();
+            form.setName("Fixture template");
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
 
             verify(writers.constructed().getFirst()).doWrite(anyInt(), any(), any(), any(), eq("Fixture template"), eq("999998"));
         }
@@ -526,8 +528,9 @@ class ImmunizationSchedulePatientIsolationUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<EctImmImmunizationSetWriter> writers = mockConstruction(EctImmImmunizationSetWriter.class)) {
             EctImmCreateImmunizationSetConfigController action = newController(EctImmCreateImmunizationSetConfigController.class);
-            action.setName("Fixture template");
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            EctImmCreateImmunizationSetConfigForm form = new EctImmCreateImmunizationSetConfigForm();
+            form.setName("Fixture template");
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
 
             verify(writers.constructed().getFirst()).doWrite(anyInt(), any(), any(), any(), eq("Fixture template"), eq("999998"));
         }

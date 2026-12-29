@@ -39,7 +39,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
@@ -71,6 +70,7 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -85,28 +85,28 @@ public final class RxManagePharmacyController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp")
-    public String managePharmacy2(HttpServletRequest request, HttpServletResponse response)
+    public String managePharmacy2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxManagePharmacyForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = {"/rx/managePharmacy2", "/rx/managePharmacy"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/rx/SelectPharmacy2.jsp")
-    public String rxManagePharmacy2(HttpServletRequest request, HttpServletResponse response)
+    public String rxManagePharmacy2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxManagePharmacyForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxManagePharmacyForm form)
             throws IOException, ServletException {
         // Linking, unlinking and preferring a patient's pharmacy, and adding, editing or deleting a
         // pharmacy record, are writes: POST-only, refused before anything else. CSRFGuard does not
         // check GET, and unlink/setPreferred authorise any patient the caller may access (#3908).
         // Every caller ($.post in SelectPharmacy2 / ManagePharmacy2) POSTs; the read methods
         // (search, getPharmacyInfo, ...) stay verb-open.
-        if (isWriteRequest(request) && !"POST".equals(request.getMethod())) {
+        if (isWriteRequest(request, form) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
             return NONE;
@@ -114,7 +114,7 @@ public final class RxManagePharmacyController extends PageSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String method = request.getParameter("method");
         // Only named lookups are read-only; the management view and legacy forms require write.
-        String privilege = !isWriteRequest(request) && method != null && READ_METHODS.contains(method) ? "r" : "w";
+        String privilege = !isWriteRequest(request, form) && method != null && READ_METHODS.contains(method) ? "r" : "w";
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", privilege, null)) {
             throw new SecurityException("missing required sec object (_rx)");
         }
@@ -131,9 +131,9 @@ public final class RxManagePharmacyController extends PageSupport {
                 setPreferred(request, response);
                 return NONE;
             case "add":
-                return add(request, response);
+                return add(request, response, form);
             case "save":
-                return save(request, response);
+                return save(request, response, form);
             case "search":
                 return search(request, response);
             case "searchCity":
@@ -146,24 +146,24 @@ public final class RxManagePharmacyController extends PageSupport {
                 break;
         }
 
-        String actionType = this.getPharmacyAction();
+        String actionType = form.getPharmacyAction();
         if (StringUtils.isNullOrEmpty(actionType)) {
             return SUCCESS;
         }
         return switch (actionType) {
-            case "Add" -> writePharmacy(request, response, false, false);
-            case "Edit" -> writePharmacy(request, response, true, false);
-            case "Delete" -> { new RxPharmacyData().deletePharmacy(this.getID()); yield SUCCESS; }
+            case "Add" -> writePharmacy(request, response, form, false, false);
+            case "Edit" -> writePharmacy(request, response, form, true, false);
+            case "Delete" -> { new RxPharmacyData().deletePharmacy(form.getID()); yield SUCCESS; }
             default -> SUCCESS;
         };
     }
 
     /** Whether this request names a pharmacy write (a mutating {@code method} or legacy {@code pharmacyAction}). */
-    private boolean isWriteRequest(HttpServletRequest request) {
+    private boolean isWriteRequest(HttpServletRequest request, RxManagePharmacyForm form) {
         String method = request.getParameter("method");
         return (method != null && WRITE_METHODS.contains(method))
                 || !StringUtils.isNullOrEmpty(request.getParameter("pharmacyAction"))
-                || !StringUtils.isNullOrEmpty(this.getPharmacyAction());
+                || !StringUtils.isNullOrEmpty(form.getPharmacyAction());
     }
 
     private static final java.util.Set<String> READ_METHODS = java.util.Set.of("getPharmacyFromDemographic",
@@ -308,17 +308,17 @@ public final class RxManagePharmacyController extends PageSupport {
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String add(HttpServletRequest request, HttpServletResponse response) {
-        return writePharmacy(request, response, false, true);
+    public String add(HttpServletRequest request, HttpServletResponse response, RxManagePharmacyForm form) {
+        return writePharmacy(request, response, form, false, true);
     }
 
-    public String save(HttpServletRequest request, HttpServletResponse response) {
-        return writePharmacy(request, response, true, true);
+    public String save(HttpServletRequest request, HttpServletResponse response, RxManagePharmacyForm form) {
+        return writePharmacy(request, response, form, true, true);
     }
 
     private String writePharmacy(HttpServletRequest request, HttpServletResponse response,
-            boolean editing, boolean ajax) {
-        String id = ajax ? request.getParameter("pharmacyId") : getID();
+            RxManagePharmacyForm form, boolean editing, boolean ajax) {
+        String id = ajax ? request.getParameter("pharmacyId") : form.getID();
         Integer pharmacyId = editing && id != null ? RxPharmacyData.parsePharmacyId(id.trim()) : null;
         if (editing && pharmacyId == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -357,14 +357,14 @@ public final class RxManagePharmacyController extends PageSupport {
                 return NONE;
             }
             phones.save(checked, () -> {
-                row.setName(ajax ? request.getParameter("pharmacyName") : getName());
-                row.setAddress(ajax ? request.getParameter("pharmacyAddress") : getAddress());
-                row.setCity(ajax ? request.getParameter("pharmacyCity") : getCity());
-                row.setProvince(ajax ? request.getParameter("pharmacyProvince") : getProvince());
-                row.setPostalCode(ajax ? request.getParameter("pharmacyPostalCode") : getPostalCode());
-                row.setEmail(ajax ? request.getParameter("pharmacyEmail") : getEmail());
-                row.setServiceLocationIdentifier(ajax ? request.getParameter("pharmacyServiceLocationId") : getServiceLocationIdentifier());
-                row.setNotes(ajax ? request.getParameter("pharmacyNotes") : getNotes());
+                row.setName(ajax ? request.getParameter("pharmacyName") : form.getName());
+                row.setAddress(ajax ? request.getParameter("pharmacyAddress") : form.getAddress());
+                row.setCity(ajax ? request.getParameter("pharmacyCity") : form.getCity());
+                row.setProvince(ajax ? request.getParameter("pharmacyProvince") : form.getProvince());
+                row.setPostalCode(ajax ? request.getParameter("pharmacyPostalCode") : form.getPostalCode());
+                row.setEmail(ajax ? request.getParameter("pharmacyEmail") : form.getEmail());
+                row.setServiceLocationIdentifier(ajax ? request.getParameter("pharmacyServiceLocationId") : form.getServiceLocationIdentifier());
+                row.setNotes(ajax ? request.getParameter("pharmacyNotes") : form.getNotes());
                 data.savePharmacy(row);
             }, row::getId);
             if (!ajax) return SUCCESS;
@@ -474,268 +474,4 @@ public final class RxManagePharmacyController extends PageSupport {
     public RxManagePharmacyController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }
-
-    @FormField
-    String pharmacyAction = null;
-    @FormField
-    String ID = null;
-    @FormField
-    String name = null;
-    @FormField
-    String address = null;
-    @FormField
-    String city = null;
-    @FormField
-    String province = null;
-    @FormField
-    String postalCode = null;
-    @FormField
-    String phone1 = null;
-    @FormField
-    String phone2 = null;
-    @FormField
-    String fax = null;
-    @FormField
-    String email = null;
-    @FormField
-    String serviceLocationIdentifier = null;
-    @FormField
-    String notes = null;
-
-
-    /**
-     * Getter for property pharmacyAction.
-     *
-     * @return Value of property pharmacyAction.
-     */
-    public String getPharmacyAction() {
-        return pharmacyAction;
-    }
-
-    /**
-     * Setter for property pharmacyAction.
-     *
-     * @param pharmacyAction New value of property pharmacyAction.
-     */
-    public void setPharmacyAction(String pharmacyAction) {
-        this.pharmacyAction = pharmacyAction;
-    }
-
-    /**
-     * Getter for property ID.
-     *
-     * @return Value of property ID.
-     */
-    public String getID() {
-        return ID;
-    }
-
-    /**
-     * Setter for property ID.
-     *
-     * @param ID New value of property ID.
-     */
-    public void setID(String ID) {
-        this.ID = ID;
-    }
-
-    /**
-     * Getter for property name.
-     *
-     * @return Value of property name.
-     */
-    public String getName() {
-        return name;
-    }
-
-    /**
-     * Setter for property name.
-     *
-     * @param name New value of property name.
-     */
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    /**
-     * Getter for property address.
-     *
-     * @return Value of property address.
-     */
-    public String getAddress() {
-        return address;
-    }
-
-    /**
-     * Setter for property address.
-     *
-     * @param address New value of property address.
-     */
-    public void setAddress(String address) {
-        this.address = address;
-    }
-
-    /**
-     * Getter for property city.
-     *
-     * @return Value of property city.
-     */
-    public String getCity() {
-        return city;
-    }
-
-    /**
-     * Setter for property city.
-     *
-     * @param city New value of property city.
-     */
-    public void setCity(String city) {
-        this.city = city;
-    }
-
-    /**
-     * Getter for property province.
-     *
-     * @return Value of property province.
-     */
-    public String getProvince() {
-        return province;
-    }
-
-    /**
-     * Setter for property province.
-     *
-     * @param province New value of property province.
-     */
-    public void setProvince(String province) {
-        this.province = province;
-    }
-
-    /**
-     * Getter for property postalCode.
-     *
-     * @return Value of property postalCode.
-     */
-    public String getPostalCode() {
-        return postalCode;
-    }
-
-    /**
-     * Setter for property postalCode.
-     *
-     * @param postalCode New value of property postalCode.
-     */
-    public void setPostalCode(String postalCode) {
-        this.postalCode = postalCode;
-    }
-
-    /**
-     * Getter for property phone1.
-     *
-     * @return Value of property phone1.
-     */
-    public String getPhone1() {
-        return phone1;
-    }
-
-    /**
-     * Setter for property phone1.
-     *
-     * @param phone1 New value of property phone1.
-     */
-    public void setPhone1(String phone1) {
-        this.phone1 = phone1;
-    }
-
-    /**
-     * Getter for property phone2.
-     *
-     * @return Value of property phone2.
-     */
-    public String getPhone2() {
-        return phone2;
-    }
-
-    /**
-     * Setter for property phone2.
-     *
-     * @param phone2 New value of property phone2.
-     */
-    public void setPhone2(String phone2) {
-        this.phone2 = phone2;
-    }
-
-    /**
-     * Getter for property fax.
-     *
-     * @return Value of property fax.
-     */
-    public String getFax() {
-        return fax;
-    }
-
-    /**
-     * Setter for property fax.
-     *
-     * @param fax New value of property fax.
-     */
-    public void setFax(String fax) {
-        this.fax = fax;
-    }
-
-    /**
-     * Getter for property email.
-     *
-     * @return Value of property email.
-     */
-    public String getEmail() {
-        return email;
-    }
-
-    /**
-     * Setter for property email.
-     *
-     * @param email New value of property email.
-     */
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-
-    /**
-     * Getter for service location identifier.
-     *
-     * @return Value of service location identifier.
-     */
-    public String getServiceLocationIdentifier() {
-        return serviceLocationIdentifier;
-    }
-
-    /**
-     * Setter for Service Location Identifier
-     *
-     * @param serviceLocationIdentifier New value
-     */
-    public void setServiceLocationIdentifier(String serviceLocationIdentifier) {
-        this.serviceLocationIdentifier = serviceLocationIdentifier;
-    }
-
-    /**
-     * Getter for property notes.
-     *
-     * @return Value of property notes.
-     */
-    public String getNotes() {
-        return notes;
-    }
-
-    /**
-     * Setter for property notes.
-     *
-     * @param notes New value of property notes.
-     */
-    public void setNotes(String notes) {
-        this.notes = notes;
-    }
-
 }

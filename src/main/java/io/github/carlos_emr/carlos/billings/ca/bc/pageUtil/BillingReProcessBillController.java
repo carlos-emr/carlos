@@ -47,7 +47,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -80,6 +79,7 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -157,7 +157,7 @@ public class BillingReProcessBillController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp")
     @Outcome(name = "save", view = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp")
     @Outcome(name = "list", view = "/WEB-INF/jsp/billing/CA/BC/billStatus.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingReProcessBillForm form)
             throws IOException, ServletException {
         if (request.getSession().getAttribute("user") == null) {
             return "Logout";
@@ -200,7 +200,7 @@ public class BillingReProcessBillController extends PageSupport {
                 billingReProcessBillFormList.add(billingReProcessBillForm);
             }
         } else {
-            billingReProcessBillFormList.add(submittedForm());
+            billingReProcessBillFormList.add(submittedForm(form));
         }
 
         Map<String, String> notSaved = new LinkedHashMap<>();
@@ -638,52 +638,52 @@ public class BillingReProcessBillController extends PageSupport {
      * nothing posts {@code form.*}. The page's hidden {@code demoNo} and {@code billNumber} are
      * left out on purpose: the save takes both from the stored bill ({@link #storedBill}).
      */
-    BillingReProcessBill2Form submittedForm() {
+    BillingReProcessBill2Form submittedForm(BillingReProcessBillForm form) {
         BillingReProcessBill2Form submitted = new BillingReProcessBill2Form();
-        submitted.setBillingmasterNo(billingmasterNo);
-        submitted.setInsurerCode(insurerCode);
-        submitted.setProviderNo(provider_no);
-        submitted.setDependentNo(dependentNo);
-        submitted.setAfterHours(afterHours);
-        submitted.setStatus(status);
+        submitted.setBillingmasterNo(form.getBillingmasterNo());
+        submitted.setInsurerCode(form.getInsurerCode());
+        submitted.setProviderNo(form.getProvider_no());
+        submitted.setDependentNo(form.getDependentNo());
+        submitted.setAfterHours(form.getAfterHours());
+        submitted.setStatus(form.getStatus());
         // A script-driven submit sends no button; the save compares it with the SUBMIT_* values.
-        submitted.setSubmit(submit == null ? "" : submit);
-        submitted.setLocationVisit(locationVisit);
-        submitted.setAnatomicalArea(anatomicalArea);
-        submitted.setNewProgram(newProgram);
-        submitted.setService_code(service_code);
-        submitted.setBilling_unit(billing_unit);
-        submitted.setBilling_amount(billing_amount);
-        submitted.setBillingUnit(billingUnit);
-        submitted.setBillingAmount(billingAmount);
-        submitted.setDx1(dx1);
-        submitted.setDx2(dx2);
-        submitted.setDx3(dx3);
-        submitted.setPaymentMode(paymentMode);
-        submitted.setSubmissionCode(submissionCode);
-        submitted.setServiceDate(serviceDate);
-        submitted.setServiceToDay(serviceToDay);
-        submitted.setServiceLocation(serviceLocation);
-        submitted.setReferalPracCD1(referalPracCD1);
-        submitted.setReferalPrac1(referalPrac1);
-        submitted.setReferalPracCD2(referalPracCD2);
-        submitted.setReferalPrac2(referalPrac2);
-        submitted.setTimeCallRec(timeCallRec);
-        submitted.setStartTime(startTime);
-        submitted.setFinishTime(finishTime);
-        submitted.setCorrespondenceCode(correspondenceCode);
-        submitted.setMvaClaim(mvaClaim);
-        submitted.setShortComment(shortComment);
-        submitted.setIcbcClaim(icbcClaim);
-        submitted.setFacilityNum(facilityNum);
-        submitted.setFacilitySubNum(facilitySubNum);
-        submitted.setNotes(notes);
-        submitted.setDependent(dependent);
-        submitted.setMessageNotes(messageNotes);
-        submitted.setDebitRequestSeqNum(debitRequestSeqNum);
-        submitted.setDebitRequestDate(debitRequestDate);
-        submitted.setAdjAmount(adjAmount);
-        submitted.setAdjType(adjType);
+        submitted.setSubmit(form.getSubmit() == null ? "" : form.getSubmit());
+        submitted.setLocationVisit(form.getLocationVisit());
+        submitted.setAnatomicalArea(form.getAnatomicalArea());
+        submitted.setNewProgram(form.getNewProgram());
+        submitted.setService_code(form.getService_code());
+        submitted.setBilling_unit(form.getBilling_unit());
+        submitted.setBilling_amount(form.getBilling_amount());
+        submitted.setBillingUnit(form.getBillingUnit());
+        submitted.setBillingAmount(form.getBillingAmount());
+        submitted.setDx1(form.getDx1());
+        submitted.setDx2(form.getDx2());
+        submitted.setDx3(form.getDx3());
+        submitted.setPaymentMode(form.getPaymentMode());
+        submitted.setSubmissionCode(form.getSubmissionCode());
+        submitted.setServiceDate(form.getServiceDate());
+        submitted.setServiceToDay(form.getServiceToDay());
+        submitted.setServiceLocation(form.getServiceLocation());
+        submitted.setReferalPracCD1(form.getReferalPracCD1());
+        submitted.setReferalPrac1(form.getReferalPrac1());
+        submitted.setReferalPracCD2(form.getReferalPracCD2());
+        submitted.setReferalPrac2(form.getReferalPrac2());
+        submitted.setTimeCallRec(form.getTimeCallRec());
+        submitted.setStartTime(form.getStartTime());
+        submitted.setFinishTime(form.getFinishTime());
+        submitted.setCorrespondenceCode(form.getCorrespondenceCode());
+        submitted.setMvaClaim(form.getMvaClaim());
+        submitted.setShortComment(form.getShortComment());
+        submitted.setIcbcClaim(form.getIcbcClaim());
+        submitted.setFacilityNum(form.getFacilityNum());
+        submitted.setFacilitySubNum(form.getFacilitySubNum());
+        submitted.setNotes(form.getNotes());
+        submitted.setDependent(form.getDependent());
+        submitted.setMessageNotes(form.getMessageNotes());
+        submitted.setDebitRequestSeqNum(form.getDebitRequestSeqNum());
+        submitted.setDebitRequestDate(form.getDebitRequestDate());
+        submitted.setAdjAmount(form.getAdjAmount());
+        submitted.setAdjType(form.getAdjType());
         return submitted;
     }
 
@@ -916,468 +916,5 @@ public class BillingReProcessBillController extends PageSupport {
         billingReProcessBillForm.setAdjType(null);
 
         return billingReProcessBillForm;
-    }
-
-    @FormField
-    private String billingmasterNo = null;
-    @FormField
-    private String insurerCode = null;
-    @FormField
-    private String provider_no = null;
-    @FormField
-    private String demoNo = null;
-    @FormField
-    private String dependentNo = null;
-    @FormField
-    private String afterHours = null;
-    @FormField
-    private String status = null;
-    @FormField
-    private String submit = null;
-    @FormField
-    private String billNumber = null;
-
-    @FormField
-    private String locationVisit = null;
-    @FormField
-    private String anatomicalArea = null;
-    @FormField
-    private String newProgram = null;
-    @FormField
-    private String service_code = null;
-    @FormField
-    private String billing_unit = null;
-    @FormField
-    private String billing_amount = null;
-    @FormField
-    private String billingUnit = null;
-    @FormField
-    private String billingAmount = null;
-    @FormField
-    private String dx1 = null;
-    @FormField
-    private String dx2 = null;
-    @FormField
-    private String dx3 = null;
-
-    @FormField
-    private String paymentMode = null;
-    @FormField
-    private String submissionCode = null;
-    @FormField
-    private String serviceDate = null;
-    @FormField
-    private String serviceToDay = null;
-    @FormField
-    private String serviceLocation = null;
-    @FormField
-    private String referalPracCD1 = null;
-    @FormField
-    private String referalPrac1 = null;
-    @FormField
-    private String referalPracCD2 = null;
-    @FormField
-    private String referalPrac2 = null;
-
-
-    @FormField
-    private String timeCallRec = null;
-    @FormField
-    private String startTime = null;
-    @FormField
-    private String finishTime = null;
-    @FormField
-    private String correspondenceCode = null;
-    @FormField
-    private String mvaClaim = null;
-    @FormField
-    private String shortComment = null;
-    @FormField
-    private String icbcClaim = null;
-    @FormField
-    private String facilityNum = null;
-    @FormField
-    private String facilitySubNum = null;
-
-    @FormField
-    private String notes = null;
-    @FormField
-    private String dependent = null;
-
-    @FormField
-    private String messageNotes = null;
-
-    @FormField
-    private String debitRequestSeqNum = null;
-    @FormField
-    private String debitRequestDate = null;
-    @FormField
-    private String adjAmount;
-    @FormField
-    private String adjType;
-
-    public String getBillingmasterNo() {
-        return billingmasterNo;
-    }
-
-    public void setBillingmasterNo(String billingmasterNo) {
-        this.billingmasterNo = billingmasterNo;
-    }
-
-    public String getInsurerCode() {
-        return insurerCode;
-    }
-
-    public void setInsurerCode(String insurerCode) {
-        this.insurerCode = insurerCode;
-    }
-
-    public String getProvider_no() {
-        return provider_no;
-    }
-
-    public void setProvider_no(String provider_no) {
-        this.provider_no = provider_no;
-    }
-
-    /** The adjust bill page's billing physician select is named {@code providerNo}. */
-    public void setProviderNo(@FormField String providerNo) {
-        this.provider_no = providerNo;
-    }
-
-    public String getDemoNo() {
-        return demoNo;
-    }
-
-    public void setDemoNo(String demoNo) {
-        this.demoNo = demoNo;
-    }
-
-    public String getDependentNo() {
-        return dependentNo;
-    }
-
-    public void setDependentNo(String dependentNo) {
-        this.dependentNo = dependentNo;
-    }
-
-    public String getAfterHours() {
-        return afterHours;
-    }
-
-    public void setAfterHours(String afterHours) {
-        this.afterHours = afterHours;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public String getSubmit() {
-        return submit;
-    }
-
-    public void setSubmit(String submit) {
-        this.submit = submit;
-    }
-
-    public String getBillNumber() {
-        return billNumber;
-    }
-
-    public void setBillNumber(String billNumber) {
-        this.billNumber = billNumber;
-    }
-
-    public String getLocationVisit() {
-        return locationVisit;
-    }
-
-    public void setLocationVisit(String locationVisit) {
-        this.locationVisit = locationVisit;
-    }
-
-    public String getAnatomicalArea() {
-        return anatomicalArea;
-    }
-
-    public void setAnatomicalArea(String anatomicalArea) {
-        this.anatomicalArea = anatomicalArea;
-    }
-
-    public String getNewProgram() {
-        return newProgram;
-    }
-
-    public void setNewProgram(String newProgram) {
-        this.newProgram = newProgram;
-    }
-
-    public String getService_code() {
-        return service_code;
-    }
-
-    public void setService_code(String service_code) {
-        this.service_code = service_code;
-    }
-
-    public String getBilling_unit() {
-        return billing_unit;
-    }
-
-    public void setBilling_unit(String billing_unit) {
-        this.billing_unit = billing_unit;
-    }
-
-    public String getBilling_amount() {
-        return billing_amount;
-    }
-
-    public void setBilling_amount(String billing_amount) {
-        this.billing_amount = billing_amount;
-    }
-
-    public String getBillingUnit() {
-        return billingUnit;
-    }
-
-    public void setBillingUnit(String billingUnit) {
-        this.billingUnit = billingUnit;
-    }
-
-    public String getBillingAmount() {
-        return billingAmount;
-    }
-
-    public void setBillingAmount(String billingAmount) {
-        this.billingAmount = billingAmount;
-    }
-
-    public String getDx1() {
-        return dx1;
-    }
-
-    public void setDx1(String dx1) {
-        this.dx1 = dx1;
-    }
-
-    public String getDx2() {
-        return dx2;
-    }
-
-    public void setDx2(String dx2) {
-        this.dx2 = dx2;
-    }
-
-    public String getDx3() {
-        return dx3;
-    }
-
-    public void setDx3(String dx3) {
-        this.dx3 = dx3;
-    }
-
-    public String getPaymentMode() {
-        return paymentMode;
-    }
-
-    public void setPaymentMode(String paymentMode) {
-        this.paymentMode = paymentMode;
-    }
-
-    public String getSubmissionCode() {
-        return submissionCode;
-    }
-
-    public void setSubmissionCode(String submissionCode) {
-        this.submissionCode = submissionCode;
-    }
-
-    public String getServiceDate() {
-        return serviceDate;
-    }
-
-    public void setServiceDate(String serviceDate) {
-        this.serviceDate = serviceDate;
-    }
-
-    public String getServiceToDay() {
-        return serviceToDay;
-    }
-
-    public void setServiceToDay(String serviceToDay) {
-        this.serviceToDay = serviceToDay;
-    }
-
-    public String getServiceLocation() {
-        return serviceLocation;
-    }
-
-    public void setServiceLocation(String serviceLocation) {
-        this.serviceLocation = serviceLocation;
-    }
-
-    public String getReferalPracCD1() {
-        return referalPracCD1;
-    }
-
-    public void setReferalPracCD1(String referalPracCD1) {
-        this.referalPracCD1 = referalPracCD1;
-    }
-
-    public String getReferalPrac1() {
-        return referalPrac1;
-    }
-
-    public void setReferalPrac1(String referalPrac1) {
-        this.referalPrac1 = referalPrac1;
-    }
-
-    public String getReferalPracCD2() {
-        return referalPracCD2;
-    }
-
-    public void setReferalPracCD2(String referalPracCD2) {
-        this.referalPracCD2 = referalPracCD2;
-    }
-
-    public String getReferalPrac2() {
-        return referalPrac2;
-    }
-
-    public void setReferalPrac2(String referalPrac2) {
-        this.referalPrac2 = referalPrac2;
-    }
-
-    public String getTimeCallRec() {
-        return timeCallRec;
-    }
-
-    public void setTimeCallRec(String timeCallRec) {
-        this.timeCallRec = timeCallRec;
-    }
-
-    public String getStartTime() {
-        return startTime;
-    }
-
-    public void setStartTime(String startTime) {
-        this.startTime = startTime;
-    }
-
-    public String getFinishTime() {
-        return finishTime;
-    }
-
-    public void setFinishTime(String finishTime) {
-        this.finishTime = finishTime;
-    }
-
-    public String getCorrespondenceCode() {
-        return correspondenceCode;
-    }
-
-    public void setCorrespondenceCode(String correspondenceCode) {
-        this.correspondenceCode = correspondenceCode;
-    }
-
-    public String getMvaClaim() {
-        return mvaClaim;
-    }
-
-    public void setMvaClaim(String mvaClaim) {
-        this.mvaClaim = mvaClaim;
-    }
-
-    public String getShortComment() {
-        return shortComment;
-    }
-
-    public void setShortComment(String shortComment) {
-        this.shortComment = shortComment;
-    }
-
-    public String getIcbcClaim() {
-        return icbcClaim;
-    }
-
-    public void setIcbcClaim(String icbcClaim) {
-        this.icbcClaim = icbcClaim;
-    }
-
-    public String getFacilityNum() {
-        return facilityNum;
-    }
-
-    public void setFacilityNum(String facilityNum) {
-        this.facilityNum = facilityNum;
-    }
-
-    public String getFacilitySubNum() {
-        return facilitySubNum;
-    }
-
-    public void setFacilitySubNum(String facilitySubNum) {
-        this.facilitySubNum = facilitySubNum;
-    }
-
-    public String getNotes() {
-        return notes;
-    }
-
-    public void setNotes(String notes) {
-        this.notes = notes;
-    }
-
-    public String getDependent() {
-        return dependent;
-    }
-
-    public void setDependent(String dependent) {
-        this.dependent = dependent;
-    }
-
-    public String getMessageNotes() {
-        return messageNotes;
-    }
-
-    public void setMessageNotes(String messageNotes) {
-        this.messageNotes = messageNotes;
-    }
-
-    public String getDebitRequestSeqNum() {
-        return debitRequestSeqNum;
-    }
-
-    public void setDebitRequestSeqNum(String debitRequestSeqNum) {
-        this.debitRequestSeqNum = debitRequestSeqNum;
-    }
-
-    public String getDebitRequestDate() {
-        return debitRequestDate;
-    }
-
-    public void setDebitRequestDate(String debitRequestDate) {
-        this.debitRequestDate = debitRequestDate;
-    }
-
-    public String getAdjAmount() {
-        return adjAmount;
-    }
-
-    public void setAdjAmount(String adjAmount) {
-        this.adjAmount = adjAmount;
-    }
-
-    public String getAdjType() {
-        return adjType;
-    }
-
-    public void setAdjType(String adjType) {
-        this.adjType = adjType;
     }
 }

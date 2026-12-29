@@ -45,6 +45,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     private AppointmentTypeDao appointmentTypeDao;
     private SiteDao siteDao;
     private TestAppointmentTypeController action;
+    private final AppointmentTypeForm form = new AppointmentTypeForm();
     private final PageMessages messages = PageRequests.messageKeys();
 
     @BeforeEach
@@ -65,13 +66,13 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     @Test
     void shouldCreateAppointmentType_withValidatedValues() throws Exception {
         configureSave(" 30 ");
-        action.setName("  Follow Up  ");
-        action.setReason("  Follow-up reason  ");
-        action.setNotes("  Bring results  ");
-        action.setLocation("  Main  ");
-        action.setResources("  Room 1  ");
+        form.setName("  Follow Up  ");
+        form.setReason("  Follow-up reason  ");
+        form.setNotes("  Bring results  ");
+        form.setLocation("  Main  ");
+        form.setResources("  Room 1  ");
 
-        assertThat(executeAction(action, messages)).isEqualTo("redirect");
+        assertThat(executeAction(action, messages, form)).isEqualTo("redirect");
 
         ArgumentCaptor<AppointmentType> captor = ArgumentCaptor.forClass(AppointmentType.class);
         verify(appointmentTypeDao).persist(captor.capture());
@@ -87,8 +88,8 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     @Test
     void shouldSurfaceSavedMessage_onTheRedirectedRender() throws Exception {
         configureSave("30");
-        action.setName("Follow Up");
-        assertThat(executeAction(action, messages)).isEqualTo("redirect");
+        form.setName("Follow Up");
+        assertThat(executeAction(action, messages, form)).isEqualTo("redirect");
         assertThat(messages.notes())
                 .withFailMessage("the notice belongs on the redirected GET, not the POST")
                 .isEmpty();
@@ -113,10 +114,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         when(appointmentTypeDao.find(42)).thenReturn(existing);
         configureSave("45");
         addRequestParameter("id", "42");
-        action.setId(42);
-        action.setName("Updated Type");
+        form.setId(42);
+        form.setName("Updated Type");
 
-        String result = executeAction(action, messages);
+        String result = executeAction(action, messages, form);
         assertThat(result)
                 .withFailMessage("result=%s errors=%s", result, messages.errors())
                 .isEqualTo("redirect");
@@ -133,9 +134,9 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     @ValueSource(strings = {"", "0", "30:00", "abc", "-1", "1441", "2147483647", "2147483648"})
     void shouldRejectSave_withoutMutationWhenDurationInvalid(String duration) throws Exception {
         configureSave(duration);
-        action.setName("Invalid Duration");
+        form.setName("Invalid Duration");
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
         assertThat(messages.errors()).isNotEmpty();
         verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());
         verify(appointmentTypeDao, never()).merge(org.mockito.ArgumentMatchers.any());
@@ -144,9 +145,9 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     @Test
     void shouldAcceptDuration_atTheFullDayCeiling() throws Exception {
         configureSave("1440");
-        action.setName("All Day Type");
+        form.setName("All Day Type");
 
-        assertThat(executeAction(action, messages)).isEqualTo("redirect");
+        assertThat(executeAction(action, messages, form)).isEqualTo("redirect");
         ArgumentCaptor<AppointmentType> captor = ArgumentCaptor.forClass(AppointmentType.class);
         verify(appointmentTypeDao).persist(captor.capture());
         assertThat(captor.getValue().getDuration()).isEqualTo(1440);
@@ -155,13 +156,13 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRejectSave_whenValuesExceedDatabaseColumns() throws Exception {
         configureSave("15");
-        action.setName("Length Test");
-        action.setReason("r".repeat(81));
-        action.setNotes("n".repeat(81));
-        action.setLocation("l".repeat(256));
-        action.setResources("x".repeat(11));
+        form.setName("Length Test");
+        form.setReason("r".repeat(81));
+        form.setNotes("n".repeat(81));
+        form.setLocation("l".repeat(256));
+        form.setResources("x".repeat(11));
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
         assertThat(messages.errors()).containsExactlyInAnyOrder(
                 "appointment.type.reason.length.error",
                 "appointment.type.notes.length.error",
@@ -174,13 +175,13 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     @ValueSource(ints = {-1, 0})
     void shouldAcceptValues_atAndImmediatelyBelowColumnLimits(int offset) throws Exception {
         configureSave("15");
-        action.setName("n".repeat(50 + offset));
-        action.setReason("r".repeat(80 + offset));
-        action.setNotes("o".repeat(80 + offset));
-        action.setLocation("l".repeat(255 + offset));
-        action.setResources("x".repeat(10 + offset));
+        form.setName("n".repeat(50 + offset));
+        form.setReason("r".repeat(80 + offset));
+        form.setNotes("o".repeat(80 + offset));
+        form.setLocation("l".repeat(255 + offset));
+        form.setResources("x".repeat(10 + offset));
 
-        assertThat(executeAction(action, messages)).isEqualTo("redirect");
+        assertThat(executeAction(action, messages, form)).isEqualTo("redirect");
         ArgumentCaptor<AppointmentType> captor = ArgumentCaptor.forClass(AppointmentType.class);
         verify(appointmentTypeDao).persist(captor.capture());
         AppointmentType saved = captor.getValue();
@@ -201,10 +202,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
         action.enableMultisites();
         configureSave("15");
-        action.setName("Multisite Type");
-        action.setLocation(siteName);
+        form.setName("Multisite Type");
+        form.setLocation(siteName);
 
-        assertThat(executeAction(action, messages)).isEqualTo("redirect");
+        assertThat(executeAction(action, messages, form)).isEqualTo("redirect");
 
         ArgumentCaptor<AppointmentType> captor = ArgumentCaptor.forClass(AppointmentType.class);
         verify(appointmentTypeDao).persist(captor.capture());
@@ -219,10 +220,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
         action.enableMultisites();
         configureSave("15");
-        action.setName("Multisite Type");
-        action.setLocation(location);
+        form.setName("Multisite Type");
+        form.setLocation(location);
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
         assertThat(messages.errors()).contains("appointment.type.location.error");
         verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());
     }
@@ -236,10 +237,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
         action.enableMultisites();
         configureSave("15");
-        action.setName("Unassigned Type");
-        action.setLocation(blankLocation);
+        form.setName("Unassigned Type");
+        form.setLocation(blankLocation);
 
-        String result = executeAction(action, messages);
+        String result = executeAction(action, messages, form);
         assertThat(result)
                 .withFailMessage("result=%s errors=%s", result, messages.errors())
                 .isEqualTo("redirect");
@@ -257,11 +258,11 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         action.enableMultisites();
         configureSave("15");
         addRequestParameter("id", "42");
-        action.setId(42);
-        action.setName("Legacy Type");
-        action.setLocation("Retired Site");
+        form.setId(42);
+        form.setName("Legacy Type");
+        form.setLocation("Retired Site");
 
-        String result = executeAction(action, messages);
+        String result = executeAction(action, messages, form);
         assertThat(result)
                 .withFailMessage("result=%s errors=%s", result, messages.errors())
                 .isEqualTo("redirect");
@@ -274,10 +275,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         when(siteDao.getAllActiveSites()).thenReturn(List.of());
         action.enableMultisites();
         configureSave("15");
-        action.setName("Remote Type");
-        action.setLocation("Remote");
+        form.setName("Remote Type");
+        form.setLocation("Remote");
 
-        assertThat(executeAction(action, messages)).isEqualTo("redirect");
+        assertThat(executeAction(action, messages, form)).isEqualTo("redirect");
         verify(appointmentTypeDao).persist(org.mockito.ArgumentMatchers.any());
     }
 
@@ -286,9 +287,9 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     @ValueSource(strings = {"", " ", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"})
     void shouldRejectSave_withoutMutationWhenNameInvalid(String name) throws Exception {
         configureSave("15");
-        action.setName(name);
+        form.setName(name);
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
         assertThat(messages.errors()).containsExactly("appointment.type.name.error");
         verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());
         verify(appointmentTypeDao, never()).merge(org.mockito.ArgumentMatchers.any());
@@ -299,23 +300,23 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         // The re-rendered value must satisfy the input's canonical-only pattern, or the browser
         // would block resubmission of a duration the server had already accepted.
         configureSave("  0030  ");
-        action.setName("");
+        form.setName("");
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
         assertThat(messages.errors()).containsExactly("appointment.type.name.error");
-        assertThat(action.getDuration()).isEqualTo("30");
+        assertThat(form.getDuration()).isEqualTo("30");
     }
 
     @Test
     void shouldPreserveSubmittedValues_whenValidationFails() throws Exception {
         configureSave("30:00");
-        action.setName("Preserved Type");
-        action.setReason("Preserved reason");
+        form.setName("Preserved Type");
+        form.setReason("Preserved reason");
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
-        assertThat(action.getName()).isEqualTo("Preserved Type");
-        assertThat(action.getDuration()).isEqualTo("30:00");
-        assertThat(action.getReason()).isEqualTo("Preserved reason");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
+        assertThat(form.getName()).isEqualTo("Preserved Type");
+        assertThat(form.getDuration()).isEqualTo("30:00");
+        assertThat(form.getReason()).isEqualTo("Preserved reason");
     }
 
     @Test
@@ -329,15 +330,15 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("oper", "edit");
         addRequestParameter("no", "42");
 
-        String result = executeAction(action, messages);
+        String result = executeAction(action, messages, form);
         assertThat(result)
                 .withFailMessage("result=%s errors=%s", result, messages.errors())
                 .isEqualTo(PageSupport.SUCCESS);
         verify(appointmentTypeDao).find(42);
-        assertThat(action.getId()).isEqualTo(42);
-        assertThat(action.getName()).isEqualTo("Consult");
-        assertThat(action.getDuration()).isEqualTo("60");
-        assertThat(action.getReason()).isEqualTo("Consult reason");
+        assertThat(form.getId()).isEqualTo(42);
+        assertThat(form.getName()).isEqualTo("Consult");
+        assertThat(form.getDuration()).isEqualTo("60");
+        assertThat(form.getReason()).isEqualTo("Consult reason");
     }
 
     @Test
@@ -352,8 +353,8 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("oper", "edit");
         addRequestParameter("no", "42");
 
-        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.getLocation()).isEqualTo("MHI Beaches");
+        assertThat(executeAction(action, messages, form)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(form.getLocation()).isEqualTo("MHI Beaches");
     }
 
     @Test
@@ -363,7 +364,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
         action.enableMultisites();
 
-        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages, form)).isEqualTo(PageSupport.SUCCESS);
 
         @SuppressWarnings("unchecked")
         List<io.github.carlos_emr.carlos.util.LabelValueBean> options =
@@ -378,7 +379,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("id", "invalid");
         addRequestParameter("no", "also-invalid");
 
-        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages, form)).isEqualTo(PageSupport.SUCCESS);
         assertThat(messages.errors()).isEmpty();
         verify(appointmentTypeDao, never()).find(org.mockito.ArgumentMatchers.anyInt());
     }
@@ -387,9 +388,9 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     void shouldRejectSave_insteadOfCreatingWhenIdentifierInvalid() throws Exception {
         configureSave("30");
         addRequestParameter("id", "invalid");
-        action.setName("Must Not Save");
+        form.setName("Must Not Save");
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
         verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());
     }
 
@@ -397,10 +398,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     void shouldRejectUpdate_whenTypeNoLongerExists() throws Exception {
         configureSave("30");
         addRequestParameter("id", "42");
-        action.setId(42);
-        action.setName("Missing Type");
+        form.setId(42);
+        form.setName("Missing Type");
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
         assertThat(messages.errors()).isNotEmpty();
         verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());
         verify(appointmentTypeDao, never()).merge(org.mockito.ArgumentMatchers.any());
@@ -413,7 +414,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("oper", "del");
         addRequestParameter("no", "42");
 
-        assertThat(executeAction(action, messages)).isEqualTo("redirect");
+        assertThat(executeAction(action, messages, form)).isEqualTo("redirect");
         verify(appointmentTypeDao).remove(42);
 
         mockRequest.removeAllParameters();
@@ -461,12 +462,13 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         // newer outcome supersedes the pending one for the render that follows.
         mockRequest.removeAllParameters();
         TestAppointmentTypeController saveAction = new TestAppointmentTypeController();
+        AppointmentTypeForm saveActionForm = new AppointmentTypeForm();
         PageMessages saveActionMessages = PageRequests.messageKeys();
         mockRequest.setMethod("POST");
         addRequestParameter("oper", "save");
-        saveAction.setName("Intervening Save");
-        saveAction.setDuration("15");
-        assertThat(executeAction(saveAction, saveActionMessages)).isEqualTo("redirect");
+        saveActionForm.setName("Intervening Save");
+        saveActionForm.setDuration("15");
+        assertThat(executeAction(saveAction, saveActionMessages, saveActionForm)).isEqualTo("redirect");
         assertThat(saveActionMessages.notes()).isEmpty();
 
         mockRequest.removeAllParameters();
@@ -482,7 +484,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("POST");
         addRequestParameter("oper", "del");
         addRequestParameter("no", "42");
-        assertThat(executeAction(action, messages)).isEqualTo("redirect");
+        assertThat(executeAction(action, messages, form)).isEqualTo("redirect");
     }
 
     @Test
@@ -492,7 +494,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("oper", "del");
         addRequestParameter("no", "42");
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
         assertThat(messages.errors()).containsExactly("appointment.type.notfound.error");
         assertThat(messages.notes()).isEmpty();
     }
@@ -504,7 +506,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("oper", "del");
         addRequestParameter("no", "42");
 
-        assertThat(executeAction(action, messages)).isEqualTo("failure");
+        assertThat(executeAction(action, messages, form)).isEqualTo("failure");
         assertThat(messages.errors()).containsExactly("appointment.type.delete.error");
     }
 
@@ -514,7 +516,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("GET");
         addRequestParameter("oper", operation);
 
-        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, messages, form)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());
@@ -527,9 +529,9 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         denyPrivilege("_admin", "w");
         allowPrivilege("_appointment", "w");
         configureSave("30");
-        action.setName("Blocked Type");
+        form.setName("Blocked Type");
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(action, messages))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(action, messages, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.schedule or _admin)");
         verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());
@@ -543,16 +545,16 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         denyPrivilege("_appointment", "w");
         allowPrivilege(secObject, "w");
         configureSave("30");
-        action.setName("Allowed Type");
+        form.setName("Allowed Type");
 
-        assertThat(executeAction(action, messages)).isEqualTo("redirect");
+        assertThat(executeAction(action, messages, form)).isEqualTo("redirect");
         verify(appointmentTypeDao).persist(org.mockito.ArgumentMatchers.any());
     }
 
     private void configureSave(String duration) {
         mockRequest.setMethod("POST");
         addRequestParameter("oper", "save");
-        action.setDuration(duration);
+        form.setDuration(duration);
     }
 
     private final class TestAppointmentTypeController extends AppointmentTypeController {

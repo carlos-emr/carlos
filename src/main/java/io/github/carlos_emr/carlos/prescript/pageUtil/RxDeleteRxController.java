@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -67,6 +66,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -119,17 +119,17 @@ public final class RxDeleteRxController extends PageSupport {
     @RequestMapping(path = "/carlosrx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String deleteRx(HttpServletRequest request, HttpServletResponse response)
+    public String deleteRx(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxDeleteRxForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxDeleteRx(HttpServletRequest request, HttpServletResponse response)
+    public String rxDeleteRx(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxDeleteRxForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     /**
@@ -155,7 +155,7 @@ public final class RxDeleteRxController extends PageSupport {
      * @throws IOException if response writing fails
      * @throws ServletException if servlet processing fails
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxDeleteRxForm form)
             throws IOException, ServletException {
         // Every dispatch of this action archives drugs or clears staged state: POST-only,
         // refused before anything else (#3908). CSRFGuard does not check GET.
@@ -190,7 +190,7 @@ public final class RxDeleteRxController extends PageSupport {
             // Validate every requested drug before archiving any, so a list that mixes in another
             // patient's drug, or a malformed id, is refused as a whole rather than half-applied.
             // A malformed id used to end the loop early and still archive the ids before it (#3908).
-            Optional<List<Integer>> parsedDrugIds = parseDrugIds(drugList);
+            Optional<List<Integer>> parsedDrugIds = parseDrugIds(form.getDrugList());
             if (parsedDrugIds.isEmpty()) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
@@ -595,35 +595,5 @@ public final class RxDeleteRxController extends PageSupport {
             throw new SecurityException("missing required sec object (_rx)");
         }
         return login.getLoggedInProviderNo();
-    }
-
-    /**
-     * Comma-separated list of drug IDs for bulk deletion operations.
-     * <p>
-     * This property is set by Struts 2 when the drugList parameter is present
-     * in the request. Used by the default execute() method for bulk deletions.
-     */
-    @FormField
-    private String drugList = null;
-
-    /**
-     * Gets the comma-separated list of drug IDs for bulk deletion.
-     *
-     * @return String comma-separated drug IDs, or null if not set
-     */
-    public String getDrugList() {
-        return this.drugList;
-    }
-
-    /**
-     * Sets the comma-separated list of drug IDs for bulk deletion.
-     * <p>
-     * This setter is called automatically by Struts 2 when the drugList
-     * parameter is present in the request.
-     *
-     * @param RHS String comma-separated drug IDs
-     */
-    public void setDrugList(String RHS) {
-        this.drugList = RHS;
     }
 }

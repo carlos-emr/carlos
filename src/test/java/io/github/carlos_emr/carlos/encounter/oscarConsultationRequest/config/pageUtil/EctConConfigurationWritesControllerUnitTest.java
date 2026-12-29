@@ -140,9 +140,9 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
      * wrote {@code encounter/consult.js}. A failed write left no other trace: it was swallowed at DEBUG and
      * {@code makeFile()} returned null, so asserting the result attribute alone could not see the attempt.
      */
-    private String executeWithoutFileWrites(PageSupport action) throws Exception {
+    private String executeWithoutFileWrites(PageSupport action, Object form) throws Exception {
         try (MockedConstruction<FileWriter> writers = mockConstruction(FileWriter.class)) {
-            String result = PageRequests.call(action, "execute", request, response);
+            String result = PageRequests.call(action, "execute", request, response, form);
             assertThat(writers.constructed())
                     .as("FileWriters opened by %s", action.getClass().getSimpleName())
                     .isEmpty();
@@ -159,9 +159,10 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         void shouldPersistActiveService_withoutLoadingTheServiceList() throws Exception {
             ConsultationServiceDao services = createAndRegisterMock(ConsultationServiceDao.class);
             EctConAddServiceController action = newController(EctConAddServiceController.class);
-            action.setService("Cardiology FAKE");
+            EctConAddServiceForm form = new EctConAddServiceForm();
+            form.setService("Cardiology FAKE");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
 
             ArgumentCaptor<ConsultationServices> saved = ArgumentCaptor.forClass(ConsultationServices.class);
             verify(services).persist(saved.capture());
@@ -187,14 +188,16 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
                     FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null);
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
             EctConAddServiceController first = newController(EctConAddServiceController.class);
-            first.setService("Cardiology FAKE");
+            EctConAddServiceForm form = new EctConAddServiceForm();
+            form.setService("Cardiology FAKE");
             EctConAddServiceController repeat = newController(EctConAddServiceController.class);
+            EctConAddServiceForm repeatForm = new EctConAddServiceForm();
             // The repeat carries an edited name; the confirmation still names what was saved.
-            repeat.setService("Cardiology EDITED");
+            repeatForm.setService("Cardiology EDITED");
 
-            assertThat(first.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(first.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
             request.removeAttribute("SERVADD");
-            assertThat(repeat.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(repeat.execute(request, response, repeatForm)).isEqualTo(PageSupport.SUCCESS);
 
             verify(services).persist(any(ConsultationServices.class));
             verify(services).find(Integer.valueOf(61));
@@ -210,13 +213,15 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
                     FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null);
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
             EctConAddServiceController first = newController(EctConAddServiceController.class);
-            first.setService("Cardiology FAKE");
+            EctConAddServiceForm form = new EctConAddServiceForm();
+            form.setService("Cardiology FAKE");
             EctConAddServiceController repeat = newController(EctConAddServiceController.class);
-            repeat.setService("Cardiology EDITED");
+            EctConAddServiceForm repeatForm = new EctConAddServiceForm();
+            repeatForm.setService("Cardiology EDITED");
 
-            assertThat(first.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(first.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
             request.removeAttribute("SERVADD");
-            assertThat(repeat.execute(request, response)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+            assertThat(repeat.execute(request, response, repeatForm)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(request.getAttribute("formSubmissionMessageKey"))
@@ -233,9 +238,10 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(
                     new org.springframework.mock.web.MockHttpSession(), FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null));
             EctConAddServiceController action = newController(EctConAddServiceController.class);
-            action.setService("Cardiology FAKE");
+            EctConAddServiceForm form = new EctConAddServiceForm();
+            form.setService("Cardiology FAKE");
 
-            assertThat(action.execute(request, response)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+            assertThat(action.execute(request, response, form)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
 
             assertThat(response.getStatus()).isEqualTo(409);
             verifyNoMoreInteractions(services);
@@ -248,9 +254,10 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             for (String method : List.of("GET", "HEAD")) {
                 request.setMethod(method);
                 EctConAddServiceController action = newController(EctConAddServiceController.class);
-                action.setService("Cardiology FAKE");
+                EctConAddServiceForm form = new EctConAddServiceForm();
+                form.setService("Cardiology FAKE");
 
-                assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
             }
@@ -265,9 +272,10 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             service.setActive(ConsultationServiceDao.ACTIVE);
             when(services.find(Integer.valueOf(53))).thenReturn(service);
             EctConDeleteServicesController action = newController(EctConDeleteServicesController.class);
-            action.setService(new String[] {"53"});
+            EctConDeleteServicesForm form = new EctConDeleteServicesForm();
+            form.setService(new String[] {"53"});
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(service.getActive()).isEqualTo(ConsultationServiceDao.INACTIVE);
             verify(services).find(Integer.valueOf(53));
@@ -284,10 +292,11 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             old.setId(new ServiceSpecialistsPK(53, 9000));
             when(assignments.findByServiceId(53)).thenReturn(List.of(old));
             EctConDisplayServiceController action = newController(EctConDisplayServiceController.class);
-            action.setServiceId("53");
-            action.setSpecialists(new String[] {"9001"});
+            EctConDisplayServiceForm form = new EctConDisplayServiceForm();
+            form.setServiceId("53");
+            form.setSpecialists(new String[] {"9001"});
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
 
             ArgumentCaptor<ServiceSpecialists> added = ArgumentCaptor.forClass(ServiceSpecialists.class);
             verify(assignments).findByServiceId(53);
@@ -304,10 +313,11 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             InstitutitionDepartmentDao links = createAndRegisterMock(InstitutitionDepartmentDao.class);
             when(links.findByInstitutionId(12)).thenReturn(List.of());
             EctConDisplayInstitutionController action = newController(EctConDisplayInstitutionController.class);
-            action.setId("12");
-            action.setSpecialists(new String[] {"4"});
+            EctConDisplayInstitutionForm form = new EctConDisplayInstitutionForm();
+            form.setId("12");
+            form.setSpecialists(new String[] {"4"});
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
 
             verify(links).findByInstitutionId(12);
             verify(links).persist(any());
@@ -318,14 +328,18 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("consultant editor")
     class ConsultantEditor {
+        /** The form of the controller that was made last. */
+        private EctConAddSpecialistForm lastForm;
+
 
         private EctConAddSpecialistController newForm() {
             var form = newController(EctConAddSpecialistController.class);
-            form.setWhichType(1);
-            form.setLastName("FAKE-Last");
-            form.setInstitution("0");
-            form.setDepartment("0");
-            form.setHideFromView(false);
+            lastForm = new EctConAddSpecialistForm();
+            lastForm.setWhichType(1);
+            lastForm.setLastName("FAKE-Last");
+            lastForm.setInstitution("0");
+            lastForm.setDepartment("0");
+            lastForm.setHideFromView(false);
             return form;
         }
 
@@ -336,8 +350,8 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
             request.setParameter("phone", posted);
             var action = newForm();
-            action.setPhone(posted);
-            assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+            lastForm.setPhone(posted);
+            assertThat(action.execute(request, response, lastForm, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
             var specialist = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
             verify(manager).saveProfessionalSpecialist(any(), specialist.capture());
             assertThat(specialist.getValue().phoneNumberAsNumber().stored()).isEqualTo(stored);
@@ -350,8 +364,8 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             var action = newForm();
             request.setParameter("fax", "604-555-0100 (mom)");
             request.setParameter("firstName", "FAKE-Posted");
-            action.setFax(request.getParameter("fax"));
-            assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("phoneError");
+            lastForm.setFax(request.getParameter("fax"));
+            assertThat(action.execute(request, response, lastForm, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("phoneError");
             assertThat(request.getAttribute("phoneFormErrors").toString()).contains("fax");
             assertThat(request.getParameter("firstName")).isEqualTo("FAKE-Posted");
             org.mockito.Mockito.verifyNoInteractions(manager, dao);
@@ -370,14 +384,14 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             for (int whichType : new int[]{1, 2}) {
                 var action = newForm();
                 PageMessages messages = PageRequests.messages();
-                action.setWhichType(whichType);
-                action.setSpecId(whichType == 2 ? "7" : "");
-                action.setFirstName("FAKE-First");
-                action.setLastName("FAKE-Last");
-                var entry = new org.springframework.beans.BeanWrapperImpl(action);
+                lastForm.setWhichType(whichType);
+                lastForm.setSpecId(whichType == 2 ? "7" : "");
+                lastForm.setFirstName("FAKE-First");
+                lastForm.setLastName("FAKE-Last");
+                var entry = new org.springframework.beans.BeanWrapperImpl(lastForm);
                 entry.setPropertyValue(field, "1".repeat(width + 1));
 
-                assertThat(action.execute(request, response, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.SUCCESS);
+                assertThat(action.execute(request, response, lastForm, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.SUCCESS);
 
                 assertThat(messages.errors()).isEqualTo(List.of(label + " exceeds the maximum length of " + width
                         + " characters. Your entries have been kept; shorten the field and save again."));
@@ -403,17 +417,17 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             when(dao.find(Integer.valueOf(7))).thenReturn(new ProfessionalSpecialist());
             when(dao.getByReferralNo("123456")).thenReturn(otherSpecialist);
             var action = newForm();
-            action.setWhichType(whichType);
-            action.setSpecId(whichType == 2 ? "7" : "");
-            action.setFirstName("FAKE-First");
-            action.setReferralNo(referralNo);
+            lastForm.setWhichType(whichType);
+            lastForm.setSpecId(whichType == 2 ? "7" : "");
+            lastForm.setFirstName("FAKE-First");
+            lastForm.setReferralNo(referralNo);
 
-            assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, lastForm, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute(reason)).isEqualTo(true);
             assertThat(request.getAttribute("fName")).isEqualTo("FAKE-First");
             assertThat(request.getAttribute("lName")).isEqualTo("FAKE-Last");
-            assertThat(action.getSpecId()).isEqualTo(whichType == 2 ? "7" : "");
+            assertThat(lastForm.getSpecId()).isEqualTo(whichType == 2 ? "7" : "");
             org.mockito.Mockito.verifyNoInteractions(manager);
         }
 
@@ -429,12 +443,12 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             when(dao.find(Integer.valueOf(7))).thenReturn(stored);
             var action = newForm();
             PageMessages messages = PageRequests.messages();
-            action.setWhichType(whichType);
-            action.setSpecId(whichType == 2 ? "7" : "");
-            action.setFirstName("FAKE-First");
-            action.setLastName(lastName);
+            lastForm.setWhichType(whichType);
+            lastForm.setSpecId(whichType == 2 ? "7" : "");
+            lastForm.setFirstName("FAKE-First");
+            lastForm.setLastName(lastName);
 
-            assertThat(action.execute(request, response, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, lastForm, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(messages.errors())
                     .isEqualTo(List.of("Please enter a last name. Nothing was saved."));
@@ -455,12 +469,12 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
             when(dao.find(Integer.valueOf(7))).thenReturn(stored);
             var action = newForm();
-            action.setWhichType(2);
-            action.setSpecId("7");
-            action.setInstitution(institution);
-            action.setDepartment(department);
+            lastForm.setWhichType(2);
+            lastForm.setSpecId("7");
+            lastForm.setInstitution(institution);
+            lastForm.setDepartment(department);
 
-            assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("edited");
+            assertThat(action.execute(request, response, lastForm, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("edited");
 
             var saved = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
             verify(manager).saveProfessionalSpecialist(any(), saved.capture());
@@ -477,10 +491,10 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             var action = newForm();
             PageMessages messages = PageRequests.messages();
             // Blanks around a value are not stored.
-            new org.springframework.beans.BeanWrapperImpl(action)
+            new org.springframework.beans.BeanWrapperImpl(lastForm)
                     .setPropertyValue(field, "referralNo".equals(field) ? "1".repeat(width) : " " + "1".repeat(width) + " ");
 
-            assertThat(action.execute(request, response, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, lastForm, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(messages.errors()).isEmpty();
             verify(manager).saveProfessionalSpecialist(any(), any());
@@ -496,10 +510,10 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("phone", "legacy");
             request.setParameter("fax", "");
             var action = newForm();
-            action.setPhone("legacy");
-            action.setWhichType(2);
-            action.setSpecId("7");
-            assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("edited");
+            lastForm.setPhone("legacy");
+            lastForm.setWhichType(2);
+            lastForm.setSpecId("7");
+            assertThat(action.execute(request, response, lastForm, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("edited");
             assertThat(request.getAttribute("Added")).isEqualTo("FAKE-Last");
             assertThat(existing.getFaxNumber()).isNull();
             verify(existing, never()).setPhoneNumber(any());
@@ -516,9 +530,10 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             consultant.setPhoneNumber("555-0150");
             when(specialists.find(7)).thenReturn(consultant);
             EctConEditSpecialistsController action = newController(EctConEditSpecialistsController.class);
-            action.setSpecId("7");
+            EctConEditSpecialistsForm form = new EctConEditSpecialistsForm();
+            form.setSpecId("7");
 
-            assertThat(executeWithoutFileWrites(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeWithoutFileWrites(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("lName")).isEqualTo("FAKE-Consultant");
             assertThat(request.getAttribute("phone")).isEqualTo("555-0150");
@@ -537,10 +552,11 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             ProfessionalSpecialist consultant = new ProfessionalSpecialist();
             when(specialists.find(7)).thenReturn(consultant);
             EctConEditSpecialistsController action = newController(EctConEditSpecialistsController.class);
-            action.setDelete("Delete");
-            action.setSpecialists(new String[] {"7"});
+            EctConEditSpecialistsForm form = new EctConEditSpecialistsForm();
+            form.setDelete("Delete");
+            form.setSpecialists(new String[] {"7"});
 
-            assertThat(executeWithoutFileWrites(action)).isEqualTo("delete");
+            assertThat(executeWithoutFileWrites(action, form)).isEqualTo("delete");
 
             assertThat(consultant.isDeleted()).isTrue();
             verify(specialists).find(7);
@@ -556,19 +572,20 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             ProfessionalSpecialist consultant = new ProfessionalSpecialist();
             when(specialists.find(Integer.valueOf(7))).thenReturn(consultant);
             EctConAddSpecialistController action = newController(EctConAddSpecialistController.class);
-            action.setWhichType(2);
-            action.setSpecId("7");
-            action.setFirstName("Ann");
-            action.setLastName("FAKE-Consultant");
+            EctConAddSpecialistForm form = new EctConAddSpecialistForm();
+            form.setWhichType(2);
+            form.setSpecId("7");
+            form.setFirstName("Ann");
+            form.setLastName("FAKE-Consultant");
             request.setParameter("phone", "604-555-0152");
-            action.setPhone("604-555-0152");
-            action.setInstitution("0");
-            action.setDepartment("0");
+            form.setPhone("604-555-0152");
+            form.setInstitution("0");
+            form.setDepartment("0");
             // AddSpecialist.jsp always posts these selects; the action unboxes hideFromView.
-            action.setHideFromView(Boolean.FALSE);
+            form.setHideFromView(Boolean.FALSE);
 
             // An emptied form that no longer names the consultant would fail on the next Update.
-            assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("edited");
+            assertThat(action.execute(request, response, form, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("edited");
 
             verify(specialists).find(Integer.valueOf(7));
             verify(specialists).detach(consultant);
@@ -591,9 +608,10 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             institution.setName("FAKE Institution");
             when(institutions.find(12)).thenReturn(institution);
             EctConEditInstitutionsController action = newController(EctConEditInstitutionsController.class);
-            action.setId("12");
+            EctConEditInstitutionsForm form = new EctConEditInstitutionsForm();
+            form.setId("12");
 
-            assertThat(executeWithoutFileWrites(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeWithoutFileWrites(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("name")).isEqualTo("FAKE Institution");
             assertThat(request.getAttribute("verd")).isNull();
@@ -606,10 +624,11 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         void shouldRemoveCheckedInstitutions_withoutAnyServiceLookup() throws Exception {
             InstitutionDao institutions = createAndRegisterMock(InstitutionDao.class);
             EctConEditInstitutionsController action = newController(EctConEditInstitutionsController.class);
-            action.setDelete("Delete");
-            action.setInstitutions(new String[] {"12"});
+            EctConEditInstitutionsForm form = new EctConEditInstitutionsForm();
+            form.setDelete("Delete");
+            form.setInstitutions(new String[] {"12"});
 
-            assertThat(executeWithoutFileWrites(action)).isEqualTo("delete");
+            assertThat(executeWithoutFileWrites(action, form)).isEqualTo("delete");
 
             verify(institutions).remove((Object) 12);
             verifyNoMoreInteractions(institutions);
@@ -623,9 +642,10 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             department.setName("FAKE Department");
             when(departments.find(4)).thenReturn(department);
             EctConEditDepartmentsController action = newController(EctConEditDepartmentsController.class);
-            action.setId("4");
+            EctConEditDepartmentsForm form = new EctConEditDepartmentsForm();
+            form.setId("4");
 
-            assertThat(executeWithoutFileWrites(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeWithoutFileWrites(action, form)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute("name")).isEqualTo("FAKE Department");
             assertThat(request.getAttribute("verd")).isNull();
@@ -638,11 +658,12 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         void shouldRemoveCheckedDepartments_withoutAnyServiceLookup() throws Exception {
             DepartmentDao departments = createAndRegisterMock(DepartmentDao.class);
             EctConEditDepartmentsController action = newController(EctConEditDepartmentsController.class);
+            EctConEditDepartmentsForm form = new EctConEditDepartmentsForm();
             // The department editor's delete button reuses the consultant editor's label (EditDepartments.jsp).
-            action.setDelete("Delete");
-            action.setSpecialists(new String[] {"4"});
+            form.setDelete("Delete");
+            form.setSpecialists(new String[] {"4"});
 
-            assertThat(executeWithoutFileWrites(action)).isEqualTo("delete");
+            assertThat(executeWithoutFileWrites(action, form)).isEqualTo("delete");
 
             verify(departments).remove((Object) 4);
             verifyNoMoreInteractions(departments);

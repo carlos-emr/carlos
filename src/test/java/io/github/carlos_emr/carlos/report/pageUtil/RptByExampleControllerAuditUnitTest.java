@@ -201,9 +201,10 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldWriteOneRejectedRow_whenNoSqlIsSubmitted() throws Exception {
         RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
-        action.setSql("   ");
+        RptByExampleForm form = new RptByExampleForm();
+        form.setSql("   ");
 
-        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, new MockHttpServletResponse(), form)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("queryValidationError")).isEqualTo(true);
         assertThat(theOneAuditRow()).isEqualTo(
@@ -214,10 +215,11 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
     void shouldWriteOneDisabledRow_whenQueryByExampleIsTurnedOff() throws Exception {
         CarlosProperties.getInstance().setProperty(RptByExampleController.ENABLED_PROPERTY, "false");
         RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
-        action.setSql(SQL);
+        RptByExampleForm form = new RptByExampleForm();
+        form.setSql(SQL);
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
-            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, new MockHttpServletResponse(), form)).isEqualTo(PageSupport.SUCCESS);
             assertThat(reportData.constructed()).isEmpty();
         }
 
@@ -247,7 +249,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
-            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, new MockHttpServletResponse(), new RptByExampleForm())).isEqualTo(PageSupport.SUCCESS);
         }
 
         logActionMock.verifyNoInteractions();
@@ -258,19 +260,21 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
         RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
-        action.setSql(SQL);
+        RptByExampleForm form = new RptByExampleForm();
+        form.setSql(SQL);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin or _admin.reporting)");
     }
 
     private String runReturning(RptByExampleData.QueryResult queryResult) throws Exception {
         RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
-        action.setSql(SQL);
+        RptByExampleForm form = new RptByExampleForm();
+        form.setSql(SQL);
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class,
                 (mock, context) -> when(mock.execute(eq(SQL), any(Properties.class), eq("999998"))).thenReturn(queryResult))) {
-            String result = action.execute(request, new MockHttpServletResponse());
+            String result = action.execute(request, new MockHttpServletResponse(), form);
             assertThat(reportData.constructed()).hasSize(1);
             return result;
         }
@@ -278,10 +282,11 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
 
     private String runThrowing(Exception failure) throws Exception {
         RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
-        action.setSql(SQL);
+        RptByExampleForm form = new RptByExampleForm();
+        form.setSql(SQL);
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class,
                 (mock, context) -> when(mock.execute(eq(SQL), any(Properties.class), eq("999998"))).thenThrow(failure))) {
-            return action.execute(request, new MockHttpServletResponse());
+            return action.execute(request, new MockHttpServletResponse(), form);
         }
     }
 

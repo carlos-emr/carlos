@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,6 +40,7 @@ import io.github.carlos_emr.carlos.eform.EFormUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -53,7 +53,7 @@ public class AddToGroupController extends PageSupport {
     }
 
     @RequestMapping(path = "/eform/addToGroup", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AddToGroupForm form) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -63,10 +63,10 @@ public class AddToGroupController extends PageSupport {
 
         //String fid = fm.getFid();
         //String groupName = fm.getGroupName();
-        if (fid != null) {
-            EFormUtil.addEFormToGroup(groupName, fid);
+        if (form.getFid() != null) {
+            EFormUtil.addEFormToGroup(form.getGroupName(), form.getFid());
         }
-        return REDIRECT + redirectTarget(request);
+        return REDIRECT + redirectTarget(request, form);
     }
 
     /**
@@ -75,27 +75,7 @@ public class AddToGroupController extends PageSupport {
      *
      * @return the application-relative groups page for this group, never null
      */
-    String redirectTarget(HttpServletRequest request) {
-        return EFormGroupRedirect.toGroup(groupName, request);
-    }
-    @FormField
-    private String fid;
-    @FormField
-    private String groupName;
-
-    public String getFid() {
-        return fid;
-    }
-
-    public void setFid(String fid) {
-        this.fid = fid;
-    }
-
-    public String getGroupName() {
-        return groupName;
-    }
-
-    public void setGroupName(String groupName) {
-        this.groupName = groupName;
+    String redirectTarget(HttpServletRequest request, AddToGroupForm form) {
+        return EFormGroupRedirect.toGroup(form.getGroupName(), request);
     }
 }

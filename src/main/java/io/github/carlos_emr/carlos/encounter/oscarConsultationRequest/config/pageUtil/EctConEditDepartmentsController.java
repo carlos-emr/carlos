@@ -37,13 +37,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -60,7 +59,7 @@ public class EctConEditDepartmentsController extends PageSupport {
     @RequestMapping(path = "/encounter/EditDepartments", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp")
     @Outcome(name = "delete", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditDepartments.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConEditDepartmentsForm form)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -68,9 +67,9 @@ public class EctConEditDepartmentsController extends PageSupport {
             throw new SecurityException("missing required sec object (_admin.consult)");
         }
 
-        String id = this.getId();
-        String delete = this.getDelete();
-        String specialists[] = this.getSpecialists();
+        String id = form.getId();
+        String delete = form.getDelete();
+        String specialists[] = form.getSpecialists();
 
         if ((!delete.isEmpty() || request.getParameter("delete") != null) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -104,43 +103,4 @@ public class EctConEditDepartmentsController extends PageSupport {
         request.setAttribute("upd", Integer.valueOf(updater));
         return SUCCESS;
     }
-
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public String getDelete() {
-        MiscUtils.getLogger().debug("getter delete");
-        if (delete == null)
-            delete = new String();
-        return delete;
-    }
-
-    public void setDelete(String str) {
-        MiscUtils.getLogger().debug("setter delete");
-        delete = str;
-    }
-
-    public String[] getSpecialists() {
-        MiscUtils.getLogger().debug("getter specialists");
-        if (specialists == null)
-            specialists = new String[0];
-        return specialists;
-    }
-
-    public void setSpecialists(String str[]) {
-        MiscUtils.getLogger().debug("setter specialists");
-        specialists = str;
-    }
-
-    @FormField
-    String id;
-    @FormField
-    String delete;
-    @FormField
-    String specialists[];
 }

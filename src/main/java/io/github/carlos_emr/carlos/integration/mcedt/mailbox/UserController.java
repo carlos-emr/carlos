@@ -31,9 +31,9 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -57,12 +57,12 @@ public class UserController extends PageSupport {
     @RequestMapping(path = "/mcedt/kaichpass", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/changepass.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String execute(HttpServletRequest request) throws Exception {
+    public String execute(HttpServletRequest request, @ModelAttribute UserForm form) throws Exception {
         McedtSecurity.requireRead(request);
         if ("changePassword".equals(request.getParameter("method"))) {
             McedtSecurity.requireWrite(request);
             McedtSecurity.requirePost(request);
-            return changePassword(request);
+            return changePassword(request, form);
         }
         if ("cancel".equals(request.getParameter("method"))) {
             return cancel(request);
@@ -76,17 +76,17 @@ public class UserController extends PageSupport {
         return SUCCESS;
     }
 
-    public String changePassword(HttpServletRequest request) throws Exception {
+    public String changePassword(HttpServletRequest request, UserForm form) throws Exception {
         try {
-            if (password == null || password.isBlank()) throw new IllegalArgumentException("Missing MCEDT password");
-            userPropertyDAO.replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + EncryptionUtils.encrypt(password));
+            if (form.getPassword() == null || form.getPassword().isBlank()) throw new IllegalArgumentException("Missing MCEDT password");
+            userPropertyDAO.replaceMcedtPassword(UserProperty.MCEDT_PASSWORD_PREFIX + EncryptionUtils.encrypt(form.getPassword()));
             DelegateFactory.refreshDelegates();
             request.getSession().setAttribute("isPassChange", "true"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
         } catch (Exception e) {
             logger.warn("Could not update the MCEDT account ({})", e.getClass().getSimpleName());
             request.getSession().setAttribute("isPassChange", "false"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
         } finally {
-            password = null;
+            form.setPassword(null);
         }
 
         return SUCCESS;
@@ -100,77 +100,5 @@ public class UserController extends PageSupport {
             request.getSession().removeAttribute("mcedtUsername");
         }
         return "cancel";
-    }
-
-    @FormField
-    private String username;
-    @FormField
-    private String password;
-    @FormField
-    private String pin;
-    @FormField
-    private String propname;
-
-    @FormField
-    private String oldPassword;
-    @FormField
-    private String newPassword;
-    @FormField
-    private String confirmPassword;
-
-    public String getUsername() {
-        return username;
-    }
-
-    public void setUsername(String username) {
-        this.username = username;
-    }
-
-    public String getPassword() {
-        return password;
-    }
-
-    public void setPassword(String password) {
-        this.password = password;
-    }
-
-    public String getPin() {
-        return pin;
-    }
-
-    public void setPin(String pin) {
-        this.pin = pin;
-    }
-
-    public String getPropname() {
-        return propname;
-    }
-
-    public void setPropname(String propname) {
-        this.propname = propname;
-    }
-
-    public String getOldPassword() {
-        return oldPassword;
-    }
-
-    public void setOldPassword(String oldPassword) {
-        this.oldPassword = oldPassword;
-    }
-
-    public String getNewPassword() {
-        return newPassword;
-    }
-
-    public void setNewPassword(String newPassword) {
-        this.newPassword = newPassword;
-    }
-
-    public String getConfirmPassword() {
-        return confirmPassword;
-    }
-
-    public void setConfirmPassword(String confirmPassword) {
-        this.confirmPassword = confirmPassword;
     }
 }

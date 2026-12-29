@@ -402,7 +402,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.signInAs(clinician);
             page.grantOnly("_oneid.use", "w");
             page.request.setSession(cliniciansSession);
-            assertThat(confirmAction(page).execute(page.request, page.response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(confirmAction(page).execute(page.request, page.response, new OneIdLinkConfirmForm())).isEqualTo(PageSupport.SUCCESS);
             return page;
         } catch (Exception | AssertionError failure) {
             page.close();
@@ -417,8 +417,9 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.request.setSession(cliniciansSession);
             page.request.setParameter(FormSubmissionGuard.PARAMETER, token);
             OneIdLinkConfirmController action = confirmAction(page);
-            action.setDecision("confirm");
-            assertThat(action.execute(page.request, page.response)).isEqualTo(PageSupport.NONE);
+            OneIdLinkConfirmForm form = new OneIdLinkConfirmForm();
+            form.setDecision("confirm");
+            assertThat(action.execute(page.request, page.response, form)).isEqualTo(PageSupport.NONE);
             assertThat(page.response.getStatus()).isEqualTo(303);
             return page.response.getHeader("Location");
         }

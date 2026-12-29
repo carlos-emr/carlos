@@ -41,7 +41,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
@@ -49,6 +48,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -78,15 +78,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 @Deprecated
 public class MsgViewMessageByPositionController extends PageSupport {
-
-    @FormField
-    private String messageID;
-    @FormField
-    private String from;
-    @FormField
-    private String demographic_no;
-    @FormField
-    private String messagePosition;
 
     /**
      * Security manager for enforcing read permissions on messaging operations.
@@ -123,16 +114,16 @@ public class MsgViewMessageByPositionController extends PageSupport {
      * @throws SecurityException if user lacks read permissions for messaging
      */
     @RequestMapping(path = "/messenger/ViewMessageByPosition", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgViewMessageByPositionForm form)
             throws IOException, ServletException {
-        this.messageID = null;
+        form.setMessageID(null);
 
         // Verify user has read permission for messages
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {
             throw new SecurityException("missing required sec object (_msg)");
         }
-        this.demographic_no = request.getParameter("demographic_no");
-        if (!MsgAttachmentAccess.canReadChart(LoggedInInfo.getLoggedInInfoFromSession(request), demographic_no)) {
+        form.setDemographic_no(request.getParameter("demographic_no"));
+        if (!MsgAttachmentAccess.canReadChart(LoggedInInfo.getLoggedInInfoFromSession(request), form.getDemographic_no())) {
             response.sendError(404);
             return NONE;
         }
@@ -155,9 +146,9 @@ public class MsgViewMessageByPositionController extends PageSupport {
 
         // Extract parameters for position-based navigation
         String orderBy = request.getParameter("orderBy") == null ? "date" : request.getParameter("orderBy");
-        this.messagePosition = request.getParameter("messagePosition");
-        this.demographic_no = request.getParameter("demographic_no");
-        this.from = "encounter"; // Set 'from' parameter as in the original action
+        form.setMessagePosition(request.getParameter("messagePosition"));
+        form.setDemographic_no(request.getParameter("demographic_no"));
+        form.setFrom("encounter"); // Set 'from' parameter as in the original action
 
         MsgDisplayMessagesBean displayMsgBean = new MsgDisplayMessagesBean();
 
@@ -174,11 +165,11 @@ public class MsgViewMessageByPositionController extends PageSupport {
 
         try {
             Query query = em.createNativeQuery(sql); // nosemgrep: jpa-sqli, formatted-sql-string // codeql[java/sql-injection] — demographic_no bound via setParameter; orderBy from MsgDisplayMessagesBean allowlist
-            query.setParameter("demographic_no", this.demographic_no);
+            query.setParameter("demographic_no", form.getDemographic_no());
             int firstResult = 0;
             try {
-                if (this.messagePosition != null) {
-                    firstResult = Integer.parseInt(this.messagePosition);
+                if (form.getMessagePosition() != null) {
+                    firstResult = Integer.parseInt(form.getMessagePosition());
                     if (firstResult < 0) firstResult = 0;
                 }
             } catch (NumberFormatException ignored) {
@@ -189,7 +180,7 @@ public class MsgViewMessageByPositionController extends PageSupport {
             Number messageIdResult = (Number) query.getSingleResult();
 
             if (messageIdResult != null) {
-                this.messageID = messageIdResult.toString();
+                form.setMessageID(messageIdResult.toString());
             }
         } catch (NoResultException emptyPosition) {
             // An empty or exhausted patient message list is an ordinary 404, not a server error.
@@ -199,46 +190,14 @@ public class MsgViewMessageByPositionController extends PageSupport {
             return NONE;
         }
 
-        if (messageID == null) {
+        if (form.getMessageID() == null) {
             response.sendError(404);
             return NONE;
         }
         return REDIRECT + LocalAddress.of("/messenger/ViewMessage")
-                .with("messageID", messageID)
-                .with("from", from)
-                .with("demographic_no", demographic_no)
-                .with("messagePosition", messagePosition);
-    }
-
-    public String getMessageID() {
-        return messageID;
-    }
-
-    public void setMessageID(String messageID) {
-        this.messageID = messageID;
-    }
-
-    public String getFrom() {
-        return from;
-    }
-
-    public void setFrom(String from) {
-        this.from = from;
-    }
-
-    public String getDemographic_no() {
-        return demographic_no;
-    }
-
-    public void setDemographic_no(String demographic_no) {
-        this.demographic_no = demographic_no;
-    }
-
-    public String getMessagePosition() {
-        return messagePosition;
-    }
-
-    public void setMessagePosition(String messagePosition) {
-        this.messagePosition = messagePosition;
+                .with("messageID", form.getMessageID())
+                .with("from", form.getFrom())
+                .with("demographic_no", form.getDemographic_no())
+                .with("messagePosition", form.getMessagePosition());
     }
 }

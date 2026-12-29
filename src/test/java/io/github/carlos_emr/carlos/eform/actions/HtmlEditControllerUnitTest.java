@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.data.EFormBase;
@@ -44,11 +45,12 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse response = new MockHttpServletResponse();
             try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
                 HtmlEditController action = newController(HtmlEditController.class);
-                action.setFid(fid);
-                action.setFormName("Synthetic template");
-                action.setFormHtml("Synthetic replacement");
+                HtmlEditForm form = new HtmlEditForm();
+                form.setFid(fid);
+                form.setFormName("Synthetic template");
+                form.setFormHtml("Synthetic replacement");
 
-                assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
                 forms.verifyNoInteractions();
@@ -63,7 +65,7 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, security);
         try (MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            assertThatThrownBy(() -> newController(HtmlEditController.class).execute(new MockHttpServletRequest("POST", "/eform/editForm"), new MockHttpServletResponse()))
+            assertThatThrownBy(() -> newController(HtmlEditController.class).execute(new MockHttpServletRequest("POST", "/eform/editForm"), new MockHttpServletResponse(), new HtmlEditForm(), PageRequests.noProblems(), PageRequests.messages()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.eform or _admin)");
             forms.verifyNoInteractions();
@@ -85,13 +87,14 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
             forms.when(() -> EFormUtil.saveEForm("Synthetic template", "Subject", "template.html",
                     html, false, false, "")).thenReturn("43");
             HtmlEditController action = newController(HtmlEditController.class);
-            action.setFid(fid);
-            action.setFormName("Synthetic template");
-            action.setFormSubject("Subject");
-            action.setFormFileName("template.html");
-            action.setFormHtml(html);
+            HtmlEditForm form = new HtmlEditForm();
+            form.setFid(fid);
+            form.setFormName("Synthetic template");
+            form.setFormSubject("Subject");
+            form.setFormFileName("template.html");
+            form.setFormHtml(html);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(request.getAttribute("success")).isEqualTo("true");
             if (fid.isEmpty()) {

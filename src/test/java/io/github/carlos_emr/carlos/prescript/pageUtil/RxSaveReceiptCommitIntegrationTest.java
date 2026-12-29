@@ -311,7 +311,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             request.setContextPath("/carlos\" onclick=\"alert(1)");
             var legacy = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
             legacy.setAction("updateAndPrint");
-            assertThat(legacy.execute(request, legacyResponse)).isEqualTo(PageSupport.NONE);
+            assertThat(legacy.execute(request, legacyResponse, new RxScriptForm())).isEqualTo(PageSupport.NONE);
             assertThat(legacyResponse.getStatus()).isEqualTo(409);
             assertThat(legacyResponse.getContentType()).startsWith("text/html");
             assertThat(legacyResponse.getContentAsString()).contains("already saved").doesNotContain("RX_ALREADY_SAVED");
@@ -401,7 +401,7 @@ class RxSaveReceiptCommitIntegrationTest extends CarlosUnitTestBase {
             var response = new MockHttpServletResponse();
             var legacy = newController(RxWriteScriptController.class, mock(PrescriptionSignatureStampService.class));
             legacy.setAction("updateAndPrint");
-            assertThat(legacy.execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(legacy.execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
             return response;
         }
 

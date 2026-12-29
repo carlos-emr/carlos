@@ -35,6 +35,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
     private MockHttpServletRequest request;
     private MockedStatic<LoggedInInfo> loggedIn;
     private EctDeleteMeasurementStyleSheetController action;
+    private final EctDeleteMeasurementStyleSheetForm form = new EctDeleteMeasurementStyleSheetForm();
     private final PageMessages messages = PageRequests.messages();
     private MeasurementGroupStyle row;
 
@@ -56,7 +57,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
         row.setCssId(27);
         when(styles.findByCssId(27)).thenReturn(List.of(row));
         action = newController(EctDeleteMeasurementStyleSheetController.class);
-        action.setDeleteCheckbox(new String[]{"27"});
+        form.setDeleteCheckbox(new String[]{"27"});
     }
 
     @AfterEach
@@ -66,14 +67,14 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
 
     @Test
     void shouldDenyTheRequestBeforeReadingRows_whenNeitherAdminPrivilegeIsGranted() {
-        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), messages)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), form, messages)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(styles, locations);
     }
 
     @Test
     void shouldAllowTheMeasurementAdministrator_whenGeneralAdminWriteIsNotGranted() throws Exception {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
-        assertThat(action.execute(request, new MockHttpServletResponse(), messages)).isEqualTo("success");
+        assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("success");
         verify(styles).remove(Integer.valueOf(91));
         verify(styles, never()).remove(row);
         verify(locations, never()).remove(any(Integer.class));
@@ -87,7 +88,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
         // The action passes ConversionUtils' Integer result to find(Object),
         // which is distinct from the DAO's primitive find(int) overload.
         when(locations.find(Integer.valueOf(27))).thenReturn(location);
-        assertThat(action.execute(request, new MockHttpServletResponse(), messages)).isEqualTo("error");
+        assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("error");
         // The page encodes the message, so the name goes into it as it is.
         assertThat(messages.errors()).containsExactly("The style sheet <script>owned</script>"
                 + " cannot be deleted since some groups are using it");
@@ -100,7 +101,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
     void shouldPropagateTheDatabaseFailure_whenDeletionCannotComplete() {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         when(styles.remove(Integer.valueOf(91))).thenThrow(new IllegalStateException("Owned test failure"));
-        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), messages)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), form, messages)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Owned test failure");
     }
 
@@ -112,7 +113,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
         location.setLocation("unused.css");
         when(locations.find(Integer.valueOf(27))).thenReturn(location);
         when(styles.findByCssId(27)).thenReturn(List.of());
-        assertThat(action.execute(request, new MockHttpServletResponse(), messages)).isEqualTo("success");
+        assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("success");
         verify(locations).remove(Integer.valueOf(27));
         verify(styles, never()).remove(any(Integer.class));
     }
@@ -129,8 +130,8 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
         when(locations.find(Integer.valueOf(26))).thenReturn(unused);
         when(locations.find(Integer.valueOf(27))).thenReturn(inUse);
         when(styles.findByCssId(26)).thenReturn(List.of());
-        action.setDeleteCheckbox(new String[]{"26", "27"});
-        assertThat(action.execute(request, new MockHttpServletResponse(), messages)).isEqualTo("error");
+        form.setDeleteCheckbox(new String[]{"26", "27"});
+        assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("error");
         verify(locations, never()).remove(any(Integer.class));
     }
 }

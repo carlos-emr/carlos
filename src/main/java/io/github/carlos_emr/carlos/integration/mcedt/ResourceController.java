@@ -45,14 +45,13 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class ResourceController extends PageSupport {
@@ -60,7 +59,8 @@ public class ResourceController extends PageSupport {
 
     @RequestMapping(path = "/mcedt/mcedt", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/index.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model,
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ResourceFilterForm form,
+            Model model,
             PageMessages messages) throws Exception {
         McedtSecurity.requireRead(request);
         model.addAttribute("resourceStatusValues", getResourceStatusValues());
@@ -70,45 +70,49 @@ public class ResourceController extends PageSupport {
             McedtSecurity.requirePost(request);
         }
         if ("changeDisplay".equals(method)) {
-            return changeDisplay(request, model, messages);
+            return changeDisplay(request, form, model, messages);
         } else if ("reset".equals(method)) {
-            return reset(request, model, messages);
+            return reset(request, form, model, messages);
         } else if ("delete".equals(method)) {
-            return delete(request, model, messages);
+            return delete(request, form, model, messages);
         } else if ("submit".equals(method)) {
-            return submit(request, model, messages);
+            return submit(request, form, model, messages);
         } else if ("download".equals(method)) {
             return download(request, response, messages);
         }
-        return showList(request, model, messages);
+        return showList(request, form, model, messages);
     }
 
-    private String showList(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
+    private String showList(HttpServletRequest request, ResourceFilterForm form,
+            Model model, PageMessages messages) throws Exception {
         EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
         getTypeList(request, messages, delegate);
-        model.addAttribute("detail", getResourceList(request, messages, delegate));
+        model.addAttribute("detail", getResourceList(request, form, messages, delegate));
 
         return SUCCESS;
     }
 
-    public String changeDisplay(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
-        return reset(request, model, messages);
+    public String changeDisplay(HttpServletRequest request, ResourceFilterForm form,
+            Model model, PageMessages messages) throws Exception {
+        return reset(request, form, model, messages);
     }
 
-    private String reset(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
+    private String reset(HttpServletRequest request, ResourceFilterForm form,
+            Model model, PageMessages messages) throws Exception {
         ActionUtils.removeDetails(request);
-        return showList(request, model, messages);
+        return showList(request, form, model, messages);
     }
 
-    private Detail getResourceList(HttpServletRequest request, PageMessages messages, EDTDelegate delegate) {
+    private Detail getResourceList(HttpServletRequest request, ResourceFilterForm form,
+            PageMessages messages, EDTDelegate delegate) {
         Detail result = ActionUtils.getDetails(request);
         if (result == null) {
             try {
-                String resourceType = this.getResourceType();
+                String resourceType = form.getResourceType();
                 if (resourceType != null && resourceType.trim().isEmpty()) {
                     resourceType = null;
                 }
-                result = delegate.list(resourceType, this.getStatusAsResourceStatus(), this.getPageNoAsBigInt());
+                result = delegate.list(resourceType, form.getStatusAsResourceStatus(), form.getPageNoAsBigInt());
                 ActionUtils.setDetails(request, result);
             } catch (Exception e) {
                 logger.error("Unable to load resource list ", e);
@@ -132,7 +136,8 @@ public class ResourceController extends PageSupport {
         return result;
     }
 
-    public String delete(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
+    public String delete(HttpServletRequest request, ResourceFilterForm form,
+            Model model, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
 
         ResourceResult result = null;
@@ -144,7 +149,7 @@ public class ResourceController extends PageSupport {
             messages.addError("resourceAction.delete.fault", McedtMessageCreator.exceptionToString(e));
 
         }
-        reset(request, model, messages);
+        reset(request, form, model, messages);
 
         if (result != null) {
             for (ResponseResult r : result.getResponse()) {
@@ -154,14 +159,14 @@ public class ResourceController extends PageSupport {
         return SUCCESS;
     }
 
-    public String submit(HttpServletRequest request, Model model, PageMessages messages) {
+    public String submit(HttpServletRequest request, ResourceFilterForm form, Model model, PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
 
         try {
             EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
             ResourceResult result = delegate.submit(ids);
 
-            reset(request, model, messages);
+            reset(request, form, model, messages);
             messages.addNote("resourceAction.submit.success", McedtMessageCreator.resourceResultToString(result));
         } catch (Exception e) {
             logger.error("Unable to submit", e);
@@ -207,40 +212,6 @@ public class ResourceController extends PageSupport {
         return NONE;
     }
 
-    @FormField
-    private String resourceType;
-    @FormField
-    private String status;
-    @FormField
-    private Integer pageNo;
-
-    @FormField
-    private String serviceIdSent;
-
-    public String getResourceType() {
-        return resourceType;
-    }
-
-    public void setResourceType(String resourceType) {
-        this.resourceType = resourceType;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Integer getPageNo() {
-        return pageNo;
-    }
-
-    public void setPageNo(Integer pageNo) {
-        this.pageNo = pageNo;
-    }
-
     public List<String> getResourceStatusValues() {
         List<String> result = new ArrayList<String>();
         for (ResourceStatus r : ResourceStatus.values()) {
@@ -249,36 +220,5 @@ public class ResourceController extends PageSupport {
             result.add(new String(name));
         }
         return result;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public ResourceStatus getStatusAsResourceStatus() {
-        if (getStatus() == null) {
-            return null;
-        }
-
-        for (ResourceStatus r : ResourceStatus.values()) {
-            if (r.name().equalsIgnoreCase(getStatus())) {
-                return r;
-            }
-        }
-
-        return null;
-    }
-
-    public BigInteger getPageNoAsBigInt() {
-        if (getPageNo() == null) {
-            return null;
-        }
-        return BigInteger.valueOf(getPageNo().longValue());
-    }
-
-    public String getServiceIdSent() {
-        return serviceIdSent;
-    }
-
-    public void setServiceIdSent(String serviceId) {
-        this.serviceIdSent = serviceId;
     }
 }

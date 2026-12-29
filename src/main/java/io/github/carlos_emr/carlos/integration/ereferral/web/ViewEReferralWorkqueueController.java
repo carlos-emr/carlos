@@ -25,8 +25,8 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -80,13 +80,6 @@ public class ViewEReferralWorkqueueController extends PageSupport {
     private final ObjectProvider<EReferralCommunicationDao> communicationDao;
     private final transient DemographicDao demographicDao;
 
-    @FormField
-    private String demographicNo;
-    @FormField
-    private boolean includeClosed;
-    @FormField
-    private String after;
-
     public ViewEReferralWorkqueueController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
@@ -102,33 +95,9 @@ public class ViewEReferralWorkqueueController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    public String getDemographicNo() {
-        return demographicNo;
-    }
-
-    public void setDemographicNo(String demographicNo) {
-        this.demographicNo = demographicNo;
-    }
-
-    public boolean isIncludeClosed() {
-        return includeClosed;
-    }
-
-    public void setIncludeClosed(boolean includeClosed) {
-        this.includeClosed = includeClosed;
-    }
-
-    public String getAfter() {
-        return after;
-    }
-
-    public void setAfter(String after) {
-        this.after = after;
-    }
-
     @RequestMapping(path = "/ereferral/viewWorkqueue", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/integration/ereferral/workqueue.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ViewEReferralWorkqueueForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
@@ -148,17 +117,17 @@ public class ViewEReferralWorkqueueController extends PageSupport {
         }
 
         Position start = null;
-        if (after != null && !after.isBlank()) {
-            start = Position.parse(after);
-            if (start == null || (start.closed() && !includeClosed)) {
+        if (form.getAfter() != null && !form.getAfter().isBlank()) {
+            start = Position.parse(form.getAfter());
+            if (start == null || (start.closed() && !form.isIncludeClosed())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
         }
 
         int demoId = -1;
-        if (demographicNo != null && !demographicNo.isBlank()) {
-            demoId = parsePositiveInt(demographicNo);
+        if (form.getDemographicNo() != null && !form.getDemographicNo().isBlank()) {
+            demoId = parsePositiveInt(form.getDemographicNo());
             if (demoId <= 0) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
@@ -174,7 +143,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
             }
         }
 
-        Page page = readPage(loggedInInfo, demoId > 0 ? demoId : null, start);
+        Page page = readPage(form, loggedInInfo, demoId > 0 ? demoId : null, start);
 
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("ereferralRequests", page.rows());
@@ -182,7 +151,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
                 page.rows().stream().filter(row -> !row.isRevoked()).map(EReferralRequest::getId).toList()));
         request.setAttribute("ereferralPatients", patientsOf(page.rows()));
         request.setAttribute("ereferralDemographicNo", demoId > 0 ? demoId : null);
-        request.setAttribute("ereferralIncludeClosed", includeClosed);
+        request.setAttribute("ereferralIncludeClosed", form.isIncludeClosed());
         request.setAttribute("ereferralContinued", start != null);
         request.setAttribute("ereferralNextAfter", page.next() != null ? page.next().toString() : null);
         request.setAttribute("ereferralCanWrite", Boolean.valueOf(securityInfoManager.hasPrivilege(
@@ -201,7 +170,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
      * another page follows, bounded by {@link #MAX_SCAN_BATCHES} batches per request. Access is
      * decided per patient in code, so a limit in the query alone would leave rows out unnoticed.
      */
-    private Page readPage(LoggedInInfo loggedInInfo, Integer patient, Position start) {
+    private Page readPage(ViewEReferralWorkqueueForm form, LoggedInInfo loggedInInfo, Integer patient, Position start) {
         List<EReferralRequest> rows = new ArrayList<>();
         Position last = null;
         Position read = start;
@@ -222,7 +191,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
             }
             if (batch.size() > PAGE_SIZE) {
                 read = Position.of(batch.getLast(), closed);
-            } else if (includeClosed && !closed) {
+            } else if (form.isIncludeClosed() && !closed) {
                 closed = true;
                 read = null;
             } else {

@@ -120,7 +120,6 @@ class ProEditFaxNumControllerUnitTest {
                     .thenReturn(true);
 
             ProEditFaxNumController action = newController(ProEditFaxNumController.class);
-            action.setFaxNumber(value);
             return new Run(action.execute(request, response), request, response, properties, security);
         }
     }

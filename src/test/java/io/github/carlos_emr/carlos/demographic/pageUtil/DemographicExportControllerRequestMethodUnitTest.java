@@ -56,7 +56,7 @@ class DemographicExportControllerRequestMethodUnitTest extends DemographicExport
     void shouldReturnSuccess_whenRequestMethodIsGet() throws Exception {
         when(request.getMethod()).thenReturn("GET");
 
-        String result = action.execute(request, response, PageRequests.messages());
+        String result = action.execute(request, response, form, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull());
@@ -68,10 +68,10 @@ class DemographicExportControllerRequestMethodUnitTest extends DemographicExport
     @DisplayName("should audit unsupported template for POST requests")
     void shouldAuditExportAttempt_whenPostingUnsupportedTemplate() throws Exception {
         when(request.getMethod()).thenReturn("POST");
-        action.setDemographicNo("123");
-        action.setTemplate(String.valueOf(DemographicExportController.E2E));
+        form.setDemographicNo("123");
+        form.setTemplate(String.valueOf(DemographicExportController.E2E));
 
-        String result = action.execute(request, response, PageRequests.messages());
+        String result = action.execute(request, response, form, PageRequests.messages());
 
         assertThat(result).isNotEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<OscarLog> auditLogCaptor = ArgumentCaptor.forClass(OscarLog.class);

@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
@@ -50,6 +49,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -81,7 +81,8 @@ public class EctConAddSpecialistController extends PageSupport {
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditSpecialists.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConAddSpecialistForm form,
+            Model model, PageMessages messages)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -98,25 +99,25 @@ public class EctConAddSpecialistController extends PageSupport {
         ProfessionalSpecialist professionalSpecialist = null;
         //EctConAddSpecialistForm addSpecailistForm = (EctConAddSpecialistForm) form;
 
-        int whichType = this.getwhichType();
+        int whichType = form.getwhichType();
         if (whichType == 1) //create
         {
             professionalSpecialist = new ProfessionalSpecialist();
             var phones = phoneForm(request, professionalSpecialist);
             var checked = phones.check();
             if (checked.refused()) return phones.refuse(checked, response);
-            populateFields(professionalSpecialist);
-            if (lastNameMissing(request, messages) || anyValueTooLong(request, messages,
-                    professionalSpecialist)) return showFormAgain(request, model, messages);
+            populateFields(form, professionalSpecialist);
+            if (lastNameMissing(request, form, messages) || anyValueTooLong(request, messages,
+                    professionalSpecialist)) return showFormAgain(request, form, model);
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo())) {
                         request.setAttribute("refnoinuse", true);
-                        return showFormAgain(request, model, messages);
+                        return showFormAgain(request, form, model);
                     }
                 } else {
                     request.setAttribute("refnoinvalid", true);
-                    return showFormAgain(request, model, messages);
+                    return showFormAgain(request, form, model);
                 }
             }
             if (!saveSpecialist(request, response, professionalSpecialist, phones, checked)) return NONE;
@@ -124,7 +125,7 @@ public class EctConAddSpecialistController extends PageSupport {
         {
             request.setAttribute("upd", true);
 
-            Integer specId = Integer.parseInt(this.getSpecId());
+            Integer specId = Integer.parseInt(form.getSpecId());
             professionalSpecialist = professionalSpecialistDao.find(specId);
             if (professionalSpecialist == null) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -135,18 +136,18 @@ public class EctConAddSpecialistController extends PageSupport {
             var phones = phoneForm(request, professionalSpecialist);
             var checked = phones.check();
             if (checked.refused()) return phones.refuse(checked, response);
-            populateFields(professionalSpecialist);
-            if (lastNameMissing(request, messages) || anyValueTooLong(request, messages,
-                    professionalSpecialist)) return showFormAgain(request, model, messages);
+            populateFields(form, professionalSpecialist);
+            if (lastNameMissing(request, form, messages) || anyValueTooLong(request, messages,
+                    professionalSpecialist)) return showFormAgain(request, form, model);
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo(), specId)) {
                         request.setAttribute("refnoinuse", true);
-                        return showFormAgain(request, model, messages);
+                        return showFormAgain(request, form, model);
                     }
                 } else {
                     request.setAttribute("refnoinvalid", true);
-                    return showFormAgain(request, model, messages);
+                    return showFormAgain(request, form, model);
                 }
             }
             if (!saveSpecialist(request, response, professionalSpecialist, phones, checked)) return NONE;
@@ -156,50 +157,50 @@ public class EctConAddSpecialistController extends PageSupport {
         }
 
         boolean editing = whichType == 2;
-        this.resetForm();
+        form.resetForm();
 
         String added = (StringUtils.trimToEmpty(professionalSpecialist.getFirstName()) + " "
                 + professionalSpecialist.getLastName()).trim();
         request.setAttribute("Added", added);
         // An emptied form in update mode names no specialist, so its next Update could only fail.
         if (editing) return "edited";
-        showForm(model);
+        showForm(form, model);
         return SUCCESS;
     }
 
     /** What the form of the page shows. */
-    private void showForm(Model model) {
-        model.addAttribute("proLetters", getProLetters());
-        model.addAttribute("address", getAddress());
-        model.addAttribute("phone", getPhone());
-        model.addAttribute("fax", getFax());
-        model.addAttribute("website", getWebsite());
-        model.addAttribute("email", getEmail());
-        model.addAttribute("specType", getSpecType());
-        model.addAttribute("specId", getSpecId());
-        model.addAttribute("annotation", getAnnotation());
-        model.addAttribute("referralNo", getReferralNo());
-        model.addAttribute("institution", getInstitution());
-        model.addAttribute("department", getDepartment());
-        model.addAttribute("privatePhoneNumber", getPrivatePhoneNumber());
-        model.addAttribute("cellPhoneNumber", getCellPhoneNumber());
-        model.addAttribute("pagerNumber", getPagerNumber());
-        model.addAttribute("salutation", getSalutation());
-        model.addAttribute("hideFromView", getHideFromView());
-        model.addAttribute("eformId", getEformId());
+    private void showForm(EctConAddSpecialistForm form, Model model) {
+        model.addAttribute("proLetters", form.getProLetters());
+        model.addAttribute("address", form.getAddress());
+        model.addAttribute("phone", form.getPhone());
+        model.addAttribute("fax", form.getFax());
+        model.addAttribute("website", form.getWebsite());
+        model.addAttribute("email", form.getEmail());
+        model.addAttribute("specType", form.getSpecType());
+        model.addAttribute("specId", form.getSpecId());
+        model.addAttribute("annotation", form.getAnnotation());
+        model.addAttribute("referralNo", form.getReferralNo());
+        model.addAttribute("institution", form.getInstitution());
+        model.addAttribute("department", form.getDepartment());
+        model.addAttribute("privatePhoneNumber", form.getPrivatePhoneNumber());
+        model.addAttribute("cellPhoneNumber", form.getCellPhoneNumber());
+        model.addAttribute("pagerNumber", form.getPagerNumber());
+        model.addAttribute("salutation", form.getSalutation());
+        model.addAttribute("hideFromView", form.getHideFromView());
+        model.addAttribute("eformId", form.getEformId());
     }
 
-    /** The form keeps what was typed. It reads these two names here and every other entry from this action. */
-    private String showFormAgain(HttpServletRequest request, Model model, PageMessages messages) {
-        request.setAttribute("fName", getFirstName());
-        request.setAttribute("lName", getLastName());
-        showForm(model);
+    /** The page keeps what was typed. It reads these two names here and every other entry as it does for a new one. */
+    private String showFormAgain(HttpServletRequest request, EctConAddSpecialistForm form, Model model) {
+        request.setAttribute("fName", form.getFirstName());
+        request.setAttribute("lName", form.getLastName());
+        showForm(form, model);
         return SUCCESS;
     }
 
     /** The lists show a specialist by the last name, so one without it cannot be found or opened again. */
-    private boolean lastNameMissing(HttpServletRequest request, PageMessages messages) {
-        if (!StringUtils.isBlank(getLastName())) return false;
+    private boolean lastNameMissing(HttpServletRequest request, EctConAddSpecialistForm form, PageMessages messages) {
+        if (!StringUtils.isBlank(form.getLastName())) return false;
         messages.addErrorText(LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request),
                 "encounter.oscarConsultationRequest.config.AddSpecialist.msgLastNameRequired"));
         return true;
@@ -280,301 +281,30 @@ public class EctConAddSpecialistController extends PageSupport {
         return false;
     }
 
-    private void populateFields(ProfessionalSpecialist professionalSpecialist) {
-        professionalSpecialist.setFirstName(this.getFirstName());
-        professionalSpecialist.setLastName(this.getLastName());
-        professionalSpecialist.setProfessionalLetters(this.getProLetters());
+    private void populateFields(EctConAddSpecialistForm form, ProfessionalSpecialist professionalSpecialist) {
+        professionalSpecialist.setFirstName(form.getFirstName());
+        professionalSpecialist.setLastName(form.getLastName());
+        professionalSpecialist.setProfessionalLetters(form.getProLetters());
 
-        professionalSpecialist.setStreetAddressFromForm(this.getAddress());
+        professionalSpecialist.setStreetAddressFromForm(form.getAddress());
 
-        professionalSpecialist.setWebSite(this.getWebsite());
-        professionalSpecialist.setEmailAddress(this.getEmail());
-        professionalSpecialist.setSpecialtyType(this.getSpecType());
-        professionalSpecialist.setAnnotation(this.getAnnotation());
-        professionalSpecialist.setReferralNo(this.getReferralNo());
+        professionalSpecialist.setWebSite(form.getWebsite());
+        professionalSpecialist.setEmailAddress(form.getEmail());
+        professionalSpecialist.setSpecialtyType(form.getSpecType());
+        professionalSpecialist.setAnnotation(form.getAnnotation());
+        professionalSpecialist.setReferralNo(form.getReferralNo());
         // The browser posts nothing for a list that has no option for the stored value, for example a department
         // that was removed from the institution. That value is kept; only a chosen "0" clears it.
-        if (StringUtils.isBlank(getInstitution())) setInstitution(storedId(professionalSpecialist.getInstitutionId()));
-        if (StringUtils.isBlank(getDepartment())) setDepartment(storedId(professionalSpecialist.getDepartmentId()));
-        professionalSpecialist.setInstitutionId(Integer.parseInt(this.getInstitution()));
-        professionalSpecialist.setDepartmentId(Integer.parseInt(this.getDepartment()));
-        professionalSpecialist.setSalutation(this.getSalutation());
-        professionalSpecialist.setHideFromView(this.getHideFromView());
-        professionalSpecialist.setEformId(this.getEformId());
+        if (StringUtils.isBlank(form.getInstitution())) form.setInstitution(storedId(professionalSpecialist.getInstitutionId()));
+        if (StringUtils.isBlank(form.getDepartment())) form.setDepartment(storedId(professionalSpecialist.getDepartmentId()));
+        professionalSpecialist.setInstitutionId(Integer.parseInt(form.getInstitution()));
+        professionalSpecialist.setDepartmentId(Integer.parseInt(form.getDepartment()));
+        professionalSpecialist.setSalutation(form.getSalutation());
+        professionalSpecialist.setHideFromView(form.getHideFromView());
+        professionalSpecialist.setEformId(form.getEformId());
     }
 
     private static String storedId(Integer id) {
         return id == null ? "0" : id.toString();
     }
-
-    String fName;
-    String lName;
-    @FormField
-    String proLetters;
-    @FormField
-    String address;
-    @FormField
-    String phone;
-    @FormField
-    String fax;
-    @FormField
-    String website;
-    @FormField
-    String email;
-    @FormField
-    String specType;
-    @FormField
-    String transType;
-    @FormField
-    String specId;
-    @FormField
-    int whichType;
-    @FormField
-    String annotation;
-    @FormField
-    String institution;
-    @FormField
-    String department;
-    @FormField
-    String privatePhoneNumber;
-    @FormField
-    String cellPhoneNumber;
-    @FormField
-    String pagerNumber;
-    @FormField
-    String salutation;
-    @FormField
-    Boolean hideFromView;
-    @FormField
-    Integer eformId;
-
-    @FormField
-    private String referralNo;
-
-    public int getwhichType() {
-        return whichType;
-    }
-
-    public String getTransType() {
-        if (transType == null) transType = new String();
-        return transType;
-    }
-
-    public void setTransType(String str) {
-        transType = str;
-    }
-
-    public String getFirstName() {
-        if (fName == null) fName = new String();
-        return fName;
-    }
-
-    public void setFirstName(@FormField String str) {
-        fName = str;
-    }
-
-    public String getLastName() {
-        if (lName == null) lName = new String();
-        return lName;
-    }
-
-    public void setLastName(@FormField String str) {
-        lName = str;
-    }
-
-    public String getProLetters() {
-        if (proLetters == null) proLetters = new String();
-        return proLetters;
-    }
-
-    public void setProLetters(String str) {
-        proLetters = str;
-    }
-
-    public String getAddress() {
-        if (address == null) address = new String();
-        return address;
-    }
-
-    public void setAddress(String str) {
-        address = str;
-    }
-
-    public String getPhone() {
-        if (phone == null) phone = new String();
-        return phone;
-    }
-
-    public void setPhone(String str) {
-        phone = str;
-    }
-
-    public String getFax() {
-        if (fax == null) fax = new String();
-        return fax;
-    }
-
-    public void setFax(String str) {
-        fax = str;
-    }
-
-    public String getWebsite() {
-        if (website == null) website = new String();
-        return website;
-    }
-
-    public void setWebsite(String str) {
-        website = str;
-    }
-
-    public String getEmail() {
-        if (email == null) email = new String();
-        return email;
-    }
-
-    public void setEmail(String str) {
-        email = str;
-    }
-
-    public String getSpecType() {
-        if (specType == null) specType = new String();
-        return specType;
-    }
-
-    public void setSpecType(String str) {
-        specType = str;
-    }
-
-    public String getSpecId() {
-        if (specId == null) specId = new String();
-        return specId;
-    }
-
-    public void setSpecId(String str) {
-        specId = str;
-    }
-
-    public void reset() {
-        resetForm();
-    }
-
-    public void resetForm() {
-        fName = null;
-        lName = null;
-        proLetters = null;
-        address = null;
-        phone = null;
-        fax = null;
-        website = null;
-        email = null;
-        specType = null;
-        transType = null;
-        specId = null;
-        annotation = null;
-        referralNo = null;
-        privatePhoneNumber = null;
-        cellPhoneNumber = null;
-        pagerNumber = null;
-        salutation = null;
-        whichType = 0;
-    }
-
-    /**
-     * Returns the whichType.
-     *
-     * @return int
-     */
-    public int getWhichType() {
-        return whichType;
-    }
-
-    /**
-     * Sets the whichType.
-     *
-     * @param whichType The whichType to set
-     */
-    public void setWhichType(int whichType) {
-        this.whichType = whichType;
-    }
-
-    public String getAnnotation() {
-        return annotation;
-    }
-
-    public void setAnnotation(String annotation) {
-        this.annotation = annotation;
-    }
-
-    public void setReferralNo(String referralNo) {
-        this.referralNo = referralNo;
-    }
-
-    public String getReferralNo() {
-        return referralNo;
-    }
-
-    public String getInstitution() {
-        return institution;
-    }
-
-    public void setInstitution(String institution) {
-        this.institution = institution;
-    }
-
-    public String getDepartment() {
-        return department;
-    }
-
-    public void setDepartment(String department) {
-        this.department = department;
-    }
-
-    public String getPrivatePhoneNumber() {
-        return privatePhoneNumber;
-    }
-
-    public void setPrivatePhoneNumber(String privatePhoneNumber) {
-        this.privatePhoneNumber = privatePhoneNumber;
-    }
-
-    public String getCellPhoneNumber() {
-        return cellPhoneNumber;
-    }
-
-    public void setCellPhoneNumber(String cellPhoneNumber) {
-        this.cellPhoneNumber = cellPhoneNumber;
-    }
-
-    public String getPagerNumber() {
-        return pagerNumber;
-    }
-
-    public void setPagerNumber(String pagerNumber) {
-        this.pagerNumber = pagerNumber;
-    }
-
-    public String getSalutation() {
-        return salutation;
-    }
-
-    public void setSalutation(String salutation) {
-        this.salutation = salutation;
-    }
-
-    public Boolean getHideFromView() {
-        return hideFromView;
-    }
-
-    public void setHideFromView(Boolean hideFromView) {
-        this.hideFromView = hideFromView;
-    }
-
-    public Integer getEformId() {
-        return eformId;
-    }
-
-    public void setEformId(Integer eformId) {
-        this.eformId = eformId;
-    }
-
 }

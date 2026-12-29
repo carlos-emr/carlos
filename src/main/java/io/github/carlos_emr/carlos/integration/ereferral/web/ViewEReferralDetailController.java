@@ -25,9 +25,9 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -94,9 +94,6 @@ public class ViewEReferralDetailController extends PageSupport {
     private final ObjectProvider<EReferralConfigDao> configDao;
     private final ObjectProvider<SdcQuestionnaireService> sdcService;
 
-    @FormField
-    private String serviceRequestId;
-
     public ViewEReferralDetailController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
@@ -122,23 +119,15 @@ public class ViewEReferralDetailController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    public String getServiceRequestId() {
-        return serviceRequestId;
-    }
-
-    public void setServiceRequestId(String serviceRequestId) {
-        this.serviceRequestId = serviceRequestId;
-    }
-
     @RequestMapping(path = "/ereferral/viewDetail", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/integration/ereferral/detail.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ViewEReferralDetailForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
                 || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.READ, null);
         if (!hasGlobalRead) {
-            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.DETAILS, "_con/_ereferral");
+            EReferralAccessAudit.noRight(loggedInInfo, form.getServiceRequestId(), EReferralAccessAudit.DETAILS, "_con/_ereferral");
             throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!availability.isOntarioBillingRegion()) {
@@ -150,12 +139,12 @@ public class ViewEReferralDetailController extends PageSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {
+        if (form.getServiceRequestId() == null || !form.getServiceRequestId().matches("^[A-Za-z0-9._-]{1,128}$")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(form.getServiceRequestId());
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -164,12 +153,12 @@ public class ViewEReferralDetailController extends PageSupport {
         if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
                 || !SmartPrivileges.isInProgramDomain(caseManagementManager,
                         loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo())) {
-            EReferralAccessAudit.chartClosed(loggedInInfo, serviceRequestId, entity.getDemographicNo(),
+            EReferralAccessAudit.chartClosed(loggedInInfo, form.getServiceRequestId(), entity.getDemographicNo(),
                     EReferralAccessAudit.DETAILS);
             throw new SecurityException("missing required sec object (_demographic)");
         }
         if (!SmartPrivileges.hasEReferralReadAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.DETAILS, "_con/_ereferral");
+            EReferralAccessAudit.noRight(loggedInInfo, form.getServiceRequestId(), EReferralAccessAudit.DETAILS, "_con/_ereferral");
             throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
 
@@ -195,11 +184,11 @@ public class ViewEReferralDetailController extends PageSupport {
                 message -> EReferralEarlierTexts.read(message.getEarlierTextsJson()))));
         request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()
                 && !communicationDao.getObject().findNeedsToBeSeen(List.of(entity.getId())).isEmpty());
-        request.setAttribute("ereferralDeliveryStates", deliveryStates(comms));
+        request.setAttribute("ereferralDeliveryStates", deliveryStates(form, comms));
         EReferralConfig config = configDao.getObject().findSingleton().orElse(null);
         request.setAttribute("ereferralMessagesDelivered", config != null && config.isMessageDeliveryConfigured());
         request.setAttribute("ereferralPartnerNotTold", entity.isRevoked() && EReferralRevocationService
-                .isPartnerNotTold(messageLogDao.getObject().findByServiceRequestRef(serviceRequestId), config));
+                .isPartnerNotTold(messageLogDao.getObject().findByServiceRequestRef(form.getServiceRequestId()), config));
         showForms(request, qrs, entity.getDemographicNo());
         request.setAttribute("ereferralQuestionnaires", qrs);
         String demoStr = String.valueOf(entity.getDemographicNo());
@@ -258,9 +247,9 @@ public class ViewEReferralDetailController extends PageSupport {
     }
 
     /** Text key of the delivery state of each message this clinic wrote, by the FHIR id of the message. */
-    private Map<String, String> deliveryStates(List<EReferralCommunication> messages) {
+    private Map<String, String> deliveryStates(ViewEReferralDetailForm form, List<EReferralCommunication> messages) {
         Map<String, EReferralMessageLog> deliveries = new HashMap<>();
-        for (EReferralMessageLog entry : messageLogDao.getObject().findByServiceRequestRef(serviceRequestId)) {
+        for (EReferralMessageLog entry : messageLogDao.getObject().findByServiceRequestRef(form.getServiceRequestId())) {
             if (EReferralMessageLog.DIRECTION_OUTBOUND.equals(entry.getDirection())) {
                 deliveries.put(entry.getMessageHeaderId(), entry);
             }

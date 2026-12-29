@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
@@ -43,6 +42,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -63,9 +63,6 @@ public class ConvertEConsultToReferralController extends PageSupport {
     private final ObjectProvider<EReferralWorkflowService> workflowService;
     private final CaseManagementManager caseManagementManager;
 
-    @FormField
-    private String serviceRequestId;
-
     public ConvertEConsultToReferralController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
@@ -79,12 +76,8 @@ public class ConvertEConsultToReferralController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    public void setServiceRequestId(String serviceRequestId) {
-        this.serviceRequestId = serviceRequestId;
-    }
-
     @RequestMapping(path = "/ereferral/convertToReferral", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ConvertEConsultToReferralForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
@@ -101,12 +94,12 @@ public class ConvertEConsultToReferralController extends PageSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {
+        if (form.getServiceRequestId() == null || !form.getServiceRequestId().matches("^[A-Za-z0-9._-]{1,128}$")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(form.getServiceRequestId());
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -123,7 +116,7 @@ public class ConvertEConsultToReferralController extends PageSupport {
             return NONE;
         }
 
-        redirectToDetail(request, response, serviceRequestId);
+        redirectToDetail(request, response, form.getServiceRequestId());
         return NONE;
     }
 

@@ -41,7 +41,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -52,6 +51,7 @@ import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.util.Doc2PDF;
 
 import org.apache.commons.codec.binary.Base64;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -135,7 +135,7 @@ public class MsgViewPDFController extends PageSupport {
      * @throws SecurityException if user lacks read permissions for messaging
      */
     @RequestMapping(path = "/messenger/ViewPDFFile", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgViewPDFForm form)
             throws IOException, ServletException {
         // Verify user has read permission for messages
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "r", null)) {
@@ -145,13 +145,13 @@ public class MsgViewPDFController extends PageSupport {
         // The PDFs of the message this download was chosen from, never another window's.
         int fileId;
         try {
-            fileId = Integer.parseInt(String.valueOf(this.getFile_id()).trim());
+            fileId = Integer.parseInt(String.valueOf(form.getFile_id()).trim());
         } catch (NumberFormatException malformed) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         String pdfFile = null;
-        int messageId = ConversionUtils.fromIntString(attId);
+        int messageId = ConversionUtils.fromIntString(form.getAttId());
         if (messageId > 0 && fileId >= 0) {
             MessageTbl message = MsgAttachmentAccess.find(LoggedInInfo.getLoggedInInfoFromSession(request), messageId,
                     request.getParameter("chartPatientNo"));
@@ -189,80 +189,5 @@ public class MsgViewPDFController extends PageSupport {
     /** Whether the bytes hold a PDF header where PDF readers look for one: in the first 1024 bytes. */
     private static boolean isPdf(byte[] bytes) {
         return new String(bytes, 0, Math.min(bytes.length, 1024), StandardCharsets.ISO_8859_1).contains("%PDF-");
-    }
-
-    /**
-     * Attachment parameter, currently not used in implementation.
-     */
-    @FormField
-    String attachment = null;
-    
-    /**
-     * Index of the PDF file to retrieve from the XML structure.
-     */
-    @FormField
-    String file_id = null;
-
-    /**
-     * The message whose PDF attachments the file index refers to.
-     */
-    @FormField
-    String attId = null;
-
-    /**
-     * Sets the message the attachment belongs to.
-     *
-     * @param attId String the message id posted by the attachment list
-     */
-    public void setAttId(String attId) {
-        this.attId = attId;
-    }
-
-    /**
-     * Gets the message the attachment belongs to.
-     *
-     * @return String the message id
-     */
-    public String getAttId() {
-        return attId;
-    }
-
-    /**
-     * Sets the attachment parameter.
-     * 
-     * <p>Note: This parameter is not currently used in the execute method.
-     * The attachment is read from the message named by {@code attId}.</p>
-     * 
-     * @param attachment String the attachment parameter
-     */
-    public void setAttachment(String attachment) {
-        this.attachment = attachment;
-    }
-
-    /**
-     * Gets the attachment parameter.
-     * 
-     * @return String the attachment parameter
-     */
-    public String getAttachment() {
-        return attachment;
-    }
-
-    /**
-     * Sets the file ID index for PDF retrieval.
-     * 
-     * @param file_id String the 0-based index of the PDF to retrieve
-     */
-    public void setFile_id(String file_id) {
-        this.file_id = file_id;
-    }
-
-    /**
-     * Gets the file ID index.
-     * 
-     * @return String the file ID index
-     */
-    public String getFile_id() {
-        return file_id;
     }
 }

@@ -40,11 +40,11 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -76,7 +76,8 @@ public class EctDefineNewMeasurementGroupController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessAddMeasurementGroupAction.jsp")
     @Outcome(name = "error", forward = "/encounter/oscarMeasurements/SetupStyleSheetList", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctDefineNewMeasurementGroupForm form,
+            PageMessages messages) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -89,41 +90,19 @@ public class EctDefineNewMeasurementGroupController extends PageSupport {
             throw new SecurityException("missing required sec object (_admin.measurements)");
         }
 
-        if (!MeasurementGroupCreationService.isValidGroupName(groupName)) {
-            messages.addError("errors.invalid", Objects.toString(groupName, ""));
+        if (!MeasurementGroupCreationService.isValidGroupName(form.getGroupName())) {
+            messages.addError("errors.invalid", Objects.toString(form.getGroupName(), ""));
             return "error";
         }
-        if (creationService.groupExists(groupName)) {
-            messages.addError("error.encounter.addNewMeasurementGroup.duplicateGroupName", groupName);
+        if (creationService.groupExists(form.getGroupName())) {
+            messages.addError("error.encounter.addNewMeasurementGroup.duplicateGroupName", form.getGroupName());
             return "error";
         }
 
         // nosemgrep: tainted-session-from-http-request -- groupName passed isValidGroupName ([\w ,.?], at most 100 characters); admin-only action
-        request.getSession().setAttribute("groupName", groupName);
+        request.getSession().setAttribute("groupName", form.getGroupName());
         // Carried to the type-selection page and posted back with the chosen types.
-        request.setAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(styleSheet));
+        request.setAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(form.getStyleSheet()));
         return "continue";
-    }
-
-    @FormField
-    private String groupName;
-
-    public String getGroupName() {
-        return this.groupName;
-    }
-
-    public void setGroupName(String groupName) {
-        this.groupName = groupName;
-    }
-
-    @FormField
-    private String styleSheet;
-
-    public String getStyleSheet() {
-        return this.styleSheet;
-    }
-
-    public void setStyleSheet(String styleSheet) {
-        this.styleSheet = styleSheet;
     }
 }

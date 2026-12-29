@@ -34,11 +34,11 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -95,7 +95,8 @@ public class BillingCreateBillingController extends PageSupport {
 
     @RequestMapping(path = "/billing/CA/BC/CreateBilling", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCreated.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CreateBillingForm form,
+            PageMessages messages)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
@@ -105,18 +106,18 @@ public class BillingCreateBillingController extends PageSupport {
         List<String> errors = new ArrayList<>();
         BillingBillingManager bmanager = new BillingBillingManager();
 
-        bmanager.setBillTtype(this.getXml_billtype());
+        bmanager.setBillTtype(form.getXml_billtype());
 
         /**
          * This service list is not necessary
          */
         String[] service = new String[0]; //this.getService();
-        String other_service1 = StringUtils.trimToEmpty(this.getXml_other1());
-        String other_service2 = StringUtils.trimToEmpty(this.getXml_other2());
-        String other_service3 = StringUtils.trimToEmpty(this.getXml_other3());
-        String other_service1_unit = this.getXml_other1_unit();
-        String other_service2_unit = this.getXml_other2_unit();
-        String other_service3_unit = this.getXml_other3_unit();
+        String other_service1 = StringUtils.trimToEmpty(form.getXml_other1());
+        String other_service2 = StringUtils.trimToEmpty(form.getXml_other2());
+        String other_service3 = StringUtils.trimToEmpty(form.getXml_other3());
+        String other_service1_unit = form.getXml_other1_unit();
+        String other_service2_unit = form.getXml_other2_unit();
+        String other_service3_unit = form.getXml_other3_unit();
 
         // The bill this window's form belongs to, named by its key (issue #4673). It used to be the
         // login-wide session bill, i.e. whichever bill another window opened last.
@@ -143,8 +144,8 @@ public class BillingCreateBillingController extends PageSupport {
             codeWithoutPrice = noPrice.getServiceCode();
         }
         BillingFormData billform = new BillingFormData();
-        keepChosenBillForm(bean, billform);
-        String payMeth = this.getXml_encounter();
+        keepChosenBillForm(form, bean, billform);
+        String payMeth = form.getXml_encounter();
         bean.setGrandtotal(bmanager.getGrandTotal(billItem));
         bean.setPatientLastName(demo.getLastName());
         bean.setPatientFirstName(demo.getFirstName());
@@ -156,7 +157,7 @@ public class BillingCreateBillingController extends PageSupport {
         bean.setPatientPHN(Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), ""));
         bean.setPatientHCType(demo.getHcType());
         bean.setPatientAge(demo.getAge());
-        bean.setBillingType(this.getXml_billtype());
+        bean.setBillingType(form.getXml_billtype());
         bean.setPaymentType(payMeth);
 
         if (payMeth.equals("8")) {
@@ -166,39 +167,39 @@ public class BillingCreateBillingController extends PageSupport {
         }
 
         bean.setWcbId(request.getParameter("WCBid"));
-        bean.setVisitType(this.getXml_visittype());
-        bean.setVisitLocation(this.getXml_location());
-        bean.setServiceDate(this.getXml_appointment_date());
-        bean.setStartTimeHr(this.getXml_starttime_hr());
-        bean.setStartTimeMin(this.getXml_starttime_min());
-        bean.setEndTimeHr(this.getXml_endtime_hr());
-        bean.setEndTimeMin(this.getXml_endtime_min());
+        bean.setVisitType(form.getXml_visittype());
+        bean.setVisitLocation(form.getXml_location());
+        bean.setServiceDate(form.getXml_appointment_date());
+        bean.setStartTimeHr(form.getXml_starttime_hr());
+        bean.setStartTimeMin(form.getXml_starttime_min());
+        bean.setEndTimeHr(form.getXml_endtime_hr());
+        bean.setEndTimeMin(form.getXml_endtime_min());
 
-        bean.setAdmissionDate(this.getXml_vdate());
-        bean.setBillingProvider(this.getXml_provider());
-        bean.setBillingPracNo(billform.getPracNo(this.getXml_provider()));
-        bean.setBillingGroupNo(billform.getGroupNo(this.getXml_provider()));
-        bean.setDx1(this.getXml_diagnostic_detail1());
-        bean.setDx2(this.getXml_diagnostic_detail2());
-        bean.setDx3(this.getXml_diagnostic_detail3());
-        bean.setReferral1(this.getXml_refer1());
-        bean.setReferral2(this.getXml_refer2());
-        bean.setReferType1(this.getRefertype1());
-        bean.setReferType2(this.getRefertype2());
+        bean.setAdmissionDate(form.getXml_vdate());
+        bean.setBillingProvider(form.getXml_provider());
+        bean.setBillingPracNo(billform.getPracNo(form.getXml_provider()));
+        bean.setBillingGroupNo(billform.getGroupNo(form.getXml_provider()));
+        bean.setDx1(form.getXml_diagnostic_detail1());
+        bean.setDx2(form.getXml_diagnostic_detail2());
+        bean.setDx3(form.getXml_diagnostic_detail3());
+        bean.setReferral1(form.getXml_refer1());
+        bean.setReferral2(form.getXml_refer2());
+        bean.setReferType1(form.getRefertype1());
+        bean.setReferType2(form.getRefertype2());
         bean.setBillItem(billItem);
-        bean.setCorrespondenceCode(this.getCorrespondenceCode());
-        bean.setNotes(this.getNotes());
-        bean.setDependent(this.getDependent());
-        bean.setAfterHours(this.getAfterHours());
-        bean.setTimeCall(this.getTimeCall());
-        bean.setSubmissionCode(this.getSubmissionCode());
-        bean.setShortClaimNote(this.getShortClaimNote());
-        bean.setService_to_date(this.getService_to_date());
-        bean.setIcbc_claim_no(this.getIcbc_claim_no());
-        bean.setMessageNotes(this.getMessageNotes());
-        bean.setMva_claim_code(this.getMva_claim_code());
-        bean.setFacilityNum(this.getFacilityNum());
-        bean.setFacilitySubNum(this.getFacilitySubNum());
+        bean.setCorrespondenceCode(form.getCorrespondenceCode());
+        bean.setNotes(form.getNotes());
+        bean.setDependent(form.getDependent());
+        bean.setAfterHours(form.getAfterHours());
+        bean.setTimeCall(form.getTimeCall());
+        bean.setSubmissionCode(form.getSubmissionCode());
+        bean.setShortClaimNote(form.getShortClaimNote());
+        bean.setService_to_date(form.getService_to_date());
+        bean.setIcbc_claim_no(form.getIcbc_claim_no());
+        bean.setMessageNotes(form.getMessageNotes());
+        bean.setMva_claim_code(form.getMva_claim_code());
+        bean.setFacilityNum(form.getFacilityNum());
+        bean.setFacilitySubNum(form.getFacilitySubNum());
         ArrayList<PaymentType> lst = billform.getPaymentTypes();
         for (int i = 0; i < lst.size(); i++) {
             PaymentType tp = lst.get(i);
@@ -230,7 +231,7 @@ public class BillingCreateBillingController extends PageSupport {
         if (request.getParameter("ignoreWarn") == null) {
             validateServiceCodeList(messages, billItem, demo, errors);
             validateDxCodeList(messages, bean, errors);
-            validateServiceCodeTimes(messages, billItem, errors);
+            validateServiceCodeTimes(form, messages, billItem, errors);
 
             for (Iterator<BillingItem> iter = billItem.iterator(); iter.hasNext(); ) {
                 BillingItem item = iter.next();
@@ -325,9 +326,9 @@ public class BillingCreateBillingController extends PageSupport {
      * or Go Back would show the code table of the form the bill was opened with. Only a known
      * billing form is taken; anything else leaves the bill's form as it was.
      */
-    void keepChosenBillForm(BillingSessionBean bean, BillingFormData billform) {
-        if (billForm != null && BILL_FORM_CODE.matcher(billForm).matches() && billform.serviceExists(billForm)) {
-            bean.setBillForm(billForm);
+    void keepChosenBillForm(CreateBillingForm form, BillingSessionBean bean, BillingFormData billform) {
+        if (form.getBillForm() != null && BILL_FORM_CODE.matcher(form.getBillForm()).matches() && billform.serviceExists(form.getBillForm())) {
+            bean.setBillForm(form.getBillForm());
         }
     }
 
@@ -382,23 +383,24 @@ public class BillingCreateBillingController extends PageSupport {
     private transient List<BillingServiceDao.TimeRule> timeRules;
     private transient List<BillingServiceDao.ConditionRule> conditionRules;
 
-    private void validateServiceCodeTimes(PageMessages messages, ArrayList<BillingItem> billItems,
+    private void validateServiceCodeTimes(CreateBillingForm form,
+            PageMessages messages, ArrayList<BillingItem> billItems,
                                           List<String> errors) {
         List<BillingServiceDao.TimeRule> results = timeRules;
         java.util.Objects.requireNonNull(results, "Mandatory time rules must be loaded");
 
         for (int i = 0; i < billItems.size(); i++) {
             BillingItem item = billItems.get(i);
-            boolean noStartHour = this.getXml_starttime_hr() == null ||
-                    "".equals(this.getXml_starttime_hr());
-            boolean noStartMinute = (this.getXml_starttime_min() == null ||
-                    "".equals(this.getXml_starttime_min()));
+            boolean noStartHour = form.getXml_starttime_hr() == null ||
+                    "".equals(form.getXml_starttime_hr());
+            boolean noStartMinute = (form.getXml_starttime_min() == null ||
+                    "".equals(form.getXml_starttime_min()));
             boolean noStartTime = noStartHour && noStartMinute;
 
-            boolean noEndHour = this.getXml_endtime_hr() == null ||
-                    "".equals(this.getXml_endtime_hr());
-            boolean noEndMinute = (this.getXml_endtime_min() == null ||
-                    "".equals(this.getXml_endtime_min()));
+            boolean noEndHour = form.getXml_endtime_hr() == null ||
+                    "".equals(form.getXml_endtime_hr());
+            boolean noEndMinute = (form.getXml_endtime_min() == null ||
+                    "".equals(form.getXml_endtime_min()));
             boolean noEndTime = noEndHour && noEndMinute;
             String svcCode = item.getServiceCode();
             for (BillingServiceDao.TimeRule rule : results) {
@@ -618,394 +620,5 @@ public class BillingCreateBillingController extends PageSupport {
             messages.addError("oscar.billing.CA.BC.billingBC.error.codeNeverBilled", code);
 
         }
-    }
-
-
-    @FormField
-    private String[] service;
-    @FormField
-    private String billForm;
-    @FormField
-    private String xml_provider, xml_location, xml_billtype;
-    @FormField
-    private String xml_appointment_date;
-    @FormField
-    private String xml_visittype, xml_vdate;
-    @FormField
-    private String xml_other1, xml_other2, xml_other3;
-    @FormField
-    private String xml_other1_unit, xml_other2_unit, xml_other3_unit;
-    @FormField
-    private String xml_refer1 = "", xml_refer2 = "", refertype1, refertype2;
-    @FormField
-    private String xml_diagnostic_detail1, xml_diagnostic_detail2,
-            xml_diagnostic_detail3;
-    @FormField
-    private String xml_encounter = "9";
-    @FormField
-    private String notes = "", icbc_claim_no;
-    @FormField
-    private String correspondenceCode;
-    @FormField
-    private String dependent = null;
-    @FormField
-    private String afterHours = null;
-    @FormField
-    private String timeCall = null;
-    @FormField
-    private String submissionCode = null;
-    @FormField
-    private String service_to_date = null;
-    @FormField
-    private String shortClaimNote = null;
-    @FormField
-    private String messageNotes = null;
-    @FormField
-    private String mva_claim_code = null;
-    @FormField
-    private String facilityNum = null;
-    @FormField
-    private String facilitySubNum = null;
-    @FormField
-    private String mode;
-    @FormField
-    private String xml_endtime_hr = "";
-    @FormField
-    private String xml_endtime_min = "";
-    @FormField
-    private String xml_starttime_hr = "";
-    @FormField
-    private String xml_starttime_min = "";
-    @FormField
-    String requestId;
-
-    public String[] getService() {
-        return service;
-    }
-
-    public void setService(String[] service) {
-        this.service = service;
-    }
-
-    /** @return the billing form (service type) the bill form showed when it was submitted */
-    public String getBillForm() {
-        return billForm;
-    }
-
-    /** @param billForm the billing form (service type) the bill form shows, as posted */
-    public void setBillForm(String billForm) {
-        this.billForm = billForm;
-    }
-
-    public String getXml_provider() {
-        return xml_provider;
-    }
-
-    public void setXml_provider(String xml_provider) {
-        this.xml_provider = xml_provider;
-    }
-
-    public String getXml_location() {
-        return xml_location;
-    }
-
-    public void setXml_location(String xml_location) {
-        this.xml_location = xml_location;
-    }
-
-    public String getXml_billtype() {
-        return xml_billtype;
-    }
-
-    public void setXml_billtype(String xml_billtype) {
-        this.xml_billtype = xml_billtype;
-    }
-
-    public String getXml_appointment_date() {
-        return xml_appointment_date;
-    }
-
-    public void setXml_appointment_date(String xml_appointment_date) {
-        this.xml_appointment_date = xml_appointment_date;
-    }
-
-    public String getXml_visittype() {
-        return xml_visittype;
-    }
-
-    public void setXml_visittype(String xml_visittype) {
-        this.xml_visittype = xml_visittype;
-    }
-
-    public String getXml_vdate() {
-        return xml_vdate;
-    }
-
-    public void setXml_vdate(String xml_vdate) {
-        this.xml_vdate = xml_vdate;
-    }
-
-    public String getXml_other1() {
-        return xml_other1;
-    }
-
-    public void setXml_other1(String xml_other1) {
-        this.xml_other1 = xml_other1;
-    }
-
-    public String getXml_other2() {
-        return xml_other2;
-    }
-
-    public void setXml_other2(String xml_other2) {
-        this.xml_other2 = xml_other2;
-    }
-
-    public String getXml_other3() {
-        return xml_other3;
-    }
-
-    public void setXml_other3(String xml_other3) {
-        this.xml_other3 = xml_other3;
-    }
-
-    public String getXml_other1_unit() {
-        return xml_other1_unit;
-    }
-
-    public void setXml_other1_unit(String xml_other1_unit) {
-        this.xml_other1_unit = xml_other1_unit;
-    }
-
-    public String getXml_other2_unit() {
-        return xml_other2_unit;
-    }
-
-    public void setXml_other2_unit(String xml_other2_unit) {
-        this.xml_other2_unit = xml_other2_unit;
-    }
-
-    public String getXml_other3_unit() {
-        return xml_other3_unit;
-    }
-
-    public void setXml_other3_unit(String xml_other3_unit) {
-        this.xml_other3_unit = xml_other3_unit;
-    }
-
-    public String getXml_refer1() {
-        return xml_refer1;
-    }
-
-    public void setXml_refer1(String xml_refer1) {
-        this.xml_refer1 = xml_refer1;
-    }
-
-    public String getXml_refer2() {
-        return xml_refer2;
-    }
-
-    public void setXml_refer2(String xml_refer2) {
-        this.xml_refer2 = xml_refer2;
-    }
-
-    public String getRefertype1() {
-        return refertype1;
-    }
-
-    public void setRefertype1(String refertype1) {
-        this.refertype1 = refertype1;
-    }
-
-    public String getRefertype2() {
-        return refertype2;
-    }
-
-    public void setRefertype2(String refertype2) {
-        this.refertype2 = refertype2;
-    }
-
-    public String getXml_diagnostic_detail1() {
-        return xml_diagnostic_detail1;
-    }
-
-    public void setXml_diagnostic_detail1(String xml_diagnostic_detail1) {
-        this.xml_diagnostic_detail1 = xml_diagnostic_detail1;
-    }
-
-    public String getXml_diagnostic_detail2() {
-        return xml_diagnostic_detail2;
-    }
-
-    public void setXml_diagnostic_detail2(String xml_diagnostic_detail2) {
-        this.xml_diagnostic_detail2 = xml_diagnostic_detail2;
-    }
-
-    public String getXml_diagnostic_detail3() {
-        return xml_diagnostic_detail3;
-    }
-
-    public void setXml_diagnostic_detail3(String xml_diagnostic_detail3) {
-        this.xml_diagnostic_detail3 = xml_diagnostic_detail3;
-    }
-
-    public String getXml_encounter() {
-        return xml_encounter;
-    }
-
-    public void setXml_encounter(String xml_encounter) {
-        this.xml_encounter = xml_encounter;
-    }
-
-    public String getNotes() {
-        return notes;
-    }
-
-    public void setNotes(String notes) {
-        this.notes = notes;
-    }
-
-    public String getIcbc_claim_no() {
-        return icbc_claim_no;
-    }
-
-    public void setIcbc_claim_no(String icbc_claim_no) {
-        this.icbc_claim_no = icbc_claim_no;
-    }
-
-    public String getCorrespondenceCode() {
-        return correspondenceCode;
-    }
-
-    public void setCorrespondenceCode(String correspondenceCode) {
-        this.correspondenceCode = correspondenceCode;
-    }
-
-    public String getDependent() {
-        return dependent;
-    }
-
-    public void setDependent(String dependent) {
-        this.dependent = dependent;
-    }
-
-    public String getAfterHours() {
-        return afterHours;
-    }
-
-    public void setAfterHours(String afterHours) {
-        this.afterHours = afterHours;
-    }
-
-    public String getTimeCall() {
-        return timeCall;
-    }
-
-    public void setTimeCall(String timeCall) {
-        this.timeCall = timeCall;
-    }
-
-    public String getSubmissionCode() {
-        return submissionCode;
-    }
-
-    public void setSubmissionCode(String submissionCode) {
-        this.submissionCode = submissionCode;
-    }
-
-    public String getService_to_date() {
-        return service_to_date;
-    }
-
-    public void setService_to_date(String service_to_date) {
-        this.service_to_date = service_to_date;
-    }
-
-    public String getShortClaimNote() {
-        return shortClaimNote;
-    }
-
-    public void setShortClaimNote(String shortClaimNote) {
-        this.shortClaimNote = shortClaimNote;
-    }
-
-    public String getMessageNotes() {
-        return messageNotes;
-    }
-
-    public void setMessageNotes(String messageNotes) {
-        this.messageNotes = messageNotes;
-    }
-
-    public String getMva_claim_code() {
-        return mva_claim_code;
-    }
-
-    public void setMva_claim_code(String mva_claim_code) {
-        this.mva_claim_code = mva_claim_code;
-    }
-
-    public String getFacilityNum() {
-        return facilityNum;
-    }
-
-    public void setFacilityNum(String facilityNum) {
-        this.facilityNum = facilityNum;
-    }
-
-    public String getFacilitySubNum() {
-        return facilitySubNum;
-    }
-
-    public void setFacilitySubNum(String facilitySubNum) {
-        this.facilitySubNum = facilitySubNum;
-    }
-
-    public String getMode() {
-        return mode;
-    }
-
-    public void setMode(String mode) {
-        this.mode = mode;
-    }
-
-    public String getXml_endtime_hr() {
-        return xml_endtime_hr;
-    }
-
-    public void setXml_endtime_hr(String xml_endtime_hr) {
-        this.xml_endtime_hr = xml_endtime_hr;
-    }
-
-    public String getXml_endtime_min() {
-        return xml_endtime_min;
-    }
-
-    public void setXml_endtime_min(String xml_endtime_min) {
-        this.xml_endtime_min = xml_endtime_min;
-    }
-
-    public String getXml_starttime_hr() {
-        return xml_starttime_hr;
-    }
-
-    public void setXml_starttime_hr(String xml_starttime_hr) {
-        this.xml_starttime_hr = xml_starttime_hr;
-    }
-
-    public String getXml_starttime_min() {
-        return xml_starttime_min;
-    }
-
-    public void setXml_starttime_min(String xml_starttime_min) {
-        this.xml_starttime_min = xml_starttime_min;
-    }
-
-    public String getRequestId() {
-        return requestId;
-    }
-
-    public void setRequestId(String requestId) {
-        this.requestId = requestId;
     }
 }

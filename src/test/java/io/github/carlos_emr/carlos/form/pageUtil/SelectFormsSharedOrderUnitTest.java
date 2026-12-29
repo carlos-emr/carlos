@@ -107,9 +107,10 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
 
     private void press(String button, String formName) throws Exception {
         FrmSelectController select = newController(FrmSelectController.class);
-        select.setForward(button);
-        select.setSelectedDeleteTypes(new String[]{formName});
-        select.execute(request, new MockHttpServletResponse());
+        FrmSelectForm form = new FrmSelectForm();
+        form.setForward(button);
+        form.setSelectedDeleteTypes(new String[]{formName});
+        select.execute(request, new MockHttpServletResponse(), form);
     }
 
     private List<Integer> shownOrders() {

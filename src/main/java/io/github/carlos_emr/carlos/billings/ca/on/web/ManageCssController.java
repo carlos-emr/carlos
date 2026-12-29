@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.on.service.CssStyleDeletionService;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
@@ -41,6 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -68,7 +68,8 @@ public class ManageCssController extends PageSupport {
     /** Dispatch the legacy style-management screen to render, save, or delete flows. */
     @RequestMapping(path = "/admin/manageCSSStyles", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "init", view = "/WEB-INF/jsp/admin/manageCSSStyles.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model,
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ManageCssForm form,
+            Model model,
             PageMessages messages) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
@@ -77,9 +78,9 @@ public class ManageCssController extends PageSupport {
 
         String method = request.getParameter("method");
         if ("save".equals(method)) {
-            return save(request, response, model, messages);
+            return save(request, response, form, model, messages);
         } else if ("delete".equals(method)) {
-            return delete(request, response, model, messages);
+            return delete(request, response, form, model, messages);
         }
         // Default render path: gate on _admin/r before any DAO read. The
         // per-method save()/delete() paths still gate independently on
@@ -87,11 +88,12 @@ public class ManageCssController extends PageSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
-        return showEditor(model, cssStylesDao.findAll());
+        return showEditor(form, model, cssStylesDao.findAll());
     }
 
     /** Persist a new or edited CSS style after privilege and POST checks succeed. */
-    public String save(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages) {
+    public String save(HttpServletRequest request, HttpServletResponse response, ManageCssForm form,
+            Model model, PageMessages messages) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
@@ -106,33 +108,33 @@ public class ManageCssController extends PageSupport {
         boolean newStyle = false;
         List<CssStyle> styles = cssStylesDao.findAll();
 
-        if (styleName == null || styleName.isBlank() || styleName.length() > 255) {
+        if (form.getStyleName() == null || form.getStyleName().isBlank() || form.getStyleName().length() > 255) {
             messages.addError("admin.manageCodeStyles.invalidName");
         }
-        if (!BillingCodeStyleValidator.isSupported(styleText)) {
+        if (!BillingCodeStyleValidator.isSupported(form.getStyleText())) {
             messages.addError("admin.manageCodeStyles.invalidDeclarations");
         }
         if (!messages.errors().isEmpty()) {
-            return showEditor(model, styles);
+            return showEditor(form, model, styles);
         }
 
-        if ("-1".equals(selectedStyle)) {
+        if ("-1".equals(form.getSelectedStyle())) {
             cssStyle = new CssStyle();
             cssStyle.setStatus(CssStyle.ACTIVE);
             newStyle = true;
         } else {
-            cssStyle = findSelectedStyle(styles);
+            cssStyle = findSelectedStyle(form, styles);
             // No-match guard: surface a clean validation message instead
             // of letting the next field-set NPE without an operator signal.
             if (cssStyle == null) {
-                warnMissingStyle("save");
+                warnMissingStyle(form, "save");
                 messages.addErrorText("CSS style not found.");
-                return showEditor(model, styles);
+                return showEditor(form, model, styles);
             }
         }
 
-        cssStyle.setName(this.getStyleName());
-        cssStyle.setStyle(this.getStyleText());
+        cssStyle.setName(form.getStyleName());
+        cssStyle.setStyle(form.getStyleText());
 
         if (newStyle) {
             cssStylesDao.persist(cssStyle);
@@ -143,25 +145,26 @@ public class ManageCssController extends PageSupport {
 
         request.setAttribute("success", "true");
         // Keep submitted fields only on validation errors; a successful save starts a fresh editor.
-        styleText = "";
-        styleName = "";
-        editStyle = "-1";
-        selectedStyle = "-1";
+        form.setStyleText("");
+        form.setStyleName("");
+        form.setEditStyle("-1");
+        form.setSelectedStyle("-1");
 
-        return showEditor(model, styles);
+        return showEditor(form, model, styles);
     }
 
     /** The page with these styles and the values of its editor. */
-    private String showEditor(Model model, List<CssStyle> styles) {
+    private String showEditor(ManageCssForm form, Model model, List<CssStyle> styles) {
         model.addAttribute("styles", styles);
-        model.addAttribute("styleText", styleText);
-        model.addAttribute("selectedStyle", selectedStyle);
-        model.addAttribute("styleName", styleName);
+        model.addAttribute("styleText", form.getStyleText());
+        model.addAttribute("selectedStyle", form.getSelectedStyle());
+        model.addAttribute("styleName", form.getStyleName());
         return "init";
     }
 
     /** Soft-delete a CSS style and clear any billing-service rows still pointing at it. */
-    public String delete(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages) {
+    public String delete(HttpServletRequest request, HttpServletResponse response, ManageCssForm form,
+            Model model, PageMessages messages) {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -176,73 +179,31 @@ public class ManageCssController extends PageSupport {
         // null on every referencing code) is bundled under @Transactional
         // inside CssStyleDeletionService — a mid-cascade DAO failure rolls
         // back, leaving both tables consistent.
-        boolean deleted = cssStyleDeletionService.deleteByStyleId(selectedStyle);
+        boolean deleted = cssStyleDeletionService.deleteByStyleId(form.getSelectedStyle());
         if (!deleted) {
-            warnMissingStyle("delete");
+            warnMissingStyle(form, "delete");
             messages.addErrorText("CSS style not found.");
-            return showEditor(model, cssStylesDao.findAll());
+            return showEditor(form, model, cssStylesDao.findAll());
         }
 
         request.setAttribute("success", "true");
-        return showEditor(model, cssStylesDao.findAll());
+        return showEditor(form, model, cssStylesDao.findAll());
     }
 
     /** Find only the database identity selected by the editor, including duplicate CSS values. */
-    private CssStyle findSelectedStyle(List<CssStyle> candidates) {
+    private CssStyle findSelectedStyle(ManageCssForm form, List<CssStyle> candidates) {
         for (CssStyle candidate : candidates) {
-            if (String.valueOf(candidate.getId()).equals(selectedStyle)) return candidate;
+            if (String.valueOf(candidate.getId()).equals(form.getSelectedStyle())) return candidate;
         }
         return null;
     }
 
     /** Sanitize an unknown selection only when the warning will be emitted. */
-    private void warnMissingStyle(String operation) {
+    private void warnMissingStyle(ManageCssForm form, String operation) {
         var logger = MiscUtils.getLogger();
         if (logger.isWarnEnabled()) {
             logger.warn("ManageCssController.{}: CSS style not found for selectedStyle={}", operation,
-                    io.github.carlos_emr.carlos.utility.LogSafe.sanitize(selectedStyle));
+                    io.github.carlos_emr.carlos.utility.LogSafe.sanitize(form.getSelectedStyle()));
         }
-    }
-
-    @FormField
-    private String styleText = "";
-    @FormField
-    private String selectedStyle = "-1";
-    @FormField
-    private String editStyle = "-1";
-    @FormField
-    private String styleName = "";
-
-    public String getStyleText() {
-        return styleText;
-    }
-
-    public void setStyleText(String styleText) {
-        this.styleText = styleText;
-    }
-
-    public String getSelectedStyle() {
-        return selectedStyle;
-    }
-
-    public void setSelectedStyle(String selectedStyle) {
-        this.selectedStyle = selectedStyle;
-    }
-
-    /** Legacy request field; row selection uses selectedStyle (the database ID) exclusively. */
-    public String getEditStyle() {
-        return editStyle;
-    }
-
-    public void setEditStyle(String editStyle) {
-        this.editStyle = editStyle;
-    }
-
-    public String getStyleName() {
-        return styleName;
-    }
-
-    public void setStyleName(String styleName) {
-        this.styleName = styleName;
     }
 }

@@ -37,10 +37,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -54,7 +54,7 @@ public class EctConShowAllInstitutionsController extends PageSupport {
 
     @RequestMapping(path = "/encounter/ShowAllInstitutions", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DisplayInstitution.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConShowAllInstitutionsForm form)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -64,34 +64,13 @@ public class EctConShowAllInstitutionsController extends PageSupport {
             throw new SecurityException("missing required sec object (_admin.consult)");
         }
 
-        if (id == null || !id.matches("[0-9]{1,9}")) {
+        if (form.getId() == null || !form.getId().matches("[0-9]{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid institution");
             return NONE;
         }
 
-        request.setAttribute("id", id);
-        request.setAttribute("name", name);
+        request.setAttribute("id", form.getId());
+        request.setAttribute("name", form.getName());
         return SUCCESS;
-    }
-
-    @FormField
-    String id;
-    @FormField
-    String name;
-
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
     }
 }

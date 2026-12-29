@@ -42,12 +42,13 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -79,7 +80,12 @@ public class EctAddMeasurementGroupController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementGroup.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctAddMeasurementGroupForm form, BindingResult problems,
+            PageMessages messages) throws IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -94,28 +100,28 @@ public class EctAddMeasurementGroupController extends PageSupport {
 
         // The Define step accepted only such names, so anything else here was not typed into
         // that form. Refused before any use or session storage (CWE-501).
-        if (!MeasurementGroupCreationService.isValidGroupName(groupName)) {
+        if (!MeasurementGroupCreationService.isValidGroupName(form.getGroupName())) {
             throw new SecurityException("Invalid measurement group name");
         }
         HttpSession session = request.getSession();
         // nosemgrep: tainted-session-from-http-request -- groupName passed isValidGroupName ([\w ,.?], at most 100 characters); admin-only action
-        session.setAttribute("groupName", groupName);
-        int cssId = MeasurementGroupCreationService.parseCssId(styleSheet);
+        session.setAttribute("groupName", form.getGroupName());
+        int cssId = MeasurementGroupCreationService.parseCssId(form.getStyleSheet());
 
         // Anything but the Add button (the form's default forward is "error") writes nothing.
         MeasurementGroupCreationService.Outcome outcome = MeasurementGroupCreationService.Outcome.NO_TYPES;
-        if ("add".equals(forward)) {
-            List<String> types = selectedAddTypes == null ? List.of() : Arrays.asList(selectedAddTypes);
-            outcome = creationService.create(groupName, cssId, types);
+        if ("add".equals(form.getForward())) {
+            List<String> types = form.getSelectedAddTypes() == null ? List.of() : Arrays.asList(form.getSelectedAddTypes());
+            outcome = creationService.create(form.getGroupName(), cssId, types);
         }
         switch (outcome) {
             case CREATED:
                 return SUCCESS;
             case DUPLICATE_NAME:
-                return showAgain(request, messages, session, cssId,
+                return showAgain(request, form, messages, session, cssId,
                         "error.encounter.addNewMeasurementGroup.duplicateGroupName");
             default:
-                return showAgain(request, messages, session, cssId,
+                return showAgain(request, form, messages, session, cssId,
                         "error.encounter.addNewMeasurementGroup.noTypesSelected");
         }
     }
@@ -124,53 +130,12 @@ public class EctAddMeasurementGroupController extends PageSupport {
      * Shows the type-selection page again with one error. The type list is reloaded because
      * the session copy is shared with the group editor, which stores a different list there.
      */
-    private String showAgain(HttpServletRequest request, PageMessages messages,
+    private String showAgain(HttpServletRequest request, EctAddMeasurementGroupForm form, PageMessages messages,
             HttpSession session, int cssId, String errorKey) {
-        messages.addError(errorKey, groupName);
+        messages.addError(errorKey, form.getGroupName());
         request.setAttribute("styleSheet", cssId);
         // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
         session.setAttribute("allTypeDisplayNames", new EctTypeDisplayNameBeanHandler().getTypeDisplayNameVector());
         return INPUT;
-    }
-
-    @FormField
-    private String[] selectedAddTypes;
-    @FormField
-    private String forward;
-    @FormField
-    private String groupName;
-    @FormField
-    private String styleSheet;
-
-    public String[] getSelectedAddTypes() {
-        return selectedAddTypes;
-    }
-
-    public void setSelectedAddTypes(String[] selectedAddTypes) {
-        this.selectedAddTypes = selectedAddTypes;
-    }
-
-    public String getForward() {
-        return forward;
-    }
-
-    public void setForward(String forward) {
-        this.forward = forward;
-    }
-
-    public String getGroupName() {
-        return groupName;
-    }
-
-    public void setGroupName(String groupName) {
-        this.groupName = groupName;
-    }
-
-    public String getStyleSheet() {
-        return styleSheet;
-    }
-
-    public void setStyleSheet(String styleSheet) {
-        this.styleSheet = styleSheet;
     }
 }

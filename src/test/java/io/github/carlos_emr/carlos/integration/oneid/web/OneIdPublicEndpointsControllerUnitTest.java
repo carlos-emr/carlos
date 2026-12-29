@@ -389,12 +389,12 @@ class OneIdPublicEndpointsControllerUnitTest {
         OneIdAuthorizationFlowService flow = mock(OneIdAuthorizationFlowService.class);
 
         try (OneIdActionScenario post = new OneIdActionScenario("POST")) {
-            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute(post.request, post.response);
+            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute(post.request, post.response, new OneIdCallbackContinueForm());
             assertThat(post.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
         try (OneIdActionScenario bc = new OneIdActionScenario("GET")) {
-            new OneIdCallbackContinueController(OneIdActionScenario.notOntario(), providerOf(flow)).execute(bc.request, bc.response);
+            new OneIdCallbackContinueController(OneIdActionScenario.notOntario(), providerOf(flow)).execute(bc.request, bc.response, new OneIdCallbackContinueForm());
             assertThat(bc.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         }
 
@@ -402,8 +402,9 @@ class OneIdPublicEndpointsControllerUnitTest {
                 .thenReturn(new OneIdAuthorizationFlowService.CallbackOutcome(false, "/carlos/oneId/status?code=RATE_LIMITED", "RATE_LIMITED", "ONEID-R"));
         try (OneIdActionScenario throttled = new OneIdActionScenario("GET")) {
             OneIdCallbackContinueController action = new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow));
-            action.setCt("tok-from-setter");
-            action.execute(throttled.request, throttled.response);
+            OneIdCallbackContinueForm form = new OneIdCallbackContinueForm();
+            form.setCt("tok-from-setter");
+            action.execute(throttled.request, throttled.response, form);
             assertThat(throttled.response.getStatus()).isEqualTo(429);
             assertThat(throttled.response.getHeader("Retry-After")).isEqualTo("60");
         }
@@ -414,13 +415,13 @@ class OneIdPublicEndpointsControllerUnitTest {
 
         try (OneIdActionScenario unavail = new OneIdActionScenario("GET")) {
             unavail.request.setParameter("ct", "tok-from-query");
-            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute(unavail.request, unavail.response);
+            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute(unavail.request, unavail.response, new OneIdCallbackContinueForm());
             assertThat(unavail.response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
 
         try (OneIdActionScenario ok = new OneIdActionScenario("GET")) {
             ok.request.setParameter("ct", "tok-from-query");
-            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute(ok.request, ok.response);
+            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute(ok.request, ok.response, new OneIdCallbackContinueForm());
             assertThat(ok.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(ok.response.getHeader("Location")).isEqualTo("/carlos/provider/oneIdAccount");
         }

@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -57,6 +56,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -126,7 +126,8 @@ public final class BillingEditCodeController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/billingEditCode", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCodeAdjust.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingEditCodeForm form,
+            PageMessages messages)
             throws IOException, ServletException {
         // Every form and request on the code edit page posts.
         if (!"POST".equals(request.getMethod())) {
@@ -152,145 +153,24 @@ public final class BillingEditCodeController extends PageSupport {
             return returnToSearch(request);
         }
 
-        MiscUtils.getLogger().debug(submitButton);
-        if ("Edit".equals(submitButton)) {
-            MiscUtils.getLogger().debug("here with codeid " + codeId);
-            value = StringUtils.trimToEmpty(value);
-            if (!BillingCodeData.isPrice(value)) {
+        MiscUtils.getLogger().debug(form.getSubmitButton());
+        if ("Edit".equals(form.getSubmitButton())) {
+            MiscUtils.getLogger().debug("here with codeid " + form.getCodeId());
+            form.setValue(StringUtils.trimToEmpty(form.getValue()));
+            if (!BillingCodeData.isPrice(form.getValue())) {
                 return refusePrice(response, messages);
             }
             BillingCodeData bcd = new BillingCodeData();
-            bcd.editBillingCode(code, desc, value, codeId);
+            bcd.editBillingCode(form.getCode(), form.getDesc(), form.getValue(), form.getCodeId());
         }
 
         String retval;
-        if (whereTo == null || whereTo.equals("")) {
+        if (form.getWhereTo() == null || form.getWhereTo().equals("")) {
             retval = SUCCESS;
         } else {
             retval = "private";
         }
 
         return retval;
-    }
-
-    @FormField
-    String codeId;
-    @FormField
-    String code;
-    @FormField
-    String desc;
-    @FormField
-    String value;
-    @FormField
-    String whereTo;
-    @FormField
-    String submitButton;
-
-    /**
-     * Getter for property codeId.
-     *
-     * @return Value of property codeId.
-     */
-    public String getCodeId() {
-        return codeId;
-    }
-
-    /**
-     * Setter for property codeId.
-     *
-     * @param codeId New value of property codeId.
-     */
-    public void setCodeId(String codeId) {
-        this.codeId = codeId;
-    }
-
-    /**
-     * Getter for property code.
-     *
-     * @return Value of property code.
-     */
-    public String getCode() {
-        return code;
-    }
-
-    /**
-     * Setter for property code.
-     *
-     * @param code New value of property code.
-     */
-    public void setCode(String code) {
-        this.code = code;
-    }
-
-    /**
-     * Getter for property desc.
-     *
-     * @return Value of property desc.
-     */
-    public String getDesc() {
-        return desc;
-    }
-
-    /**
-     * Setter for property desc.
-     *
-     * @param desc New value of property desc.
-     */
-    public void setDesc(String desc) {
-        this.desc = desc;
-    }
-
-    /**
-     * Getter for property value.
-     *
-     * @return Value of property value.
-     */
-    public String getValue() {
-        return value;
-    }
-
-    /**
-     * Setter for property value.
-     *
-     * @param value New value of property value.
-     */
-    public void setValue(String value) {
-        this.value = value;
-    }
-
-    /**
-     * Getter for property whereTo.
-     *
-     * @return Value of property whereTo.
-     */
-    public String getWhereTo() {
-        return whereTo;
-    }
-
-    /**
-     * Setter for property whereTo.
-     *
-     * @param whereTo New value of property whereTo.
-     */
-    public void setWhereTo(String whereTo) {
-        this.whereTo = whereTo;
-    }
-
-    /**
-     * Getter for property submitButton.
-     *
-     * @return Value of property submitButton.
-     */
-    public String getSubmitButton() {
-        return submitButton;
-    }
-
-    /**
-     * Setter for property submitButton.
-     *
-     * @param submitButton New value of property submitButton.
-     */
-    public void setSubmitButton(String submitButton) {
-        this.submitButton = submitButton;
     }
 }

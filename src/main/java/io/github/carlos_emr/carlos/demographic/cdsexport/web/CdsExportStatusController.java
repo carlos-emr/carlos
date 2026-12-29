@@ -23,13 +23,15 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import java.util.Map;
 import java.util.Set;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -42,10 +44,6 @@ public class CdsExportStatusController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsExportWebService web;
     private final transient CdsExportService exports;
-    @FormField
-    private String runId, submissionKey, after;
-    @FormField
-    private int limit = 25;
 
     public CdsExportStatusController(
             CdsExportWebService web,
@@ -58,7 +56,11 @@ public class CdsExportStatusController extends PageSupport {
 
     @RequestMapping(path = "/form/cdsExportStatus", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsExportStatusForm form, BindingResult problems, PageMessages messages) throws Exception {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         if (!"GET".equals(request.getMethod())) {
             response.setHeader("Allow", "GET");
             response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -74,21 +76,21 @@ public class CdsExportStatusController extends PageSupport {
             if (background != null && !Set.of("true", "false").contains(background)) {
                 throw new IllegalArgumentException("CDS_EXPORT_PARAMETERS_INVALID");
             }
-            if (runId != null || submissionKey != null) {
-                if (runId != null && submissionKey != null
-                        || after != null
+            if (form.getRunId() != null || form.getSubmissionKey() != null) {
+                if (form.getRunId() != null && form.getSubmissionKey() != null
+                        || form.getAfter() != null
                         || request.getParameterMap().containsKey("limit")) {
                     throw new IllegalArgumentException("CDS_EXPORT_PARAMETERS_INVALID");
                 }
                 var job =
-                        runId != null
-                                ? exports.observe(actor, runId)
-                                : exports.submission(actor, submissionKey);
+                        form.getRunId() != null
+                                ? exports.observe(actor, form.getRunId())
+                                : exports.submission(actor, form.getSubmissionKey());
                 web.json(response, 200, Map.of("ok", true, "job", web.job(job)));
             } else {
-                if (limit < 1 || limit > 100)
+                if (form.getLimit() < 1 || form.getLimit() > 100)
                     throw new IllegalArgumentException("CDS_EXPORT_PARAMETERS_INVALID");
-                var jobs = exports.history(actor, after, limit);
+                var jobs = exports.history(actor, form.getAfter(), form.getLimit());
                 web.json(
                         response,
                         200,
@@ -100,27 +102,11 @@ public class CdsExportStatusController extends PageSupport {
                                 "nextAfter",
                                 jobs.isEmpty() ? "" : jobs.getLast().id(),
                                 "mayHaveMore",
-                                jobs.size() == limit));
+                                jobs.size() == form.getLimit()));
             }
         } catch (Exception failure) {
             web.failure(response, failure);
         }
         return NONE;
-    }
-
-    public void setRunId(String value) {
-        runId = value;
-    }
-
-    public void setSubmissionKey(String value) {
-        submissionKey = value;
-    }
-
-    public void setAfter(String value) {
-        after = value;
-    }
-
-    public void setLimit(int value) {
-        limit = value;
     }
 }

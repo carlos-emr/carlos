@@ -57,12 +57,13 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
             when(reader.getProvider(any(), anyInt())).thenReturn(new io.github.carlos_emr.carlos.entities.Provider());
         })) {
             var action = newController(CreateBillingReportController.class);
-            action.setDocFormat("pdf");
-            action.setRepType(reportType);
-            action.setSelAccount("ALL");
-            action.setSelPayee("ALL");
-            action.setSelProv("ALL");
-            assertThat(executeAction(action)).isEqualTo("none");
+            CreateBillingReportForm form = new CreateBillingReportForm();
+            form.setDocFormat("pdf");
+            form.setRepType(reportType);
+            form.setSelAccount("ALL");
+            form.setSelPayee("ALL");
+            form.setSelProv("ALL");
+            assertThat(executeAction(action, form)).isEqualTo("none");
             assertThat(getMockResponse().getStatus()).isEqualTo(200);
             try (var pdf = org.apache.pdfbox.Loader.loadPDF(getMockResponse().getContentAsByteArray())) {
                 String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
@@ -87,11 +88,12 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
             when(reader.getProvider(any(), anyInt())).thenReturn(new io.github.carlos_emr.carlos.entities.Provider());
         })) {
             var action = newController(CreateBillingReportController.class);
-            action.setDocFormat("pdf");
-            action.setRepType("REP_MSPREM");
-            action.setSelPayee("81234");
+            CreateBillingReportForm form = new CreateBillingReportForm();
+            form.setDocFormat("pdf");
+            form.setRepType("REP_MSPREM");
+            form.setSelPayee("81234");
             getMockRequest().setParameter("rano", "7");
-            assertThat(executeAction(action)).isEqualTo("none");
+            assertThat(executeAction(action, form)).isEqualTo("none");
             assertThat(getMockResponse().getStatus()).isEqualTo(200);
             assertThat(getMockResponse().getContentType()).isEqualTo("application/pdf");
             try (var pdf = org.apache.pdfbox.Loader.loadPDF(getMockResponse().getContentAsByteArray())) {
@@ -112,14 +114,15 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldDiscardPartialFile_whenGenerationFails() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void writeCsv(HttpServletRequest request, OutputStream output) throws Exception {
+            @Override protected void writeCsv(HttpServletRequest request, CreateBillingReportForm form, OutputStream output) throws Exception {
                 output.write("partial synthetic data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 throw new java.io.IOException("synthetic sensitive error");
             }
         };
-        action.setDocFormat("csv"); action.setRepType("REP_WO");
+        CreateBillingReportForm form = new CreateBillingReportForm();
+        form.setDocFormat("csv"); form.setRepType("REP_WO");
         try (LogCapture logs = LogCapture.forLogger(CreateBillingReportController.class)) {
-            assertThat(executeAction(action)).isEqualTo("none");
+            assertThat(executeAction(action, form)).isEqualTo("none");
             assertThat(getMockResponse().getStatus()).isEqualTo(500);
             assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
             assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
@@ -142,11 +145,12 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
              var logs = LogCapture.forLogger(CreateBillingReportController.class)) {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(anyLong())).thenThrow(new ReportCapacityException());
             var action = newController(CreateBillingReportController.class);
-            action.setDocFormat(format);
-            action.setRepType("REP_MSPREMSUM");
-            action.setSelProv("ALL");
+            CreateBillingReportForm form = new CreateBillingReportForm();
+            form.setDocFormat(format);
+            form.setRepType("REP_MSPREMSUM");
+            form.setSelProv("ALL");
             getMockRequest().setParameter("rano", "7");
-            assertThat(executeAction(action)).isEqualTo("none");
+            assertThat(executeAction(action, form)).isEqualTo("none");
             jdbc.verify(() -> LegacyJdbcQuery.openReportConnection(anyLong()));
             assertThat(logs.events()).isEmpty();
         }
@@ -159,13 +163,14 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldSendCompleteFile_whenGenerationSucceeds() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void writeCsv(HttpServletRequest request, OutputStream output) throws Exception {
+            @Override protected void writeCsv(HttpServletRequest request, CreateBillingReportForm form, OutputStream output) throws Exception {
                 assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
                 output.write("\"Header\"\n\"Synthetic\"\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
         };
-        action.setDocFormat("csv"); action.setRepType("REP_WO");
-        assertThat(executeAction(action)).isEqualTo("none");
+        CreateBillingReportForm form = new CreateBillingReportForm();
+        form.setDocFormat("csv"); form.setRepType("REP_WO");
+        assertThat(executeAction(action, form)).isEqualTo("none");
         assertThat(getMockResponse().getStatus()).isEqualTo(200);
         assertThat(getMockResponse().getContentAsString()).isEqualTo("\"Header\"\n\"Synthetic\"\n");
         assertThat(getMockResponse().getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"REP_WO.csv\"");
@@ -176,7 +181,7 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @ValueSource(strings = {" ", "00000000", "20260230", "not a date"})
     void shouldDownloadUnagedClaim_whenServiceDateIsUnavailable(String serviceDate) throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void writeCsv(HttpServletRequest request, OutputStream output) throws Exception {
+            @Override protected void writeCsv(HttpServletRequest request, CreateBillingReportForm form, OutputStream output) throws Exception {
                 var bill = new io.github.carlos_emr.carlos.entities.MSPBill();
                 bill.setServiceDate(serviceDate);
                 bill.setAmount("23.45");
@@ -184,8 +189,9 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
                 io.github.carlos_emr.carlos.report.export.BcBillingCsv.write(output, "REP_ACCOUNT_REC", java.util.List.of(bill));
             }
         };
-        action.setDocFormat("csv"); action.setRepType("REP_ACCOUNT_REC");
-        assertThat(executeAction(action)).isEqualTo("none");
+        CreateBillingReportForm form = new CreateBillingReportForm();
+        form.setDocFormat("csv"); form.setRepType("REP_ACCOUNT_REC");
+        assertThat(executeAction(action, form)).isEqualTo("none");
         assertThat(getMockResponse().getStatus()).isEqualTo(200);
         assertThat(getMockResponse().getContentAsString()).contains("\"Unknown age\"", ",\"23.45\"\n");
         assertThat(getMockResponse().getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"REP_ACCOUNT_REC.csv\"");
@@ -195,21 +201,23 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     void shouldDenyExport_whenBillingPrivilegeIsMissing() {
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(false);
         var action = newController(CreateBillingReportController.class);
-        action.setDocFormat("csv"); action.setRepType("REP_WO");
-        assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class);
+        CreateBillingReportForm form = new CreateBillingReportForm();
+        form.setDocFormat("csv"); form.setRepType("REP_WO");
+        assertThatThrownBy(() -> executeAction(action, form)).isInstanceOf(SecurityException.class);
         assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
     }
     @Test
     void shouldDiscardPartialPdf_whenRenderingFails() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) throws java.io.IOException {
+            @Override protected void renderPdf(HttpServletRequest request, CreateBillingReportForm form, OutputStream output) throws java.io.IOException {
                 output.write("%PDF-partial synthetic content".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
                 throw new java.io.IOException("synthetic sensitive failure");
             }
         };
-        action.setDocFormat("pdf"); action.setRepType("REP_INVOICE");
+        CreateBillingReportForm form = new CreateBillingReportForm();
+        form.setDocFormat("pdf"); form.setRepType("REP_INVOICE");
         try (LogCapture logs = LogCapture.forLogger(CreateBillingReportController.class)) {
-            assertThat(executeAction(action)).isEqualTo("none");
+            assertThat(executeAction(action, form)).isEqualTo("none");
             assertThat(getMockResponse().getStatus()).isEqualTo(500);
             assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
             assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
@@ -221,12 +229,13 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRefuseNonPdfOutput_whenRendererReturnsNormally() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) throws java.io.IOException {
+            @Override protected void renderPdf(HttpServletRequest request, CreateBillingReportForm form, OutputStream output) throws java.io.IOException {
                 output.write("not a PDF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             }
         };
-        action.setDocFormat("pdf"); action.setRepType("REP_INVOICE");
-        assertThat(executeAction(action)).isEqualTo("none");
+        CreateBillingReportForm form = new CreateBillingReportForm();
+        form.setDocFormat("pdf"); form.setRepType("REP_INVOICE");
+        assertThat(executeAction(action, form)).isEqualTo("none");
         assertThat(getMockResponse().getStatus()).isEqualTo(500);
         assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
         assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
@@ -235,12 +244,13 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRefuseTruncatedPdf_whenItsSignatureIsPresentButTrailerIsMissing() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) throws java.io.IOException {
+            @Override protected void renderPdf(HttpServletRequest request, CreateBillingReportForm form, OutputStream output) throws java.io.IOException {
                 output.write("%PDF-1.7\ntruncated document".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             }
         };
-        action.setDocFormat("pdf"); action.setRepType("REP_INVOICE");
-        assertThat(executeAction(action)).isEqualTo("none");
+        CreateBillingReportForm form = new CreateBillingReportForm();
+        form.setDocFormat("pdf"); form.setRepType("REP_INVOICE");
+        assertThat(executeAction(action, form)).isEqualTo("none");
         assertThat(getMockResponse().getStatus()).isEqualTo(500);
         assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
         assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
@@ -250,13 +260,14 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     void shouldSendCompletePdf_whenGenerationSucceeds() throws Exception {
         byte[] expected = "%PDF-1.7\nsynthetic complete document\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) throws java.io.IOException {
+            @Override protected void renderPdf(HttpServletRequest request, CreateBillingReportForm form, OutputStream output) throws java.io.IOException {
                 assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
                 output.write(expected);
             }
         };
-        action.setDocFormat("pdf"); action.setRepType("REP_INVOICE");
-        assertThat(executeAction(action)).isEqualTo("none");
+        CreateBillingReportForm form = new CreateBillingReportForm();
+        form.setDocFormat("pdf"); form.setRepType("REP_INVOICE");
+        assertThat(executeAction(action, form)).isEqualTo("none");
         assertThat(getMockResponse().getStatus()).isEqualTo(200);
         assertThat(getMockResponse().getContentType()).isEqualTo("application/pdf");
         assertThat(getMockResponse().getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"REP_INVOICE.pdf\"");
@@ -266,12 +277,13 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
     @Test
     void shouldReturnBadRequest_whenProviderHasNoPractitionerNumber() throws Exception {
         var action = new CreateBillingReportController(registered(SecurityInfoManager.class)) {
-            @Override protected void renderPdf(HttpServletRequest request, OutputStream output) {
+            @Override protected void renderPdf(HttpServletRequest request, CreateBillingReportForm form, OutputStream output) {
                 throw new io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.MissingBcPaymentProviderException();
             }
         };
-        action.setDocFormat("pdf"); action.setRepType("REP_PAYREF");
-        assertThat(executeAction(action)).isEqualTo("none");
+        CreateBillingReportForm form = new CreateBillingReportForm();
+        form.setDocFormat("pdf"); form.setRepType("REP_PAYREF");
+        assertThat(executeAction(action, form)).isEqualTo("none");
         assertThat(getMockResponse().getStatus()).isEqualTo(400);
         assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
         assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();

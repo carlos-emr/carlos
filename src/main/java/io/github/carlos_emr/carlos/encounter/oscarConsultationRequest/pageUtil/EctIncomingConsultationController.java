@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -77,30 +76,4 @@ public class EctIncomingConsultationController extends PageSupport {
         filterResolver.publish(request, loggedInInfo, null, null);
         return SUCCESS;
     }
-
-
-    public String getProviderNo() {
-        if (providerNo == null)
-            providerNo = new String();
-        return providerNo;
-    }
-
-    public void setProviderNo(String str) {
-        providerNo = str;
-    }
-
-    public String getDemographicNo() {
-        if (demographicNo == null)
-            demographicNo = new String();
-        return demographicNo;
-    }
-
-    public void setDemographicNo(String str) {
-        demographicNo = str;
-    }
-
-    @FormField
-    String providerNo;
-    @FormField
-    String demographicNo;
 }

@@ -53,8 +53,11 @@ import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompl
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeForm;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmForm;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectForm;
 import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -421,13 +424,13 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         uaoReq.setParameter("selectedUaoUpi", "2.16.840.1:CLINIC-A");
         MockHttpServletResponse uaoResp = new MockHttpServletResponse();
 
-        newController(OneIdLinkConfirmController.class).execute(linkReq, linkResp);
+        newController(OneIdLinkConfirmController.class).execute(linkReq, linkResp, new OneIdLinkConfirmForm());
         assertThat(linkResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-        newController(OneIdDirectChallengeController.class).execute(challengeReq, challengeResp);
+        newController(OneIdDirectChallengeController.class).execute(challengeReq, challengeResp, new OneIdDirectChallengeForm());
         assertThat(challengeResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-        newController(OneIdUaoSelectController.class).execute(uaoReq, uaoResp);
+        newController(OneIdUaoSelectController.class).execute(uaoReq, uaoResp, new OneIdUaoSelectForm());
         assertThat(uaoResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 

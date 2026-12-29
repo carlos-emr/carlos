@@ -79,6 +79,8 @@ class BillingViewControllerUnitTest extends CarlosUnitTestBase {
     private final MockHttpSession session = new MockHttpSession();
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    /** What the page fills its "Billing To" fields from: the model hands it over under the name {@code billingViewForm}. */
+    private final BillingViewForm form = new BillingViewForm();
 
     @BeforeEach
     void setUp() {
@@ -197,15 +199,12 @@ class BillingViewControllerUnitTest extends CarlosUnitTestBase {
 
             view("101");
 
-            Object form = request.getAttribute(BillingViewController.RECEIPT_FORM);
-            assertThat(form).isInstanceOf(BillingViewController.class);
-            BillingViewController receipt = (BillingViewController) form;
-            assertThat(receipt.getRecipientName()).isEqualTo("Acme Insurance");
-            assertThat(receipt.getRecipientAddress()).isEqualTo("1 Test Street");
-            assertThat(receipt.getRecipientCity()).isEqualTo("Victoria");
-            assertThat(receipt.getRecipientProvince()).isEqualTo("BC");
-            assertThat(receipt.getRecipientPostal()).isEqualTo("V8V1A1");
-            assertThat(receipt.getMessageNotes()).isEqualTo("Paid by cheque");
+            assertThat(form.getRecipientName()).isEqualTo("Acme Insurance");
+            assertThat(form.getRecipientAddress()).isEqualTo("1 Test Street");
+            assertThat(form.getRecipientCity()).isEqualTo("Victoria");
+            assertThat(form.getRecipientProvince()).isEqualTo("BC");
+            assertThat(form.getRecipientPostal()).isEqualTo("V8V1A1");
+            assertThat(form.getMessageNotes()).isEqualTo("Paid by cheque");
         }
     }
 
@@ -229,7 +228,7 @@ class BillingViewControllerUnitTest extends CarlosUnitTestBase {
 
             view("101");
 
-            assertThat(((BillingViewController) request.getAttribute(BillingViewController.RECEIPT_FORM)).getRecipientProvince())
+            assertThat(form.getRecipientProvince())
                     .isEqualTo("BC");
         }
     }
@@ -266,7 +265,7 @@ class BillingViewControllerUnitTest extends CarlosUnitTestBase {
             request.addParameter("billing_no", billingNo);
         }
         response = new MockHttpServletResponse();
-        return newController(BillingViewController.class).execute(request, response);
+        return newController(BillingViewController.class).execute(request, response, form);
     }
 
     private static Demographic patient(String demographicNo) {

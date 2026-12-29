@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeForm;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -120,10 +121,11 @@ class CdsMedicationRenewalActionUnitTest {
                                             security, request, "_rx", "w"))
                     .thenReturn(bean);
             var action = newController(RxRePrescribeController.class);
-            action.setDrugList("6,7");
+            RxRePrescribeForm form = new RxRePrescribeForm();
+            form.setDrugList("6,7");
             String outcome =
                     switch (operation) {
-                        case "represcribe" -> action.represcribe(request, response);
+                        case "represcribe" -> action.represcribe(request, response, form);
                         case "represcribeMultiple" -> action.represcribeMultiple(request, response);
                         case "repcbAllLongTerm" -> action.repcbAllLongTerm(request, response);
                         case "represcribe2" -> action.represcribe2(request, response);

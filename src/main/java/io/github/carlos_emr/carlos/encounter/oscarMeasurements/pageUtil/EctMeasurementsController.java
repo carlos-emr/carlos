@@ -217,7 +217,7 @@ public class EctMeasurementsController extends PageSupport {
         if (!messages.errors().isEmpty()) {
             String replacement = ajax && priorText != null ? FormSubmissionGuard.replaceUnused(session, token,
                     FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, demographicNo) : null;
-            return errors(request, response, messages, ajax, demographicNo, token, replacement);
+            return errors(response, messages, ajax, demographicNo, token, replacement);
         }
 
         String separator = StringUtils.isNotEmpty(priorText) && !priorText.endsWith("\n") ? "\n" : "";
@@ -251,7 +251,7 @@ public class EctMeasurementsController extends PageSupport {
                         receipt[0].getBytes(StandardCharsets.US_ASCII))) {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     messages.addError("oscarEncounter.measurements.previouslySaved");
-                    return errors(request, response, messages, ajax);
+                    return errors(response, messages, ajax);
                 }
                 // Replay the ID from this commit, even if the provider has since edited another draft.
                 if (receipt.length == 2) {
@@ -404,16 +404,15 @@ public class EctMeasurementsController extends PageSupport {
         String result = FormSubmissionGuard.refuse(request, response, verdict);
         if (!ajax) return result;
         messages.addError(FormSubmissionGuard.messageKey(verdict));
-        return errors(request, response, messages, true);
+        return errors(response, messages, true);
     }
 
-    private String errors(HttpServletRequest request, HttpServletResponse response, PageMessages messages,
-            boolean ajax) throws IOException {
-        return errors(request, response, messages, ajax, null, null, null);
+    private String errors(HttpServletResponse response, PageMessages messages, boolean ajax) throws IOException {
+        return errors(response, messages, ajax, null, null, null);
     }
 
-    private String errors(HttpServletRequest request, HttpServletResponse response,
-            PageMessages messages, boolean ajax, String patient, String token, String replacement) throws IOException {
+    private String errors(HttpServletResponse response, PageMessages messages, boolean ajax,
+            String patient, String token, String replacement) throws IOException {
         if (!ajax) {
             return "submissionErrors";
         }

@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.provider.web.ProviderPhoneProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -114,16 +113,5 @@ public class ProEditPhoneNumController extends PageSupport {
             request.setAttribute("status", "complete");
         }
         return SUCCESS;
-    }
-
-    @FormField
-    private String faxNumber;
-
-    public String getFaxNumber() {
-        return faxNumber;
-    }
-
-    public void setFaxNumber(String faxNumber) {
-        this.faxNumber = faxNumber;
     }
 }

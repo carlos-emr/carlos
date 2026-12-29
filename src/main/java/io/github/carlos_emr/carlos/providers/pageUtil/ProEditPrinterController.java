@@ -33,13 +33,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -69,7 +69,7 @@ public class ProEditPrinterController extends PageSupport {
      */
     @RequestMapping(path = "/EditPrinter", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providerPrinter.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditPrinterForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
@@ -85,18 +85,18 @@ public class ProEditPrinterController extends PageSupport {
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT, defaultPrinterNameAppointmentReceipt);
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE, defaultPrinterNamePDFEnvelope);
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_LABEL, defaultPrinterNamePDFLabel);
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ADDRESS_LABEL, defaultPrinterNamePDFAddressLabel);
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_CHART_LABEL, defaultPrinterNamePDFChartLabel);
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_CLIENT_LAB_LABEL, defaultPrinterNameClientLabLabel);
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT_SILENT_PRINT, silentPrintAppointmentReceipt ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE_SILENT_PRINT, silentPrintPDFEnvelope ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_LABEL_SILENT_PRINT, silentPrintPDFLabel ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ADDRESS_LABEL_SILENT_PRINT, silentPrintPDFAddressLabel ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_CHART_LABEL_SILENT_PRINT, silentPrintPDFChartLabel ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_CLIENT_LAB_LABEL_SILENT_PRINT, silentPrintClientLabLabel ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT, form.getDefaultPrinterNameAppointmentReceipt());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE, form.getDefaultPrinterNamePDFEnvelope());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_LABEL, form.getDefaultPrinterNamePDFLabel());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ADDRESS_LABEL, form.getDefaultPrinterNamePDFAddressLabel());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_CHART_LABEL, form.getDefaultPrinterNamePDFChartLabel());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_CLIENT_LAB_LABEL, form.getDefaultPrinterNameClientLabLabel());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT_SILENT_PRINT, form.isSilentPrintAppointmentReceipt() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE_SILENT_PRINT, form.isSilentPrintPDFEnvelope() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_LABEL_SILENT_PRINT, form.isSilentPrintPDFLabel() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ADDRESS_LABEL_SILENT_PRINT, form.isSilentPrintPDFAddressLabel() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_CHART_LABEL_SILENT_PRINT, form.isSilentPrintPDFChartLabel() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_CLIENT_LAB_LABEL_SILENT_PRINT, form.isSilentPrintClientLabLabel() ? "yes" : "no");
 
         request.setAttribute("status", new String("complete"));
         return SUCCESS;
@@ -113,127 +113,5 @@ public class ProEditPrinterController extends PageSupport {
             prop.setValue(value);
         }
         propertyDao.saveProp(prop);
-    }
-
-    @FormField
-    private String defaultPrinterNameAppointmentReceipt;
-    @FormField
-    private String defaultPrinterNamePDFEnvelope;
-    @FormField
-    private String defaultPrinterNamePDFLabel;
-    @FormField
-    private String defaultPrinterNamePDFAddressLabel;
-    @FormField
-    private String defaultPrinterNamePDFChartLabel;
-    @FormField
-    private String defaultPrinterNameClientLabLabel;
-
-    @FormField
-    private boolean silentPrintAppointmentReceipt;
-    @FormField
-    private boolean silentPrintPDFEnvelope;
-    @FormField
-    private boolean silentPrintPDFLabel;
-    @FormField
-    private boolean silentPrintPDFAddressLabel;
-    @FormField
-    private boolean silentPrintPDFChartLabel;
-    @FormField
-    private boolean silentPrintClientLabLabel;
-
-    public String getDefaultPrinterNameAppointmentReceipt() {
-        return defaultPrinterNameAppointmentReceipt;
-    }
-
-    public void setDefaultPrinterNameAppointmentReceipt(String defaultPrinterNameAppointmentReceipt) {
-        this.defaultPrinterNameAppointmentReceipt = defaultPrinterNameAppointmentReceipt;
-    }
-
-    public String getDefaultPrinterNamePDFEnvelope() {
-        return defaultPrinterNamePDFEnvelope;
-    }
-
-    public void setDefaultPrinterNamePDFEnvelope(String defaultPrinterNamePDFEnvelope) {
-        this.defaultPrinterNamePDFEnvelope = defaultPrinterNamePDFEnvelope;
-    }
-
-    public String getDefaultPrinterNamePDFLabel() {
-        return defaultPrinterNamePDFLabel;
-    }
-
-    public void setDefaultPrinterNamePDFLabel(String defaultPrinterNamePDFLabel) {
-        this.defaultPrinterNamePDFLabel = defaultPrinterNamePDFLabel;
-    }
-
-    public String getDefaultPrinterNamePDFAddressLabel() {
-        return defaultPrinterNamePDFAddressLabel;
-    }
-
-    public void setDefaultPrinterNamePDFAddressLabel(String defaultPrinterNamePDFAddressLabel) {
-        this.defaultPrinterNamePDFAddressLabel = defaultPrinterNamePDFAddressLabel;
-    }
-
-    public String getDefaultPrinterNamePDFChartLabel() {
-        return defaultPrinterNamePDFChartLabel;
-    }
-
-    public void setDefaultPrinterNamePDFChartLabel(String defaultPrinterNamePDFChartLabel) {
-        this.defaultPrinterNamePDFChartLabel = defaultPrinterNamePDFChartLabel;
-    }
-
-    public String getDefaultPrinterNameClientLabLabel() {
-        return defaultPrinterNameClientLabLabel;
-    }
-
-    public void setDefaultPrinterNameClientLabLabel(String defaultPrinterNameClientLabLabel) {
-        this.defaultPrinterNameClientLabLabel = defaultPrinterNameClientLabLabel;
-    }
-
-    public boolean isSilentPrintAppointmentReceipt() {
-        return silentPrintAppointmentReceipt;
-    }
-
-    public void setSilentPrintAppointmentReceipt(boolean silentPrintAppointmentReceipt) {
-        this.silentPrintAppointmentReceipt = silentPrintAppointmentReceipt;
-    }
-
-    public boolean isSilentPrintPDFEnvelope() {
-        return silentPrintPDFEnvelope;
-    }
-
-    public void setSilentPrintPDFEnvelope(boolean silentPrintPDFEnvelope) {
-        this.silentPrintPDFEnvelope = silentPrintPDFEnvelope;
-    }
-
-    public boolean isSilentPrintPDFLabel() {
-        return silentPrintPDFLabel;
-    }
-
-    public void setSilentPrintPDFLabel(boolean silentPrintPDFLabel) {
-        this.silentPrintPDFLabel = silentPrintPDFLabel;
-    }
-
-    public boolean isSilentPrintPDFAddressLabel() {
-        return silentPrintPDFAddressLabel;
-    }
-
-    public void setSilentPrintPDFAddressLabel(boolean silentPrintPDFAddressLabel) {
-        this.silentPrintPDFAddressLabel = silentPrintPDFAddressLabel;
-    }
-
-    public boolean isSilentPrintPDFChartLabel() {
-        return silentPrintPDFChartLabel;
-    }
-
-    public void setSilentPrintPDFChartLabel(boolean silentPrintPDFChartLabel) {
-        this.silentPrintPDFChartLabel = silentPrintPDFChartLabel;
-    }
-
-    public boolean isSilentPrintClientLabLabel() {
-        return silentPrintClientLabLabel;
-    }
-
-    public void setSilentPrintClientLabLabel(boolean silentPrintClientLabLabel) {
-        this.silentPrintClientLabLabel = silentPrintClientLabLabel;
     }
 }

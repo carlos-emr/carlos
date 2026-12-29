@@ -23,8 +23,8 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -34,6 +34,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -43,12 +45,6 @@ public class CdsUploadController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
     private final transient CdsUploadService uploads;
-    @FormField
-    private String operation, uploadId, fileName, sha256;
-    @FormField
-    private long expectedBytes, offset;
-    @FormField
-    private int bytes;
 
     public CdsUploadController(
             CdsWebService web, CdsUploadService uploads, SecurityInfoManager securityInfoManager) {
@@ -59,7 +55,11 @@ public class CdsUploadController extends PageSupport {
 
     @RequestMapping(path = "/form/cdsUpload", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsUploadForm form, BindingResult problems, PageMessages messages) throws Exception {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -90,9 +90,9 @@ public class CdsUploadController extends PageSupport {
                             "bytes",
                             "sha256"));
             Object receipt;
-            if ("begin".equals(operation))
-                receipt = uploads.begin(operator, fileName, expectedBytes);
-            else if ("chunk".equals(operation)) {
+            if ("begin".equals(form.getOperation()))
+                receipt = uploads.begin(operator, form.getFileName(), form.getExpectedBytes());
+            else if ("chunk".equals(form.getOperation())) {
                 if (!declaresRawBody(request)) {
                     throw new CdsUploadException("UPLOAD_RAW_BODY_REQUIRED", 415);
                 }
@@ -101,13 +101,13 @@ public class CdsUploadController extends PageSupport {
                 receipt =
                         uploads.append(
                                 operator,
-                                uploadId,
-                                offset,
-                                bytes,
-                                sha256,
+                                form.getUploadId(),
+                                form.getOffset(),
+                                form.getBytes(),
+                                form.getSha256(),
                                 request.getInputStream());
-            } else if ("finish".equals(operation)) receipt = uploads.finish(operator, uploadId);
-            else if ("abandon".equals(operation)) receipt = uploads.abandon(operator, uploadId);
+            } else if ("finish".equals(form.getOperation())) receipt = uploads.finish(operator, form.getUploadId());
+            else if ("abandon".equals(form.getOperation())) receipt = uploads.abandon(operator, form.getUploadId());
             else throw new CdsUploadException("UPLOAD_OPERATION_INVALID", 400);
             web.json(response, 200, Map.of("ok", true, "upload", receipt));
         } catch (Exception failure) {
@@ -128,33 +128,5 @@ public class CdsUploadController extends PageSupport {
         return type != null
                 && io.github.carlos_emr.carlos.utility.CdsImportKeys.asciiKeyword(
                         "application/octet-stream", type.split(";", 2)[0]);
-    }
-
-    public void setOperation(String value) {
-        operation = value;
-    }
-
-    public void setUploadId(String value) {
-        uploadId = value;
-    }
-
-    public void setFileName(String value) {
-        fileName = value;
-    }
-
-    public void setExpectedBytes(long value) {
-        expectedBytes = value;
-    }
-
-    public void setOffset(long value) {
-        offset = value;
-    }
-
-    public void setBytes(int value) {
-        bytes = value;
-    }
-
-    public void setSha256(String value) {
-        sha256 = value;
     }
 }

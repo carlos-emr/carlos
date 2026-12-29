@@ -26,7 +26,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -46,6 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -78,13 +78,6 @@ public class EConsultController extends PageSupport {
     private final CaseManagementManager caseManagementManager;
     private final DemographicDao demographicDao;
 
-    @FormField
-    private String demographicNo;
-    @FormField
-    private String encounterId;
-    @FormField
-    private String serviceRequestId;
-
     public EConsultController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
@@ -98,30 +91,6 @@ public class EConsultController extends PageSupport {
         this.demographicDao = demographicDao;
     }
 
-    public String getDemographicNo() {
-        return demographicNo;
-    }
-
-    public void setDemographicNo(String demographicNo) {
-        this.demographicNo = demographicNo;
-    }
-
-    public String getEncounterId() {
-        return encounterId;
-    }
-
-    public void setEncounterId(String encounterId) {
-        this.encounterId = encounterId;
-    }
-
-    public String getServiceRequestId() {
-        return serviceRequestId;
-    }
-
-    public void setServiceRequestId(String serviceRequestId) {
-        this.serviceRequestId = serviceRequestId;
-    }
-
     @RequestMapping(path = "/econsult", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "stepUp", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
     @Outcome(name = "chooseOrganisation", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
@@ -129,7 +98,7 @@ public class EConsultController extends PageSupport {
     @Outcome(name = "notLaunched", view = "/WEB-INF/jsp/launch/econsultResume.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
             justification = "Redirects strictly to validated HTTPS OTNhub URL from ContextualLaunchService")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EConsultForm form) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
 
@@ -155,8 +124,8 @@ public class EConsultController extends PageSupport {
             return NONE;
         }
 
-        int parsedDemoNo = parsePositiveInt(demographicNo != null
-                ? demographicNo : request.getParameter("demographicNo"));
+        int parsedDemoNo = parsePositiveInt(form.getDemographicNo() != null
+                ? form.getDemographicNo() : request.getParameter("demographicNo"));
         if (parsedDemoNo <= 0) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -182,15 +151,15 @@ public class EConsultController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
-            return showPage(request, response, STATUS_CONTINUE, parsedDemoNo, RESULT_CONTINUE);
+            return showPage(request, response, form, STATUS_CONTINUE, parsedDemoNo, RESULT_CONTINUE);
         }
 
         String correlationId = UUID.randomUUID().toString();
         ContextualLaunchRequest launchRequest = new ContextualLaunchRequest(
                 ContextualLaunchTarget.OTNHUB_ECONSULT,
                 parsedDemoNo,
-                encounterId,
-                serviceRequestId,
+                form.getEncounterId(),
+                form.getServiceRequestId(),
                 null,
                 correlationId);
         ContextualLaunchResult result = launchService.prepareLaunch(
@@ -203,11 +172,12 @@ public class EConsultController extends PageSupport {
                         ? result.returnDestination()
                         : OneIdReturnDestination.ECONSULT_RESUME;
                 request.setAttribute("econsultStepUpDestination", dest.name());
-                return showPage(request, response, result.status().name(), parsedDemoNo, RESULT_STEP_UP);
+                return showPage(request, response, form, result.status().name(), parsedDemoNo, RESULT_STEP_UP);
             }
             case AUTHORITY_PENDING -> {
                 // Not a redirect: the window must note its patient before it leaves.
-                return showPage(request, response, result.status().name(), parsedDemoNo, RESULT_CHOOSE_ORGANISATION);
+                return showPage(request, response, form,
+                        result.status().name(), parsedDemoNo, RESULT_CHOOSE_ORGANISATION);
             }
             case DENIED -> response.sendError(HttpServletResponse.SC_FORBIDDEN);
             case DISABLED -> response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -216,7 +186,7 @@ public class EConsultController extends PageSupport {
                     // The user must learn why eConsult did not open and what to do (CM08.01, CM08.02).
                     request.setAttribute("econsultErrorCategory", result.errorCategory());
                     request.setAttribute("econsultMissingItems", result.missingItems());
-                    return showPage(request, response, result.status().name(), parsedDemoNo, RESULT_NOT_LAUNCHED);
+                    return showPage(request, response, form, result.status().name(), parsedDemoNo, RESULT_NOT_LAUNCHED);
                 }
                 response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             }
@@ -226,13 +196,13 @@ public class EConsultController extends PageSupport {
 
     /** Prepares the page that names the patient and gives the window what it must note for ONE ID. */
     private String showPage(HttpServletRequest request, HttpServletResponse response,
-            String status, int patientNo, String resultName) {
+            EConsultForm form, String status, int patientNo, String resultName) {
         response.setHeader("X-Frame-Options", "DENY");
         Demographic patient = demographicDao.getDemographicById(patientNo);
         request.setAttribute("econsultPatientName", patient == null ? "" : patient.getFormattedName());
         request.setAttribute("econsultDemographicNo", patientNo);
-        request.setAttribute("econsultEncounterId", encounterId);
-        request.setAttribute("econsultServiceRequestId", serviceRequestId);
+        request.setAttribute("econsultEncounterId", form.getEncounterId());
+        request.setAttribute("econsultServiceRequestId", form.getServiceRequestId());
         request.setAttribute("econsultResumeLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("econsultResumeStatus", status);
         return resultName;

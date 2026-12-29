@@ -32,13 +32,14 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
     private RxSearchAllergyController action;
+    private final RxSearchAllergyForm form = new RxSearchAllergyForm();
 
     @BeforeEach
     void prepareSearch() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_allergy"), eq("r"), isNull())).thenReturn(true);
         action = newController(RxSearchAllergyController.class);
-        action.setSearchString("Synthetic");
-        action.setType1(true);
+        form.setSearchString("Synthetic");
+        form.setType1(true);
     }
 
     @ParameterizedTest
@@ -49,7 +50,7 @@ class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
         }
         try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                 when(client.execute(anyString(), any())).thenThrow(new IOException("Service unavailable")))) {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("success");
             assertThat(clients.constructed()).hasSize(1);
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(mockRequest.getAttribute("allergySearchUnavailable")).isEqualTo(Boolean.TRUE);
@@ -62,7 +63,7 @@ class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
     void shouldReportUnavailableSearchWhenServerReturnsGenericZeroFault(String reason) throws Exception {
         try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                 when(client.execute(anyString(), any())).thenThrow(new XmlRpcFaultException(0, reason)))) {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("success");
             assertThat(clients.constructed()).hasSize(1);
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(mockRequest.getAttribute("allergySearchUnavailable")).isEqualTo(Boolean.TRUE);
@@ -86,7 +87,7 @@ class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
                     case "mixedPlaceholder" -> new Vector<>(List.of(placeholder, placeholder));
                     default -> new Hashtable<>();
                 }))) {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("success");
             assertThat(clients.constructed()).hasSize(1);
             assertThat(mockResponse.getStatus()).isEqualTo(503);
             assertThat(mockRequest.getAttribute("allergySearchUnavailable")).isEqualTo(Boolean.TRUE);
@@ -103,7 +104,7 @@ class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
                     case "placeholder" -> new Vector<>(List.of(new Hashtable<>(Map.of("id", 0, "name", "None found"))));
                     default -> throw new XmlRpcFaultException(0, answer);
                 }))) {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("success");
             assertThat(clients.constructed()).hasSize(1);
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat(mockRequest.getAttribute("allergySearchUnavailable")).isNull();
@@ -113,12 +114,12 @@ class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldKeepGenericMatchesWithoutRequestingBrandClasses() throws Exception {
-        action.setType1(false);
-        action.setType2(true);
+        form.setType1(false);
+        form.setType2(true);
         var generic = new Hashtable<>(Map.of("id", 8, "category", 11, "name", "Synthetic generic"));
         try (var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                 when(client.execute(anyString(), any())).thenReturn(new Vector<>(List.of(generic))))) {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("success");
             assertThat(clients.constructed()).hasSize(1);
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat((Allergy[]) mockRequest.getAttribute("allergies"))
@@ -137,7 +138,7 @@ class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
              var clients = mockConstruction(SimpleXmlRpcClient.class, (client, context) ->
                      when(client.execute(anyString(), any())).thenReturn(new Vector<>(List.of(brand))))) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("success");
             assertThat(clients.constructed()).hasSize(1);
             assertThat((Allergy[]) mockRequest.getAttribute("allergies"))
                     .extracting(Allergy::getDrugrefId).containsExactly("9");
@@ -170,7 +171,7 @@ class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
                         default -> new Vector<>(List.of(drugClass));
                     };
                 }))) {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
+            assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("success");
             assertThat(clients.constructed()).hasSize(2);
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat(mockRequest.getAttribute("allergySearchUnavailable")).isNull();

@@ -73,6 +73,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     private MockHttpServletResponse response;
     private MockedStatic<LoggedInInfo> loggedIn;
     private EctDefineNewMeasurementGroupController action;
+    private final EctDefineNewMeasurementGroupForm form = new EctDefineNewMeasurementGroupForm();
     private final PageMessages messages = PageRequests.messageKeys();
 
     @BeforeEach
@@ -87,8 +88,8 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
 
         action = new EctDefineNewMeasurementGroupController(security, creation);
-        action.setGroupName(GROUP);
-        action.setStyleSheet("4");
+        form.setGroupName(GROUP);
+        form.setStyleSheet("4");
     }
 
     @AfterEach
@@ -101,7 +102,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldRefuseTheRequestBeforeAnyCheck_whenNotPosted(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo(EctDefineNewMeasurementGroupController.NONE);
+        assertThat(action.execute(request, response, form, messages)).isEqualTo(EctDefineNewMeasurementGroupController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(creation, security);
@@ -109,7 +110,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
 
     @Test
     void shouldContinueToTypeSelectionWithoutWriting_whenTheNameIsNew() throws Exception {
-        assertThat(action.execute(request, response, messages)).isEqualTo("continue");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("continue");
 
         verify(creation).groupExists(GROUP);
         verify(creation, never()).create(anyString(), anyInt(), any());
@@ -121,9 +122,9 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     @NullAndEmptySource
     @ValueSource(strings = {"abc"})
     void shouldCarryNoStyleSheet_whenNoneOrAnUnknownValueIsChosen(String styleSheet) throws Exception {
-        action.setStyleSheet(styleSheet);
+        form.setStyleSheet(styleSheet);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("continue");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("continue");
         assertThat(request.getAttribute("styleSheet")).isEqualTo(0);
     }
 
@@ -131,7 +132,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldReportTheDuplicate_whenTheNameIsAlreadyDefined() throws Exception {
         when(creation.groupExists(GROUP)).thenReturn(true);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("error");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("error");
         assertThat(messages.errors()).isEqualTo(List.of("error.encounter.addNewMeasurementGroup.duplicateGroupName:" + GROUP));
         assertThat(request.getSession().getAttribute("groupName")).isNull();
         verify(creation, never()).create(anyString(), anyInt(), any());
@@ -141,9 +142,9 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "Tab\tname", "Vitals-BP", "<b>x</b>"})
     void shouldReportAnInvalidName_beforeLookingItUp(String name) throws Exception {
-        action.setGroupName(name);
+        form.setGroupName(name);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("error");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("error");
         assertThat(messages.errors()).singleElement().asString().startsWith("errors.invalid:");
         verifyNoInteractions(creation);
         assertThat(request.getSession().getAttribute("groupName")).isNull();
@@ -154,9 +155,9 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     @NullAndEmptySource
     @ValueSource(strings = {"<b>x</b>"})
     void shouldPutTheSubmittedNameAsTyped_inTheErrorMessage(String name) throws Exception {
-        action.setGroupName(name);
+        form.setGroupName(name);
 
-        action.execute(request, response, messages);
+        action.execute(request, response, form, messages);
 
         assertThat(messages.errors()).containsExactly("errors.invalid:" + (name == null ? "" : name));
     }
@@ -165,7 +166,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldDenyTheRequest_withoutEitherAdministratorPrivilege() {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response, messages)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response, form, messages)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.measurements)");
         verifyNoInteractions(creation);
     }

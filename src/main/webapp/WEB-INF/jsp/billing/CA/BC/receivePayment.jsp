@@ -25,7 +25,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
 --%>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentController" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentForm" %>
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <%@taglib uri="jakarta.tags.core" prefix="c" %>
 
@@ -60,16 +60,16 @@
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
 </head>
 <body>
-<c:if test="${receivePaymentActionForm.paymentReceived}">
+<c:if test="${receivePaymentForm.paymentReceived}">
     <fieldset>
         <legend><fmt:message key="oscar.billing.CA.BC.received"/></legend>
         <div class="msgDisplay">
             <%
-                ReceivePaymentController frm = (ReceivePaymentController) request.getAttribute("receivePaymentActionForm");
+                ReceivePaymentForm frm = (ReceivePaymentForm) request.getAttribute("receivePaymentForm");
             %> <%=java.text.NumberFormat.getCurrencyInstance().format(new Double(frm.getAmountReceived()))%>
             <fmt:message key="oscar.billing.CA.BC.credit"/> &nbsp; <fmt:message key="oscar.billing.CA.BC.invoice"/> 
-            ${carlos:forHtmlContent(receivePaymentActionForm.billNo)} &nbsp; <fmt:message key="oscar.billing.CA.BC.lineNo"/> 
-            ${carlos:forHtmlContent(receivePaymentActionForm.billingmasterNo)}</div>
+            ${carlos:forHtmlContent(receivePaymentForm.billNo)} &nbsp; <fmt:message key="oscar.billing.CA.BC.lineNo"/> 
+            ${carlos:forHtmlContent(receivePaymentForm.billingmasterNo)}</div>
         <div align="center">
             <button
                     onclick="opener.window.location.reload();self.close();return false;">Close
@@ -77,14 +77,14 @@
         </div>
     </fieldset>
 </c:if>
-<c:if test="${not receivePaymentActionForm.paymentReceived}">
+<c:if test="${not receivePaymentForm.paymentReceived}">
     <form action="${pageContext.request.contextPath}/billing/CA/BC/receivePaymentAction" method="post">
         <input type="hidden" name="carlosFormSubmission"
                value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
         <input type="hidden" name="billingmasterNo" id="billingmasterNo"
-               value="<carlos:encode value='${receivePaymentActionForm.billingmasterNo}' context="htmlAttribute"/>"/>
+               value="<carlos:encode value='${receivePaymentForm.billingmasterNo}' context="htmlAttribute"/>"/>
         <input type="hidden" name="billNo" id="billNo"
-               value="<carlos:encode value='${receivePaymentActionForm.billNo}' context="htmlAttribute"/>"/>
+               value="<carlos:encode value='${receivePaymentForm.billNo}' context="htmlAttribute"/>"/>
 
         <fieldset>
             <legend><fmt:message key="oscar.billing.CA.BC.title"/></legend>
@@ -93,9 +93,9 @@
             </c:forEach>
             <div class="msgDisplay">
                 <p><fmt:message key="oscar.billing.CA.BC.invoice"/> 
-                    ${carlos:forHtmlContent(receivePaymentActionForm.billNo)}</p>
+                    ${carlos:forHtmlContent(receivePaymentForm.billNo)}</p>
                 <p><fmt:message key="oscar.billing.CA.BC.lineNo"/> 
-                    ${carlos:forHtmlContent(receivePaymentActionForm.billingmasterNo)}</p>
+                    ${carlos:forHtmlContent(receivePaymentForm.billingmasterNo)}</p>
             </div>
             <p><label> <fmt:message key="oscar.billing.CA.BC.amount"/>
                 <input type="text" maxlength="7" name="amountReceived" /><!--&nbsp;<input type="checkbox" name="isRefund" value="true"/>-->
@@ -103,7 +103,7 @@
             <p>
                 <label> <fmt:message key="oscar.billing.CA.BC.method"/>
                     <select name="paymentMethod" id="paymentMethod">
-                        <c:forEach var="method" items="${receivePaymentActionForm.paymentMethodList}">
+                        <c:forEach var="method" items="${paymentMethodList}">
                             <option value="<carlos:encode value='${method.id}' context="htmlAttribute"/>"><carlos:encode value="${method.paymentType}"/></option>
                         </c:forEach>
                     </select>

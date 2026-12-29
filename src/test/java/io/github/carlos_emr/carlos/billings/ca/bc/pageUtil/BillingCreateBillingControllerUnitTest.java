@@ -91,6 +91,8 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private BillingmasterDAO billingmasterDao;
+    /** The form of the controller that was made last. */
+    private CreateBillingForm form;
 
 
     @BeforeEach
@@ -108,10 +110,10 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         items.add(new BillingBillingManager().new BillingItem("00100", "1"));
         List<String> errors = new ArrayList<>();
         Method validate = BillingCreateBillingController.class
-                .getDeclaredMethod("validateServiceCodeTimes", PageMessages.class, ArrayList.class, List.class);
+                .getDeclaredMethod("validateServiceCodeTimes", CreateBillingForm.class, PageMessages.class, ArrayList.class, List.class);
         validate.setAccessible(true);
 
-        assertThatCode(() -> validate.invoke(action, PageRequests.messages(), items, errors)).doesNotThrowAnyException();
+        assertThatCode(() -> validate.invoke(action, new CreateBillingForm(), PageRequests.messages(), items, errors)).doesNotThrowAnyException();
         assertThat(errors).isEmpty();
     }
 
@@ -166,7 +168,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         // A well-formed key whose bill was dropped for newer ones (or never opened).
         request.setParameter(BcBillStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
 
-        assertThat(newController(BillingCreateBillingController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingCreateBillingController.class).execute(request, response, new CreateBillingForm(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
@@ -214,7 +216,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("WCBid", wcbId);
         }
 
-        assertThat(continueBill("WCB").execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(continueBill("WCB").execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
@@ -234,12 +236,12 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         mistyped.setGstFlag(false);
         when(SpringUtils.getBean(BillingServiceDao.class).findByServiceCode("FAKE1")).thenReturn(List.of(mistyped));
         BillingCreateBillingController action = continueBill("MSP");
-        action.setXml_other1("FAKE1");
-        action.setXml_other1_unit("1");
-        action.setXml_provider("999998");
-        action.setXml_appointment_date("2026-12-01");
+        form.setXml_other1("FAKE1");
+        form.setXml_other1_unit("1");
+        form.setXml_provider("999998");
+        form.setXml_appointment_date("2026-12-01");
 
-        assertThat(action.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
         BillingSessionBean staged = BcBillStaging.resume(request);
@@ -255,7 +257,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotAskForAWcbForm_whenTheBillIsNotAWcbBill(String billType) throws Exception {
         openBillForPatient(patient("9000000001", ""));
 
-        assertThat(continueBill(billType).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(continueBill(billType).execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(response.getRedirectedUrl()).isNull();
     }
@@ -268,7 +270,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
             throws Exception {
         openBillForPatient(patient(hin, version));
 
-        assertThat(continueBill("MSP").execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(continueBill("MSP").execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(BcBillStaging.resume(request).getPatientPHN()).isEqualTo(billed);
     }
@@ -309,8 +311,9 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     private BillingCreateBillingController continueBill(String billType) {
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         BillingCreateBillingController action = newController(BillingCreateBillingController.class);
-        action.setXml_billtype(billType);
-        action.setXml_encounter("O");
+        form = new CreateBillingForm();
+        form.setXml_billtype(billType);
+        form.setXml_encounter("O");
         return action;
     }
 
@@ -342,13 +345,14 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRecordTheBillingFormTheWindowShows_whenContinuing() {
         BillingCreateBillingController action = newController(BillingCreateBillingController.class);
+        CreateBillingForm actionForm = new CreateBillingForm();
         BillingSessionBean bill = new BillingSessionBean();
         bill.setBillForm("GP");
         BillingFormData forms = mock(BillingFormData.class);
         when(forms.serviceExists("SPEC")).thenReturn(true);
-        action.setBillForm("SPEC");
+        actionForm.setBillForm("SPEC");
 
-        action.keepChosenBillForm(bill, forms);
+        action.keepChosenBillForm(actionForm, bill, forms);
 
         assertThat(bill.getBillForm()).isEqualTo("SPEC");
     }
@@ -358,12 +362,13 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"UNKNOWN", "GP' OR '1'='1", "AAAAAAAAAAAAAAAAAAAAAAAAA"})
     void shouldKeepTheBillsForm_whenThePostedFormIsNotAKnownForm(String posted) {
         BillingCreateBillingController action = newController(BillingCreateBillingController.class);
+        CreateBillingForm actionForm = new CreateBillingForm();
         BillingSessionBean bill = new BillingSessionBean();
         bill.setBillForm("GP");
         BillingFormData forms = mock(BillingFormData.class);
-        action.setBillForm(posted);
+        actionForm.setBillForm(posted);
 
-        action.keepChosenBillForm(bill, forms);
+        action.keepChosenBillForm(actionForm, bill, forms);
 
         assertThat(bill.getBillForm()).isEqualTo("GP");
         if (!"UNKNOWN".equals(posted)) {

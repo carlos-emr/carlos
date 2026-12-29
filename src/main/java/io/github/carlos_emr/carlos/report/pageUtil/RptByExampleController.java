@@ -46,7 +46,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleAccessDeniedException;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleScopeRefusedException;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
@@ -64,6 +63,7 @@ import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -97,7 +97,7 @@ public class RptByExampleController extends PageSupport {
     @RequestMapping(path = "/oscarReport/RptByExample", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExample.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RptByExampleForm form)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
@@ -116,8 +116,8 @@ public class RptByExampleController extends PageSupport {
         Collection favorites = hd.getFavoriteCollection(providerNo);
         request.setAttribute("favorites", favorites);
 
-        sql = sql == null ? "" : sql;
-        request.setAttribute("submittedSql", sql);
+        form.setSql(form.getSql() == null ? "" : form.getSql());
+        request.setAttribute("submittedSql", form.getSql());
 
         Properties properties = CarlosProperties.getInstance();
         if (!"POST".equals(request.getMethod())) {
@@ -130,15 +130,15 @@ public class RptByExampleController extends PageSupport {
 
         if (!isEnabled(properties)) {
             request.setAttribute("queryDisabled", true);
-            RptByExampleData.audit(providerNo, sql, 0, 0, RptByExampleData.OUTCOME_DISABLED);
-            RptByExampleData.auditRow(loggedInInfo, sql, 0, 0, RptByExampleData.OUTCOME_DISABLED);
+            RptByExampleData.audit(providerNo, form.getSql(), 0, 0, RptByExampleData.OUTCOME_DISABLED);
+            RptByExampleData.auditRow(loggedInInfo, form.getSql(), 0, 0, RptByExampleData.OUTCOME_DISABLED);
             return SUCCESS;
         }
 
-        if (sql.isBlank()) {
+        if (form.getSql().isBlank()) {
             request.setAttribute("queryValidationError", true);
-            RptByExampleData.audit(providerNo, sql, 0, 0, RptByExampleData.OUTCOME_REJECTED);
-            RptByExampleData.auditRow(loggedInInfo, sql, 0, 0, RptByExampleData.OUTCOME_REJECTED);
+            RptByExampleData.audit(providerNo, form.getSql(), 0, 0, RptByExampleData.OUTCOME_REJECTED);
+            RptByExampleData.auditRow(loggedInInfo, form.getSql(), 0, 0, RptByExampleData.OUTCOME_REJECTED);
             return SUCCESS;
         }
 
@@ -146,7 +146,7 @@ public class RptByExampleController extends PageSupport {
         String outcome = RptByExampleData.OUTCOME_FAILED;
         RptByExampleData.QueryResult result = null;
         try {
-            QueryRun run = runQuery(request, loggedInInfo, providerNo, properties);
+            QueryRun run = runQuery(request, form, loggedInInfo, providerNo, properties);
             outcome = run.outcome();
             result = run.result();
             if (result != null) {
@@ -159,11 +159,11 @@ public class RptByExampleController extends PageSupport {
                 request.setAttribute("resultPatientRestricted", result.patientRestricted());
                 request.setAttribute("resultRowsWithheld", result.withheldRows());
                 try {
-                    write2Database(sql, providerNo);
+                    write2Database(form.getSql(), providerNo);
                 } catch (RuntimeException _) {
                     request.setAttribute("queryHistoryError", true);
                     outcome = RptByExampleData.OUTCOME_HISTORY_FAILED;
-                    RptByExampleData.audit(providerNo, sql, result.durationMillis(), result.rowCount(), outcome);
+                    RptByExampleData.audit(providerNo, form.getSql(), result.durationMillis(), result.rowCount(), outcome);
                 }
             }
         } finally {
@@ -171,9 +171,9 @@ public class RptByExampleController extends PageSupport {
             // (history_failed replaces success rather than following it). A run that produced no
             // result showed no rows; its duration is measured here, around the same call.
             if (result != null) {
-                RptByExampleData.auditRow(loggedInInfo, sql, result.durationMillis(), result.rowCount(), outcome);
+                RptByExampleData.auditRow(loggedInInfo, form.getSql(), result.durationMillis(), result.rowCount(), outcome);
             } else {
-                RptByExampleData.auditRow(loggedInInfo, sql, (System.nanoTime() - startedAt) / 1_000_000L, 0, outcome);
+                RptByExampleData.auditRow(loggedInInfo, form.getSql(), (System.nanoTime() - startedAt) / 1_000_000L, 0, outcome);
             }
         }
 
@@ -190,11 +190,11 @@ public class RptByExampleController extends PageSupport {
      * and returns the outcome without a result; {@link RptByExampleData} has already logged it.
      */
     private QueryRun runQuery(HttpServletRequest request,
-            LoggedInInfo loggedInInfo, String providerNo, Properties properties) {
+            RptByExampleForm form, LoggedInInfo loggedInInfo, String providerNo, Properties properties) {
         try {
             RptByExampleData reportData = new RptByExampleData();
             reportData.setLoggedInInfo(loggedInInfo);
-            RptByExampleData.QueryResult result = reportData.execute(sql, properties, providerNo);
+            RptByExampleData.QueryResult result = reportData.execute(form.getSql(), properties, providerNo);
             return new QueryRun(RptByExampleData.OUTCOME_SUCCESS, Objects.requireNonNull(result));
         } catch (QueryByExampleValidationException _) {
             request.setAttribute("queryValidationError", true);
@@ -246,17 +246,5 @@ public class RptByExampleController extends PageSupport {
 
 
         }
-    }
-
-
-    @FormField
-    private String sql;
-
-    public String getSql() {
-        return sql;
-    }
-
-    public void setSql(String sql) {
-        this.sql = sql;
     }
 }

@@ -37,7 +37,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -47,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.owasp.encoder.Encode;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -64,7 +64,7 @@ public class EctConEditInstitutionsController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp")
     @Outcome(name = "delete", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditInstitutions.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConEditInstitutionsForm form)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -72,9 +72,9 @@ public class EctConEditInstitutionsController extends PageSupport {
             throw new SecurityException("missing required sec object (_admin.consult)");
         }
 
-        String id = this.getId();
-        String delete = this.getDelete();
-        String institutions[] = this.getInstitutions();
+        String id = form.getId();
+        String delete = form.getDelete();
+        String institutions[] = form.getInstitutions();
 
         if ((!delete.isEmpty() || request.getParameter("delete") != null) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -135,43 +135,4 @@ public class EctConEditInstitutionsController extends PageSupport {
         request.setAttribute("upd", Integer.valueOf(updater));
         return SUCCESS;
     }
-
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public String getDelete() {
-        MiscUtils.getLogger().debug("getter delete");
-        if (delete == null)
-            delete = new String();
-        return delete;
-    }
-
-    public void setDelete(String str) {
-        MiscUtils.getLogger().debug("setter delete");
-        delete = str;
-    }
-
-    public String[] getInstitutions() {
-        MiscUtils.getLogger().debug("getter institutions");
-        if (institutions == null)
-            institutions = new String[0];
-        return institutions;
-    }
-
-    public void setInstitutions(String str[]) {
-        MiscUtils.getLogger().debug("setter institutions");
-        institutions = str;
-    }
-
-    @FormField
-    String id;
-    @FormField
-    String delete;
-    @FormField
-    String institutions[];
 }

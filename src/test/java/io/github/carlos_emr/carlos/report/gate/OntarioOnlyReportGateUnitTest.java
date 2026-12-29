@@ -26,7 +26,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.ObecController;
+import io.github.carlos_emr.carlos.report.pageUtil.ObecForm;
 import io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController;
+import io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingForm;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -118,7 +120,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenRptFluBillingRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = newController(RptFluBillingController.class).execute(request, response);
+        String result = newController(RptFluBillingController.class).execute(request, response, new RptFluBillingForm());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -129,7 +131,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenObecRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = newController(ObecController.class).execute(request, response, PageRequests.messages());
+        String result = newController(ObecController.class).execute(request, response, new ObecForm(), PageRequests.noProblems(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

@@ -23,7 +23,7 @@
 package io.github.carlos_emr.carlos.app.security;
 
 import io.github.carlos_emr.carlos.app.mvc.PageControllers;
-import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -54,7 +54,7 @@ class UploadActionBindingSecurityUnitTest {
             String setter = method.getName();
             String field = Character.toLowerCase(setter.charAt(3)) + setter.substring(4);
 
-            assertThat(FormShape.of(type).names()).as("%s#%s", binding.className(), setter)
+            assertThat(FormFields.of(type)).as("%s#%s", binding.className(), setter)
                     .doesNotContainKeys(field, setter.substring(3));
         }
     }
@@ -63,7 +63,7 @@ class UploadActionBindingSecurityUnitTest {
     @DisplayName("should never accept a file as the value of a field")
     void shouldFillNoFile_fromAnyRequest() {
         assertThat(PageControllers.all()).hasSizeGreaterThan(900).allSatisfy(type ->
-                assertThat(FormShape.of(type).names().values()).as(type.getName())
+                assertThat(FormFields.of(type).values()).as(type.getName())
                         .doesNotContain(File.class, Path.class, UploadedFile.class));
     }
 

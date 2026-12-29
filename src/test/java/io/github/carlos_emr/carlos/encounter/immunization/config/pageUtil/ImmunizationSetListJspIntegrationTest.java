@@ -14,7 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.commn.dao.ConfigImmunizationDao;
 import io.github.carlos_emr.carlos.commn.model.ConfigImmunization;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -137,10 +137,11 @@ class ImmunizationSetListJspIntegrationTest {
     private static String submit(String name, String value, MockHttpServletRequest request,
             MockHttpServletResponse response) throws Exception {
         EctImmInitConfigDeleteImmuSetController action = newController(EctImmInitConfigDeleteImmuSetController.class);
+        EctImmInitConfigDeleteImmuSetForm form = new EctImmInitConfigDeleteImmuSetForm();
         request.setParameter("chkSetId", "41");
         request.setParameter(name, value);
-        assertThat(FormBinder.bind(action, request, Locale.CANADA)).isEmpty();
-        return action.execute(request, response);
+        assertThat(FormFields.fill(form, request, Locale.CANADA)).isEmpty();
+        return action.execute(request, response, form);
     }
 
     private Element onlySubmitButton(String language, int stat) throws Exception {

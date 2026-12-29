@@ -135,7 +135,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
         FaxController action = newController(FaxController.class);
-        assertThat(action.prepareFax(request, response)).isEqualTo(FaxController.NONE);
+        assertThat(action.prepareFax(request, response, new FaxForm())).isEqualTo(FaxController.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verifyNoInteractions(documentAttachmentManager);
     }
@@ -278,12 +278,12 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
         // Direct-response contract: streaming methods must resolve to NONE, never a named
         // result, whose page would be written into the binary download.
-        assertThat(newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FaxController.class).execute(request, response, new FaxForm(), new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         // Fresh response per dispatch: the first sendError commits the mock response.
         MockHttpServletResponse secondResponse = new MockHttpServletResponse();
         request.setParameter("method", "getPageCount");
-        assertThat(newController(FaxController.class).execute(request, secondResponse, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FaxController.class).execute(request, secondResponse, new FaxForm(), new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
     }
 
     @Test
@@ -652,13 +652,14 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
 
         FaxController action = newController(FaxController.class);
-        action.setTransactionType("EFORM");
-        action.setTransactionId(7);
-        action.setDemographicNo(42);
-        action.setRecipientFaxNumber("6045550101");
-        action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
+        FaxForm actionForm = new FaxForm();
+        actionForm.setTransactionType("EFORM");
+        actionForm.setTransactionId(7);
+        actionForm.setDemographicNo(42);
+        actionForm.setRecipientFaxNumber("6045550101");
+        actionForm.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
-        String result = action.queue(request, response, new ExtendedModelMap(), PageRequests.messages());
+        String result = action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);

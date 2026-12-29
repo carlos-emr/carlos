@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
@@ -50,6 +49,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -72,8 +73,13 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
     @Outcome(name = "input",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RptInitializePatientsInAbnormalRangeCDMReportForm form, BindingResult problems,
+            PageMessages messages)
             throws ServletException, IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -86,13 +92,13 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
 
 
         RptMeasurementsData mData = new RptMeasurementsData();
-        String[] patientSeenCheckbox = this.getPatientSeenCheckbox();
-        String startDateA = this.getStartDateA();
-        String endDateA = this.getEndDateA();
+        String[] patientSeenCheckbox = form.getPatientSeenCheckbox();
+        String startDateA = form.getStartDateA();
+        String endDateA = form.getEndDateA();
 
         ArrayList<String> reportMsg = new ArrayList<String>();
 
-        if (!validateForm(request, messages)) {
+        if (!validateForm(request, form, messages)) {
             MiscUtils.getLogger().debug("the form is invalid");
             return INPUT;
         }
@@ -105,7 +111,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
             reportMsg.add("");
         }
 
-        getInAbnormalRangePercentage(request, messages, reportMsg);
+        getInAbnormalRangePercentage(request, form, messages, reportMsg);
         String title = messages.text("oscarReport.CDMReport.msgPercentageOfPatientInAbnormalRange");
         request.setAttribute("title", title);
         request.setAttribute("messages", reportMsg);
@@ -118,14 +124,15 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
      *
      * @return boolean
      ******************************************************************************************/
-    private boolean validateForm(HttpServletRequest request, PageMessages messages) {
+    private boolean validateForm(HttpServletRequest request, RptInitializePatientsInAbnormalRangeCDMReportForm form,
+            PageMessages messages) {
         EctValidation ectValidation = new EctValidation();
 
-        String[] startDateC = this.getStartDateC();
-        String[] endDateC = this.getEndDateC();
-        String[] upperBound = this.getUpperBound();
-        String[] lowerBound = this.getLowerBound();
-        String[] abnormalCheckbox = this.getAbnormalCheckbox();
+        String[] startDateC = form.getStartDateC();
+        String[] endDateC = form.getEndDateC();
+        String[] upperBound = form.getUpperBound();
+        String[] lowerBound = form.getLowerBound();
+        String[] abnormalCheckbox = form.getAbnormalCheckbox();
         boolean valid = true;
         // The hidden type/instruction fields are echoes of the session definitions; anything else
         // is a tampered request and its row is skipped, here and in the report loop.
@@ -145,7 +152,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                 String endDate = endDateC[ctr];
                 String upper = upperBound[ctr];
                 String lower = lowerBound[ctr];
-                String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+                String measurementType = selection.acceptedMeasurementType(ctr, MappedFormValues.get(request,
                         "measurementTypeC" + ctr));
                 if (measurementType == null) {
                     continue;
@@ -175,7 +182,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                 }
                 for (int j = 0; j < iNumMInstrc; j++) {
 
-                    String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue(request,
+                    String mInstrc = selection.acceptedMeasuringInstruction(ctr, MappedFormValues.get(request,
                             "mInstrcsCheckboxC" + ctr + j));
                     if (mInstrc != null) {
                         List<Validations> vs = ectValidation.getValidationType(measurementType, mInstrc);
@@ -234,12 +241,13 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
      * @return ArrayList which contain the result in String format
      */
     private ArrayList<String> getInAbnormalRangePercentage(HttpServletRequest request,
+            RptInitializePatientsInAbnormalRangeCDMReportForm form,
             PageMessages messages, ArrayList<String> metGLPercentageMsg) {
-        String[] startDateC = this.getStartDateC();
-        String[] endDateC = this.getEndDateC();
-        String[] upperBound = this.getUpperBound();
-        String[] lowerBound = this.getLowerBound();
-        String[] abnormalCheckbox = this.getAbnormalCheckbox();
+        String[] startDateC = form.getStartDateC();
+        String[] endDateC = form.getEndDateC();
+        String[] upperBound = form.getUpperBound();
+        String[] lowerBound = form.getLowerBound();
+        String[] abnormalCheckbox = form.getAbnormalCheckbox();
         RptCheckGuideline checkGuideline = new RptCheckGuideline();
         CdmReportSelectionValidator selection = CdmReportSelectionValidator.fromSession(request);
 
@@ -261,7 +269,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                     String upper = upperBound[ctr];
                     String lower = lowerBound[ctr];
                     // Only a type the server rendered for this row may drive the patient-wide queries.
-                    String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+                    String measurementType = selection.acceptedMeasurementType(ctr, MappedFormValues.get(request,
                             "measurementTypeC" + ctr));
                     if (measurementType == null) {
                         continue;
@@ -275,7 +283,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                         metGLPercentage = 0;
                         nbMetGL = 0;
 
-                        String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue(request,
+                        String mInstrc = selection.acceptedMeasuringInstruction(ctr, MappedFormValues.get(request,
                                 "mInstrcsCheckboxC" + ctr + j));
                         if (mInstrc != null) {
                             List<Object[]> os = measurementDao.findLastEntered(ConversionUtils.fromDateString(startDate),
@@ -425,113 +433,4 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
         }
         return metGLPercentageMsg;
     }
-
-    private final Map values = new HashMap();
-
-    public void setValue(String key, Object value) {
-        values.put(key, value);
-    }
-
-    /**
-     * Returns a {@code value(key)} form field. Struts 7 never binds these names through
-     * {@link #setValue}, so the posted request parameter is the source; see
-     * {@link MappedFormValues}.
-     */
-    public Object getValue(HttpServletRequest request, String key) {
-        Object value = values.get(key);
-        return value != null ? value : MappedFormValues.get(request, key);
-    }
-
-    @FormField
-    private String[] patientSeenCheckbox;
-
-    public String[] getPatientSeenCheckbox() {
-        return patientSeenCheckbox;
-    }
-
-    public void setPatientSeenCheckbox(String[] patientSeenCheckbox) {
-        this.patientSeenCheckbox = patientSeenCheckbox;
-    }
-
-    @FormField
-    private String startDateA;
-
-    public String getStartDateA() {
-        return startDateA;
-    }
-
-    public void setStartDateA(String startDateA) {
-        this.startDateA = startDateA;
-    }
-
-    @FormField
-    private String endDateA;
-
-    public String getEndDateA() {
-        return endDateA;
-    }
-
-    public void setEndDateA(String endDateA) {
-        this.endDateA = endDateA;
-    }
-
-
-    /***************************************************************
-     *Getter and Setter for Percentage of Patient in Abnormal range
-     **************************************************************/
-    @FormField
-    private String[] abnormalCheckbox;
-
-    public String[] getAbnormalCheckbox() {
-        return abnormalCheckbox;
-    }
-
-    public void setAbnormalCheckbox(String[] abnormalCheckbox) {
-        this.abnormalCheckbox = abnormalCheckbox;
-    }
-
-    @FormField
-    private String[] startDateC;
-
-    public String[] getStartDateC() {
-        return startDateC;
-    }
-
-    public void setStartDateC(String[] startDateC) {
-        this.startDateC = startDateC;
-    }
-
-    @FormField
-    private String[] endDateC;
-
-    public String[] getEndDateC() {
-        return endDateC;
-    }
-
-    public void setEndDateC(String[] endDateC) {
-        this.endDateC = endDateC;
-    }
-
-    @FormField
-    private String[] upperBound;
-
-    public String[] getUpperBound() {
-        return upperBound;
-    }
-
-    public void setUpperBound(String[] upperBound) {
-        this.upperBound = upperBound;
-    }
-
-    @FormField
-    private String[] lowerBound;
-
-    public String[] getLowerBound() {
-        return lowerBound;
-    }
-
-    public void setLowerBound(String[] lowerBound) {
-        this.lowerBound = lowerBound;
-    }
-
 }

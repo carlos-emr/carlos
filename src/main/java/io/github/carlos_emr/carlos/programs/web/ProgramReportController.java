@@ -23,14 +23,16 @@ package io.github.carlos_emr.carlos.programs.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -57,15 +59,6 @@ public class ProgramReportController extends PageSupport {
 
     private final ProgramReferralManager referralManager;
 
-    @FormField
-    private String method;
-    @FormField
-    private String startDate;
-    @FormField
-    private String endDate;
-    @FormField
-    private Integer programId;
-
     public ProgramReportController(ProgramReferralManager referralManager) {
         this.referralManager = referralManager;
     }
@@ -73,12 +66,16 @@ public class ProgramReportController extends PageSupport {
     @RequestMapping(path = "/programs/ProgramReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "report", view = "/WEB-INF/jsp/programs/programReport.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProgramReportForm form, BindingResult problems, PageMessages messages) throws IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         LocalDate today = LocalDate.now();
-        LocalDate parsedStart = parseDateOrDefault(startDate, today.minusDays(DEFAULT_RANGE_DAYS));
-        LocalDate parsedEnd = parseDateOrDefault(endDate, today);
+        LocalDate parsedStart = parseDateOrDefault(form.getStartDate(), today.minusDays(DEFAULT_RANGE_DAYS));
+        LocalDate parsedEnd = parseDateOrDefault(form.getEndDate(), today);
         if (parsedEnd.isBefore(parsedStart)) {
             LocalDate swap = parsedStart;
             parsedStart = parsedEnd;
@@ -90,9 +87,9 @@ public class ProgramReportController extends PageSupport {
         Date endTs = Date.from(parsedEnd.atTime(LocalTime.MAX).atZone(zone).toInstant());
 
         List<ProgramReportRowDto> reportRows =
-                referralManager.buildReport(loggedInInfo, startTs, endTs, programId);
+                referralManager.buildReport(loggedInInfo, startTs, endTs, form.getProgramId());
 
-        String rawMethod = method != null ? method : request.getParameter("method");
+        String rawMethod = form.getMethod() != null ? form.getMethod() : request.getParameter("method");
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
         if ("exportcsv".equals(action)) {
             response.setCharacterEncoding("UTF-8");
@@ -108,7 +105,7 @@ public class ProgramReportController extends PageSupport {
 
         request.setAttribute("startDate", parsedStart.toString());
         request.setAttribute("endDate", parsedEnd.toString());
-        request.setAttribute("selectedProgramId", programId);
+        request.setAttribute("selectedProgramId", form.getProgramId());
         request.setAttribute("accessiblePrograms", referralManager.getAccessibleProgramsForReport(loggedInInfo));
         request.setAttribute("reportRows", reportRows);
         return "report";
@@ -124,21 +121,5 @@ public class ProgramReportController extends PageSupport {
         } catch (DateTimeParseException ex) {
             return fallback;
         }
-    }
-
-    public void setMethod(String method) {
-        this.method = method;
-    }
-
-    public void setStartDate(String startDate) {
-        this.startDate = startDate;
-    }
-
-    public void setEndDate(String endDate) {
-        this.endDate = endDate;
-    }
-
-    public void setProgramId(Integer programId) {
-        this.programId = programId;
     }
 }

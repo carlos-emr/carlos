@@ -39,13 +39,13 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -62,7 +62,8 @@ public class EctConAddDepartmentController extends PageSupport {
     @RequestMapping(path = "/encounter/AddDepartment", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditDepartments.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConAddDepartmentForm form,
+            Model model, PageMessages messages)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -76,195 +77,48 @@ public class EctConAddDepartmentController extends PageSupport {
             return NONE;
         }
 
-        int whichType = this.getWhichType();
+        int whichType = form.getWhichType();
         if (whichType != 1 && whichType != 2) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         boolean editing = whichType == 2;
         if (editing) request.setAttribute("upd", true);
-        Department Department = editing ? DepartmentDao.find(Integer.valueOf(getId())) : new Department();
+        Department Department = editing ? DepartmentDao.find(Integer.valueOf(form.getId())) : new Department();
         if (Department == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         // The lists show the name as the link to edit an entry, so one without a name cannot be opened again.
-        if (getName() == null || getName().isBlank()) {
+        if (form.getName() == null || form.getName().isBlank()) {
             messages.addErrorText(ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("encounter.oscarConsultationRequest.config.msgNameRequired"));
-            showForm(model);
+            showForm(form, model);
             return SUCCESS;
         }
-        populateFields(Department);
+        populateFields(form, Department);
         if (editing) DepartmentDao.merge(Department);
         else DepartmentDao.persist(Department);
 
-        this.resetForm();
+        form.resetForm();
         // An emptied form that still names this entry would store its empty boxes on the next Update.
         if (editing) return "edited";
 
         String added = "" + Department.getName();
         request.setAttribute("Added", added);
-        showForm(model);
+        showForm(form, model);
         return SUCCESS;
     }
 
     /** What the form of the page shows. */
-    private void showForm(Model model) {
-        model.addAttribute("name", getName());
-        model.addAttribute("id", getId());
-        model.addAttribute("annotation", getAnnotation());
+    private void showForm(EctConAddDepartmentForm form, Model model) {
+        model.addAttribute("name", form.getName());
+        model.addAttribute("id", form.getId());
+        model.addAttribute("annotation", form.getAnnotation());
     }
 
-    private void populateFields(Department Department) {
-        Department.setName(this.getName());
-        Department.setAnnotation(this.getAnnotation());
-    }
-
-    @FormField
-    private String id;
-    @FormField
-    private String name;
-    @FormField
-    private String address;
-    @FormField
-    private String city;
-    @FormField
-    private String province;
-    @FormField
-    private String country;
-    @FormField
-    private String postal;
-    @FormField
-    private String phone;
-    @FormField
-    private String fax;
-    @FormField
-    private String website;
-    @FormField
-    private String email;
-    @FormField
-    int whichType;
-    @FormField
-    private String annotation;
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getAddress() {
-        return address;
-    }
-
-    public void setAddress(String address) {
-        this.address = address;
-    }
-
-    public String getCity() {
-        return city;
-    }
-
-    public void setCity(String city) {
-        this.city = city;
-    }
-
-    public String getProvince() {
-        return province;
-    }
-
-    public void setProvince(String province) {
-        this.province = province;
-    }
-
-    public String getCountry() {
-        return country;
-    }
-
-    public void setCountry(String country) {
-        this.country = country;
-    }
-
-    public String getPostal() {
-        return postal;
-    }
-
-    public void setPostal(String postal) {
-        this.postal = postal;
-    }
-
-    public String getPhone() {
-        return phone;
-    }
-
-    public void setPhone(String phone) {
-        this.phone = phone;
-    }
-
-    public String getFax() {
-        return fax;
-    }
-
-    public void setFax(String fax) {
-        this.fax = fax;
-    }
-
-    public String getWebsite() {
-        return website;
-    }
-
-    public void setWebsite(String website) {
-        this.website = website;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-    public int getWhichType() {
-        return whichType;
-    }
-
-    public void setWhichType(int whichType) {
-        this.whichType = whichType;
-    }
-
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public String getAnnotation() {
-        return annotation;
-    }
-
-    public void setAnnotation(String annotation) {
-        this.annotation = annotation;
-    }
-
-    public void resetForm() {
-        name = null;
-
-        address = null;
-        phone = null;
-        fax = null;
-        website = null;
-        email = null;
-        city = null;
-        province = null;
-        country = null;
-        postal = null;
-
-        whichType = 0;
+    private void populateFields(EctConAddDepartmentForm form, Department Department) {
+        Department.setName(form.getName());
+        Department.setAnnotation(form.getAnnotation());
     }
 }

@@ -31,8 +31,6 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import java.io.IOException;
-import java.util.Calendar;
-import java.util.GregorianCalendar;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,14 +39,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 
-import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -63,7 +60,7 @@ public class RptViewAllQueryByExamplesController extends PageSupport {
 
     @RequestMapping(path = "/oscarReport/RptViewAllQueryByExamples", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptViewAllQueryByExamples.jsp")
-    public String execute(HttpServletRequest request, Model model)
+    public String execute(HttpServletRequest request, @ModelAttribute RptViewAllQueryByExamplesForm form, Model model)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
@@ -71,49 +68,11 @@ public class RptViewAllQueryByExamplesController extends PageSupport {
             throw new SecurityException("missing required sec object (_admin or _report)");
         }
 
-        RptByExampleQueryBeanHandler hd = new RptByExampleQueryBeanHandler(startDate, endDate);
+        RptByExampleQueryBeanHandler hd = new RptByExampleQueryBeanHandler(form.getStartDate(), form.getEndDate());
         request.setAttribute("allQueries", hd);
-        model.addAttribute("startDate", startDate);
-        model.addAttribute("endDate", endDate);
+        model.addAttribute("startDate", form.getStartDate());
+        model.addAttribute("endDate", form.getEndDate());
 
         return SUCCESS;
-    }
-
-    GregorianCalendar now = new GregorianCalendar();
-
-    int curYear = now.get(Calendar.YEAR);
-    int curMonth = (now.get(Calendar.MONTH) + 1);
-    int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-    @FormField
-    String sql;
-    DateUtils dateUtils = new DateUtils();
-    @FormField
-    String startDate = dateUtils.NextDay(curDay, curMonth, curYear - 1);
-    @FormField
-    String endDate = dateUtils.NextDay(curDay, curMonth, curYear);
-
-    public String getSql() {
-        return sql;
-    }
-
-    public void setSql(String sql) {
-        this.sql = sql;
-    }
-
-    public String getStartDate() {
-        return startDate;
-    }
-
-    public void setStartDate(String startDate) {
-        this.startDate = startDate;
-    }
-
-    public String getEndDate() {
-        return endDate;
-    }
-
-    public void setEndDate(String endDate) {
-        this.endDate = endDate;
     }
 }

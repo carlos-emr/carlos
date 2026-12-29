@@ -39,11 +39,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -59,29 +58,14 @@ public class EctImmImmunizationSetDisplayController extends PageSupport {
     @RequestMapping(path = "/encounter/immunization/config/ImmunizationSetDisplay",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/ImmunizationSetDisplay.jsp")
-    public String execute(HttpServletRequest request)
+    public String execute(HttpServletRequest request, @ModelAttribute EctImmImmunizationSetDisplayForm form)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
             throw new SecurityException("missing required sec object (_prevention)");
         }
 
-        request.setAttribute("setId", setId);
+        request.setAttribute("setId", form.getSetId());
         return SUCCESS;
     }
-
-    public String getSetId() {
-        MiscUtils.getLogger().debug("get setId ".concat(String.valueOf(String.valueOf(setId))));
-        if (setId == null)
-            setId = new String();
-        return setId;
-    }
-
-    public void setSetId(String str) {
-        MiscUtils.getLogger().debug("set setId".concat(String.valueOf(String.valueOf(setId))));
-        setId = str;
-    }
-
-    @FormField
-    String setId;
 }

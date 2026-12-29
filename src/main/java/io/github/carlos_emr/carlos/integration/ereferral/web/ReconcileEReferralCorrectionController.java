@@ -24,9 +24,9 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -74,17 +74,6 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
 
     private final ObjectProvider<EReferralWorkflowService> workflowService;
 
-    @FormField
-    private String serviceRequestId;
-    @FormField
-    private String correctionVersion;
-    @FormField
-    private String decision;
-    @FormField
-    private String correctionReceived;
-    @FormField
-    private String contentApplied;
-
     public ReconcileEReferralCorrectionController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
@@ -102,35 +91,8 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    public void setServiceRequestId(String serviceRequestId) {
-        this.serviceRequestId = serviceRequestId;
-    }
-
-    /** Digest of a correction saved in the earlier workflow, before separate pending content. */
-    public void setCorrectionVersion(String correctionVersion) {
-        this.correctionVersion = correctionVersion;
-    }
-
-    /** {@code accept} or {@code keep}. */
-    public void setDecision(String decision) {
-        this.decision = decision;
-    }
-
-    /** When the correction the clinician saw arrived, so that a newer one is not decided on unseen. */
-    public void setCorrectionReceived(String correctionReceived) {
-        this.correctionReceived = correctionReceived;
-    }
-
-    /**
-     * The time CARLOS keeps with the values the clinician saw as the present ones (the last update of the partner that
-     * was applied), so that a later update is not overwritten unseen. Blank for a referral that does not know it.
-     */
-    public void setContentApplied(String contentApplied) {
-        this.contentApplied = contentApplied;
-    }
-
     @RequestMapping(path = "/ereferral/reconcileCorrection", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ReconcileEReferralCorrectionForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
@@ -147,22 +109,22 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {
+        if (form.getServiceRequestId() == null || !form.getServiceRequestId().matches("^[A-Za-z0-9._-]{1,128}$")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        boolean legacy = decision == null && correctionReceived == null && contentApplied == null;
-        boolean accept = "accept".equals(decision);
-        LocalDateTime received = parseTime(correctionReceived);
-        boolean contentTimeKnown = contentApplied != null && !contentApplied.isBlank();
-        LocalDateTime contentTime = contentTimeKnown ? parseTime(contentApplied) : null;
-        if (!legacy && (correctionVersion != null || received == null || contentTimeKnown && contentTime == null
-                || !accept && !"keep".equals(decision))) {
+        boolean legacy = form.getDecision() == null && form.getCorrectionReceived() == null && form.getContentApplied() == null;
+        boolean accept = "accept".equals(form.getDecision());
+        LocalDateTime received = parseTime(form.getCorrectionReceived());
+        boolean contentTimeKnown = form.getContentApplied() != null && !form.getContentApplied().isBlank();
+        LocalDateTime contentTime = contentTimeKnown ? parseTime(form.getContentApplied()) : null;
+        if (!legacy && (form.getCorrectionVersion() != null || received == null || contentTimeKnown && contentTime == null
+                || !accept && !"keep".equals(form.getDecision()))) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(form.getServiceRequestId());
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
@@ -182,15 +144,15 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
         }
 
         if (legacy) {
-            if (!workflowService.getObject().reconcileCorrection(entity, loggedInInfo.getLoggedInProviderNo(), correctionVersion)) {
+            if (!workflowService.getObject().reconcileCorrection(entity, loggedInInfo.getLoggedInProviderNo(), form.getCorrectionVersion())) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
-            redirectToDetail(request, response, serviceRequestId);
+            redirectToDetail(request, response, form.getServiceRequestId());
             return NONE;
         }
         if (!messagingService.getObject().decideOnCorrection(
-                serviceRequestId, received, contentTime, accept, loggedInInfo.getLoggedInProviderNo())) {
+                form.getServiceRequestId(), received, contentTime, accept, loggedInInfo.getLoggedInProviderNo())) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -200,7 +162,7 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
                 accept ? "EREFERRAL_DATA_CORRECTION_ACCEPTED" : "EREFERRAL_DATA_CORRECTION_DECLINED", "RMS_SOURCE", null,
                 "SUCCESS", UUID.randomUUID().toString(), null);
 
-        redirectToDetail(request, response, serviceRequestId);
+        redirectToDetail(request, response, form.getServiceRequestId());
         return NONE;
     }
 

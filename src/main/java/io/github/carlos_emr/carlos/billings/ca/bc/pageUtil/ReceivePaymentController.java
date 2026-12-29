@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcPrivatePaymentService;
@@ -55,6 +54,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -68,9 +68,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class ReceivePaymentController
         extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
-
-    /** Request attribute under which receivePayment.jsp finds this action. */
-    static final String FORM_ATTRIBUTE = "receivePaymentActionForm";
 
     private static final Pattern DIGITS = Pattern.compile("\\d{1,9}");
     private static final Pattern AMOUNT = Pattern.compile("\\d{1,4}(\\.\\d{1,2})?");
@@ -110,7 +107,8 @@ public class ReceivePaymentController
     @RequestMapping(path = "/billing/CA/BC/receivePaymentAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ReceivePaymentForm form,
+            PageMessages messages) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -122,37 +120,36 @@ public class ReceivePaymentController
             return NONE;
         }
 
-        request.setAttribute(FORM_ATTRIBUTE, this);
         // paymentReceived is bindable from the request; a forged true would send an error
         // re-render into the confirmation branch, which formats the (possibly malformed) amount.
-        this.setPaymentReceived(false);
+        form.setPaymentReceived(false);
         // Check the form before validation. A confirmed payment remains confirmed
         // even when the posted fields or the available payment methods have changed.
         String token = request.getParameter(FormSubmissionGuard.PARAMETER);
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(), token,
-                FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, getBillNo() + ":" + getBillingmasterNo(),
+                FormSubmissionGuard.Scope.BILLING_BC_PAYMENT, form.getBillNo() + ":" + form.getBillingmasterNo(),
                 FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         return switch (attempt.verdict()) {
-            case ALREADY_SAVED -> confirm(attempt.result());
+            case ALREADY_SAVED -> confirm(form, attempt.result());
             case PROCEED -> {
                 try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-                    yield recordPayment(request, messages, claim, token);
+                    yield recordPayment(request, form, messages, claim, token);
                 }
             }
             default -> FormSubmissionGuard.refuse(request, response, attempt.verdict());
         };
     }
 
-    private String recordPayment(HttpServletRequest request, PageMessages messages,
+    private String recordPayment(HttpServletRequest request, ReceivePaymentForm form, PageMessages messages,
             FormSubmissionGuard.Claim claim, String token) {
         double amount = 0;
-        String problem = isWellFormed() ? null : "Enter an amount such as 25.00 and choose a payment method.";
+        String problem = isWellFormed(form) ? null : "Enter an amount such as 25.00 and choose a payment method.";
         if (problem == null) {
-            amount = Double.parseDouble(getAmountReceived());
-            if ("true".equals(getIsRefund())) {
+            amount = Double.parseDouble(form.getAmountReceived());
+            if ("true".equals(form.getIsRefund())) {
                 amount = -amount;
             }
-            problem = rejection(amount);
+            problem = rejection(form, amount);
         }
         if (problem != null) {
             return showProblem(request, messages, token, problem);
@@ -163,8 +160,8 @@ public class ReceivePaymentController
         double received = amount;
         BcPrivatePaymentService.Outcome outcome = new TransactionTemplate(transactionManager).execute(status -> {
             claim.storageStarted();
-            BcPrivatePaymentService.Outcome done = payments.receive(Integer.parseInt(getBillNo()),
-                    Integer.parseInt(getBillingmasterNo()), received, getPaymentMethod());
+            BcPrivatePaymentService.Outcome done = payments.receive(Integer.parseInt(form.getBillNo()),
+                    Integer.parseInt(form.getBillingmasterNo()), received, form.getPaymentMethod());
             if (done != BcPrivatePaymentService.Outcome.RECORDED) {
                 status.setRollbackOnly();
             }
@@ -181,27 +178,27 @@ public class ReceivePaymentController
         if (outcome != BcPrivatePaymentService.Outcome.RECORDED) {
             return showProblem(request, messages, token, LINE_NOT_FOUND);
         }
-        String receipt = received + ":" + getPaymentMethod();
+        String receipt = received + ":" + form.getPaymentMethod();
         claim.saved(receipt);
-        return confirm(receipt);
+        return confirm(form, receipt);
     }
 
     /** Shows the form again with the problem, for a submission that saved nothing. */
     private String showProblem(HttpServletRequest request, PageMessages messages, String token, String problem) {
         // The claim is closed with nothing saved, which releases this rendering for correction.
         request.setAttribute("formSubmissionToken", token);
-        setPaymentMethodList(ViewReceivePaymentController.manualPaymentTypes());
+        request.setAttribute("paymentMethodList", ViewReceivePaymentController.manualPaymentTypes());
         messages.addErrorText(problem);
         return SUCCESS;
     }
 
-    private String confirm(String receipt) {
+    private String confirm(ReceivePaymentForm form, String receipt) {
         // Only the server creates receipts, from a signed amount and numeric method.
         int separator = receipt.indexOf(':');
-        setAmountReceived(receipt.substring(0, separator));
-        setPaymentMethod(receipt.substring(separator + 1));
-        setIsRefund(getAmountReceived().startsWith("-") ? "true" : "false");
-        setPaymentReceived(true);
+        form.setAmountReceived(receipt.substring(0, separator));
+        form.setPaymentMethod(receipt.substring(separator + 1));
+        form.setIsRefund(form.getAmountReceived().startsWith("-") ? "true" : "false");
+        form.setPaymentReceived(true);
         return SUCCESS;
     }
 
@@ -214,22 +211,22 @@ public class ReceivePaymentController
      *
      * @return the message to show, or null when the payment may be recorded
      */
-    private String rejection(double amount) {
+    private String rejection(ReceivePaymentForm form, double amount) {
         if (amount == 0 || String.valueOf(amount).length() > AMOUNT_WIDTH) {
             return "Enter a payment between 0.01 and 9999.99 (a refund up to 999.99).";
         }
         boolean offered = ViewReceivePaymentController.manualPaymentTypes().stream()
-                .anyMatch(type -> type.getId().equals(getPaymentMethod()));
+                .anyMatch(type -> type.getId().equals(form.getPaymentMethod()));
         if (!offered) {
             return "Choose one of the listed payment methods.";
         }
-        List<Object[]> rows = billingDao.findByBillingMasterNo(Integer.valueOf(getBillingmasterNo()));
+        List<Object[]> rows = billingDao.findByBillingMasterNo(Integer.valueOf(form.getBillingmasterNo()));
         if (rows.isEmpty()) {
             return LINE_NOT_FOUND;
         }
         Billingmaster line = (Billingmaster) rows.get(0)[0];
         Billing bill = (Billing) rows.get(0)[1];
-        if (!String.valueOf(line.getBillingNo()).equals(getBillNo())) {
+        if (!String.valueOf(line.getBillingNo()).equals(form.getBillNo())) {
             return "That billing line does not belong to the invoice.";
         }
         if (!MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype())) {
@@ -242,104 +239,14 @@ public class ReceivePaymentController
         return null;
     }
 
-    private boolean isWellFormed() {
-        return matches(DIGITS, getBillingmasterNo())
-                && matches(DIGITS, getBillNo())
-                && matches(DIGITS, getPaymentMethod())
-                && matches(AMOUNT, getAmountReceived());
+    private boolean isWellFormed(ReceivePaymentForm form) {
+        return matches(DIGITS, form.getBillingmasterNo())
+                && matches(DIGITS, form.getBillNo())
+                && matches(DIGITS, form.getPaymentMethod())
+                && matches(AMOUNT, form.getAmountReceived());
     }
 
     private static boolean matches(Pattern pattern, String value) {
         return value != null && pattern.matcher(value).matches();
-    }
-
-    @FormField
-    private String amountReceived;
-    @FormField
-    private String payment;
-    @FormField
-    private String paymentMethod;
-    private List paymentMethodList;
-    @FormField
-    private String billingmasterNo;
-    @FormField
-    private String billNo;
-    @FormField
-    private boolean paymentReceived;
-    @FormField
-    private String isRefund;
-    @FormField
-    private String payeeProviderNo;
-
-    public String getAmountReceived() {
-        return amountReceived;
-    }
-
-    public void setAmountReceived(String amountReceived) {
-        this.amountReceived = amountReceived;
-    }
-
-    public String getPayment() {
-        return payment;
-    }
-
-    public void setPayment(String payment) {
-        this.payment = payment;
-    }
-
-    public String getPaymentMethod() {
-        return paymentMethod;
-    }
-
-    public void setPaymentMethod(String paymentMethod) {
-        this.paymentMethod = paymentMethod;
-    }
-
-    public List getPaymentMethodList() {
-        return paymentMethodList;
-    }
-
-    public void setPaymentMethodList(List paymentMethodList) {
-        this.paymentMethodList = paymentMethodList;
-    }
-
-    public String getBillingmasterNo() {
-        return billingmasterNo;
-    }
-
-    public void setBillingmasterNo(String billingmasterNo) {
-        this.billingmasterNo = billingmasterNo;
-    }
-
-    public String getBillNo() {
-        return billNo;
-    }
-
-    public void setBillNo(String billNo) {
-        this.billNo = billNo;
-    }
-
-    public boolean isPaymentReceived() {
-        return paymentReceived;
-    }
-
-    public void setPaymentReceived(boolean paymentReceived) {
-        this.paymentReceived = paymentReceived;
-    }
-
-    public String getIsRefund() {
-        return isRefund;
-    }
-
-    public void setIsRefund(String isRefund) {
-        this.isRefund = isRefund;
-    }
-
-    public String getPayeeProviderNo() {
-        return payeeProviderNo;
-    }
-
-    public void setPayeeProviderNo(String payeeProviderNo) {
-        this.payeeProviderNo = payeeProviderNo;
     }
 }

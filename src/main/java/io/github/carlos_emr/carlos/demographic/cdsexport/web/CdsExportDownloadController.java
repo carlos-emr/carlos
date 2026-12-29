@@ -23,12 +23,12 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportArtifactService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -42,8 +42,6 @@ public class CdsExportDownloadController extends PageSupport {
     private final transient CdsExportWebService web;
     private final transient CdsExportService exports;
     private final transient CdsExportArtifactService artifacts;
-    @FormField
-    private String runId, artifact;
 
     public CdsExportDownloadController(
             CdsExportWebService web,
@@ -57,7 +55,7 @@ public class CdsExportDownloadController extends PageSupport {
     }
 
     @RequestMapping(path = "/form/cdsExportDownload", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsExportDownloadForm form) throws Exception {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -66,8 +64,8 @@ public class CdsExportDownloadController extends PageSupport {
         try {
             var viewer = web.authorize(request, securityInfoManager);
             web.parameters(request, Set.of("runId", "artifact"), false);
-            var actor = exports.downloadActor(viewer, runId);
-            try (var download = artifacts.open(actor, runId, artifact)) {
+            var actor = exports.downloadActor(viewer, form.getRunId());
+            try (var download = artifacts.open(actor, form.getRunId(), form.getArtifact())) {
                 response.setStatus(200);
                 // A package larger than one AES-GCM message is a tar archive of CMS parts.
                 response.setContentType(
@@ -89,13 +87,5 @@ public class CdsExportDownloadController extends PageSupport {
             web.navigationFailure(request, response, failed);
         }
         return NONE;
-    }
-
-    public void setRunId(String value) {
-        runId = value;
-    }
-
-    public void setArtifact(String value) {
-        artifact = value;
     }
 }

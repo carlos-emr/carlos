@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -51,6 +50,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -72,8 +73,13 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
     @Outcome(name = "input",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RptInitializePatientsMetGuidelineCDMReportForm form, BindingResult problems,
+            PageMessages messages)
             throws ServletException, IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -85,13 +91,13 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
 
 
         RptMeasurementsData mData = new RptMeasurementsData();
-        String[] patientSeenCheckbox = this.getPatientSeenCheckbox();
-        String startDateA = this.getStartDateA();
-        String endDateA = this.getEndDateA();
+        String[] patientSeenCheckbox = form.getPatientSeenCheckbox();
+        String startDateA = form.getStartDateA();
+        String endDateA = form.getEndDateA();
 
         ArrayList reportMsg = new ArrayList();
 
-        if (!validate(request, messages)) {
+        if (!validate(request, form, messages)) {
             MiscUtils.getLogger().debug("the form is invalid");
             return INPUT;
         }
@@ -104,7 +110,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
             reportMsg.add("");
         }
 
-        getMetGuidelinePercentage(request, messages, reportMsg);
+        getMetGuidelinePercentage(request, form, messages, reportMsg);
         //getPatientsMetAllSelectedGuideline(db, frm, reportMsg, request);
 
         String title = messages.text("oscarReport.CDMReport.msgPercentageOfPatientWhoMetGuideline");
@@ -119,14 +125,15 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
      *
      * @return boolean
      ******************************************************************************************/
-    private boolean validate(HttpServletRequest request, PageMessages messages) {
+    private boolean validate(HttpServletRequest request, RptInitializePatientsMetGuidelineCDMReportForm form,
+            PageMessages messages) {
         EctValidation ectValidation = new EctValidation();
 
-        String[] startDateB = this.getStartDateB();
-        String[] endDateB = this.getEndDateB();
-        String[] idB = this.getIdB();
-        String[] guidelineB = this.getGuidelineB();
-        String[] guidelineCheckbox = this.getGuidelineCheckbox();
+        String[] startDateB = form.getStartDateB();
+        String[] endDateB = form.getEndDateB();
+        String[] idB = form.getIdB();
+        String[] guidelineB = form.getGuidelineB();
+        String[] guidelineCheckbox = form.getGuidelineCheckbox();
 
         boolean valid = true;
         // The hidden type/instruction fields are echoes of the session definitions; anything else
@@ -144,7 +151,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                 String startDate = startDateB[ctr];
                 String endDate = endDateB[ctr];
                 String guideline = guidelineB[ctr];
-                String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+                String measurementType = selection.acceptedMeasurementType(ctr, MappedFormValues.get(request,
                         "measurementType" + ctr));
                 if (measurementType == null) {
                     continue;
@@ -169,7 +176,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
 
                 for (int j = 0; j < iNumMInstrc; j++) {
 
-                    String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue(request,
+                    String mInstrc = selection.acceptedMeasuringInstruction(ctr, MappedFormValues.get(request,
                             "mInstrcsCheckbox" + ctr + j));
                     if (mInstrc != null) {
                         List<Validations> vs = ectValidation.getValidationType(measurementType, mInstrc);
@@ -241,13 +248,14 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
      *
      * @return ArrayList which contain the result in String format
      ******************************************************************************************/
-    private ArrayList getMetGuidelinePercentage(HttpServletRequest request, PageMessages messages,
+    private ArrayList getMetGuidelinePercentage(HttpServletRequest request, RptInitializePatientsMetGuidelineCDMReportForm form,
+            PageMessages messages,
             ArrayList metGLPercentageMsg) {
-        String[] startDateB = this.getStartDateB();
-        String[] endDateB = this.getEndDateB();
-        String[] idB = this.getIdB();
-        String[] guidelineB = this.getGuidelineB();
-        String[] guidelineCheckbox = this.getGuidelineCheckbox();
+        String[] startDateB = form.getStartDateB();
+        String[] endDateB = form.getEndDateB();
+        String[] idB = form.getIdB();
+        String[] guidelineB = form.getGuidelineB();
+        String[] guidelineCheckbox = form.getGuidelineCheckbox();
         RptCheckGuideline checkGuideline = new RptCheckGuideline();
         CdmReportSelectionValidator selection = CdmReportSelectionValidator.fromSession(request);
 
@@ -268,14 +276,14 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
             String endDate = endDateB[ctr];
             String guideline = guidelineB[ctr];
             // Only a type the server rendered for this row may drive the patient-wide queries.
-            String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+            String measurementType = selection.acceptedMeasurementType(ctr, MappedFormValues.get(request,
                     "measurementType" + ctr));
             if (measurementType == null) {
                 continue;
             }
             // The comparison operator selects a constant statement below, so only the two operators
             // the form offers are accepted; anything else (a tampered request) skips this row.
-            String comparator = guidelineComparator((String) this.getValue(request, "aboveBelow" + ctr));
+            String comparator = guidelineComparator(MappedFormValues.get(request, "aboveBelow" + ctr));
             if (comparator == null) {
                 MiscUtils.getLogger().warn("CDM met-guideline report: rejected an unsupported guideline comparator");
                 continue;
@@ -288,7 +296,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
             for (int j = 0; j < iNumMInstrc; j++) {
                 metGLPercentage = 0;
                 nbMetGL = 0;
-                String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue(request,
+                String mInstrc = selection.acceptedMeasuringInstruction(ctr, MappedFormValues.get(request,
                         "mInstrcsCheckbox" + ctr + j));
 
                 if (mInstrc != null) {
@@ -444,119 +452,4 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
 
         return metGLPercentageMsg;
     }
-
-    private final Map values = new HashMap();
-
-    public void setValue(String key, Object value) {
-        values.put(key, value);
-    }
-
-    /**
-     * Returns a {@code value(key)} form field. Struts 7 never binds these names through
-     * {@link #setValue}, so the posted request parameter is the source; see
-     * {@link MappedFormValues}.
-     */
-    public Object getValue(HttpServletRequest request, String key) {
-        Object value = values.get(key);
-        return value != null ? value : MappedFormValues.get(request, key);
-    }
-
-    @FormField
-    private String[] patientSeenCheckbox;
-
-    public String[] getPatientSeenCheckbox() {
-        return patientSeenCheckbox;
-    }
-
-    public void setPatientSeenCheckbox(String[] patientSeenCheckbox) {
-        this.patientSeenCheckbox = patientSeenCheckbox;
-    }
-
-    @FormField
-    private String startDateA;
-
-    public String getStartDateA() {
-        return startDateA;
-    }
-
-    public void setStartDateA(String startDateA) {
-        this.startDateA = startDateA;
-    }
-
-    @FormField
-    private String endDateA;
-
-    public String getEndDateA() {
-        return endDateA;
-    }
-
-    public void setEndDateA(String endDateA) {
-        this.endDateA = endDateA;
-    }
-
-    @FormField
-    private String[] guidelineCheckbox;
-
-    public String[] getGuidelineCheckbox() {
-        return guidelineCheckbox;
-    }
-
-    public void setGuidelineCheckbox(String[] guidelineCheckbox) {
-        this.guidelineCheckbox = guidelineCheckbox;
-    }
-
-    @FormField
-    private String[] startDateB;
-
-    public String[] getStartDateB() {
-        return startDateB;
-    }
-
-    public void setStartDateB(String[] startDateB) {
-        this.startDateB = startDateB;
-    }
-
-    @FormField
-    private String[] endDateB;
-
-    public String[] getEndDateB() {
-        return endDateB;
-    }
-
-    public void setEndDateB(String[] endDateB) {
-        this.endDateB = endDateB;
-    }
-
-    @FormField
-    private String[] idB;
-
-    public String[] getIdB() {
-        return idB;
-    }
-
-    public void setIdB(String[] idB) {
-        this.idB = idB;
-    }
-
-    private String[] guildlineB;
-
-    public String[] getGuidelineB() {
-        return guildlineB;
-    }
-
-    public void setGuidelineB(@FormField String[] guildlineB) {
-        this.guildlineB = guildlineB;
-    }
-
-    @FormField
-    private String aboveBelow;
-
-    public String getAboveBelow() {
-        return aboveBelow;
-    }
-
-    public void setAboveBelow(String aboveBelow) {
-        this.aboveBelow = aboveBelow;
-    }
-
 }

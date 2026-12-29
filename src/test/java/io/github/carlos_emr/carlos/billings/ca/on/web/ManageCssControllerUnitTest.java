@@ -80,6 +80,8 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager mockSecurity;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private LoggedInInfo mockLoggedInInfo;
+    /** The form of the controller that was made last. */
+    private ManageCssForm form;
 
     @BeforeEach
     void setUp() {
@@ -107,7 +109,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        assertThat(newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("init");
+        assertThat(newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages())).isEqualTo("init");
     }
 
     @Test
@@ -115,7 +117,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages()))
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -126,7 +128,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages()))
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -136,7 +138,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages()))
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
@@ -150,7 +152,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages()))
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
@@ -166,7 +168,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages());
+        String result = newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -183,7 +185,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages());
+        String result = newController(ManageCssController.class).execute(mockRequest, mockResponse, new ManageCssForm(), new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -193,7 +195,8 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull())).thenReturn(true);
         ManageCssController action = new ManageCssController(registered(CSSStylesDAO.class), registered(SecurityInfoManager.class), registered(CssStyleDeletionService.class));
-        action.setStyleName("Owned style");
+        form = new ManageCssForm();
+        form.setStyleName("Owned style");
         return action;
     }
 
@@ -201,9 +204,9 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
     void shouldPersistEveryTypedDeclaration_withoutUsingTheLegacyIdentityAsNewText() {
         ManageCssController action = writableAction();
         String typed = " color:ReBeccaPurple; background-color:#abc; text-decoration:underline ";
-        action.setStyleText(typed);
-        action.setEditStyle("color:black;");
-        assertThat(action.save(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messageKeys())).isEqualTo("init");
+        form.setStyleText(typed);
+        form.setEditStyle("color:black;");
+        assertThat(action.save(mockRequest, mockResponse, form, new ExtendedModelMap(), PageRequests.messageKeys())).isEqualTo("init");
         ArgumentCaptor<CssStyle> captor = ArgumentCaptor.forClass(CssStyle.class);
         verify(stylesDao).persist(captor.capture());
         assertThat(captor.getValue().getStyle()).isEqualTo(typed);
@@ -220,16 +223,16 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         saved.setName("Original");
         when(stylesDao.findAll()).thenReturn(new ArrayList<>(List.of(saved)));
         ManageCssController action = writableAction();
-        action.setSelectedStyle(saved.getId().toString());
-        action.setEditStyle(saved.getStyle());
-        action.setStyleText("color:#abcdef;text-decoration:underline;");
-        assertThat(action.save(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messageKeys())).isEqualTo("init");
+        form.setSelectedStyle(saved.getId().toString());
+        form.setEditStyle(saved.getStyle());
+        form.setStyleText("color:#abcdef;text-decoration:underline;");
+        assertThat(action.save(mockRequest, mockResponse, form, new ExtendedModelMap(), PageRequests.messageKeys())).isEqualTo("init");
         verify(stylesDao).merge(saved);
         verify(stylesDao, never()).persist(any(CssStyle.class));
         assertThat(saved.getId()).isEqualTo(27);
         assertThat(saved.getStyle()).isEqualTo("color:#abcdef;text-decoration:underline;");
-        assertThat(action.getStyleText()).isEmpty();
-        assertThat(action.getSelectedStyle()).isEqualTo("-1");
+        assertThat(form.getStyleText()).isEmpty();
+        assertThat(form.getSelectedStyle()).isEqualTo("-1");
         assertThat(saved.getName()).isEqualTo("Owned style");
     }
 
@@ -239,10 +242,10 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectUnsupportedInput_withoutPersistingAnyPartialStyle(String typed) {
         ManageCssController action = writableAction();
         PageMessages messages = PageRequests.messageKeys();
-        action.setStyleText(typed);
-        assertThat(action.save(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo("init");
+        form.setStyleText(typed);
+        assertThat(action.save(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isEqualTo("init");
         assertThat(messages.errors()).contains("admin.manageCodeStyles.invalidDeclarations");
-        assertThat(action.getStyleText()).isEqualTo(typed);
+        assertThat(form.getStyleText()).isEqualTo(typed);
         verify(stylesDao, never()).persist(any(CssStyle.class));
         verify(stylesDao, never()).merge(any(CssStyle.class));
         assertThat(mockRequest.getAttribute("success")).isNull();
@@ -256,10 +259,10 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(stylesDao.findAll()).thenReturn(new ArrayList<>(List.of(saved)));
         ManageCssController action = writableAction();
         PageMessages messages = PageRequests.messageKeys();
-        action.setSelectedStyle(saved.getId().toString());
-        action.setEditStyle(saved.getStyle());
-        action.setStyleText("color:blue;position:fixed;");
-        action.save(mockRequest, mockResponse, new ExtendedModelMap(), messages);
+        form.setSelectedStyle(saved.getId().toString());
+        form.setEditStyle(saved.getStyle());
+        form.setStyleText("color:blue;position:fixed;");
+        action.save(mockRequest, mockResponse, form, new ExtendedModelMap(), messages);
         assertThat(!messages.errors().isEmpty()).isTrue();
         assertThat(saved.getStyle()).isEqualTo("color:red;");
         assertThat(saved.getName()).isEqualTo("Original");
@@ -271,9 +274,9 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         for (String name : new String[] {null, "  ", "x".repeat(256)}) {
             ManageCssController action = writableAction();
             PageMessages messages = PageRequests.messageKeys();
-            action.setStyleName(name);
-            action.setStyleText("color:red;");
-            action.save(mockRequest, mockResponse, new ExtendedModelMap(), messages);
+            form.setStyleName(name);
+            form.setStyleText("color:red;");
+            action.save(mockRequest, mockResponse, form, new ExtendedModelMap(), messages);
             assertThat(messages.errors()).contains("admin.manageCodeStyles.invalidName");
         }
         verify(stylesDao, never()).persist(any(CssStyle.class));
@@ -291,10 +294,10 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         selected.setStyle("color:red;");
         when(stylesDao.findAll()).thenReturn(new ArrayList<>(List.of(first, selected)));
         ManageCssController action = writableAction();
-        action.setSelectedStyle("28");
-        action.setEditStyle("color:red;");
-        action.setStyleText("color:blue;");
-        action.save(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messageKeys());
+        form.setSelectedStyle("28");
+        form.setEditStyle("color:red;");
+        form.setStyleText("color:blue;");
+        action.save(mockRequest, mockResponse, form, new ExtendedModelMap(), PageRequests.messageKeys());
         assertThat(first.getName()).isEqualTo("First");
         assertThat(first.getStyle()).isEqualTo("color:red;");
         assertThat(selected.getStyle()).isEqualTo("color:blue;");
@@ -312,10 +315,10 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(stylesDao.findAll()).thenReturn(new ArrayList<>(List.of(saved)));
         ManageCssController action = writableAction();
         PageMessages messages = PageRequests.messageKeys();
-        action.setSelectedStyle(identity);
-        action.setEditStyle("color:red;");
-        action.setStyleText("color:blue;");
-        assertThat(action.save(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo("init");
+        form.setSelectedStyle(identity);
+        form.setEditStyle("color:red;");
+        form.setStyleText("color:blue;");
+        assertThat(action.save(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isEqualTo("init");
         assertThat(!messages.errors().isEmpty()).isTrue();
         assertThat(saved.getStyle()).isEqualTo("color:red;");
         verify(stylesDao, never()).merge(any(CssStyle.class));
@@ -329,9 +332,9 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(deletion.deleteByStyleId("28")).thenReturn(true);
         ManageCssController action = writableAction();
         PageMessages messages = PageRequests.messageKeys();
-        action.setSelectedStyle("28");
-        action.setEditStyle("27");
-        assertThat(action.delete(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo("init");
+        form.setSelectedStyle("28");
+        form.setEditStyle("27");
+        assertThat(action.delete(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isEqualTo("init");
         assertThat(!messages.errors().isEmpty()).isFalse();
         assertThat(mockRequest.getAttribute("success")).isEqualTo("true");
         verify(deletion).deleteByStyleId("28");

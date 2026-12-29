@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("MappedFormValues")
 class MappedFormValuesUnitTest {
 
-    /** The fields that the four CDM report controllers have in common. */
+    /** A form with a map for such names, as the CDM report pages once had. */
     public static final class CdmForm {
         private final Map<String, Object> values = new HashMap<>();
         @FormField
@@ -104,8 +104,8 @@ class MappedFormValuesUnitTest {
     }
 
     @Test
-    @DisplayName("should route getValue through MappedFormValues in every CDM report action")
-    void shouldReadRequestFallback_inEveryCdmAction() throws Exception {
+    @DisplayName("should read the value(key) names through MappedFormValues in every CDM report controller")
+    void shouldReadTheRequest_inEveryCdmController() throws Exception {
         Path dir = Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "report",
                 "oscarMeasurements", "pageUtil");
         for (String action : new String[] {
@@ -115,7 +115,7 @@ class MappedFormValuesUnitTest {
                 "RptInitializeFrequencyOfRelevantTestsCDMReportController.java"}) {
             assertThat(Files.readString(dir.resolve(action), StandardCharsets.UTF_8))
                     .as(action)
-                    .contains("MappedFormValues.get(request, key)");
+                    .contains("MappedFormValues.get(request,").doesNotContain("getParameter(\"value(");
         }
     }
 }

@@ -59,6 +59,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -248,14 +250,38 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
         assertUnchanged('A', document.getUpdatedatetime());
     }
 
-    private AbstractNoteBrowserDocumentMutationController action(Operation operation) {
-        AbstractNoteBrowserDocumentMutationController action = switch (operation) {
-            case DELETE -> { var a = newController(NoteBrowserDocumentDeleteController.class); a.setDelDocumentNo("42"); yield a; }
-            case UNDELETE -> { var a = newController(NoteBrowserDocumentUndeleteController.class); a.setUndelDocumentNo("42"); yield a; }
-            case REFILE -> { var a = newController(NoteBrowserDocumentRefileController.class); a.setRefileDocumentNo("42"); a.setQueueId("7"); yield a; }
+    /** A controller with the form that a request to it fills in. */
+    private record Mutation<F extends AbstractNoteBrowserDocumentMutationForm>(
+            AbstractNoteBrowserDocumentMutationController<F> controller, F form) {
+
+        Mutation {
+            form.setDemographicNo("1001");
+        }
+
+        String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+            return controller.execute(request, response, form);
+        }
+    }
+
+    private Mutation<?> action(Operation operation) {
+        return switch (operation) {
+            case DELETE -> {
+                var form = new NoteBrowserDocumentDeleteForm();
+                form.setDelDocumentNo("42");
+                yield new Mutation<>(newController(NoteBrowserDocumentDeleteController.class), form);
+            }
+            case UNDELETE -> {
+                var form = new NoteBrowserDocumentUndeleteForm();
+                form.setUndelDocumentNo("42");
+                yield new Mutation<>(newController(NoteBrowserDocumentUndeleteController.class), form);
+            }
+            case REFILE -> {
+                var form = new NoteBrowserDocumentRefileForm();
+                form.setRefileDocumentNo("42");
+                form.setQueueId("7");
+                yield new Mutation<>(newController(NoteBrowserDocumentRefileController.class), form);
+            }
         };
-        action.setDemographicNo("1001");
-        return action;
     }
 
     private void assertUnchanged(char status, Date updated) throws Exception {

@@ -28,28 +28,29 @@ class ProEditPrinterControllerUnitTest extends CarlosWebTestBase {
     }
 
     @Test void shouldPreservePrinterSettings_whenOpeningPreferences() throws Exception {
-        assertThat(action("GET", true).execute(mockRequest, mockResponse)).isEqualTo("success");
+        assertThat(action("GET", true).execute(mockRequest, mockResponse, new ProEditPrinterForm())).isEqualTo("success");
         assertThat(mockRequest.getAttribute("status")).isNull();
         verifyNoInteractions(properties);
     }
 
     @Test void shouldRejectWithoutChangingSettings_whenMethodUnsupported() throws Exception {
-        assertThat(action("PUT", true).execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action("PUT", true).execute(mockRequest, mockResponse, new ProEditPrinterForm())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(properties);
     }
 
     @Test void shouldPreserveSettings_whenSaveDenied() {
         ProEditPrinterController action = action("POST", false);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, new ProEditPrinterForm())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(properties);
     }
 
     @Test void shouldPersistPrinterAndReportSuccess_whenSaveExplicit() throws Exception {
         ProEditPrinterController action = action("POST", true);
-        action.setDefaultPrinterNamePDFLabel("Clinic's Label Printer");
-        action.setSilentPrintPDFLabel(true);
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("success");
+        ProEditPrinterForm form = new ProEditPrinterForm();
+        form.setDefaultPrinterNamePDFLabel("Clinic's Label Printer");
+        form.setSilentPrintPDFLabel(true);
+        assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("success");
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(properties, times(12)).saveProp(saved.capture());
         assertThat(saved.getAllValues()).anySatisfy(prop -> {

@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddInstitutionController;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddInstitutionForm;
 import org.junit.jupiter.api.Tag;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.ui.ExtendedModelMap;
@@ -28,8 +29,9 @@ class EctConAddInstitutionControllerPhoneUnitTest extends DirectoryPhoneWriterTe
         when(dao.find(Integer.valueOf(37))).thenReturn(row);
         doAnswer(this::written).when(dao).merge(any());
         var action = newController(EctConAddInstitutionController.class);
-        action.setWhichType(2); action.setId("37"); action.setName("FAKE Institution"); action.setPhone(typed);
+        EctConAddInstitutionForm form = new EctConAddInstitutionForm();
+        form.setWhichType(2); form.setId("37"); form.setName("FAKE Institution"); form.setPhone(typed);
         request.setParameter(input(), typed);
-        return action.execute(request, response, new ExtendedModelMap(), PageRequests.messages());
+        return action.execute(request, response, form, new ExtendedModelMap(), PageRequests.messages());
     }
 }

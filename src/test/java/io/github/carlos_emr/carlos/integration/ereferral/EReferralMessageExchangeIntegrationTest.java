@@ -55,10 +55,14 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirect
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailForm;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
@@ -3029,12 +3033,13 @@ class EReferralMessageExchangeIntegrationTest {
             String decision, LocalDateTime correctionReceived, Object contentApplied) throws Exception {
         var action = new ReconcileEReferralCorrectionController(
                 security, availability, providerOf(requestDao), providerOf(messaging), providerOf(audit), providerOf(mock(EReferralWorkflowService.class)), registered(CaseManagementManager.class));
-        action.setServiceRequestId(SR);
-        action.setDecision(decision);
-        action.setCorrectionReceived(correctionReceived.toString());
-        action.setContentApplied(Objects.toString(contentApplied, ""));
+        ReconcileEReferralCorrectionForm form = new ReconcileEReferralCorrectionForm();
+        form.setServiceRequestId(SR);
+        form.setDecision(decision);
+        form.setCorrectionReceived(correctionReceived.toString());
+        form.setContentApplied(Objects.toString(contentApplied, ""));
         MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, new MockHttpServletRequest("POST", "/ereferral/reconcileCorrection"), response);
+        run(action, form, new MockHttpServletRequest("POST", "/ereferral/reconcileCorrection"), response);
         return response;
     }
 
@@ -3042,9 +3047,10 @@ class EReferralMessageExchangeIntegrationTest {
         var action = newController(ViewEReferralDetailController.class,
                 security, availability, requestDao, communicationDao, qrDao, messageLogDao, demographicDao,
                 configDao, new SdcQuestionnaireService());
-        action.setServiceRequestId(SR);
+        ViewEReferralDetailForm form = new ViewEReferralDetailForm();
+        form.setServiceRequestId(SR);
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ereferral/viewDetail");
-        assertThat(run(action, request, new MockHttpServletResponse())).isEqualTo("success");
+        assertThat(run(action, form, request, new MockHttpServletResponse())).isEqualTo("success");
         return request;
     }
 
@@ -3066,9 +3072,10 @@ class EReferralMessageExchangeIntegrationTest {
     /** Presses Revoke and returns the page that follows. */
     private String revokeOnPage() throws Exception {
         var action = new RevokeEReferralRequestController(security, availability, providerOf(requestDao), providerOf(revocation), registered(CaseManagementManager.class));
-        action.setServiceRequestId(SR);
+        RevokeEReferralRequestForm form = new RevokeEReferralRequestForm();
+        form.setServiceRequestId(SR);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, new MockHttpServletRequest("POST", "/ereferral/revokeRequest"), response);
+        run(action, form, new MockHttpServletRequest("POST", "/ereferral/revokeRequest"), response);
         session.flush();
         session.clear();
         return response.getHeader("Location");
@@ -3078,8 +3085,9 @@ class EReferralMessageExchangeIntegrationTest {
     private void convertOnPage() throws Exception {
         var action = new ConvertEConsultToReferralController(security, availability, providerOf(requestDao),
                 providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, audit, clock)), registered(CaseManagementManager.class));
-        action.setServiceRequestId(SR);
-        run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"), new MockHttpServletResponse());
+        ConvertEConsultToReferralForm form = new ConvertEConsultToReferralForm();
+        form.setServiceRequestId(SR);
+        run(action, form, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"), new MockHttpServletResponse());
         assertThat(stored().getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
     }
 
@@ -3152,11 +3160,12 @@ class EReferralMessageExchangeIntegrationTest {
         return address.getAllValues();
     }
 
-    private static String run(PageSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
+    private static String run(PageSupport action, Object form, MockHttpServletRequest request,
+                              MockHttpServletResponse response)
             throws Exception {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        return PageRequests.call(action, "execute", request, response);
+        return PageRequests.call(action, "execute", request, response, form);
     }
 }

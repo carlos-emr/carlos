@@ -141,6 +141,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
     private RxSessionBean bean;
     private RxPrescriptionData.Prescription card;
     private RxWriteScriptController action;
+    private RxScriptForm actionForm = new RxScriptForm();
 
     @BeforeEach
     void setUp() {
@@ -1141,6 +1142,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             for (String key : Arrays.asList(null, "", "bad", "-1", "9999999999", "0", "99")) {
                 response = new MockHttpServletResponse();
                 action = newController(RxWriteScriptController.class, mockSignatureStampService);
+                actionForm = new RxScriptForm();
                 if (key == null) request.removeParameter("randomId");
                 else request.setParameter("randomId", key);
                 try (LogCapture capture = LogCapture.forLogger(RxWriteScriptController.class)) {
@@ -1548,22 +1550,22 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck_1", "1");
         action = newController(RxWriteScriptController.class, mockSignatureStampService);
         action.setAction("update");
-        action.setGCN_SEQNO("0");
-        action.setCustomName("Metformin 1000 mg");
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setTakeMin(dose);
-        action.setTakeMax(dose);
-        action.setRepeat(2);
-        action.setDuration("7");
-        action.setDurationUnit("D");
-        action.setFrequencyCode("BID");
-        action.setQuantity(quantity);
-        action.setUnit("tab");
-        action.setDosage("");
-        action.setSpecial("Metformin 1000 mg\n" + MASS_DIRECTIONS + "\nQty:" + quantity + " Repeats:2");
+        actionForm.setGCN_SEQNO("0");
+        actionForm.setCustomName("Metformin 1000 mg");
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setTakeMin(dose);
+        actionForm.setTakeMax(dose);
+        actionForm.setRepeat(2);
+        actionForm.setDuration("7");
+        actionForm.setDurationUnit("D");
+        actionForm.setFrequencyCode("BID");
+        actionForm.setQuantity(quantity);
+        actionForm.setUnit("tab");
+        actionForm.setDosage("");
+        actionForm.setSpecial("Metformin 1000 mg\n" + MASS_DIRECTIONS + "\nQty:" + quantity + " Repeats:2");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, actionForm);
         assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(status);
         assertThat(result).isEqualTo(status == 200 ? "refresh" : PageSupport.NONE);
         assertThat(card.getCustomName()).isEqualTo(status == 200 ? "Metformin 1000 mg" : "Metformin 500 mg");
@@ -1997,9 +1999,9 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         action = spy(newController(RxWriteScriptController.class, mockSignatureStampService));
         action.setAction("updateAndPrint");
-        action.setRepeat(2);
+        actionForm.setRepeat(2);
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, actionForm)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getRepeat()).isZero();
         verify(action, never()).persistStash(any(), any(), any());
@@ -2029,21 +2031,21 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         action = spy(action);
         doReturn("9001").when(action).persistStash(request, mockLoggedInInfo, bean);
         action.setAction("updateAndPrint");
-        action.setGCN_SEQNO("123");
-        action.setBrandName(ambiguousCard == 1 ? "VISION TEST DROPS" : "SYNTHETIC DRUG");
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setQuantity("16");
-        action.setRepeat(0);
-        action.setSpecial((ambiguousCard == 1 ? alternative : paired) + footer);
+        actionForm.setGCN_SEQNO("123");
+        actionForm.setBrandName(ambiguousCard == 1 ? "VISION TEST DROPS" : "SYNTHETIC DRUG");
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setQuantity("16");
+        actionForm.setRepeat(0);
+        actionForm.setSpecial((ambiguousCard == 1 ? alternative : paired) + footer);
 
         if (ambiguousCard == 0) {
-            assertThat(action.execute(request, response)).isEqualTo("viewScript");
+            assertThat(action.execute(request, response, actionForm)).isEqualTo("viewScript");
             verify(action).persistStash(request, mockLoggedInInfo, bean);
             assertThat(card.getQuantity()).isEqualTo("16");
             assertThat(card.getSpecial()).isEqualTo(paired + footer);
         } else {
-            assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(action.execute(request, response, actionForm)).isEqualTo(RxWriteScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).startsWith("text/html");
             assertThat(response.getContentAsString()).contains("role=\"alert\"").doesNotContain("AMBIGUOUS_RX_DIRECTIONS");
@@ -2072,27 +2074,27 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         action = spy(action);
         doReturn("9001").when(action).persistStash(request, mockLoggedInInfo, bean);
         action.setAction("updateAndPrint");
-        action.setGCN_SEQNO("0");
-        action.setCustomName("rename".equals(edit) ? "REPLACEMENT DROPS" : originalName);
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setQuantity("quantity".equals(edit) ? "2" : "1");
-        action.setUnitName("unit".equals(edit) ? "tube" : "bottle");
-        action.setRepeat("repeats".equals(edit) ? 1 : 0);
-        action.setNosubs("substitution".equals(edit));
-        action.setSpecial(action.getCustomName() + "\r\n1 drop OD x 7 days\r\nQty:" + action.getQuantity()
-                + " " + action.getUnitName() + ("package".equals(edit) ? " (30 mL)" : " (10 mL)")
-                + " Repeats:" + action.getRepeat() + (action.getNosubs() ? " No Subs" : ""));
+        actionForm.setGCN_SEQNO("0");
+        actionForm.setCustomName("rename".equals(edit) ? "REPLACEMENT DROPS" : originalName);
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setQuantity("quantity".equals(edit) ? "2" : "1");
+        actionForm.setUnitName("unit".equals(edit) ? "tube" : "bottle");
+        actionForm.setRepeat("repeats".equals(edit) ? 1 : 0);
+        actionForm.setNosubs("substitution".equals(edit));
+        actionForm.setSpecial(actionForm.getCustomName() + "\r\n1 drop OD x 7 days\r\nQty:" + actionForm.getQuantity()
+                + " " + actionForm.getUnitName() + ("package".equals(edit) ? " (30 mL)" : " (10 mL)")
+                + " Repeats:" + actionForm.getRepeat() + (actionForm.getNosubs() ? " No Subs" : ""));
 
         if (!"echo".equals(edit)) {
-            assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(action.execute(request, response, actionForm)).isEqualTo(RxWriteScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).contains("OD can mean right eye or once daily");
             verify(action, never()).persistStash(any(), any(), any());
             assertThat(card.getCustomName()).isEqualTo(originalName);
             assertThat(card.getSpecial()).isEqualTo(original);
         } else {
-            assertThat(action.execute(request, response)).isEqualTo("viewScript");
+            assertThat(action.execute(request, response, actionForm)).isEqualTo("viewScript");
             verify(action).persistStash(request, mockLoggedInInfo, bean);
         }
     }
@@ -2178,10 +2180,10 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         doReturn("9001").when(action).persistStash(request, mockLoggedInInfo, bean);
 
         if (unchanged) {
-            assertThat(action.execute(request, response)).isEqualTo("refresh");
+            assertThat(action.execute(request, response, actionForm)).isEqualTo("refresh");
             verify(action).persistStash(request, mockLoggedInInfo, bean);
         } else {
-            assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(action.execute(request, response, actionForm)).isEqualTo(RxWriteScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
             verify(action, never()).persistStash(any(), any(), any());
@@ -2209,19 +2211,19 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck_1", "0");
         action = spy(action);
         action.setAction("update");
-        action.setBrandName("");
-        action.setGCN_SEQNO("0");
-        action.setCustomName("FAKE CUSTOM DRUG");
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setTakeMin("1");
-        action.setTakeMax("1");
-        action.setFrequencyCode("BID");
-        action.setQuantity("14");
-        action.setRepeat(0);
-        action.setSpecial("FAKE AMOXICILLIN 500MG\nTake 500 mg BID x 7 days\nQty:14 Repeats:0");
+        actionForm.setBrandName("");
+        actionForm.setGCN_SEQNO("0");
+        actionForm.setCustomName("FAKE CUSTOM DRUG");
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setTakeMin("1");
+        actionForm.setTakeMax("1");
+        actionForm.setFrequencyCode("BID");
+        actionForm.setQuantity("14");
+        actionForm.setRepeat(0);
+        actionForm.setSpecial("FAKE AMOXICILLIN 500MG\nTake 500 mg BID x 7 days\nQty:14 Repeats:0");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, actionForm)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getBrandName()).isEqualTo("FAKE AMOXICILLIN 500MG");
         verify(action, never()).persistStash(any(), any(), any());
@@ -2235,16 +2237,16 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         card.setTakeMax(previousMaximum);
         request.setParameter("randomId", "1");
         action.setAction("update");
-        action.setGCN_SEQNO("0");
-        action.setCustomName("SYNTHETIC DRUG");
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setTakeMin("3");
-        action.setTakeMax("0");
-        action.setQuantity("30");
-        action.setSpecial("Take as directed. Recorded minimum 3. Maximum unconfirmed.");
+        actionForm.setGCN_SEQNO("0");
+        actionForm.setCustomName("SYNTHETIC DRUG");
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setTakeMin("3");
+        actionForm.setTakeMax("0");
+        actionForm.setQuantity("30");
+        actionForm.setSpecial("Take as directed. Recorded minimum 3. Maximum unconfirmed.");
 
-        assertThat(action.execute(request, response)).isEqualTo(accepted ? "refresh" : RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, actionForm)).isEqualTo(accepted ? "refresh" : RxWriteScriptController.NONE);
         assertThat(card.getTakeMin()).isEqualTo(accepted ? 3f : previousMinimum);
         assertThat(card.getTakeMax()).isEqualTo(previousMaximum);
     }
@@ -2276,22 +2278,22 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "1");
 
         action.setAction("update");
-        action.setGCN_SEQNO("0");
-        action.setCustomName("SYNTHETIC DRUG");
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setTakeMin("0.5");
-        action.setTakeMax(maximum);
-        action.setUnit("tab");
-        action.setFrequencyCode("OD");
-        action.setMethod("Take");
-        action.setRoute("PO");
-        action.setDosage("10 mg");
-        action.setDurationUnit("D");
-        action.setQuantity("30");
-        action.setSpecial("SYNTHETIC DRUG\nTake 1/2-2/3 Tabs PO OD\nQty:30\nRepeats:0");
+        actionForm.setGCN_SEQNO("0");
+        actionForm.setCustomName("SYNTHETIC DRUG");
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setTakeMin("0.5");
+        actionForm.setTakeMax(maximum);
+        actionForm.setUnit("tab");
+        actionForm.setFrequencyCode("OD");
+        actionForm.setMethod("Take");
+        actionForm.setRoute("PO");
+        actionForm.setDosage("10 mg");
+        actionForm.setDurationUnit("D");
+        actionForm.setQuantity("30");
+        actionForm.setSpecial("SYNTHETIC DRUG\nTake 1/2-2/3 Tabs PO OD\nQty:30\nRepeats:0");
 
-        assertThat(action.execute(request, response)).isEqualTo("refresh");
+        assertThat(action.execute(request, response, actionForm)).isEqualTo("refresh");
         action.calculateStagedQuantity(card, "30");
         assertThat(card.getDuration()).isEqualTo(days);
         if ("0.6666667".equals(maximum)) {
@@ -2423,11 +2425,11 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
     void shouldRefuseInvalidLegacyDoseBeforeMutatingTheCard(String dose) throws Exception {
         request.setParameter("randomId", "1");
         action.setAction("update");
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setTakeMin(dose);
-        action.setTakeMax(dose);
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setTakeMin(dose);
+        actionForm.setTakeMax(dose);
+        assertThat(action.execute(request, response, actionForm)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(card.getTakeMax()).isEqualTo(1f);
     }
@@ -2659,17 +2661,17 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         stageRecordedMedication(null, null);
         request.setParameter("randomId", "1");
         action.setAction("update");
-        action.setGCN_SEQNO("123");
-        action.setBrandName("SYNTHETIC DRUG");
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setUnit("tab");
-        action.setQuantity(quantity);
-        action.setUnitName(unit);
-        action.setDosage(dosage);
-        action.setSpecial("SYNTHETIC DRUG\nNÃO SUBSTITUIR");
+        actionForm.setGCN_SEQNO("123");
+        actionForm.setBrandName("SYNTHETIC DRUG");
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setUnit("tab");
+        actionForm.setQuantity(quantity);
+        actionForm.setUnitName(unit);
+        actionForm.setDosage(dosage);
+        actionForm.setSpecial("SYNTHETIC DRUG\nNÃO SUBSTITUIR");
 
-        assertThat(action.execute(request, response)).isEqualTo("refresh");
+        assertThat(action.execute(request, response, actionForm)).isEqualTo("refresh");
         assertThat(card.getRecordedQuantity()).isEqualTo(expectedQuantity);
         assertThat(card.getRecordedUnitName()).isEqualTo(expectedUnit);
         assertThat(card.getRecordedDosage()).isEqualTo(expectedDosage);
@@ -2702,14 +2704,14 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         stageRecordedMedication(null, null);
         request.setParameter("randomId", "1");
         action.setAction("update");
-        action.setGCN_SEQNO("0");
-        action.setBrandName("SYNTHETIC DRUG");
-        action.setRxDate("2026-11-01");
+        actionForm.setGCN_SEQNO("0");
+        actionForm.setBrandName("SYNTHETIC DRUG");
+        actionForm.setRxDate("2026-11-01");
         card.setRegionalIdentifier("01234567");
-        action.setRegionalIdentifier("01234567");
-        action.setUnit("tab");
-        action.setSpecial("SYNTHETIC DRUG");
-        assertThat(action.execute(request, response)).isEqualTo("refresh");
+        actionForm.setRegionalIdentifier("01234567");
+        actionForm.setUnit("tab");
+        actionForm.setSpecial("SYNTHETIC DRUG");
+        assertThat(action.execute(request, response, actionForm)).isEqualTo("refresh");
         assertThat(card.getBrandName()).isEqualTo("SYNTHETIC DRUG");
         assertThat(card.getRegionalIdentifier()).isEqualTo("01234567");
     }
@@ -3055,6 +3057,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             for (String value : List.of("one", "1 tab", "-1", "1e3", "NaN", "Infinity", "1/2")) {
                 response = new MockHttpServletResponse();
                 action = newController(RxWriteScriptController.class, mockSignatureStampService);
+                actionForm = new RxScriptForm();
                 request.setParameter("elementId", field);
                 request.setParameter("propertyValue", value);
 
@@ -3093,6 +3096,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             }) {
                 response = new MockHttpServletResponse();
                 action = newController(RxWriteScriptController.class, mockSignatureStampService);
+                actionForm = new RxScriptForm();
                 request.setParameter("elementId", edit[0]);
                 request.setParameter("propertyValue", edit[1]);
                 request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
@@ -3439,15 +3443,15 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("randomId", "1");
             request.setParameter("draftRevision", card.getDraftRevision());
             action.setAction("update");
-            action.setCustomName("SYNTHETIC DRUG");
-            action.setRxDate("2026-11-28");
-            action.setWrittenDate("2026-11-28");
-            action.setQuantity("30.0");
-            action.setSpecial("Take 1 tablet daily");
-            action.setUnit("");
-            action.setDosage("");
+            actionForm.setCustomName("SYNTHETIC DRUG");
+            actionForm.setRxDate("2026-11-28");
+            actionForm.setWrittenDate("2026-11-28");
+            actionForm.setQuantity("30.0");
+            actionForm.setSpecial("Take 1 tablet daily");
+            actionForm.setUnit("");
+            actionForm.setDosage("");
 
-            assertThat(action.execute(request, response)).isEqualTo("refresh");
+            assertThat(action.execute(request, response, actionForm)).isEqualTo("refresh");
             assertThat(bean.getStashItem(0).getQuantity()).isEqualTo("30");
         }
 
@@ -4661,7 +4665,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("sites", "1");
         request.setParameter("calendarDependent", "false");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, actionForm)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
         var json = new ObjectMapper().readTree(response.getContentAsString());
@@ -4689,7 +4693,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("durationUnit", "W");
         request.setParameter("doseUnit", "Drops");
         request.setParameter("sites", "2");
-        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
         var dropsJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(dropsJson.path("available").asBoolean()).isTrue();
         assertThat(dropsJson.path("suggestedMin").asLong()).isEqualTo(16L);
@@ -4701,7 +4705,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         card.setSpecial("Take 2 tabs TID x 3 days then 1 tab BID x 7 days");
         response = new MockHttpServletResponse();
         request.setParameter("sites", "2");
-        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
         var taperJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(taperJson.path("available").asBoolean()).isFalse();
         assertThat(taperJson.path("canRedrawFromFields").asBoolean()).isFalse();
@@ -4729,7 +4733,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("doseUnit", "Tabs");
             request.setParameter("sites", siteValue);
             request.setParameter("calendarDependent", siteValue.isEmpty() ? "" : "false");
-            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
             var siteJson = new ObjectMapper().readTree(response.getContentAsString());
             assertThat(siteJson.path("available").asBoolean()).isEqualTo(siteValue.isEmpty());
         }
@@ -4750,14 +4754,14 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calendarDependent", "false");
         request.setParameter("autoQty", "false");
         response = new MockHttpServletResponse();
-        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
         var mismatchJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(mismatchJson.path("suggestedMax").asLong()).isEqualTo(20L);
         assertThat(mismatchJson.path("quantityNotice").asText()).contains("20");
 
         request.setParameter("autoQty", "true");
         response = new MockHttpServletResponse();
-        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
         var autoJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(autoJson.path("suggestedMax").asLong()).isEqualTo(20L);
         assertThat(autoJson.path("quantityNotice").asText()).isEmpty();
@@ -4765,12 +4769,12 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         // Stale draftRevision and missing card are refused with HTTP 409.
         response = new MockHttpServletResponse();
         request.setParameter("draftRevision", "stale-revision");
-        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
 
         response = new MockHttpServletResponse();
         request.setParameter("randomId", "999999");
-        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
     }
 
@@ -4793,13 +4797,13 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         // Omitted draftRevision must fail closed with HTTP 409.
         request.removeParameter("draftRevision");
         response = new MockHttpServletResponse();
-        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
 
         // Whitespace-only draftRevision must likewise fail closed with HTTP 409.
         request.setParameter("draftRevision", "   ");
         response = new MockHttpServletResponse();
-        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
     }
 
@@ -4942,7 +4946,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("unitName", "");
         request.setParameter("quantity", "");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, actionForm)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(body.path("available").asBoolean()).isTrue();
@@ -4965,20 +4969,20 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", card.getDraftRevision());
         request.setParameter("calculationAck_1", "0");
         action.setAction("update");
-        action.setGCN_SEQNO("123");
-        action.setBrandName("TIMOLOL");
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setTakeMin("1");
-        action.setTakeMax("1");
-        action.setFrequencyCode("BID");
-        action.setDuration("10");
-        action.setDurationUnit("D");
-        action.setQuantity("20");
-        action.setRepeat(0);
-        action.setSpecial("TIMOLOL\n1 drop left eye BID x 10 days\nQty:20 Repeats:0");
+        actionForm.setGCN_SEQNO("123");
+        actionForm.setBrandName("TIMOLOL");
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setTakeMin("1");
+        actionForm.setTakeMax("1");
+        actionForm.setFrequencyCode("BID");
+        actionForm.setDuration("10");
+        actionForm.setDurationUnit("D");
+        actionForm.setQuantity("20");
+        actionForm.setRepeat(0);
+        actionForm.setSpecial("TIMOLOL\n1 drop left eye BID x 10 days\nQty:20 Repeats:0");
 
-        assertThat(action.execute(request, response)).isEqualTo("refresh");
+        assertThat(action.execute(request, response, actionForm)).isEqualTo("refresh");
         assertThat(card.getNoQuantityReason()).isNull();
         assertThat(card.getStagedSig().quantityFeedback().unreadDirections()).isEmpty();
 
@@ -4988,21 +4992,22 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
             response = new MockHttpServletResponse();
             RxWriteScriptController badAction = newController(RxWriteScriptController.class, mockSignatureStampService);
+            RxScriptForm form = new RxScriptForm();
             badAction.setAction("update");
-            badAction.setGCN_SEQNO("123");
-            badAction.setBrandName("TIMOLOL");
-            badAction.setRxDate("2026-11-01");
-            badAction.setWrittenDate("2026-11-01");
-            badAction.setTakeMin("1");
-            badAction.setTakeMax("1");
-            badAction.setFrequencyCode("BID");
-            badAction.setDuration(badDuration);
-            badAction.setDurationUnit("D");
-            badAction.setQuantity("20");
-            badAction.setRepeat(0);
-            badAction.setSpecial("TIMOLOL\n1 drop left eye BID\nQty:20 Repeats:0");
+            form.setGCN_SEQNO("123");
+            form.setBrandName("TIMOLOL");
+            form.setRxDate("2026-11-01");
+            form.setWrittenDate("2026-11-01");
+            form.setTakeMin("1");
+            form.setTakeMax("1");
+            form.setFrequencyCode("BID");
+            form.setDuration(badDuration);
+            form.setDurationUnit("D");
+            form.setQuantity("20");
+            form.setRepeat(0);
+            form.setSpecial("TIMOLOL\n1 drop left eye BID\nQty:20 Repeats:0");
 
-            assertThat(badAction.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(badAction.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
         }
 
@@ -5011,21 +5016,22 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
         response = new MockHttpServletResponse();
         RxWriteScriptController renameAction = newController(RxWriteScriptController.class, mockSignatureStampService);
+        RxScriptForm renameActionForm = new RxScriptForm();
         renameAction.setAction("update");
-        renameAction.setGCN_SEQNO("0");
-        renameAction.setBrandName("");
-        renameAction.setCustomName("CUSTOM METFORMIN");
-        renameAction.setRxDate("2026-11-01");
-        renameAction.setWrittenDate("2026-11-01");
-        renameAction.setTakeMin("1");
-        renameAction.setTakeMax("1");
-        renameAction.setFrequencyCode("BID");
-        renameAction.setDuration("10");
-        renameAction.setDurationUnit("D");
-        renameAction.setQuantity("20");
-        renameAction.setRepeat(0);
-        renameAction.setSpecial("CUSTOM METFORMIN\nTake 1 tab BID x 10 days\nQty:20 Repeats:0");
-        assertThat(renameAction.execute(request, response)).isEqualTo("refresh");
+        renameActionForm.setGCN_SEQNO("0");
+        renameActionForm.setBrandName("");
+        renameActionForm.setCustomName("CUSTOM METFORMIN");
+        renameActionForm.setRxDate("2026-11-01");
+        renameActionForm.setWrittenDate("2026-11-01");
+        renameActionForm.setTakeMin("1");
+        renameActionForm.setTakeMax("1");
+        renameActionForm.setFrequencyCode("BID");
+        renameActionForm.setDuration("10");
+        renameActionForm.setDurationUnit("D");
+        renameActionForm.setQuantity("20");
+        renameActionForm.setRepeat(0);
+        renameActionForm.setSpecial("CUSTOM METFORMIN\nTake 1 tab BID x 10 days\nQty:20 Repeats:0");
+        assertThat(renameAction.execute(request, response, renameActionForm)).isEqualTo("refresh");
         assertThat(card.getCatalogRoute()).isEmpty();
     }
 
@@ -5040,7 +5046,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("elementId", "durationUnit_1");
         request.setParameter("propertyValue", card.getDurationUnit());
 
-        assertThat(action.execute(request, response)).isNull();
+        assertThat(action.execute(request, response, actionForm)).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEmpty();
         assertThat(card.isUnchangedIssuedRenewal()).isTrue();
@@ -5189,7 +5195,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         try (var previewMock = org.mockito.Mockito.mockStatic(LegacySigPreviewService.class)) {
             previewMock.when(() -> LegacySigPreviewService.previewLegacyQuantity(any(), any(), any(jakarta.servlet.ServletRequest.class)))
                     .thenThrow(new IllegalStateException("simulated"));
-            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute(request, response, new RxScriptForm())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString())
                     .path("available").asBoolean()).isFalse();
@@ -5297,15 +5303,15 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck_2", "0");
         action = spy(action);
         action.setAction("updateAndPrint");
-        action.setGCN_SEQNO("123");
-        action.setBrandName("SYNTHETIC DRUG");
-        action.setRxDate("2026-11-01");
-        action.setWrittenDate("2026-11-01");
-        action.setQuantity("14");
-        action.setRepeat(0);
-        action.setSpecial("SYNTHETIC DRUG\nTake 1 tab BID x 7 days\nQty:14 Repeats:0");
+        actionForm.setGCN_SEQNO("123");
+        actionForm.setBrandName("SYNTHETIC DRUG");
+        actionForm.setRxDate("2026-11-01");
+        actionForm.setWrittenDate("2026-11-01");
+        actionForm.setQuantity("14");
+        actionForm.setRepeat(0);
+        actionForm.setSpecial("SYNTHETIC DRUG\nTake 1 tab BID x 7 days\nQty:14 Repeats:0");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, actionForm)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/html;charset=UTF-8");
         assertThat(response.getContentAsString())

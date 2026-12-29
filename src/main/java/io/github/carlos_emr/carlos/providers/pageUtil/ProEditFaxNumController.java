@@ -35,7 +35,6 @@ import java.util.Map;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
 import io.github.carlos_emr.carlos.phone.PhoneFormValidator;
@@ -125,16 +124,5 @@ public class ProEditFaxNumController extends PageSupport {
         request.setAttribute("status", "complete");
         return SUCCESS;
 
-    }
-
-    @FormField
-    private String faxNumber;
-
-    public String getFaxNumber() {
-        return faxNumber;
-    }
-
-    public void setFaxNumber(String faxNumber) {
-        this.faxNumber = faxNumber;
     }
 }

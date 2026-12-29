@@ -37,15 +37,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -58,12 +57,12 @@ public class UploadEFormAttachmentController extends PageSupport {
     }
 
     @RequestMapping(path = "/eform/eFormAttachmentForm", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute UploadEFormAttachmentForm form) {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc)");
         }
-        if (uploadValidationError != null) {
+        if (form.getUploadValidationError() != null) {
             writeError(response, "Invalid filename");
             return NONE;
         }
@@ -77,22 +76,6 @@ public class UploadEFormAttachmentController extends PageSupport {
         response.setStatus(HttpServletResponse.SC_NOT_IMPLEMENTED);
         writeError(response, "eForm attachment upload is not available.");
         return NONE;
-    }
-    @FormField
-    private String uploadFileName = null;
-    private String uploadValidationError;
-
-    public String getUploadFileName() {
-        return uploadFileName;
-    }
-
-    public void setUploadFileName(String uploadFileName) {
-        try {
-            this.uploadFileName = PathValidationUtils.validateStrictFileName(uploadFileName);
-        } catch (FileValidationException e) {
-            this.uploadValidationError = PathValidationUtils.INVALID_FILENAME_MESSAGE;
-            this.uploadFileName = null;
-        }
     }
 
     private void writeError(HttpServletResponse response, String message) {

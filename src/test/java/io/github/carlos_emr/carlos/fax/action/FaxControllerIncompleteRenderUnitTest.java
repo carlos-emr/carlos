@@ -47,6 +47,9 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("fast")
 class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
+    /** The form of the controller that was made last. */
+    private FaxForm lastForm;
+
 
     @Test
     @DisplayName("should inform the clinician and issue an exact approval before faxing incomplete content")
@@ -91,7 +94,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
 
         FaxController action = eFormAction();
 
-        assertThat(action.prepareFax(request, response)).isEqualTo("eFormMissingContent");
+        assertThat(action.prepareFax(request, response, lastForm)).isEqualTo("eFormMissingContent");
 
         assertThat(request.getAttribute("renderApproval")).isEqualTo("exact-approval-token");
         // The fax page's first line (#6162): no Accept-Language gives the English.
@@ -144,7 +147,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
 
         FaxController action = eFormAction();
 
-        assertThat(action.prepareFax(request, response)).isEqualTo(FaxController.NONE);
+        assertThat(action.prepareFax(request, response, lastForm)).isEqualTo(FaxController.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         assertThat(response.getErrorMessage()).contains("no longer available");
@@ -181,7 +184,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        assertThat(eFormAction().prepareFax(request, response)).isEqualTo(FaxController.NONE);
+        assertThat(eFormAction().prepareFax(request, response, lastForm)).isEqualTo(FaxController.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verify(approvalService).cancelStagedFaxPreview(
@@ -215,7 +218,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        assertThat(eFormAction().execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(FaxController.NONE);
+        assertThat(eFormAction().execute(request, response, lastForm, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(FaxController.NONE);
 
         verify(approvalService).cancelStagedFaxPreview(
                 request, loggedInInfo, 42, "123", "cancel-token");
@@ -268,7 +271,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
             registerMock(EFormDataDao.class, eFormDataDao);
 
             FaxController action = eFormAction();
-            assertThatThrownBy(() -> action.prepareFax(request, response))
+            assertThatThrownBy(() -> action.prepareFax(request, response, lastForm))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("cache unavailable");
 
@@ -279,11 +282,12 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private static FaxController eFormAction() {
+    private FaxController eFormAction() {
         FaxController action = newController(FaxController.class);
-        action.setTransactionType("eform");
-        action.setTransactionId(42);
-        action.setDemographicNo(123);
+        lastForm = new FaxForm();
+        lastForm.setTransactionType("eform");
+        lastForm.setTransactionId(42);
+        lastForm.setDemographicNo(123);
         return action;
     }
 
@@ -315,7 +319,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormDataDao.class, dao);
         try (io.github.carlos_emr.carlos.test.logging.LogCapture capture =
                      io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxController.class)) {
-            assertThat(eFormAction().prepareFax(request, response)).isEqualTo("eFormError");
+            assertThat(eFormAction().prepareFax(request, response, lastForm)).isEqualTo("eFormError");
             assertThat(request.getAttribute("errorMessage")).asString().contains("No fax was queued")
                     .doesNotContain("SensitiveFixturePatient", "/private/", "attachment.pdf", "fixture-secret");
             assertThat(capture.messages().toString()).doesNotContain("SensitiveFixturePatient", "/private/", "attachment.pdf", "fixture-secret");
@@ -349,10 +353,10 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvals);
         registerMock(EFormDataDao.class, dao);
         FaxController action = eFormAction();
-        action.setRecipient("Owned <recipient>");
-        action.setRecipientFaxNumber("5550100");
-        action.setLetterheadFax("5550101");
-        assertThat(action.prepareFax(request, response)).isEqualTo("renderBusy");
+        lastForm.setRecipient("Owned <recipient>");
+        lastForm.setRecipientFaxNumber("5550100");
+        lastForm.setLetterheadFax("5550101");
+        assertThat(action.prepareFax(request, response, lastForm)).isEqualTo("renderBusy");
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getHeader("Retry-After")).isEqualTo("2");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");

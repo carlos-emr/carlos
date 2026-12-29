@@ -36,12 +36,12 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -59,12 +59,12 @@ public class EctViewRequestController extends PageSupport {
 
     @RequestMapping(path = "/encounter/ViewRequest", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ConsultationFormRequest.jsp")
-    public String execute(HttpServletRequest request) throws ServletException, IOException {
+    public String execute(HttpServletRequest request, @ModelAttribute EctViewRequestForm form) throws ServletException, IOException {
         checkPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request));
 
-        request.setAttribute("id", this.getRequestId());
+        request.setAttribute("id", form.getRequestId());
 
-        logger.debug("Id:{}", LogSafe.sanitize(this.getRequestId()));
+        logger.debug("Id:{}", LogSafe.sanitize(form.getRequestId()));
         logger.debug("SegmentId:{}", LogSafe.sanitize(request.getParameter("segmentId")));
 
         return SUCCESS;
@@ -75,18 +75,4 @@ public class EctViewRequestController extends PageSupport {
             throw new SecurityException("missing required sec object (_con)");
         }
     }
-
-
-    public String getRequestId() {
-        if (requestId == null)
-            requestId = new String();
-        return requestId;
-    }
-
-    public void setRequestId(String str) {
-        requestId = str;
-    }
-
-    @FormField
-    String requestId;
 }

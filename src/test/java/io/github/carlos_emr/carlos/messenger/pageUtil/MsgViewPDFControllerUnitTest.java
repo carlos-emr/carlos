@@ -212,9 +212,10 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
 
     private String download(String messageId, String fileId) throws Exception {
         MsgViewPDFController action = newController(MsgViewPDFController.class);
-        action.setAttId(messageId);
-        action.setFile_id(fileId);
-        return action.execute(request, response);
+        MsgViewPDFForm form = new MsgViewPDFForm();
+        form.setAttId(messageId);
+        form.setFile_id(fileId);
+        return action.execute(request, response, form);
     }
 
     private static String pdf(String text) {

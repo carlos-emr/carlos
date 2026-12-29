@@ -110,7 +110,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectGetBeforeBillingWrites_whenUpdateSubmittedWithoutPost() throws Exception {
         request.setMethod("GET");
 
-        String result = newController(BillingUpdateBillingController.class).execute(request, response);
+        String result = newController(BillingUpdateBillingController.class).execute(request, response, new BillingUpdateBillingForm());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -132,8 +132,9 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         registerBillingDaos(billingmasterDao);
 
         BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
-        action.setBillingNo(billingNo);
-        String result = action.execute(request, response);
+        BillingUpdateBillingForm form = new BillingUpdateBillingForm();
+        form.setBillingNo(billingNo);
+        String result = action.execute(request, response, form);
 
         // Refused before any write: a number the receipt view refuses would otherwise be updated
         // and then shown as an error.
@@ -157,9 +158,10 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         registerBillingDaos(billingmasterDao);
 
         BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
-        action.setBillingNo("123");
-        action.setMessageNotes("FAKE note");
-        String result = action.execute(request, response);
+        BillingUpdateBillingForm form = new BillingUpdateBillingForm();
+        form.setBillingNo("123");
+        form.setMessageNotes("FAKE note");
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=123&receipt=yes");
         assertThat(line.getPayeeNo()).isEqualTo("111111");
@@ -178,8 +180,9 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         registerBillingDaos(billingmasterDao);
 
         BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
-        action.setBillingNo("123");
-        String result = action.execute(request, response);
+        BillingUpdateBillingForm form = new BillingUpdateBillingForm();
+        form.setBillingNo("123");
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=123&receipt=yes");
         assertThat(line.getPayeeNo()).isEqualTo("999998");
@@ -197,9 +200,10 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         registerBillingDaos(mock(BillingmasterDAO.class));
 
         BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
-        action.setBillingNo("101");
-        action.setReceiptBillingNo(new String[]{"101", "102"});
-        String result = action.execute(request, response);
+        BillingUpdateBillingForm form = new BillingUpdateBillingForm();
+        form.setBillingNo("101");
+        form.setReceiptBillingNo(new String[]{"101", "102"});
+        String result = action.execute(request, response, form);
 
         assertThat(result)
                 .isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=101&billing_no=102&receipt=yes");
@@ -234,8 +238,9 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         registerBillingDaos(mock(BillingmasterDAO.class));
 
         BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
-        action.setBillingNo("123");
-        String result = action.execute(request, response);
+        BillingUpdateBillingForm form = new BillingUpdateBillingForm();
+        form.setBillingNo("123");
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=123&receipt=yes");
     }
@@ -249,9 +254,10 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         registerBillingDaos(billingmasterDao);
 
         BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
-        action.setBillingNo("101");
-        action.setReceiptBillingNo(new String[]{"101", "102&receipt=no"});
-        String result = action.execute(request, response);
+        BillingUpdateBillingForm form = new BillingUpdateBillingForm();
+        form.setBillingNo("101");
+        form.setReceiptBillingNo(new String[]{"101", "102&receipt=no"});
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -269,9 +275,10 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BillRecipientsDao.class, recipients);
 
         BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
-        action.setBillingNo("123");
-        action.setRecipientPostal("98101-1234");
-        String result = action.execute(request, response);
+        BillingUpdateBillingForm form = new BillingUpdateBillingForm();
+        form.setBillingNo("123");
+        form.setRecipientPostal("98101-1234");
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -287,9 +294,10 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BillRecipientsDao.class, recipients);
 
         BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
-        action.setBillingNo("123");
-        action.setRecipientPostal("v6b 1a1");
-        String result = action.execute(request, response);
+        BillingUpdateBillingForm form = new BillingUpdateBillingForm();
+        form.setBillingNo("123");
+        form.setRecipientPostal("v6b 1a1");
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo("redirect:/billing/CA/BC/billingView?billing_no=123&receipt=yes");
         ArgumentCaptor<BillRecipients> stored = ArgumentCaptor.forClass(BillRecipients.class);

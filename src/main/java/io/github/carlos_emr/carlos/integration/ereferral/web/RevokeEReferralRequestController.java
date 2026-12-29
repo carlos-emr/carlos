@@ -24,8 +24,8 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -63,9 +63,6 @@ public class RevokeEReferralRequestController extends PageSupport {
     private final ObjectProvider<EReferralRequestDao> requestDao;
     private final ObjectProvider<EReferralRevocationService> revocationService;
 
-    @FormField
-    private String serviceRequestId;
-
     public RevokeEReferralRequestController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
@@ -79,12 +76,8 @@ public class RevokeEReferralRequestController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
-    public void setServiceRequestId(String serviceRequestId) {
-        this.serviceRequestId = serviceRequestId;
-    }
-
     @RequestMapping(path = "/ereferral/revokeRequest", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RevokeEReferralRequestForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
@@ -101,12 +94,12 @@ public class RevokeEReferralRequestController extends PageSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {
+        if (form.getServiceRequestId() == null || !form.getServiceRequestId().matches("^[A-Za-z0-9._-]{1,128}$")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(form.getServiceRequestId());
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -123,11 +116,11 @@ public class RevokeEReferralRequestController extends PageSupport {
 
         if (entity.isRevoked()) {
             redirect(request, response, "/ereferral/viewDetail?serviceRequestId="
-                    + SafeEncode.forUriComponent(serviceRequestId));
+                    + SafeEncode.forUriComponent(form.getServiceRequestId()));
             return NONE;
         }
         EReferralRevocationService.RevocationReceipt receipt = revocationService.getObject().revokeAndErasePhi(
-                serviceRequestId, loggedInInfo.getLoggedInProviderNo(), null, UUID.randomUUID().toString(), true);
+                form.getServiceRequestId(), loggedInInfo.getLoggedInProviderNo(), null, UUID.randomUUID().toString(), true);
 
         // The details page says that the partner does not know, so that the clinician can tell them.
         if (!receipt.found()) {
@@ -135,7 +128,7 @@ public class RevokeEReferralRequestController extends PageSupport {
             return NONE;
         }
         redirect(request, response, receipt.partnerNotTold()
-                ? "/ereferral/viewDetail?serviceRequestId=" + SafeEncode.forUriComponent(serviceRequestId)
+                ? "/ereferral/viewDetail?serviceRequestId=" + SafeEncode.forUriComponent(form.getServiceRequestId())
                 : "/ereferral/viewWorkqueue");
         return NONE;
     }

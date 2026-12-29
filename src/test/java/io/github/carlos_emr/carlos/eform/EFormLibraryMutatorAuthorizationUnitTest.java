@@ -10,7 +10,9 @@ import java.util.stream.Stream;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.actions.AddGroupController;
+import io.github.carlos_emr.carlos.eform.actions.AddGroupForm;
 import io.github.carlos_emr.carlos.eform.actions.AddToGroupController;
+import io.github.carlos_emr.carlos.eform.actions.AddToGroupForm;
 import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
 import io.github.carlos_emr.carlos.eform.actions.DelImageController;
 import io.github.carlos_emr.carlos.eform.actions.DeleteGroupController;
@@ -91,14 +93,16 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse response = new MockHttpServletResponse();
 
             AddGroupController add = newController(AddGroupController.class);
-            add.setGroupName(groupName);
-            assertThat(add.execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
+            AddGroupForm form = new AddGroupForm();
+            form.setGroupName(groupName);
+            assertThat(add.execute(request, response, form)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "0"));
 
             AddToGroupController addTemplate = newController(AddToGroupController.class);
-            addTemplate.setGroupName(groupName);
-            addTemplate.setFid("42");
-            assertThat(addTemplate.execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
+            AddToGroupForm addTemplateForm = new AddToGroupForm();
+            addTemplateForm.setGroupName(groupName);
+            addTemplateForm.setFid("42");
+            assertThat(addTemplate.execute(request, response, addTemplateForm)).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "42"));
 
             assertThat(newController(DeleteGroupController.class).execute(request, response)).isEqualTo("redirect:/eform/efmmanageformgroups");

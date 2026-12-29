@@ -49,7 +49,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -69,6 +68,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -90,7 +90,7 @@ public final class BillingUpdateBillingController
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/billing/CA/BC/UpdateBilling", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException,
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingUpdateBillingForm form) throws IOException,
             ServletException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -105,7 +105,7 @@ public final class BillingUpdateBillingController
         // The bill's number comes from the receipt's hidden field; without it there is nothing to
         // update, so refuse the request plainly instead of failing on the number (issue #4717).
         // The same shape the receipt view takes, so an accepted update never ends on a refused view.
-        if (this.getBillingNo() == null || !this.getBillingNo().matches("\\d{1,9}")) {
+        if (form.getBillingNo() == null || !form.getBillingNo().matches("\\d{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -113,8 +113,8 @@ public final class BillingUpdateBillingController
         // the receipt's other bills (a private bill is one row per service line). Anything but a
         // bill number is refused before any write.
         LinkedHashSet<String> receiptBills = new LinkedHashSet<>();
-        receiptBills.add(this.getBillingNo());
-        for (String receiptBillingNo : this.receiptBillingNo) {
+        receiptBills.add(form.getBillingNo());
+        for (String receiptBillingNo : form.getReceiptBillingNo()) {
             if (receiptBillingNo == null || !receiptBillingNo.matches("\\d{1,9}")) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
@@ -124,14 +124,14 @@ public final class BillingUpdateBillingController
 
         // The code is stored without its spaces, and the database would cut a longer one without an error: an invoice
         // would then be mailed to half a code. Refused before any write.
-        if (StringUtils.defaultString(this.getRecipientPostal()).replaceAll("\\s", "").length() > POSTAL_COLUMN_LENGTH) {
+        if (StringUtils.defaultString(form.getRecipientPostal()).replaceAll("\\s", "").length() > POSTAL_COLUMN_LENGTH) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
                     "error.refusal.postalCodeTooLong", "The recipient's postal code is too long to store.");
             return NONE;
         }
 
         int refusal = new TransactionTemplate(platformTransactionManager)
-                .execute(status -> updateReceipt(request, receiptBills, loggedInInfo));
+                .execute(status -> updateReceipt(request, form, receiptBills, loggedInInfo));
         if (refusal != 0) {
             response.sendError(refusal);
             return NONE;
@@ -151,7 +151,8 @@ public final class BillingUpdateBillingController
      *
      * @return 0 when the receipt was updated, or the HTTP status that refuses the update
      */
-    private int updateReceipt(HttpServletRequest request, Set<String> receiptBills, LoggedInInfo loggedInInfo) {
+    private int updateReceipt(HttpServletRequest request, BillingUpdateBillingForm form,
+            Set<String> receiptBills, LoggedInInfo loggedInInfo) {
         // Lock in number order: two updates of one receipt then wait for each other instead of deadlocking.
         TreeSet<Integer> numbers = new TreeSet<>();
         receiptBills.forEach(number -> numbers.add(Integer.valueOf(number)));
@@ -181,39 +182,30 @@ public final class BillingUpdateBillingController
                 // Managed rows: BillingmasterDAO.update commits by itself and could not be rolled back here.
                 billingmasterDAO.lockClaimLines(number).forEach(line -> line.setPayeeNo(payee));
             }
-            msprec.saveOrUpdateBillRecipient(recipientOf(number));
+            msprec.saveOrUpdateBillRecipient(recipientOf(form, number));
         }
 
         String creator = (String) request.getSession().getAttribute("user");
         try {
-            new BillingNote().addNoteFromBillingNo(this.getBillingNo(), creator, this.getMessageNotes());
+            new BillingNote().addNoteFromBillingNo(form.getBillingNo(), creator, form.getMessageNotes());
         } catch (Exception e) {
             throw new IllegalStateException(
                     "BC billing note update failed for billingNo="
-                            + LogSafe.sanitizeForDisplay(this.getBillingNo()),
+                            + LogSafe.sanitizeForDisplay(form.getBillingNo()),
                     e);
         }
         return 0;
     }
 
-    private BillRecipient recipientOf(Integer number) {
+    private BillRecipient recipientOf(BillingUpdateBillingForm form, Integer number) {
         BillRecipient recip = new BillRecipient();
-        recip.setName(this.getRecipientName());
-        recip.setAddress(this.getRecipientAddress());
-        recip.setCity(this.getRecipientCity());
-        recip.setProvince(this.getRecipientProvince());
-        recip.setPostal(this.getRecipientPostal());
+        recip.setName(form.getRecipientName());
+        recip.setAddress(form.getRecipientAddress());
+        recip.setCity(form.getRecipientCity());
+        recip.setProvince(form.getRecipientProvince());
+        recip.setPostal(form.getRecipientPostal());
         recip.setBillingNoString(number.toString());
         return recip;
-    }
-
-    /**
-     * The bill numbers of the receipt the update was posted from.
-     *
-     * @param receiptBillingNo every bill the receipt combines
-     */
-    public void setReceiptBillingNo(String[] receiptBillingNo) {
-        this.receiptBillingNo = receiptBillingNo == null ? new String[0] : receiptBillingNo.clone();
     }
 
     /**
@@ -226,127 +218,5 @@ public final class BillingUpdateBillingController
         this.platformTransactionManager = platformTransactionManager;
         this.billingDao = billingDao;
         this.billingmasterDAO = billingmasterDAO;
-    }
-    @FormField
-    private String[] receiptBillingNo = new String[0];
-    @FormField
-    private String amountReceived;
-    @FormField
-    private String messageNotes;
-    @FormField
-    private String recipientAddress;
-    @FormField
-    private String recipientCity;
-    @FormField
-    private String recipientName;
-    @FormField
-    private String recipientPostal;
-    @FormField
-    private String recipientProvince;
-    @FormField
-    String requestId;
-    @FormField
-    private String billStatus;
-    @FormField
-    private String billingNo;
-    @FormField
-    private String paymentMethod;
-    @FormField
-    private String billPatient;
-
-    public String getRequestId() {
-        return requestId;
-    }
-
-    public String getAmountReceived() {
-        return amountReceived;
-    }
-
-    public String getRecipientProvince() {
-        return recipientProvince;
-    }
-
-    public String getRecipientPostal() {
-        return recipientPostal;
-    }
-
-    public String getRecipientName() {
-        return recipientName;
-    }
-
-    public String getRecipientCity() {
-        return recipientCity;
-    }
-
-    public String getRecipientAddress() {
-        return recipientAddress;
-    }
-
-    public String getMessageNotes() {
-        return messageNotes;
-    }
-
-    public String getBillStatus() {
-        return billStatus;
-    }
-
-    public String getBillingNo() {
-        return billingNo;
-    }
-
-    public String getPaymentMethod() {
-        return paymentMethod;
-    }
-
-    public String getBillPatient() {
-        return billPatient;
-    }
-
-    public void setRequestId(String id) {
-        this.requestId = id;
-    }
-
-    public void setAmountReceived(String amountReceived) {
-        this.amountReceived = amountReceived;
-    }
-
-    public void setMessageNotes(String messageNotes) {
-        this.messageNotes = messageNotes;
-    }
-
-    public void setRecipientAddress(String recipientAddress) {
-        this.recipientAddress = recipientAddress;
-    }
-
-    public void setRecipientCity(String recipientCity) {
-        this.recipientCity = recipientCity;
-    }
-
-    public void setRecipientName(String recipientName) {
-        this.recipientName = recipientName;
-    }
-
-    public void setRecipientPostal(String recipientPostal) {
-        this.recipientPostal = recipientPostal;
-    }
-
-    public void setRecipientProvince(String recipientProvince) {
-        this.recipientProvince = recipientProvince;
-    }
-
-    public void setBillStatus(String billStatus) {
-        this.billStatus = billStatus;
-    }
-
-    public void setBillingNo(String billingNo) {
-        this.billingNo = billingNo;
-    }
-
-    public void setPaymentMethod(String paymentMethod) {
-        this.paymentMethod = paymentMethod;
-    }
-
-    public void setBillPatient(String billPatient) {
-        this.billPatient = billPatient;
     }
 }

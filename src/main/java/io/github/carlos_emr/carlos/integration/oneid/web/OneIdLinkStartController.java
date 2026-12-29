@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -48,6 +47,7 @@ import java.time.Clock;
 import java.time.Instant;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -78,13 +78,6 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
     private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
     private final ObjectProvider<OneIdSecurityAuditService> auditService;
 
-    @FormField
-    private String localPassword;
-    @FormField
-    private String pin;
-    @FormField
-    private String mfaCode;
-
     OneIdLinkStartController(
             SecurityInfoManager securityInfoManager,
             SecurityManager securityManager,
@@ -108,20 +101,8 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
         this.auditService = auditService;
     }
 
-    public void setLocalPassword(String localPassword) {
-        this.localPassword = localPassword;
-    }
-
-    public void setPin(String pin) {
-        this.pin = pin;
-    }
-
-    public void setMfaCode(String mfaCode) {
-        this.mfaCode = mfaCode;
-    }
-
     @RequestMapping(path = "/oneId/linkStart", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdLinkStartForm form) throws Exception {
         if (!"POST".equalsIgnoreCase(req.getMethod())) {
             return rejectMethod(resp, "POST");
         }
@@ -155,7 +136,8 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
                 OneIdLocalProofReservation.reserve(limiter, security, remoteIp)) {
             refusal = reservation.refusalCode() != null
                     ? reservation.refusalCode()
-                    : checkLocalProof(securityDao, securityManager, mfaManager, limiter, security, remoteIp, now, reservation);
+                    : checkLocalProof(form,
+                            securityDao, securityManager, mfaManager, limiter, security, remoteIp, now, reservation);
         }
         if (refusal != null) {
             return refuseProof(req, resp, security, remoteIp, refusal);
@@ -190,7 +172,7 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
 
     /** Checks the password, the PIN and the authenticator code; the refusal code, or {@code null} when all are right. */
     private String checkLocalProof(
-            io.github.carlos_emr.carlos.commn.dao.SecurityDao secDao,
+            OneIdLinkStartForm form, io.github.carlos_emr.carlos.commn.dao.SecurityDao secDao,
             SecurityManager pwdMgr,
             MfaManager mfa,
             OneIdRateLimiter limiter,
@@ -198,11 +180,11 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
             String remoteIp,
             Instant now,
             OneIdLocalProofReservation reservation) {
-        if (!NativeLocalAuthBridge.verifyLocalPassword(pwdMgr, security, localPassword)) {
+        if (!NativeLocalAuthBridge.verifyLocalPassword(pwdMgr, security, form.getLocalPassword())) {
             return recordReauthFailure(limiter, security, remoteIp, reservation);
         }
         if (NativeLocalAuthBridge.requiresPin(security, remoteIp)
-                && !NativeLocalAuthBridge.verifyLocalPin(pwdMgr, security, pin)) {
+                && !NativeLocalAuthBridge.verifyLocalPin(pwdMgr, security, form.getPin())) {
             return recordReauthFailure(limiter, security, remoteIp, reservation);
         }
         if (mfa != null && MfaManager.isOscarMfaEnabled() && Boolean.TRUE.equals(security.isUsingMfa())) {
@@ -217,7 +199,7 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
                 return OneIdDirectLoginService.MFA_SECRET_UNREADABLE;
             }
             io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt attempt =
-                    NativeLocalAuthBridge.verifyTotpWithReplayGuard(secDao, security, secret, mfaCode, now);
+                    NativeLocalAuthBridge.verifyTotpWithReplayGuard(secDao, security, secret, form.getMfaCode(), now);
             if (attempt == io.github.carlos_emr.carlos.commn.dao.SecurityDao.MfaAttempt.BLOCKED) {
                 recordReauthFailure(limiter, security, remoteIp, reservation);
                 return OneIdLocalProofReservation.LOCKED_OUT;

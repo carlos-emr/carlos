@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
@@ -38,6 +37,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -64,11 +64,6 @@ public final class OneIdConnectController extends OneIdControllerSupport {
     private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
     private final ObjectProvider<OneIdGrantEnforcementService> grantEnforcementService;
 
-    @FormField
-    private String returnDestination;
-    @FormField
-    private String uao;
-
     OneIdConnectController(
             SecurityInfoManager securityInfoManager,
             OneIdFeatureAvailability availability,
@@ -80,16 +75,8 @@ public final class OneIdConnectController extends OneIdControllerSupport {
         this.grantEnforcementService = grantEnforcementService;
     }
 
-    public void setReturnDestination(String returnDestination) {
-        this.returnDestination = returnDestination;
-    }
-
-    public void setUao(String uao) {
-        this.uao = uao;
-    }
-
     @RequestMapping(path = "/oneId/connect", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdConnectForm form) throws Exception {
         if (!"POST".equalsIgnoreCase(req.getMethod())) {
             return rejectMethod(resp, "POST");
         }
@@ -116,11 +103,11 @@ public final class OneIdConnectController extends OneIdControllerSupport {
         }
 
         OneIdReturnDestination dest = OneIdReturnDestination.parseOrDefault(
-                returnDestination, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
+                form.getReturnDestination(), OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
         // A connect that names no organisation is for the one the session already has, when it
         // has one: the user chose it at sign-in or at an earlier connect and is not asked again.
         // The launch still checks that the organisation is the user's.
-        String organisation = (uao != null && !uao.isBlank()) ? uao : sessionOrganisation(req);
+        String organisation = (form.getUao() != null && !form.getUao().isBlank()) ? form.getUao() : sessionOrganisation(req);
         String flowType = organisation != null
                 ? OneIdAuthorizationFlowService.FLOW_UAO_SWITCH
                 : OneIdAuthorizationFlowService.FLOW_STEP_UP;

@@ -27,7 +27,6 @@ import java.util.HashMap;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartClientEntryException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -44,6 +43,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -61,27 +61,6 @@ public class SaveSmartClientController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final ObjectProvider<SmartAdminService> adminService;
 
-    @FormField
-    private String clientId;
-    @FormField
-    private String displayName;
-    @FormField
-    private String authMethod;
-    @FormField
-    private String clientSecret;
-    @FormField
-    private String jwksUri;
-    @FormField
-    private String jwksJson;
-    @FormField
-    private String redirectUris;
-    @FormField
-    private String allowedScopes;
-    @FormField
-    private Boolean enabled;
-    @FormField
-    private String actionMode;
-
     public SaveSmartClientController(
             SecurityInfoManager securityInfoManager,
             ObjectProvider<SmartAdminService> adminService) {
@@ -89,49 +68,9 @@ public class SaveSmartClientController extends PageSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    public void setClientId(String clientId) {
-        this.clientId = clientId;
-    }
-
-    public void setDisplayName(String displayName) {
-        this.displayName = displayName;
-    }
-
-    public void setAuthMethod(String authMethod) {
-        this.authMethod = authMethod;
-    }
-
-    public void setClientSecret(String clientSecret) {
-        this.clientSecret = clientSecret;
-    }
-
-    public void setJwksUri(String jwksUri) {
-        this.jwksUri = jwksUri;
-    }
-
-    public void setJwksJson(String jwksJson) {
-        this.jwksJson = jwksJson;
-    }
-
-    public void setRedirectUris(String redirectUris) {
-        this.redirectUris = redirectUris;
-    }
-
-    public void setAllowedScopes(String allowedScopes) {
-        this.allowedScopes = allowedScopes;
-    }
-
-    public void setEnabled(Boolean enabled) {
-        this.enabled = enabled;
-    }
-
-    public void setActionMode(String actionMode) {
-        this.actionMode = actionMode;
-    }
-
     @RequestMapping(path = "/admin/smart/saveClient", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "invalid", view = "/WEB-INF/jsp/integration/smart/adminClients.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SaveSmartClientForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
@@ -144,27 +83,27 @@ public class SaveSmartClientController extends PageSupport {
         }
 
         try {
-            if ("toggle".equals(actionMode)) {
-                if (enabled == null) {
+            if ("toggle".equals(form.getActionMode())) {
+                if (form.getEnabled() == null) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                adminService.getObject().setClientEnabled(loggedInInfo, clientId, enabled);
-            } else if (actionMode == null || "save".equals(actionMode)) {
-                List<String> uris = redirectUris == null ? List.of()
-                        : Arrays.stream(redirectUris.split("[\\r\\n,]+"))
+                adminService.getObject().setClientEnabled(loggedInInfo, form.getClientId(), form.getEnabled());
+            } else if (form.getActionMode() == null || "save".equals(form.getActionMode())) {
+                List<String> uris = form.getRedirectUris() == null ? List.of()
+                        : Arrays.stream(form.getRedirectUris().split("[\\r\\n,]+"))
                                 .map(String::trim)
                                 .filter(s -> !s.isEmpty())
                                 .toList();
                 adminService.getObject().registerClient(
-                        loggedInInfo, clientId, displayName, authMethod, clientSecret,
-                        jwksUri, jwksJson, uris, allowedScopes, enabled);
+                        loggedInInfo, form.getClientId(), form.getDisplayName(), form.getAuthMethod(), form.getClientSecret(),
+                        form.getJwksUri(), form.getJwksJson(), uris, form.getAllowedScopes(), form.getEnabled());
             } else {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
         } catch (SmartClientEntryException refused) {
-            return showAgain(request, response, loggedInInfo, refused);
+            return showAgain(request, response, form, loggedInInfo, refused);
         } catch (SmartProtocolException invalid) {
             response.sendError(invalid.getHttpStatus());
             return NONE;
@@ -194,15 +133,15 @@ public class SaveSmartClientController extends PageSupport {
     private static final String INVALID = "invalid";
 
     private String showAgain(HttpServletRequest request, HttpServletResponse response,
-            LoggedInInfo loggedInInfo, SmartClientEntryException refused) {
+            SaveSmartClientForm form, LoggedInInfo loggedInInfo, SmartClientEntryException refused) {
         ViewSmartClientsController.fillPage(request, adminService.getObject(), loggedInInfo, true);
         Map<String, String> entries = new HashMap<>();
-        entries.put("clientId", clientId);
-        entries.put("displayName", displayName);
-        entries.put("authMethod", authMethod);
-        entries.put("jwksUri", jwksUri);
-        entries.put("redirectUris", redirectUris);
-        entries.put("allowedScopes", allowedScopes);
+        entries.put("clientId", form.getClientId());
+        entries.put("displayName", form.getDisplayName());
+        entries.put("authMethod", form.getAuthMethod());
+        entries.put("jwksUri", form.getJwksUri());
+        entries.put("redirectUris", form.getRedirectUris());
+        entries.put("allowedScopes", form.getAllowedScopes());
         request.setAttribute("smartClientEntries", entries);
         request.setAttribute("smartClientErrors", Map.of(refused.getField(), refused.getMessageKey()));
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);

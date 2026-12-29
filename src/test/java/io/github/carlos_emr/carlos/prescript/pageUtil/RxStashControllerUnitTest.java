@@ -138,7 +138,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
 
-        String result = newController(RxStashController.class).execute(request, response);
+        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -152,7 +152,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("stashId", "0");
 
-        String result = newController(RxStashController.class).execute(request, response);
+        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -168,10 +168,11 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "delete");
         request.setParameter("stashId", "0");
         RxStashController action = newController(RxStashController.class);
-        action.setAction("delete");
-        action.setStashId(0);
+        RxStashForm form = new RxStashForm();
+        form.setAction("delete");
+        form.setStashId(0);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -186,10 +187,11 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
         RxStashController action = newController(RxStashController.class);
-        action.setAction("edit");
-        action.setStashId(0);
+        RxStashForm form = new RxStashForm();
+        form.setAction("edit");
+        form.setStashId(0);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(bean.getStashIndex()).isZero();
@@ -206,7 +208,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck", acknowledgement);
         bean.getStashItem(0).advanceCalculationSequence();
 
-        String result = newController(RxStashController.class).execute(request, response);
+        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
         boolean current = "1".equals(acknowledgement);
         assertThat(result).isEqualTo(current ? PageSupport.SUCCESS : PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(current ? 200 : 409);
@@ -220,7 +222,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
 
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
 
         assertThat(bean.getStashSize()).isEqualTo(1);
@@ -242,7 +244,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("randomId", "222222");
             request.setParameter("draftRevision", concurrentBean.getStashItem(1).getDraftRevision());
 
-            newController(RxStashController.class).execute(request, response);
+            newController(RxStashController.class).execute(request, response, new RxStashForm());
             concurrentBean.awaitCompletion();
 
             assertThat(concurrentBean.getStash()).extracting(RxPrescriptionData.Prescription::getRandomId)
@@ -261,7 +263,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
 
-        newController(RxStashController.class).execute(request, response);
+        newController(RxStashController.class).execute(request, response, new RxStashForm());
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getRandomId()).isEqualTo(222222L);
@@ -277,7 +279,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
 
-        newController(RxStashController.class).execute(request, response);
+        newController(RxStashController.class).execute(request, response, new RxStashForm());
 
         assertThat(bean.getStashSize()).isEqualTo(2);
         assertThat(bean.getReRxDrugIdList()).containsExactly("55");
@@ -292,7 +294,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "55");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
 
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -309,7 +311,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "111111");
         if (revision != null) request.setParameter("draftRevision", revision);
 
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
@@ -330,7 +332,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         String value = request.getParameter(repeatedParameter);
         request.setParameter(repeatedParameter, new String[]{value, value});
 
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(bean.getStash()).containsExactly(cards);
@@ -347,7 +349,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", cards[1].getDraftRevision());
 
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(bean.getStash()).containsExactly(cards);
@@ -362,7 +364,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.SUCCESS);
         assertThat(bean.getReRxDrugIdList()).isEmpty();
         RxPrescriptionData.Prescription remaining = bean.getStashItem(0);
         RxPrescriptionData.Prescription replacement = staged(reuseKey ? 111111L : 333333L, 77);
@@ -370,7 +372,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         bean.addReRxDrugIdList("77");
         int cursor = bean.getStashIndex();
 
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
@@ -389,7 +391,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", cards[0].getDraftRevision());
         cards[0].advanceDraftRevision();
 
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(bean.getStash()).containsExactly(cards);
@@ -403,7 +405,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
 
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -417,7 +419,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "111111");
 
-        assertThat(newController(RxStashController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxStashController.class).execute(request, response, new RxStashForm())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -430,7 +432,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("parameterValue", "deletePrescribe");
         request.setParameter("randomId", "not-a-number");
 
-        String result = newController(RxStashController.class).execute(request, response);
+        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -444,7 +446,7 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("parameterValue", "setStashIndex");
         request.setParameter("randomId", "111111");
 
-        String result = newController(RxStashController.class).execute(request, response);
+        String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(bean.getStashIndex()).isZero();
@@ -460,10 +462,11 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", selected.getDraftRevision());
         bean.removeStashItem(0);
         RxStashController action = newController(RxStashController.class);
-        action.setAction(operation);
-        action.setStashId(1); // Stale position now points at the third card and must be ignored.
+        RxStashForm form = new RxStashForm();
+        form.setAction(operation);
+        form.setStashId(1); // Stale position now points at the third card and must be ignored.
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
         if ("edit".equals(operation)) {
             assertThat(bean.getCurrentStashItem()).isSameAs(selected);
             assertThat(bean.getStash()).containsExactly(selected, third);
@@ -483,11 +486,12 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", previousRevision);
         RxStashController action = newController(RxStashController.class);
-        action.setAction(operation);
-        action.setStashId(1);
+        RxStashForm form = new RxStashForm();
+        form.setAction(operation);
+        form.setStashId(1);
         int cursor = bean.getStashIndex();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
         assertThat(bean.getStashIndex()).isEqualTo(cursor);
@@ -499,10 +503,11 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse positional-only legacy forms instead of acting on an unknown card")
     void shouldRefuseUnidentifiedCard_whenLegacyFormOnlySuppliesIndex(String operation) throws Exception {
         RxStashController action = newController(RxStashController.class);
-        action.setAction(operation);
-        action.setStashId(0);
+        RxStashForm form = new RxStashForm();
+        form.setAction(operation);
+        form.setStashId(0);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(bean.getStashIndex()).isEqualTo(1);
         assertThat(bean.getStashSize()).isEqualTo(2);
@@ -517,9 +522,10 @@ class RxStashControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "111111");
         request.setParameter("draftRevision", bean.getStashItem(0).getDraftRevision());
         RxStashController action = newController(RxStashController.class);
-        action.setAction("delete");
+        RxStashForm form = new RxStashForm();
+        form.setAction("delete");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
         assertThat(bean.getStash()).extracting(RxPrescriptionData.Prescription::getRandomId)
                 .doesNotContain(111111L);
         assertThat(bean.getReRxDrugIdList().contains("55")).isEqualTo(anotherSourceCard);

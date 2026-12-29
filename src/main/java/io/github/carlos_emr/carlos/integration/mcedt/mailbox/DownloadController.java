@@ -46,13 +46,13 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -87,29 +87,31 @@ public class DownloadController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String kaiautodl(HttpServletRequest request, PageMessages messages) throws Exception {
-        return execute(request, messages);
+    public String kaiautodl(HttpServletRequest request, @ModelAttribute DownloadForm form,
+            PageMessages messages) throws Exception {
+        return execute(request, form, messages);
     }
 
     @RequestMapping(path = "/mcedt/download", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
     @Outcome(name = "error", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
-    public String mcedtDownload(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
-        String outcome = execute(request, messages);
-        showFilter(model);
+    public String mcedtDownload(HttpServletRequest request, @ModelAttribute DownloadForm form,
+            Model model, PageMessages messages) throws Exception {
+        String outcome = execute(request, form, messages);
+        showFilter(form, model);
         return outcome;
     }
 
     /** What the lists of the page are filtered by. */
-    private void showFilter(Model model) {
-        model.addAttribute("pageNo", pageNo);
+    private void showFilter(DownloadForm form, Model model) {
+        model.addAttribute("pageNo", form.getPageNo());
         model.addAttribute("resourceStatusValues", getResourceStatusValues());
-        model.addAttribute("resourceType", resourceType);
-        model.addAttribute("serviceId", serviceId);
-        model.addAttribute("status", status);
+        model.addAttribute("resourceType", form.getResourceType());
+        model.addAttribute("serviceId", form.getServiceId());
+        model.addAttribute("status", form.getStatus());
     }
 
-    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
+    public String execute(HttpServletRequest request, DownloadForm form, PageMessages messages) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("download".equals(method) || "userDownload".equals(method)) {
@@ -121,9 +123,9 @@ public class DownloadController extends PageSupport {
         } else if ("cancel".equals(method)) {
             return cancel(request);
         } else if ("userDownload".equals(method)) {
-            return userDownload(request, messages);
+            return userDownload(request, form, messages);
         } else if ("changeDisplay".equals(method)) {
-            return changeDisplay(request, messages);
+            return changeDisplay(request, form, messages);
         }
 
         try {
@@ -384,7 +386,7 @@ public class DownloadController extends PageSupport {
         return "cancel";
     }
 
-    public String userDownload(HttpServletRequest request, PageMessages messages) throws Exception {
+    public String userDownload(HttpServletRequest request, DownloadForm form, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
         Collections.sort(ids);
         if (ids.isEmpty()) {
@@ -394,7 +396,7 @@ public class DownloadController extends PageSupport {
         DownloadResult downloadResult = null;
 
         try {
-            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(this.getServiceId() == null ? ActionUtils.getDefaultServiceId() : this.getServiceId());
+            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(form.getServiceId() == null ? ActionUtils.getDefaultServiceId() : form.getServiceId());
 
             downloadResult = delegate.download(ids);
 
@@ -421,27 +423,28 @@ public class DownloadController extends PageSupport {
         return SUCCESS;
     }
 
-    public String changeDisplay(HttpServletRequest request, PageMessages messages) throws Exception {
-        var resourceList = getResourceList(request, messages);
+    public String changeDisplay(HttpServletRequest request, DownloadForm form, PageMessages messages) throws Exception {
+        var resourceList = getResourceList(request, form, messages);
 
         request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
 
         return SUCCESS;
     }
 
-    private ArrayList<DetailDataCustom> getResourceList(HttpServletRequest request, PageMessages messages) {
+    private ArrayList<DetailDataCustom> getResourceList(HttpServletRequest request, DownloadForm downloadForm,
+            PageMessages messages) {
         Detail result = ActionUtils.getDetails(request);
         var resourceList = new ArrayList<DetailDataCustom>();
 
         if (result == null) {
             try {
-                String resourceType = this.getResourceType();
+                String resourceType = downloadForm.getResourceType();
                 if (resourceType != null && resourceType.trim().isEmpty()) {
                     resourceType = null;
                 }
 
-                EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(this.getServiceId());
-                result = delegate.list(resourceType, ResourceStatus.DOWNLOADABLE, this.getPageNoAsBigInt());
+                EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(downloadForm.getServiceId());
+                result = delegate.list(resourceType, ResourceStatus.DOWNLOADABLE, downloadForm.getPageNoAsBigInt());
 
                 if (request.getSession().getAttribute("resourceTypeList") == null) {
                     this.setTypeListResult(ActionUtils.getTypeList(request, delegate));
@@ -462,7 +465,7 @@ public class DownloadController extends PageSupport {
                 }
                 var form = new ResourceForm();
                 form.setTypeListResult(getTypeListResult());
-                form.setServiceIdSent(getServiceId());
+                form.setServiceIdSent(downloadForm.getServiceId());
                 for (DetailData row : result.getData()) {
                     resourceList.add(ActionUtils.mapDetailData(form, new DetailDataCustom(), row));
                 }
@@ -475,15 +478,6 @@ public class DownloadController extends PageSupport {
         }
         return resourceList;
     }
-
-    @FormField
-    private String resourceType;
-    @FormField
-    private String status;
-    @FormField
-    private Integer pageNo;
-    @FormField
-    private String serviceId;
 
     private TypeListResult typeListResult;
     private Detail detail;
@@ -506,31 +500,6 @@ public class DownloadController extends PageSupport {
         this.detail = detail;
     }
 
-    public String getResourceType() {
-        return resourceType;
-    }
-
-    public void setResourceType(String resourceType) {
-        this.resourceType = resourceType;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Integer getPageNo() {
-        return pageNo;
-    }
-
-    public void setPageNo(Integer pageNo) {
-        this.pageNo = pageNo;
-    }
-
-
     public List<DetailDataCustom> getData() {
         return data;
     }
@@ -548,36 +517,4 @@ public class DownloadController extends PageSupport {
         }
         return result;
     }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public ResourceStatus getStatusAsResourceStatus() {
-        if (getStatus() == null) {
-            return null;
-        }
-
-        for (ResourceStatus r : ResourceStatus.values()) {
-            if (r.name().equalsIgnoreCase(getStatus())) {
-                return r;
-            }
-        }
-
-        return null;
-    }
-
-    public BigInteger getPageNoAsBigInt() {
-        if (getPageNo() == null) {
-            return null;
-        }
-        return BigInteger.valueOf(getPageNo().longValue());
-    }
-
-    public String getServiceId() {
-        return serviceId;
-    }
-
-    public void setServiceId(String serviceId) {
-        this.serviceId = serviceId;
-    }
-
 }

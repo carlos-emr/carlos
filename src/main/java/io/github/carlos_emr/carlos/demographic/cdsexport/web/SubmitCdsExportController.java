@@ -23,12 +23,12 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import java.util.Map;
 import java.util.Set;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -42,17 +42,6 @@ public class SubmitCdsExportController extends PageSupport {
     private final transient CdsExportWebService web;
     private final transient CdsExportWebCommandParser parser;
     private final transient CdsExportService exports;
-    @FormField
-    private String submissionKey,
-            providerNo,
-            facilityId,
-            profile,
-            selection,
-            physicianNos,
-            patientNos,
-            categories,
-            recipientId,
-            auditPlanId;
 
     public SubmitCdsExportController(
             CdsExportWebService web,
@@ -66,7 +55,7 @@ public class SubmitCdsExportController extends PageSupport {
     }
 
     @RequestMapping(path = "/form/cdsExportSubmit", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SubmitCdsExportForm form) throws Exception {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -90,16 +79,16 @@ public class SubmitCdsExportController extends PageSupport {
                     false);
             var command =
                     parser.parse(
-                            submissionKey,
-                            providerNo,
-                            facilityId,
-                            profile,
-                            selection,
-                            physicianNos,
-                            patientNos,
-                            categories,
-                            recipientId,
-                            auditPlanId);
+                            form.getSubmissionKey(),
+                            form.getProviderNo(),
+                            form.getFacilityId(),
+                            form.getProfile(),
+                            form.getSelection(),
+                            form.getPhysicianNos(),
+                            form.getPatientNos(),
+                            form.getCategories(),
+                            form.getRecipientId(),
+                            form.getAuditPlanId());
             var accepted = exports.submit(actor, command);
             web.json(
                     response,
@@ -115,45 +104,5 @@ public class SubmitCdsExportController extends PageSupport {
             web.failure(response, failure);
         }
         return NONE;
-    }
-
-    public void setSubmissionKey(String value) {
-        submissionKey = value;
-    }
-
-    public void setProviderNo(String value) {
-        providerNo = value;
-    }
-
-    public void setFacilityId(String value) {
-        facilityId = value;
-    }
-
-    public void setProfile(String value) {
-        profile = value;
-    }
-
-    public void setSelection(String value) {
-        selection = value;
-    }
-
-    public void setPhysicianNos(String value) {
-        physicianNos = value;
-    }
-
-    public void setPatientNos(String value) {
-        patientNos = value;
-    }
-
-    public void setCategories(String value) {
-        categories = value;
-    }
-
-    public void setRecipientId(String value) {
-        recipientId = value;
-    }
-
-    public void setAuditPlanId(String value) {
-        auditPlanId = value;
     }
 }

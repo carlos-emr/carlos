@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -425,16 +424,5 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
                 return true;
             }
         });
-    }
-
-    @FormField
-    private String selectedWL;
-
-    public String getSelectedWL() {
-        return selectedWL;
-    }
-
-    public void setSelectedWL(String selectedWL) {
-        this.selectedWL = selectedWL;
     }
 }

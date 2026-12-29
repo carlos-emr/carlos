@@ -29,12 +29,12 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -65,21 +65,22 @@ public class SearchEndYearStatementController extends PageSupport {
     @RequestMapping(path = "/billing/CA/ON/endYearStatement/search", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
-    public String execute(HttpServletRequest request, PageMessages messages) {
+    public String execute(HttpServletRequest request, @ModelAttribute SearchEndYearStatementForm form,
+            PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
 
         PatientEndYearStatements.echoNames(request);
-        request.setAttribute("fromDateParam", getFromDateParam());
-        request.setAttribute("toDateParam", getToDateParam());
+        request.setAttribute("fromDateParam", form.getFromDateParam());
+        request.setAttribute("toDateParam", form.getToDateParam());
 
         Date fromDate;
         Date toDate;
         try {
-            fromDate = PatientEndYearStatements.parseIso(getFromDateParam(), "from date");
-            toDate = PatientEndYearStatements.parseIso(getToDateParam(), "to date");
+            fromDate = PatientEndYearStatements.parseIso(form.getFromDateParam(), "from date");
+            toDate = PatientEndYearStatements.parseIso(form.getToDateParam(), "to date");
         } catch (PatientEndYearStatements.InvalidDateFilterException ex) {
             messages.addErrorText(ex.getMessage());
             return "failure";
@@ -88,17 +89,17 @@ public class SearchEndYearStatementController extends PageSupport {
         Demographic demographic;
         try {
             demographic = statementService.findUniquePatient(
-                    loggedInInfo, getDemographicNoParam(),
-                    getFirstNameParam(), getLastNameParam());
+                    loggedInInfo, form.getDemographicNoParam(),
+                    form.getFirstNameParam(), form.getLastNameParam());
         } catch (PatientEndYearStatementService.Failure ex) {
-            return failWithI18n(messages, ex);
+            return failWithI18n(form, messages, ex);
         }
 
         PatientEndYearStatementService.Result result;
         try {
             result = statementService.aggregateInvoices(demographic, fromDate, toDate);
         } catch (PatientEndYearStatementService.Failure ex) {
-            return failWithI18n(messages, ex);
+            return failWithI18n(form, messages, ex);
         }
 
         request.setAttribute("summary", result.summary());
@@ -106,40 +107,15 @@ public class SearchEndYearStatementController extends PageSupport {
         // The statement shown, which the page's Print PDF prints whatever its date fields say by
         // then: they can be changed in place without pressing Create Statement again.
         request.setAttribute("statementDemographicNo", String.valueOf(demographic.getDemographicNo()));
-        request.setAttribute("statementFromDate", fromDate == null ? "" : getFromDateParam());
-        request.setAttribute("statementToDate", toDate == null ? "" : getToDateParam());
+        request.setAttribute("statementFromDate", fromDate == null ? "" : form.getFromDateParam());
+        request.setAttribute("statementToDate", toDate == null ? "" : form.getToDateParam());
         return SUCCESS;
     }
 
-    private String failWithI18n(PageMessages messages, PatientEndYearStatementService.Failure failure) {
+    private String failWithI18n(SearchEndYearStatementForm form,
+            PageMessages messages, PatientEndYearStatementService.Failure failure) {
         messages.addError(failure.reason().i18nKey());
-        PatientEndYearStatements.logFailure(failure, getDemographicNoParam());
+        PatientEndYearStatements.logFailure(failure, form.getDemographicNoParam());
         return "failure";
     }
-
-    @FormField
-    private String firstNameParam;
-    @FormField
-    private String lastNameParam;
-    @FormField
-    private String fromDateParam;
-    @FormField
-    private String toDateParam;
-    @FormField
-    private String demographicNoParam;
-
-    public String getFirstNameParam() { return firstNameParam; }
-    public void setFirstNameParam(String firstNameParam) { this.firstNameParam = firstNameParam; }
-
-    public String getLastNameParam() { return lastNameParam; }
-    public void setLastNameParam(String lastNameParam) { this.lastNameParam = lastNameParam; }
-
-    public String getFromDateParam() { return fromDateParam; }
-    public void setFromDateParam(String fromDateParam) { this.fromDateParam = fromDateParam; }
-
-    public String getToDateParam() { return toDateParam; }
-    public void setToDateParam(String toDateParam) { this.toDateParam = toDateParam; }
-
-    public String getDemographicNoParam() { return demographicNoParam; }
-    public void setDemographicNoParam(String demographicNoParam) { this.demographicNoParam = demographicNoParam; }
 }

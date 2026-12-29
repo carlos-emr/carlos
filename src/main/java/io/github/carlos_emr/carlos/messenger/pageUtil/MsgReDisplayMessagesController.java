@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -47,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -108,7 +108,7 @@ public class MsgReDisplayMessagesController extends PageSupport {
     @RequestMapping(path = "/messenger/ReDisplayMessages", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgReDisplayMessagesForm form)
             throws IOException, ServletException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -146,42 +146,15 @@ public class MsgReDisplayMessagesController extends PageSupport {
         String providerNo = bean.getProviderNo();
 
         // Check if there are messages to process
-        if (messageNo == null || messageNo.length == 0) {
+        if (form.getMessageNo() == null || form.getMessageNo().length == 0) {
             return SUCCESS;
         }
 
         // Delegate to shared helper which validates IDs and logs failures per-message
         MsgBulkOperationHelper.updateSelectedMessages(
-                request, providerNo, messageNo,
+                request, providerNo, form.getMessageNo(),
                 msg -> msg.setStatus(MessageList.STATUS_READ));
 
         return SUCCESS;
-    }
-
-    /**
-     * Array of message IDs selected for the unarchive (restore) operation.
-     */
-    @FormField
-    String[] messageNo;
-
-    /**
-     * Gets the array of message IDs selected for processing.
-     *
-     * @return String[] array of message IDs, never null
-     */
-    public String[] getMessageNo() {
-        if (messageNo == null) {
-            messageNo = new String[]{};
-        }
-        return messageNo;
-    }
-
-    /**
-     * Sets the array of message IDs for bulk operations.
-     *
-     * @param mess String[] array of message IDs selected for processing
-     */
-    public void setMessageNo(String[] mess) {
-        this.messageNo = mess;
     }
 }

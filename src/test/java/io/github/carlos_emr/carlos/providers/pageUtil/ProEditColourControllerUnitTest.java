@@ -116,8 +116,9 @@ class ProEditColourControllerUnitTest {
                     .thenReturn(hasPrefWrite);
 
             ProEditColourController action = newController(ProEditColourController.class);
-            action.setColour(value);
-            return new Run(action.execute(request, response), request, response, properties, security);
+            ProEditColourForm form = new ProEditColourForm();
+            form.setColour(value);
+            return new Run(action.execute(request, response, form), request, response, properties, security);
         }
     }
 

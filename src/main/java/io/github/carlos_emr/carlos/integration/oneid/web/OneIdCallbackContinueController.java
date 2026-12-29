@@ -23,13 +23,13 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -49,9 +49,6 @@ public final class OneIdCallbackContinueController extends OneIdControllerSuppor
     private final OneIdFeatureAvailability availability;
     private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
 
-    @FormField
-    private String ct;
-
     OneIdCallbackContinueController(
             OneIdFeatureAvailability availability,
             ObjectProvider<OneIdAuthorizationFlowService> authFlowService) {
@@ -59,12 +56,8 @@ public final class OneIdCallbackContinueController extends OneIdControllerSuppor
         this.authFlowService = authFlowService;
     }
 
-    public void setCt(String ct) {
-        this.ct = ct;
-    }
-
     @RequestMapping(path = "/oneId/callbackContinue", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdCallbackContinueForm form) throws Exception {
         if (!"GET".equalsIgnoreCase(req.getMethod())) {
             return rejectMethod(resp, "GET");
         }
@@ -78,7 +71,7 @@ public final class OneIdCallbackContinueController extends OneIdControllerSuppor
             return sendUnavailable(resp, availability);
         }
 
-        String token = (ct != null && !ct.isBlank()) ? ct : req.getParameter("ct");
+        String token = (form.getCt() != null && !form.getCt().isBlank()) ? form.getCt() : req.getParameter("ct");
         OneIdAuthorizationFlowService.CallbackOutcome outcome =
                 flow.handleFormPostContinuation(req, resp, token, resolveClientIp(req));
         if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())) {

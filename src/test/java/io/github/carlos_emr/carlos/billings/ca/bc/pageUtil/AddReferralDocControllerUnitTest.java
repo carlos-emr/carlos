@@ -27,7 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -82,6 +82,8 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
     private LoggedInInfo mockLoggedInInfo;
 
     private MockHttpServletRequest mockRequest;
+    /** The form of the controller that was made last. */
+    private AddReferralDocForm form;
 
     @BeforeEach
     void setUp() {
@@ -109,19 +111,20 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
     /** The values the form posts, set the way the form binding sets them. */
     private AddReferralDocController postedForm() {
         AddReferralDocController action = newController(AddReferralDocController.class);
-        action.setReferral_no("90001");
-        action.setLast_name("FAKE-Last");
-        action.setFirst_name("FAKE-First");
-        action.setSpecialty("FAKE-Specialty");
-        action.setAddress1("1 FAKE Street");
-        action.setAddress2("Unit FAKE");
-        action.setCity("Faketown");
-        action.setProvince("BC");
-        action.setPostal("V0V0V0");
+        form = new AddReferralDocForm();
+        form.setReferral_no("90001");
+        form.setLast_name("FAKE-Last");
+        form.setFirst_name("FAKE-First");
+        form.setSpecialty("FAKE-Specialty");
+        form.setAddress1("1 FAKE Street");
+        form.setAddress2("Unit FAKE");
+        form.setCity("Faketown");
+        form.setProvince("BC");
+        form.setPostal("V0V0V0");
         mockRequest.setParameter("phone", "604-555-0100");
-        action.setPhone(mockRequest.getParameter("phone"));
+        form.setPhone(mockRequest.getParameter("phone"));
         mockRequest.setParameter("fax", "604-555-0101");
-        action.setFax(mockRequest.getParameter("fax"));
+        form.setFax(mockRequest.getParameter("fax"));
         return action;
     }
 
@@ -141,7 +144,7 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
         when(mockBillingreferralDao.getBillingreferral("90001")).thenReturn(List.of(doctor));
         mockRequest.setParameter("id", "7");
 
-        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse(), form)).isEqualTo(PageSupport.SUCCESS);
 
         // The one stored doctor is updated in place; nothing new is added.
         verify(mockBillingreferralDao).updateBillingreferral(doctor);
@@ -163,7 +166,7 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
         when(mockBillingreferralDao.getBillingreferral("90001")).thenReturn(null);
         mockRequest.setParameter("id", "7");
 
-        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse(), form)).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockBillingreferralDao).updateBillingreferral(doctor);
         assertThat(doctor.getReferralNo()).isEqualTo("90001");
@@ -177,7 +180,7 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
         when(mockBillingreferralDao.getBillingreferral("90001")).thenReturn(List.of(storedDoctor(8, "90001")));
         mockRequest.setParameter("id", "7");
 
-        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse())).isEqualTo(PageSupport.ERROR);
+        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse(), form)).isEqualTo(PageSupport.ERROR);
 
         assertThat(mockRequest.getAttribute("Error")).isEqualTo("Billing # already in use");
         verify(mockBillingreferralDao, never()).updateBillingreferral(any(Billingreferral.class));
@@ -190,7 +193,7 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
     void shouldAddNewDoctor_whenFormPostsNoId() {
         when(mockBillingreferralDao.getBillingreferral("90001")).thenReturn(null);
 
-        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse(), form)).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<Billingreferral> added = ArgumentCaptor.forClass(Billingreferral.class);
         verify(mockBillingreferralDao).updateBillingreferral(added.capture());
@@ -212,9 +215,10 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
                 .forEach(mockRequest::setParameter);
         mockRequest.setParameter("fax", "604-555-0101");
         AddReferralDocController action = newController(AddReferralDocController.class);
-        assertThat(FormBinder.bind(action, mockRequest, Locale.CANADA)).isEmpty();
+        AddReferralDocForm actionForm = new AddReferralDocForm();
+        assertThat(FormFields.fill(actionForm, mockRequest, Locale.CANADA)).isEmpty();
 
-        assertThat(action.execute(mockRequest, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, new MockHttpServletResponse(), actionForm)).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<Billingreferral> added = ArgumentCaptor.forClass(Billingreferral.class);
         verify(mockBillingreferralDao).updateBillingreferral(added.capture());
@@ -231,7 +235,7 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAdd_whenBillingNumberInUse() {
         when(mockBillingreferralDao.getBillingreferral("90001")).thenReturn(List.of(new Billingreferral()));
 
-        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse())).isEqualTo(PageSupport.ERROR);
+        assertThat(postedForm().execute(mockRequest, new MockHttpServletResponse(), form)).isEqualTo(PageSupport.ERROR);
 
         assertThat(mockRequest.getAttribute("Error")).isEqualTo("Billing # already in use");
         verify(mockBillingreferralDao, never()).updateBillingreferral(any(Billingreferral.class));

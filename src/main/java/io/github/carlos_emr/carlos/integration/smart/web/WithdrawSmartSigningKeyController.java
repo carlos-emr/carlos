@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.integration.smart.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -19,6 +18,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -36,9 +36,6 @@ public class WithdrawSmartSigningKeyController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final ObjectProvider<SmartAdminService> adminService;
 
-    @FormField
-    private String kid;
-
     public WithdrawSmartSigningKeyController(
             SecurityInfoManager securityInfoManager,
             ObjectProvider<SmartAdminService> adminService) {
@@ -46,12 +43,8 @@ public class WithdrawSmartSigningKeyController extends PageSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
-    public void setKid(String kid) {
-        this.kid = kid;
-    }
-
     @RequestMapping(path = "/admin/smart/withdrawKey", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute WithdrawSmartSigningKeyForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
@@ -63,7 +56,7 @@ public class WithdrawSmartSigningKeyController extends PageSupport {
             return NONE;
         }
 
-        adminService.getObject().withdrawSigningKey(loggedInInfo, kid);
+        adminService.getObject().withdrawSigningKey(loggedInInfo, form.getKid());
 
         redirectToClients(request, response);
         return NONE;

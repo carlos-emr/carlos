@@ -32,8 +32,8 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -48,6 +48,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -71,7 +73,11 @@ public class HtmlEditController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/eform/efmformmanageredit.jsp")
     // The Administration panel shows an answer only when its status is 2xx.
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/common/uploadRejected.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute HtmlEditForm form, BindingResult problems, PageMessages messages) throws IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         // This route only saves; the editor view has a separate GET route. CSRFGuard
         // does not validate GET/HEAD, so reject them before reading or storing a form.
         if (!"POST".equals(request.getMethod())) {
@@ -83,14 +89,14 @@ public class HtmlEditController extends PageSupport {
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
 
         try {
-            String fid = this.getFid();
-            String formName = this.getFormName();
-            String formSubject = this.getFormSubject();
-            String formFileName = this.getFormFileName();
-            String formHtml = this.getFormHtml();
+            String fid = form.getFid();
+            String formName = form.getFormName();
+            String formSubject = form.getFormSubject();
+            String formFileName = form.getFormFileName();
+            String formHtml = form.getFormHtml();
             boolean showLatestFormOnly = WebUtils.isChecked(request, "showLatestFormOnly");
             boolean patientIndependent = WebUtils.isChecked(request, "patientIndependent");
-            String roleType = this.getRoleType();
+            String roleType = form.getRoleType();
 
             HashMap<String, String> errors = new HashMap<>();
             EFormBase updatedform = new EFormBase(fid, formName, formSubject, formFileName, formHtml, showLatestFormOnly, patientIndependent, roleType); //property container (bean)
@@ -142,22 +148,6 @@ public class HtmlEditController extends PageSupport {
     }
 
     private File uploadFile;
-    @FormField
-    private String fid = "";
-    @FormField
-    private String formName = "";
-    @FormField
-    private String formSubject = "";
-    @FormField
-    private String formFileName = "";
-    @FormField
-    private String formHtml = "";
-    @FormField
-    private boolean showLatestFormOnly = false;
-    @FormField
-    private boolean patientIndependent = false;
-    @FormField
-    private String roleType = "";
 
     public File getUploadFile() {
         return uploadFile;
@@ -167,69 +157,5 @@ public class HtmlEditController extends PageSupport {
     // annotation bound nothing, and a request value must never name a server-side file (#2212).
     public void setUploadFile(File uploadFile) {
         this.uploadFile = uploadFile;
-    }
-
-    public String getFid() {
-        return fid;
-    }
-
-    public void setFid(String fid) {
-        this.fid = fid;
-    }
-
-    public String getFormName() {
-        return formName;
-    }
-
-    public void setFormName(String formName) {
-        this.formName = formName;
-    }
-
-    public String getFormSubject() {
-        return formSubject;
-    }
-
-    public void setFormSubject(String formSubject) {
-        this.formSubject = formSubject;
-    }
-
-    public String getFormFileName() {
-        return formFileName;
-    }
-
-    public void setFormFileName(String formFileName) {
-        this.formFileName = formFileName;
-    }
-
-    public String getFormHtml() {
-        return formHtml;
-    }
-
-    public void setFormHtml(String formHtml) {
-        this.formHtml = formHtml;
-    }
-
-    public boolean isShowLatestFormOnly() {
-        return showLatestFormOnly;
-    }
-
-    public void setShowLatestFormOnly(boolean showLatestFormOnly) {
-        this.showLatestFormOnly = showLatestFormOnly;
-    }
-
-    public boolean isPatientIndependent() {
-        return patientIndependent;
-    }
-
-    public void setPatientIndependent(boolean patientIndependent) {
-        this.patientIndependent = patientIndependent;
-    }
-
-    public String getRoleType() {
-        return roleType;
-    }
-
-    public void setRoleType(String roleType) {
-        this.roleType = roleType;
     }
 }

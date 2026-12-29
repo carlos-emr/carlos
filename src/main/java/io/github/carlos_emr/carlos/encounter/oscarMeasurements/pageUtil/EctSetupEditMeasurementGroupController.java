@@ -32,8 +32,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.io.IOException;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,12 +40,12 @@ import jakarta.servlet.http.HttpSession;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -62,49 +60,28 @@ public class EctSetupEditMeasurementGroupController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupEditMeasurementGroup",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroup.jsp")
-    public String execute(HttpServletRequest request) throws ServletException, IOException {
+    public String execute(HttpServletRequest request, @ModelAttribute EctSetupEditMeasurementGroupForm form) throws ServletException, IOException {
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
             // CWE-501: validate groupName BEFORE any DAO use or session storage
-            if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
+            if (form.getGroupName() != null && (form.getGroupName().length() > 100 || !form.getGroupName().matches("[^\\p{Cntrl}]+"))) {
                 throw new SecurityException("Invalid measurement group name");
             }
 
-            EctTypeDisplayNameBeanHandler hd = new EctTypeDisplayNameBeanHandler(groupName, false);
+            EctTypeDisplayNameBeanHandler hd = new EctTypeDisplayNameBeanHandler(form.getGroupName(), false);
             Collection existingTypeDisplayName = hd.getTypeDisplayNameVector();
-            hd = new EctTypeDisplayNameBeanHandler(groupName, true);
+            hd = new EctTypeDisplayNameBeanHandler(form.getGroupName(), true);
             Collection allTypeDisplayName = hd.getTypeDisplayNameVector();
 
             HttpSession session = request.getSession();
             session.setAttribute("existingTypeDisplayNames", existingTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (existing types for group)
             session.setAttribute("allTypeDisplayNames", allTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
             // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
-            session.setAttribute("groupName", groupName);
+            session.setAttribute("groupName", form.getGroupName());
             return "continue";
 
         } else {
             throw new SecurityException("Access Denied!"); //missing required sec object (_admin)
         }
 
-    }
-
-    @FormField
-    private String groupName;
-
-    public void setGroupName(String groupName) {
-        this.groupName = groupName;
-    }
-
-    public String getGroupName() {
-        return groupName;
-    }
-
-    private final Map values = new HashMap();
-
-    public void setValue(String key, Object value) {
-        values.put(key, value);
-    }
-
-    public Object getValue(String key) {
-        return values.get(key);
     }
 }

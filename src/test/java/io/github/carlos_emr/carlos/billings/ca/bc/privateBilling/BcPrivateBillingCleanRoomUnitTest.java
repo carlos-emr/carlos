@@ -33,8 +33,8 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewController;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewForm;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -372,13 +372,13 @@ class BcPrivateBillingCleanRoomUnitTest {
         when(demographicManager.getDemographic(any(), eq(1001))).thenReturn(demo);
         when(demographicManager.getDemographic(any(), eq("1001"))).thenReturn(demo);
 
-        BillingViewController formBean = mock(BillingViewController.class);
-        when(formBean.getRecipientName()).thenReturn("FAKE Recipient");
-        when(formBean.getRecipientAddress()).thenReturn("10 Pine St");
-        when(formBean.getRecipientCity()).thenReturn("Vancouver");
-        when(formBean.getRecipientProvince()).thenReturn("BC");
-        when(formBean.getRecipientPostal()).thenReturn("V6B 1A1");
-        when(formBean.getMessageNotes()).thenReturn("FAKE invoice note");
+        BillingViewForm form = new BillingViewForm();
+        form.setRecipientName("FAKE Recipient");
+        form.setRecipientAddress("10 Pine St");
+        form.setRecipientCity("Vancouver");
+        form.setRecipientProvince("BC");
+        form.setRecipientPostal("V6B 1A1");
+        form.setMessageNotes("FAKE invoice note");
 
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
@@ -399,7 +399,7 @@ class BcPrivateBillingCleanRoomUnitTest {
                 req.getSession().setAttribute("user", "999998");
                 LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
                 req.setAttribute("billingViewBean", bean);
-                req.setAttribute("billingViewForm", formBean);
+                req.setAttribute("billingViewForm", form);
                 req.setAttribute("receiptBillingNos", List.of("5001"));
             }).assertOk();
 

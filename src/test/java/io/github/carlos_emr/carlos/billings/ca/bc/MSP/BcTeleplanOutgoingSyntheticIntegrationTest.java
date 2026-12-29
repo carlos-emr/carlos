@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillForm;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanSubmissionPage;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -471,9 +472,9 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             return line;
         });
         try {
-            resubmit(claim, false, "", action -> {
-                action.setMvaClaim(chosen);
-                action.setSubmissionCode("I");
+            resubmit(claim, false, "", form -> {
+                form.setMvaClaim(chosen);
+                form.setSubmissionCode("I");
             });
 
             assertThat(em.find(Billingmaster.class, claim.getBillingmasterNo()).getMvaClaimCode()).isEqualTo(chosen);
@@ -543,7 +544,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
 
     private MockHttpServletRequest resubmit(Billingmaster claim, boolean fromBillStatus, String changeType,
                                             String chosenForm) throws Exception {
-        return resubmit(claim, fromBillStatus, chosenForm, action -> action.setStatus(changeType));
+        return resubmit(claim, fromBillStatus, chosenForm, form -> form.setStatus(changeType));
     }
 
     /**
@@ -552,7 +553,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
      * @return the request, which holds what the action tells the user
      */
     private MockHttpServletRequest resubmit(Billingmaster claim, boolean fromBillStatus, String chosenForm,
-                                            Consumer<BillingReProcessBillController> choices) throws Exception {
+                                            Consumer<BillingReProcessBillForm> choices) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/reprocessBill");
         LoggedInInfo login = new LoggedInInfo();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
@@ -575,34 +576,35 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             SecurityInfoManager security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
             BillingReProcessBillController action = newController(BillingReProcessBillController.class, security);
+            BillingReProcessBillForm form = new BillingReProcessBillForm();
             if (fromBillStatus) {
                 request.setParameter("billCheck", claim.getBillingNo() + "_" + claim.getBillingmasterNo());
                 request.setParameter("submitOperation", "Reprocess and Resubmit Bill");
-                assertThat(action.execute(request, response)).as(response::getErrorMessage).isEqualTo("save");
+                assertThat(action.execute(request, response, form)).as(response::getErrorMessage).isEqualTo("save");
                 return request;
             }
             request.setParameter("billingmasterNo", String.valueOf(claim.getBillingmasterNo()));
             request.setParameter("WCBid", chosenForm);
-            action.setBillingmasterNo(String.valueOf(claim.getBillingmasterNo()));
-            action.setSubmit("Resubmit Bill");
-            action.setStatus("");
-            action.setInsurerCode("");
-            action.setProviderNo("BCFIX");
-            action.setDependentNo("00");
-            action.setAfterHours("0");
-            action.setService_code(claim.getBillingCode());
-            action.setBillingUnit("1");
-            action.setBillingAmount("12.34");
-            action.setDx1("010");
-            action.setSubmissionCode("0");
-            action.setServiceDate("20260401");
-            action.setServiceLocation("E");
-            action.setLocationVisit("00");
-            action.setCorrespondenceCode("0");
-            action.setMvaClaim(claim.getMvaClaimCode());
-            action.setIcbcClaim(claim.getIcbcClaimNo());
-            choices.accept(action);
-            assertThat(action.execute(request, response)).as(response::getErrorMessage)
+            form.setBillingmasterNo(String.valueOf(claim.getBillingmasterNo()));
+            form.setSubmit("Resubmit Bill");
+            form.setStatus("");
+            form.setInsurerCode("");
+            form.setProviderNo("BCFIX");
+            form.setDependentNo("00");
+            form.setAfterHours("0");
+            form.setService_code(claim.getBillingCode());
+            form.setBillingUnit("1");
+            form.setBillingAmount("12.34");
+            form.setDx1("010");
+            form.setSubmissionCode("0");
+            form.setServiceDate("20260401");
+            form.setServiceLocation("E");
+            form.setLocationVisit("00");
+            form.setCorrespondenceCode("0");
+            form.setMvaClaim(claim.getMvaClaimCode());
+            form.setIcbcClaim(claim.getIcbcClaimNo());
+            choices.accept(form);
+            assertThat(action.execute(request, response, form)).as(response::getErrorMessage)
                     .isEqualTo(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE) == null ? "success" : "none");
             return request;
         } finally {

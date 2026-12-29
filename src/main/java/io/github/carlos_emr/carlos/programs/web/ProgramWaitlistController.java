@@ -25,13 +25,14 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -54,21 +55,6 @@ public class ProgramWaitlistController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final ProgramReferralManager referralManager;
 
-    @FormField
-    private String method;
-    @FormField
-    private Integer programId;
-    @FormField
-    private String status;
-    @FormField
-    private String assignedProviderNo;
-    @FormField
-    private Integer referralId;
-    @FormField
-    private boolean confirmOverCapacity;
-    @FormField
-    private String outcomeNotes;
-
     public ProgramWaitlistController(SecurityInfoManager securityInfoManager, ProgramReferralManager referralManager) {
         this.securityInfoManager = securityInfoManager;
         this.referralManager = referralManager;
@@ -77,10 +63,15 @@ public class ProgramWaitlistController extends PageSupport {
     @RequestMapping(path = "/programs/ProgramWaitlist", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programWaitlist.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProgramWaitlistForm form, BindingResult problems,
+            PageMessages messages) throws IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        String rawMethod = method != null ? method : request.getParameter("method");
+        String rawMethod = form.getMethod() != null ? form.getMethod() : request.getParameter("method");
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
         if (TRANSITION_METHODS.contains(action)) {
             requireProgramPrivilege(loggedInInfo, "w");
@@ -91,7 +82,7 @@ public class ProgramWaitlistController extends PageSupport {
             }
             try {
                 referralManager.transitionReferral(
-                        loggedInInfo, referralId, action, confirmOverCapacity, outcomeNotes);
+                        loggedInInfo, form.getReferralId(), action, form.isConfirmOverCapacity(), form.getOutcomeNotes());
                 messages.addNoteText("Referral status updated.");
             } catch (IllegalArgumentException | IllegalStateException ex) {
                 messages.addErrorText(ex.getMessage());
@@ -99,7 +90,7 @@ public class ProgramWaitlistController extends PageSupport {
         } else {
             requireProgramPrivilege(loggedInInfo, "r");
         }
-        return list(loggedInInfo, request);
+        return list(loggedInInfo, request, form);
     }
 
     private void requireProgramPrivilege(LoggedInInfo loggedInInfo, String right) {
@@ -108,44 +99,16 @@ public class ProgramWaitlistController extends PageSupport {
         }
     }
 
-    private String list(LoggedInInfo loggedInInfo, HttpServletRequest request) {
-        String effectiveStatus = StringUtils.isBlank(status) ? "ACTIVE" : status.trim().toUpperCase(Locale.ROOT);
+    private String list(LoggedInInfo loggedInInfo, HttpServletRequest request, ProgramWaitlistForm form) {
+        String effectiveStatus = StringUtils.isBlank(form.getStatus()) ? "ACTIVE" : form.getStatus().trim().toUpperCase(Locale.ROOT);
         request.setAttribute("accessiblePrograms", referralManager.getAccessibleProgramsForClinicalView(loggedInInfo));
-        request.setAttribute("selectedProgramId", programId);
+        request.setAttribute("selectedProgramId", form.getProgramId());
         request.setAttribute("selectedStatus", effectiveStatus);
-        request.setAttribute("selectedAssignedProviderNo", StringUtils.trimToEmpty(assignedProviderNo));
+        request.setAttribute("selectedAssignedProviderNo", StringUtils.trimToEmpty(form.getAssignedProviderNo()));
         request.setAttribute("activeProviders", referralManager.getSelectableProviders(loggedInInfo));
         request.setAttribute(
                 "referrals",
-                referralManager.getWaitlistRows(loggedInInfo, programId, effectiveStatus, assignedProviderNo));
+                referralManager.getWaitlistRows(loggedInInfo, form.getProgramId(), effectiveStatus, form.getAssignedProviderNo()));
         return "list";
-    }
-
-    public void setMethod(String method) {
-        this.method = method;
-    }
-
-    public void setProgramId(Integer programId) {
-        this.programId = programId;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public void setAssignedProviderNo(String assignedProviderNo) {
-        this.assignedProviderNo = assignedProviderNo;
-    }
-
-    public void setReferralId(Integer referralId) {
-        this.referralId = referralId;
-    }
-
-    public void setConfirmOverCapacity(boolean confirmOverCapacity) {
-        this.confirmOverCapacity = confirmOverCapacity;
-    }
-
-    public void setOutcomeNotes(String outcomeNotes) {
-        this.outcomeNotes = outcomeNotes;
     }
 }

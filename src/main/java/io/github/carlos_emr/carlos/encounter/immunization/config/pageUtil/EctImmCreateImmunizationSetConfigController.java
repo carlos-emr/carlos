@@ -42,7 +42,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmHeading;
@@ -52,6 +51,7 @@ import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmu
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -72,7 +72,7 @@ public class EctImmCreateImmunizationSetConfigController extends PageSupport {
     @RequestMapping(path = "/encounter/immunization/config/CreateImmunizationSetConfig",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctImmCreateImmunizationSetConfigForm form)
             throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -93,7 +93,7 @@ public class EctImmCreateImmunizationSetConfigController extends PageSupport {
         Vector headingVec = new Vector();
         Vector immunizationVec = new Vector();
         Vector yearAgeVec = new Vector();
-        String setName = this.getName();
+        String setName = form.getName();
         String headers = "true";
         String str;
         for (; e.hasMoreElements(); MiscUtils.getLogger().debug("str ".concat(String.valueOf(String.valueOf(str))))) {
@@ -193,18 +193,4 @@ public class EctImmCreateImmunizationSetConfigController extends PageSupport {
         request.setAttribute("rows", "2");
         return SUCCESS;
     }
-
-
-    public String getName() {
-        if (name == null)
-            name = new String();
-        return name;
-    }
-
-    public void setName(String str) {
-        name = str;
-    }
-
-    @FormField
-    String name;
 }

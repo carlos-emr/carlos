@@ -45,6 +45,8 @@ import org.springframework.mock.web.MockHttpSession;
 
 import java.util.ArrayList;
 import java.util.List;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -162,10 +164,11 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should return methodNotAllowed on GET before mutating")
     void shouldReturnMethodNotAllowed_whenRequestIsGet() throws Exception {
         TestDeleteAction action = new TestDeleteAction();
+        NoteBrowserDocumentDeleteForm actionForm = new NoteBrowserDocumentDeleteForm();
         mockRequest.setMethod("GET");
-        action.setDelDocumentNo("42");
+        actionForm.setDelDocumentNo("42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("methodNotAllowed");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo("methodNotAllowed");
         assertThat(action.deleted).isEmpty();
     }
 
@@ -173,11 +176,12 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should require logged in session")
     void shouldThrow_whenUserSessionMissing() {
         TestDeleteAction action = new TestDeleteAction();
+        NoteBrowserDocumentDeleteForm actionForm = new NoteBrowserDocumentDeleteForm();
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(jakarta.servlet.http.HttpServletRequest.class)))
                 .thenReturn(null);
-        action.setDelDocumentNo("42");
+        actionForm.setDelDocumentNo("42");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, actionForm))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart w");
         assertThat(action.deleted).isEmpty();
@@ -187,11 +191,12 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should require eChart write privilege")
     void shouldThrow_whenEChartWritePrivilegeMissing() {
         TestDeleteAction action = new TestDeleteAction();
+        NoteBrowserDocumentDeleteForm actionForm = new NoteBrowserDocumentDeleteForm();
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("w"), isNull()))
                 .thenReturn(false);
-        action.setDelDocumentNo("42");
+        actionForm.setDelDocumentNo("42");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, actionForm))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart w");
         assertThat(action.deleted).isEmpty();
@@ -201,9 +206,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject zero document number")
     void shouldRejectDelete_whenDocumentNoIsZero() throws Exception {
         TestDeleteAction action = new TestDeleteAction();
-        action.setDelDocumentNo("0");
+        NoteBrowserDocumentDeleteForm actionForm = new NoteBrowserDocumentDeleteForm();
+        actionForm.setDelDocumentNo("0");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.deleted).isEmpty();
     }
@@ -213,7 +219,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     void shouldRejectDelete_whenDocumentNoIsMissing() throws Exception {
         TestDeleteAction action = new TestDeleteAction();
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, new NoteBrowserDocumentDeleteForm())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.deleted).isEmpty();
     }
@@ -222,9 +228,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject empty delete document number")
     void shouldRejectDelete_whenDocumentNoIsEmpty() throws Exception {
         TestDeleteAction action = new TestDeleteAction();
-        action.setDelDocumentNo("");
+        NoteBrowserDocumentDeleteForm actionForm = new NoteBrowserDocumentDeleteForm();
+        actionForm.setDelDocumentNo("");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.deleted).isEmpty();
     }
@@ -233,20 +240,21 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should delete and return success")
     void shouldDeleteAndReturnSuccess_whenRequestIsValid() throws Exception {
         TestDeleteAction action = new TestDeleteAction();
-        action.setDelDocumentNo("42");
-        action.setDemographicNo("1001");
-        action.setView("all");
-        action.setViewstatus("active");
-        action.setSortorder("Content");
+        NoteBrowserDocumentDeleteForm actionForm = new NoteBrowserDocumentDeleteForm();
+        actionForm.setDelDocumentNo("42");
+        actionForm.setDemographicNo("1001");
+        actionForm.setView("all");
+        actionForm.setViewstatus("active");
+        actionForm.setSortorder("Content");
 
-        String result = action.execute(mockRequest, mockResponse);
+        String result = action.execute(mockRequest, mockResponse, actionForm);
 
         assertThat(result).isEqualTo(BROWSER + "&view=all&viewstatus=active&sortorder=Content");
         assertThat(action.deleted).containsExactly("42");
-        assertThat(action.getDemographicNo()).isEqualTo("1001");
-        assertThat(action.getView()).isEqualTo("all");
-        assertThat(action.getViewstatus()).isEqualTo("active");
-        assertThat(action.getSortorder()).isEqualTo("Content");
+        assertThat(actionForm.getDemographicNo()).isEqualTo("1001");
+        assertThat(actionForm.getView()).isEqualTo("all");
+        assertThat(actionForm.getViewstatus()).isEqualTo("active");
+        assertThat(actionForm.getSortorder()).isEqualTo("Content");
         assertThat(mockResponse.getRedirectedUrl()).isNull();
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("w"), isNull());
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull());
@@ -256,10 +264,11 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should set generic error message when delete fails")
     void shouldSetErrorMessage_whenDeleteFails() throws Exception {
         TestDeleteAction action = new TestDeleteAction();
+        NoteBrowserDocumentDeleteForm actionForm = new NoteBrowserDocumentDeleteForm();
         action.fail = true;
-        action.setDelDocumentNo("42");
+        actionForm.setDelDocumentNo("42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
 
         assertThat(action.deleted).isEmpty();
     }
@@ -268,9 +277,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject nonnumeric undelete document number")
     void shouldRejectUndelete_whenDocumentNoIsNonNumeric() throws Exception {
         TestUndeleteAction action = new TestUndeleteAction();
-        action.setUndelDocumentNo("42x");
+        NoteBrowserDocumentUndeleteForm actionForm = new NoteBrowserDocumentUndeleteForm();
+        actionForm.setUndelDocumentNo("42x");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.undeleted).isEmpty();
     }
@@ -280,7 +290,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     void shouldRejectUndelete_whenDocumentNoIsMissing() throws Exception {
         TestUndeleteAction action = new TestUndeleteAction();
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, new NoteBrowserDocumentUndeleteForm())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.undeleted).isEmpty();
     }
@@ -289,9 +299,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject empty undelete document number")
     void shouldRejectUndelete_whenDocumentNoIsEmpty() throws Exception {
         TestUndeleteAction action = new TestUndeleteAction();
-        action.setUndelDocumentNo("");
+        NoteBrowserDocumentUndeleteForm actionForm = new NoteBrowserDocumentUndeleteForm();
+        actionForm.setUndelDocumentNo("");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.undeleted).isEmpty();
     }
@@ -300,9 +311,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should undelete and return success")
     void shouldUndeleteAndReturnSuccess_whenRequestIsValid() throws Exception {
         TestUndeleteAction action = new TestUndeleteAction();
-        action.setUndelDocumentNo("42");
+        NoteBrowserDocumentUndeleteForm actionForm = new NoteBrowserDocumentUndeleteForm();
+        actionForm.setUndelDocumentNo("42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER);
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo(BROWSER);
         assertThat(action.undeleted).containsExactly("42");
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
@@ -311,10 +323,11 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should set generic error message when undelete fails")
     void shouldSetErrorMessage_whenUndeleteFails() throws Exception {
         TestUndeleteAction action = new TestUndeleteAction();
+        NoteBrowserDocumentUndeleteForm actionForm = new NoteBrowserDocumentUndeleteForm();
         action.fail = true;
-        action.setUndelDocumentNo("42");
+        actionForm.setUndelDocumentNo("42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
 
         assertThat(action.undeleted).isEmpty();
     }
@@ -330,10 +343,11 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject invalid refile parameters")
     void shouldRejectRefile_whenParametersAreInvalid(String documentNo, String queueId) throws Exception {
         TestRefileAction action = new TestRefileAction();
-        action.setRefileDocumentNo(documentNo);
-        action.setQueueId(queueId);
+        NoteBrowserDocumentRefileForm actionForm = new NoteBrowserDocumentRefileForm();
+        actionForm.setRefileDocumentNo(documentNo);
+        actionForm.setQueueId(queueId);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo("none");
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.refiles).isEmpty();
@@ -343,9 +357,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject missing refile document number")
     void shouldRejectRefile_whenDocumentNoIsMissing() throws Exception {
         TestRefileAction action = new TestRefileAction();
-        action.setQueueId("7");
+        NoteBrowserDocumentRefileForm actionForm = new NoteBrowserDocumentRefileForm();
+        actionForm.setQueueId("7");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo("none");
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.refiles).isEmpty();
@@ -355,9 +370,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject missing queueId")
     void shouldRejectRefile_whenQueueIdIsMissing() throws Exception {
         TestRefileAction action = new TestRefileAction();
-        action.setRefileDocumentNo("42");
+        NoteBrowserDocumentRefileForm actionForm = new NoteBrowserDocumentRefileForm();
+        actionForm.setRefileDocumentNo("42");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo("none");
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(action.refiles).isEmpty();
@@ -367,10 +383,11 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refile with validated numeric queueId")
     void shouldRefile_whenDocumentAndQueueAreNumeric() throws Exception {
         TestRefileAction action = new TestRefileAction();
-        action.setRefileDocumentNo("42");
-        action.setQueueId("7");
+        NoteBrowserDocumentRefileForm actionForm = new NoteBrowserDocumentRefileForm();
+        actionForm.setRefileDocumentNo("42");
+        actionForm.setQueueId("7");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER);
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo(BROWSER);
 
         assertThat(action.refiles).hasSize(1);
         assertThat(action.refiles.get(0)).containsExactly("42", "7");
@@ -381,11 +398,12 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should set generic error message when refile fails")
     void shouldSetErrorMessage_whenRefileFails() throws Exception {
         TestRefileAction action = new TestRefileAction();
+        NoteBrowserDocumentRefileForm actionForm = new NoteBrowserDocumentRefileForm();
         action.fail = true;
-        action.setRefileDocumentNo("42");
-        action.setQueueId("7");
+        actionForm.setRefileDocumentNo("42");
+        actionForm.setQueueId("7");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
+        assertThat(action.execute(mockRequest, mockResponse, actionForm)).isEqualTo(BROWSER + "&errorMessage=Document+update+failed.");
 
         assertThat(action.refiles).isEmpty();
     }
@@ -394,27 +412,30 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @DisplayName("should expose the parameters of the redirect address")
     void shouldExposeParameters_ofTheRedirectAddress() {
         TestDeleteAction deleteAction = new TestDeleteAction();
-        deleteAction.setDemographicNo("1001");
-        deleteAction.setView("all");
-        deleteAction.setViewstatus("active");
-        deleteAction.setSortorder("Content");
-        deleteAction.setDelDocumentNo("42");
+        NoteBrowserDocumentDeleteForm deleteActionForm = new NoteBrowserDocumentDeleteForm();
+        deleteActionForm.setDemographicNo("1001");
+        deleteActionForm.setView("all");
+        deleteActionForm.setViewstatus("active");
+        deleteActionForm.setSortorder("Content");
+        deleteActionForm.setDelDocumentNo("42");
 
         TestUndeleteAction undeleteAction = new TestUndeleteAction();
-        undeleteAction.setUndelDocumentNo("43");
+        NoteBrowserDocumentUndeleteForm undeleteActionForm = new NoteBrowserDocumentUndeleteForm();
+        undeleteActionForm.setUndelDocumentNo("43");
 
         TestRefileAction refileAction = new TestRefileAction();
-        refileAction.setRefileDocumentNo("44");
-        refileAction.setQueueId("7");
+        NoteBrowserDocumentRefileForm refileActionForm = new NoteBrowserDocumentRefileForm();
+        refileActionForm.setRefileDocumentNo("44");
+        refileActionForm.setQueueId("7");
 
-        assertThat(deleteAction.getDemographicNo()).isEqualTo("1001");
-        assertThat(deleteAction.getView()).isEqualTo("all");
-        assertThat(deleteAction.getViewstatus()).isEqualTo("active");
-        assertThat(deleteAction.getSortorder()).isEqualTo("Content");
-        assertThat(deleteAction.getDelDocumentNo()).isEqualTo("42");
-        assertThat(undeleteAction.getUndelDocumentNo()).isEqualTo("43");
-        assertThat(refileAction.getRefileDocumentNo()).isEqualTo("44");
-        assertThat(refileAction.getQueueId()).isEqualTo("7");
+        assertThat(deleteActionForm.getDemographicNo()).isEqualTo("1001");
+        assertThat(deleteActionForm.getView()).isEqualTo("all");
+        assertThat(deleteActionForm.getViewstatus()).isEqualTo("active");
+        assertThat(deleteActionForm.getSortorder()).isEqualTo("Content");
+        assertThat(deleteActionForm.getDelDocumentNo()).isEqualTo("42");
+        assertThat(undeleteActionForm.getUndelDocumentNo()).isEqualTo("43");
+        assertThat(refileActionForm.getRefileDocumentNo()).isEqualTo("44");
+        assertThat(refileActionForm.getQueueId()).isEqualTo("7");
     }
 
     @ParameterizedTest
@@ -428,7 +449,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demographicNo", "1001");
         mockRequest.setParameter("demographic_no", "1001");
         mockRequest.setParameter("chartContext", original);
-        AbstractNoteBrowserDocumentMutationController action = nativeAction(operation);
+        Mutation<?> action = nativeAction(operation);
 
         String outcome;
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
@@ -450,7 +471,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"Delete", "Undelete", "Refile"})
     @DisplayName("native legacy mutations omit the absent context from the actual redirect")
     void shouldPreserveLegacyRequests_withoutAddingBlankChartContext(String operation) throws Exception {
-        AbstractNoteBrowserDocumentMutationController action = nativeAction(operation);
+        Mutation<?> action = nativeAction(operation);
         mockRequest.setParameter("demographicNo", "1001");
         String outcome;
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
@@ -480,7 +501,7 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
             case "ambiguous" -> new String[]{original, later};
             default -> new String[]{original};
         });
-        AbstractNoteBrowserDocumentMutationController action = nativeAction(operation);
+        Mutation<?> action = nativeAction(operation);
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
             documents.verifyNoInteractions();
@@ -488,28 +509,39 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
         assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
 
-    private AbstractNoteBrowserDocumentMutationController nativeAction(String operation) {
-        AbstractNoteBrowserDocumentMutationController action = switch (operation) {
+    /** A controller with the form that a request to it fills in. */
+    private record Mutation<F extends AbstractNoteBrowserDocumentMutationForm>(
+            AbstractNoteBrowserDocumentMutationController<F> controller, F form) {
+
+        Mutation {
+            form.setDemographicNo("1001");
+        }
+
+        String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+            return controller.execute(request, response, form);
+        }
+    }
+
+    private Mutation<?> nativeAction(String operation) {
+        return switch (operation) {
             case "Delete" -> {
-                NoteBrowserDocumentDeleteController delete = newController(NoteBrowserDocumentDeleteController.class);
-                delete.setDelDocumentNo("42");
-                yield delete;
+                NoteBrowserDocumentDeleteForm deleteForm = new NoteBrowserDocumentDeleteForm();
+                deleteForm.setDelDocumentNo("42");
+                yield new Mutation<>(newController(NoteBrowserDocumentDeleteController.class), deleteForm);
             }
             case "Undelete" -> {
-                NoteBrowserDocumentUndeleteController undelete = newController(NoteBrowserDocumentUndeleteController.class);
-                undelete.setUndelDocumentNo("42");
-                yield undelete;
+                NoteBrowserDocumentUndeleteForm undeleteForm = new NoteBrowserDocumentUndeleteForm();
+                undeleteForm.setUndelDocumentNo("42");
+                yield new Mutation<>(newController(NoteBrowserDocumentUndeleteController.class), undeleteForm);
             }
             case "Refile" -> {
-                NoteBrowserDocumentRefileController refile = newController(NoteBrowserDocumentRefileController.class);
-                refile.setRefileDocumentNo("42");
-                refile.setQueueId("7");
-                yield refile;
+                NoteBrowserDocumentRefileForm refileForm = new NoteBrowserDocumentRefileForm();
+                refileForm.setRefileDocumentNo("42");
+                refileForm.setQueueId("7");
+                yield new Mutation<>(newController(NoteBrowserDocumentRefileController.class), refileForm);
             }
             default -> throw new IllegalArgumentException(operation);
         };
-        action.setDemographicNo("1001");
-        return action;
     }
 
     private void verifyMutation(MockedStatic<EDocUtil> documents, String operation) throws Exception {

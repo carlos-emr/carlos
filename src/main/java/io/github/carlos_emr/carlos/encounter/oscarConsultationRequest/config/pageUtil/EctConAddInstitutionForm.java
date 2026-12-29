@@ -28,9 +28,14 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
+/**
+ * The fields of a request to {@link EctConAddInstitutionController}.
+ *
+ * @since 2026-12-29
+ */
 public class EctConAddInstitutionForm {
-    private String id;
 
+    private String id;
     private String name;
     private String address;
     private String city;
@@ -41,7 +46,7 @@ public class EctConAddInstitutionForm {
     private String fax;
     private String website;
     private String email;
-    int whichType;
+    private Integer whichType = 0;
     private String annotation;
 
     public String getName() {
@@ -124,12 +129,14 @@ public class EctConAddInstitutionForm {
         this.email = email;
     }
 
-    public int getWhichType() {
+    public Integer getWhichType() {
         return whichType;
     }
 
-    public void setWhichType(int whichType) {
-        this.whichType = whichType;
+    public void setWhichType(Integer whichType) {
+        if (whichType != null) {
+            this.whichType = whichType;
+        }
     }
 
     public String getId() {
@@ -146,5 +153,21 @@ public class EctConAddInstitutionForm {
 
     public void setAnnotation(String annotation) {
         this.annotation = annotation;
+    }
+
+    public void resetForm() {
+        name = null;
+
+        address = null;
+        phone = null;
+        fax = null;
+        website = null;
+        email = null;
+        city = null;
+        province = null;
+        country = null;
+        postal = null;
+
+        whichType = 0;
     }
 }

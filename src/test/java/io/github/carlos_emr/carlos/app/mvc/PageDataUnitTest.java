@@ -9,10 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.TreeSet;
 
-import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -54,15 +53,8 @@ class PageDataUnitTest {
     private static List<String> rows() {
         List<String> rows = new ArrayList<>();
         for (Class<?> controller : PageControllers.all()) {
-            Map<String, Class<?>> names = FormShape.of(controller).names();
             TreeSet<String> takes = new TreeSet<>();
-            names.forEach((name, type) -> {
-                boolean otherCase = Character.isUpperCase(name.charAt(0))
-                        && names.containsKey(Character.toLowerCase(name.charAt(0)) + name.substring(1));
-                if (!otherCase) {
-                    takes.add(name + ":" + type.getSimpleName());
-                }
-            });
+            FormFields.of(controller).forEach((name, type) -> takes.add(name + ":" + type.getSimpleName()));
             TreeSet<String> gives = new TreeSet<>(PageAttributes.names(controller));
             if (!takes.isEmpty() || !gives.isEmpty()) {
                 rows.add(String.join("\t", controller.getName(), joined(takes), joined(gives)));

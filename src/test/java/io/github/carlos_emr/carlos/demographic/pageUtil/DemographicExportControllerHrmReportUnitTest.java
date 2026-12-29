@@ -90,7 +90,7 @@ class DemographicExportControllerHrmReportUnitTest extends DemographicExportExec
         byte[] other = bytes(5, 100);
         hrmDocument(102, 41, "hrm41.xml", other);
 
-        String result = action.execute(request, response, PageRequests.messages());
+        String result = action.execute(request, response, form, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(response).setHeader("X-Export-Status", "success");
@@ -128,7 +128,7 @@ class DemographicExportControllerHrmReportUnitTest extends DemographicExportExec
         byte[] media = bytes(6, 50_001);
         hrmDocument(101, 31, "hrm31.xml", media, "FAKE consult note été");
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(reports(archive, patientXml(101, "FAKE-Ann"))).containsExactly(
@@ -153,7 +153,7 @@ class DemographicExportControllerHrmReportUnitTest extends DemographicExportExec
         hrmDocument(101, 32, "hrm32.xml", good);
         hrmDocument(102, 41, "hrm41.xml", good);
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         // It used to count as a file with no reports: left out without a word.
@@ -186,7 +186,7 @@ class DemographicExportControllerHrmReportUnitTest extends DemographicExportExec
                     }
                     return call.callRealMethod();
                 }))) {
-            result = action.execute(request, response, PageRequests.messages());
+            result = action.execute(request, response, form, PageRequests.messages());
         }
 
         assertThat(result).isEqualTo(PageSupport.NONE);

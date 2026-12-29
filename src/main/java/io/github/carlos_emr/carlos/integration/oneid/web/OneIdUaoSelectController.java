@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -51,6 +50,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -92,9 +92,6 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
     private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
     private final ObjectProvider<PrimarySessionCompletionService> completionService;
 
-    @FormField
-    private String selectedUaoUpi;
-
     OneIdUaoSelectController(
             SecurityInfoManager securityInfoManager,
             OneIdFeatureAvailability availability,
@@ -116,13 +113,9 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         this.completionService = completionService;
     }
 
-    public void setSelectedUaoUpi(String selectedUaoUpi) {
-        this.selectedUaoUpi = selectedUaoUpi;
-    }
-
     @RequestMapping(path = "/oneId/uaoSelect", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/oneIdUaoSelect.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdUaoSelectForm form) throws Exception {
         String method = req.getMethod();
 
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {
@@ -134,7 +127,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         if (!"POST".equalsIgnoreCase(method)) {
             return rejectMethod(resp, "GET, HEAD, POST");
         }
-        return handlePost(req, resp);
+        return handlePost(req, resp, form);
     }
 
     private String handleGet(HttpServletRequest req, HttpServletResponse resp) {
@@ -175,9 +168,9 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         return SUCCESS;
     }
 
-    private String handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    private String handlePost(HttpServletRequest req, HttpServletResponse resp, OneIdUaoSelectForm form) throws Exception {
         try {
-            return submitSelection(req, resp);
+            return submitSelection(req, resp, form);
         } finally {
             // A destination kept for this picker is used at most once. Whatever this submission
             // came to (the redirect, an error, a fresh sign-in for a switch, an exception), it
@@ -186,7 +179,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         }
     }
 
-    private String submitSelection(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    private String submitSelection(HttpServletRequest req, HttpServletResponse resp, OneIdUaoSelectForm form) throws Exception {
         if (!availability.isOntarioBillingRegion()) {
             return sendUnavailable(resp, availability);
         }
@@ -216,7 +209,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         if (midSession && uaoSvc.requiresReauthForMidSessionUaoSwitch(profile, config)) {
             // A switch names the organisation switched to. Without one there is nothing to ask
             // ONE ID for, and the launch would treat the request as a connect.
-            if (selectedUaoUpi == null || selectedUaoUpi.isBlank()) {
+            if (form.getSelectedUaoUpi() == null || form.getSelectedUaoUpi().isBlank()) {
                 return redirectToStatus(req, resp, "UAO_NOT_AUTHORIZED", null);
             }
             // OIDC Spec §3.3.1 / Gateway Spec §4.0: MUST launch fresh OIDC authorization with uao=<OID:UPI>.
@@ -228,7 +221,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
                     grant.getSecurityNo(),
                     grant.getExpectedProviderNo(),
                     OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT,
-                    selectedUaoUpi,
+                    form.getSelectedUaoUpi(),
                     resolveClientIp(req));
             if (!launch.launched()) {
                 return redirectToStatus(req, resp, launch.reasonCode(), launch.supportRef());
@@ -238,7 +231,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
 
         try {
             uaoSvc.bindSelectedUao(
-                    grant, profile, config, selectedUaoUpi, grant.getExpectedProviderNo(),
+                    grant, profile, config, form.getSelectedUaoUpi(), grant.getExpectedProviderNo(),
                     midSession, resolveClientIp(req));
         } catch (IllegalArgumentException | IllegalStateException invalidSelection) {
             return redirectToStatus(req, resp, "UAO_NOT_AUTHORIZED", null);

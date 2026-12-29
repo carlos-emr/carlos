@@ -118,10 +118,11 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
                 .thenReturn(false);
         EctViewConsultationRequestsController action = newAction();
-        action.setConsultantId("5");
-        action.setFilterProviderNo("101");
+        EctViewConsultationRequestsForm form = new EctViewConsultationRequestsForm();
+        form.setConsultantId("5");
+        form.setFilterProviderNo("101");
 
-        assertThatThrownBy(() -> action.execute(request))
+        assertThatThrownBy(() -> action.execute(request, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(consultationRequestDao, professionalSpecialistDao, scopeResolver);
@@ -135,9 +136,10 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         specialist.setFirstName("Brian");
         when(professionalSpecialistDao.find(Integer.valueOf(5))).thenReturn(specialist);
         EctViewConsultationRequestsController action = newAction();
-        action.setConsultantId(" 5 ");
+        EctViewConsultationRequestsForm form = new EctViewConsultationRequestsForm();
+        form.setConsultantId(" 5 ");
 
-        String result = action.execute(request);
+        String result = action.execute(request, form);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("consultListConsultantId")).isEqualTo(5);
@@ -149,9 +151,10 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     void shouldIgnoreConsultant_whenSpecialistUnknown() throws Exception {
         when(professionalSpecialistDao.find(Integer.valueOf(9999))).thenReturn(null);
         EctViewConsultationRequestsController action = newAction();
-        action.setConsultantId("9999");
+        EctViewConsultationRequestsForm form = new EctViewConsultationRequestsForm();
+        form.setConsultantId("9999");
 
-        action.execute(request);
+        action.execute(request, form);
 
         assertThat(request.getAttribute("consultListConsultantId")).isNull();
         assertThat(request.getAttribute("consultListConsultantLabel")).isNull();
@@ -162,9 +165,10 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should ignore a malformed consultant id without looking it up")
     void shouldIgnoreConsultant_whenIdMalformed(String consultantId) throws Exception {
         EctViewConsultationRequestsController action = newAction();
-        action.setConsultantId(consultantId);
+        EctViewConsultationRequestsForm form = new EctViewConsultationRequestsForm();
+        form.setConsultantId(consultantId);
 
-        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, form)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("consultListConsultantId")).isNull();
         verify(professionalSpecialistDao, never()).find(any());
@@ -174,9 +178,10 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should apply any provider and list every MRP when no access privacy applies")
     void shouldApplyProviderFilter_whenUnrestricted() throws Exception {
         EctViewConsultationRequestsController action = newAction();
-        action.setFilterProviderNo("202");
+        EctViewConsultationRequestsForm form = new EctViewConsultationRequestsForm();
+        form.setFilterProviderNo("202");
 
-        action.execute(request);
+        action.execute(request, form);
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isEqualTo("202");
         assertThat(request.getAttribute("consultListMrpOptions")).isEqualTo(List.of(MRP_IN_SCOPE, MRP_OUT_OF_SCOPE));
@@ -187,9 +192,10 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     void shouldIgnoreOutOfScopeProvider_whenAccessPrivacyApplies() throws Exception {
         when(scopeResolver.resolveAllowedProviderNos(loggedInInfo)).thenReturn(Optional.of(Set.of("101")));
         EctViewConsultationRequestsController action = newAction();
-        action.setFilterProviderNo("202");
+        EctViewConsultationRequestsForm form = new EctViewConsultationRequestsForm();
+        form.setFilterProviderNo("202");
 
-        action.execute(request);
+        action.execute(request, form);
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isNull();
         assertThat(request.getAttribute("consultListMrpOptions")).isEqualTo(List.of(MRP_IN_SCOPE));
@@ -200,9 +206,10 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     void shouldApplyInScopeProvider_whenAccessPrivacyApplies() throws Exception {
         when(scopeResolver.resolveAllowedProviderNos(loggedInInfo)).thenReturn(Optional.of(Set.of("101")));
         EctViewConsultationRequestsController action = newAction();
-        action.setFilterProviderNo("101");
+        EctViewConsultationRequestsForm form = new EctViewConsultationRequestsForm();
+        form.setFilterProviderNo("101");
 
-        action.execute(request);
+        action.execute(request, form);
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isEqualTo("101");
     }
@@ -235,16 +242,21 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should ignore a provider that is not the MRP of any patient with consults")
     void shouldIgnoreProvider_whenNotAmongDropdownOptions() throws Exception {
         EctViewConsultationRequestsController action = newAction();
-        action.setFilterProviderNo("999999");
+        EctViewConsultationRequestsForm form = new EctViewConsultationRequestsForm();
+        form.setFilterProviderNo("999999");
 
-        action.execute(request);
+        action.execute(request, form);
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isNull();
     }
 
     @Test
     @DisplayName("should expose no getter that would leak raw filter parameters to the JSP")
-    void shouldNotExposeRawFilterGetters_toThePage() {
+    void shouldNotExposeRawFilterGetters_toThePage() throws Exception {
+        // The form keeps what was sent, so the page must not read it; it takes the checked values.
+        assertThat(java.nio.file.Files.readString(java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/encounter/"
+                + "oscarConsultationRequest/ViewConsultationRequests.jsp")))
+                .contains("consultListFilterProviderNo").doesNotContainIgnoringCase("ectViewConsultationRequestsForm");
         // The page reads the action's getters by name, so a getter named after a parameter would
         // hand the JSP the unvalidated value.
         for (java.lang.reflect.Method method : EctViewConsultationRequestsController.class.getMethods()) {
@@ -257,7 +269,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should leave the provider filter unset when none was submitted")
     void shouldLeaveProviderUnset_whenNotSubmitted() throws Exception {
-        newAction().execute(request);
+        newAction().execute(request, new EctViewConsultationRequestsForm());
 
         assertThat(request.getAttribute("consultListFilterProviderNo")).isNull();
         assertThat(request.getAttribute("consultListConsultantId")).isNull();

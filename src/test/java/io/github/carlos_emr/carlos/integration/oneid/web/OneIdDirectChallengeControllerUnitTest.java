@@ -64,7 +64,7 @@ class OneIdDirectChallengeControllerUnitTest {
                             PrimarySessionCompletionOutcome.completed(session, new Provider(), null, "provider", "", null),
                             null, null));
 
-            String result = OneIdWebActionFactory.directChallenge(profileLoader, directLoginService, completionService).execute(scenario.request, scenario.response);
+            String result = OneIdWebActionFactory.directChallenge(profileLoader, directLoginService, completionService).execute(scenario.request, scenario.response, new OneIdDirectChallengeForm());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(completionService).deliverPostCommitRedirect(

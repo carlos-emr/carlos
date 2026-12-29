@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.managers.*;
@@ -64,6 +63,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -209,32 +210,34 @@ public class EctConsultationFormRequestController extends PageSupport {
     }
 
     private ConsultationConsultantSelection resolveConsultant(HttpServletRequest request,
-            PageMessages messages, LoggedInInfo loggedInInfo, int demographicId,
+            EctConsultationFormRequestForm form, PageMessages messages, LoggedInInfo loggedInInfo, int demographicId,
             Integer consultationRequestId, ProfessionalSpecialistDao specialists) {
-        ConsultationConsultantSelection selection = selectedConsultant(demographicId, specialists);
+        ConsultationConsultantSelection selection = selectedConsultant(form, demographicId, specialists);
         if (selection == null) {
-            rejectForm(request, messages, demographicId, consultationRequestId,
+            rejectForm(request, form, messages, demographicId, consultationRequestId,
                     "Please select an active consultant from the consultant directory before saving.");
         }
         return selection;
     }
 
-    private ConsultationConsultantSelection selectedConsultant(int demographicId, ProfessionalSpecialistDao specialists) {
+    private ConsultationConsultantSelection selectedConsultant(EctConsultationFormRequestForm form,
+            int demographicId, ProfessionalSpecialistDao specialists) {
         boolean healthCareTeam = CarlosProperties.getInstance()
                 .getBooleanProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true");
         return ConsultationConsultantSelection.resolve(specialists,
                 healthCareTeam ? demographicContactDao : null,
                 healthCareTeam ? contactDao : null,
-                demographicId, getSpecialist(), healthCareTeam);
+                demographicId, form.getSpecialist(), healthCareTeam);
     }
 
     private boolean missingSubmittedSignature(HttpServletRequest request,
+            EctConsultationFormRequestForm form,
             PageMessages messages, LoggedInInfo actor, boolean manual, String submitted, String token,
                                               int patient, Integer consultation) {
         if (manual && submitted.matches("[0-9a-f]{32}")
                 && !consultationSignatureService.wasManualSignatureCaptured(actor, token)) {
             rejectForm(request,
-                    messages,
+                    form, messages,
                     patient, consultation, "The signature is no longer available. Please sign again before saving.");
             return true;
         }
@@ -242,12 +245,13 @@ public class EctConsultationFormRequestController extends PageSupport {
     }
 
     private void rejectForm(HttpServletRequest request,
+            EctConsultationFormRequestForm form,
             PageMessages messages, int demographicId, Integer consultationRequestId, String message) {
         request.setAttribute("demographicId", String.valueOf(demographicId));
         if (consultationRequestId != null) request.setAttribute("reqId", String.valueOf(consultationRequestId));
         request.setAttribute("validateError", Boolean.TRUE);
         Map<String, Object> values = new HashMap<>();
-        org.springframework.beans.BeanWrapper submitted = new org.springframework.beans.BeanWrapperImpl(this);
+        org.springframework.beans.BeanWrapper submitted = new org.springframework.beans.BeanWrapperImpl(form);
         for (String field : List.of("allergies", "appointmentDate", "appointmentHour", "appointmentMinute",
                 "appointmentNotes", "appointmentPm", "clinicalInformation", "concurrentProblems",
                 "currentMedications", "patientWillBook", "providerNo", "reasonForConsultation",
@@ -461,7 +465,7 @@ public class EctConsultationFormRequestController extends PageSupport {
 
     /** Called only with the current consultation locked and its form version verified. */
     private void applyConsultationUpdate(HttpServletRequest request,
-            LoggedInInfo loggedInInfo, ConsultationRequest consult,
+            EctConsultationFormRequestForm form, LoggedInInfo loggedInInfo, ConsultationRequest consult,
             ConsultationConsultantSelection consultant, SignatureReference signatureRef, String manualSignatureRequestId,
             String signatureProviderNo, String appointmentHour, String[] format) throws ParseException {
         int consultationRequestId = consult.getId();
@@ -526,38 +530,38 @@ public class EctConsultationFormRequestController extends PageSupport {
         // By default, the referral date will not have a value on edit, so we need to make sure
         // that the newly inputted date is parsed, or pulled from the previous date value.
         // A clinic that locks the date keeps the day the referral was made, whatever is posted.
-        if (StringUtils.isNotBlank(this.getReferalDate())
+        if (StringUtils.isNotBlank(form.getReferalDate())
                 && !CarlosProperties.getInstance().isPropertyActive("CONSULTATION_LOCK_REFERRAL_DATE")) {
-            date = DateUtils.parseDateStrictly(this.getReferalDate(), format);
+            date = DateUtils.parseDateStrictly(form.getReferalDate(), format);
         } else {
             date = consult.getReferralDate();
         }
 
         consult.setReferralDate(date);
-        consult.setServiceId(parseOptionalId(this.getService()));
+        consult.setServiceId(parseOptionalId(form.getService()));
         consult.setSignatureImg(signatureId);
         // The form posts a referring practitioner only when it offers the list to choose from.
-        if (!this.getProviderNo().isEmpty()) {
-            consult.setProviderNo(this.getProviderNo());
+        if (!form.getProviderNo().isEmpty()) {
+            consult.setProviderNo(form.getProviderNo());
         }
-        consult.setLetterheadName(this.getLetterheadName());
-        consult.setLetterheadAddress(this.getLetterheadAddress());
-        consult.setLetterheadPhone(this.getLetterheadPhone());
-        consult.setLetterheadFax(this.getLetterheadFax());
+        consult.setLetterheadName(form.getLetterheadName());
+        consult.setLetterheadAddress(form.getLetterheadAddress());
+        consult.setLetterheadPhone(form.getLetterheadPhone());
+        consult.setLetterheadFax(form.getLetterheadFax());
 
         consult.setProfessionalSpecialist(consultant.specialist());
         consult.setDemographicContact(consultant.contact());
         request.setAttribute("professionalSpecialistName", consultant.displayName());
 
-        if (StringUtils.isNotBlank(this.getAppointmentDate())) {
-            date = DateUtils.parseDateStrictly(this.getAppointmentDate(), format);
+        if (StringUtils.isNotBlank(form.getAppointmentDate())) {
+            date = DateUtils.parseDateStrictly(form.getAppointmentDate(), format);
             consult.setAppointmentDate(date);
-            if (appointmentHour.isEmpty() || this.getAppointmentMinute().isEmpty()) {
+            if (appointmentHour.isEmpty() || form.getAppointmentMinute().isEmpty()) {
                 consult.setAppointmentTime(null);
             } else {
                 try {
                     date = DateUtils.setHours(date, Integer.valueOf(appointmentHour));
-                    date = DateUtils.setMinutes(date, Integer.valueOf(this.getAppointmentMinute()));
+                    date = DateUtils.setMinutes(date, Integer.valueOf(form.getAppointmentMinute()));
                     consult.setAppointmentTime(date);
                 } catch (NumberFormatException nfEx) {
                     MiscUtils.getLogger().error("Invalid Time ({})", nfEx.getClass().getSimpleName());
@@ -567,28 +571,28 @@ public class EctConsultationFormRequestController extends PageSupport {
             consult.setAppointmentDate(null);
             consult.setAppointmentTime(null);
         }
-        consult.setReasonForReferral(this.getReasonForConsultation());
-        consult.setClinicalInfo(this.getClinicalInformation());
-        consult.setCurrentMeds(this.getCurrentMedications());
-        consult.setAllergies(this.getAllergies());
+        consult.setReasonForReferral(form.getReasonForConsultation());
+        consult.setClinicalInfo(form.getClinicalInformation());
+        consult.setCurrentMeds(form.getCurrentMedications());
+        consult.setAllergies(form.getAllergies());
         consult.setDemographicId(demographicId);
-        consult.setStatus(this.getStatus());
-        consult.setStatusText(this.getAppointmentNotes());
-        consult.setSendTo(this.getSendTo());
-        consult.setConcurrentProblems(this.getConcurrentProblems());
-        consult.setUrgency(this.getUrgency());
+        consult.setStatus(form.getStatus());
+        consult.setStatusText(form.getAppointmentNotes());
+        consult.setSendTo(form.getSendTo());
+        consult.setConcurrentProblems(form.getConcurrentProblems());
+        consult.setUrgency(form.getUrgency());
         // The form leaves out the instruction list or the Patient Will Book box when the clinic switched
         // it off. What it did not show, the editor did not change.
         if (request.getParameter("appointmentInstructions") != null) {
-            consult.setAppointmentInstructions(this.getAppointmentInstructions());
+            consult.setAppointmentInstructions(form.getAppointmentInstructions());
         }
-        consult.setSiteName(this.getSiteName());
+        consult.setSiteName(form.getSiteName());
         if (request.getParameter("patientWillBookRendered") != null) {
-            consult.setPatientWillBook("1".equals(this.getPatientWillBook()));
+            consult.setPatientWillBook("1".equals(form.getPatientWillBook()));
         }
 
-        if (StringUtils.isNotBlank(this.getFollowUpDate())) {
-            date = DateUtils.parseDateStrictly(this.getFollowUpDate(), format);
+        if (StringUtils.isNotBlank(form.getFollowUpDate())) {
+            date = DateUtils.parseDateStrictly(form.getFollowUpDate(), format);
             consult.setFollowUpDate(date);
         } else if (request.getParameter("followUpDate") != null) {
             // The form posted Last Follow-up empty: the clinician cleared it. Keeping the
@@ -596,7 +600,7 @@ public class EctConsultationFormRequestController extends PageSupport {
             // that does not post the field at all still keeps the stored date.
             consult.setFollowUpDate(null);
         }
-        saveConsultationWithAttachments(request, loggedInInfo, consult, false);
+        saveConsultationWithAttachments(request, form, loggedInInfo, consult, false);
     }
 
     /** Take the same patient lock as eForm revisions before locking the consultation or any attachments. */
@@ -606,6 +610,7 @@ public class EctConsultationFormRequestController extends PageSupport {
 
     /** Saves the consultation, extras and all attachment families in the caller's patient-locked transaction. */
     private int saveConsultationWithAttachments(HttpServletRequest request,
+            EctConsultationFormRequestForm form,
             LoggedInInfo loggedInInfo, ConsultationRequest consult, boolean create) {
         int patient = consult.getDemographicId();
         if (create) consultationRequestDao.persist(consult);
@@ -613,12 +618,12 @@ public class EctConsultationFormRequestController extends PageSupport {
         int id = consult.getId();
         saveFormExtensions(request, consultationRequestExtDao, id, create);
         // Who attached the records. The column is NOT NULL, a stored referring practitioner may be missing.
-        String provider = StringUtils.defaultIfEmpty(this.getProviderNo(), loggedInInfo.getLoggedInProviderNo());
-        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
-        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.LAB, getLabNo(), provider, id, patient);
-        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.FORM, getFormNo(), provider, id, patient);
-        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.EFORM, geteFormNo(), provider, id, patient);
-        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.HRM, getHrmNo(), provider, id, patient);
+        String provider = StringUtils.defaultIfEmpty(form.getProviderNo(), loggedInInfo.getLoggedInProviderNo());
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, form.getDocNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.LAB, form.getLabNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.FORM, form.getFormNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.EFORM, form.geteFormNo(), provider, id, patient);
+        documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.HRM, form.getHrmNo(), provider, id, patient);
         return id;
     }
 
@@ -673,8 +678,13 @@ public class EctConsultationFormRequestController extends PageSupport {
     @Outcome(name = "fax", view = "/WEB-INF/jsp/fax/CoverPage.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConsultationFormRequestForm form, BindingResult problems,
+            PageMessages messages)
             throws ServletException, IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         // Mutator: every legitimate entry (form submit and the AJAX print-preview fetch) is a POST.
         // Reject every other verb before any side effect. See MutatorActionGetRejectionContractUnitTest.
         if (!"POST".equals(request.getMethod())) {
@@ -683,10 +693,10 @@ public class EctConsultationFormRequestController extends PageSupport {
             return NONE;
         }
         // for every outcome, an exception included: the form selects the consultant again
-        request.setAttribute("specialist", getSpecialist());
+        request.setAttribute("specialist", form.getSpecialist());
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String submission = this.getSubmission();
+        String submission = form.getSubmission();
         // Fax preparation reads gateway accounts and the final send requires
         // WRITE. Refuse before creating/archiving a consultation, not after save.
         if (submission != null && submission.endsWith("And Fax")
@@ -700,8 +710,8 @@ public class EctConsultationFormRequestController extends PageSupport {
             throw new SecurityException("consultation fax is disabled");
         }
 
-        String appointmentHour = this.getAppointmentHour();
-        String appointmentPm = this.getAppointmentPm();
+        String appointmentHour = form.getAppointmentHour();
+        String appointmentPm = form.getAppointmentPm();
 
 
         if (!appointmentHour.isEmpty() && appointmentPm.equals("PM") && Integer.parseInt(appointmentHour) < 12) {
@@ -710,17 +720,17 @@ public class EctConsultationFormRequestController extends PageSupport {
             appointmentHour = "0";
         }
 
-        String sendTo = this.getSendTo();
-        String providerNo = this.getProviderNo();
-        String demographicNo = this.getDemographicNo();
-        String submittedRequestId = this.getRequestId();
+        String sendTo = form.getSendTo();
+        String providerNo = form.getProviderNo();
+        String demographicNo = form.getDemographicNo();
+        String submittedRequestId = form.getRequestId();
 
         String requestId = "";
         boolean consultTargetWriteVerified = false;
 
         boolean newSignature = request.getParameter("newSignature") != null && request.getParameter("newSignature").equalsIgnoreCase("true");
         String signatureId = null;
-        String trimmedSignatureImg = StringUtils.trimToEmpty(this.getSignatureImg());
+        String trimmedSignatureImg = StringUtils.trimToEmpty(form.getSignatureImg());
         String newSignatureImg = StringUtils.trimToEmpty(request.getParameter("newSignatureImg"));
         String manualSignatureRequestId = consultationSignatureService.resolveManualSignatureRequestId(trimmedSignatureImg, newSignatureImg);
         // Classify the overloaded signatureImg field once (stored id / manual re-sign / stamp).
@@ -742,8 +752,8 @@ public class EctConsultationFormRequestController extends PageSupport {
             }
             demographicNo = String.valueOf(demographicId);
             requireConsultWritePrivilege(loggedInInfo, demographicNo);
-            requirePatientRecordAccessForDisclosure(loggedInInfo, demographicId, submission, getDocNo(),
-                    getLabNo(), getFormNo(), geteFormNo(), getHrmNo());
+            requirePatientRecordAccessForDisclosure(loggedInInfo, demographicId, submission, form.getDocNo(),
+                    form.getLabNo(), form.getFormNo(), form.geteFormNo(), form.getHrmNo());
 
             // Before the validation: a repeat's drawn signature has already been stored with the first
             // save, so the signature check would ask for a new one and lead to a second consultation.
@@ -760,27 +770,28 @@ public class EctConsultationFormRequestController extends PageSupport {
                 }
                 requestId = saved.requestId();
                 if (saved.signatureNotApplied()) request.setAttribute(ATTR_SIGNATURE_NOT_APPLIED, Boolean.TRUE);
-                ConsultationConsultantSelection consultant = selectedConsultant(demographicId, professionalSpecialistDao);
+                ConsultationConsultantSelection consultant = selectedConsultant(form,
+                        demographicId, professionalSpecialistDao);
                 if (consultant != null) request.setAttribute("professionalSpecialistName", consultant.displayName());
             } else if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED
                     && attempt.verdict() != FormSubmissionGuard.Verdict.ABSENT) {
                 return FormSubmissionGuard.refuse(request, response, attempt.verdict());
             } else try (FormSubmissionGuard.Claim claim = attempt.claim()) {
                 // Before the signature, the consultation and any attachment are written (#3867).
-                if (!consultAttachmentsVerified(request, messages, loggedInInfo, null, demographicId, getDocNo(),
-                        getLabNo(), getFormNo(), geteFormNo(), getHrmNo())) {
+                if (!consultAttachmentsVerified(request, messages, loggedInInfo, null, demographicId, form.getDocNo(),
+                        form.getLabNo(), form.getFormNo(), form.geteFormNo(), form.getHrmNo())) {
                     return INPUT;
                 }
 
-                ConsultationConsultantSelection consultant = resolveConsultant(request, messages,
+                ConsultationConsultantSelection consultant = resolveConsultant(request, form, messages,
                         loggedInInfo, demographicId,
                         null, professionalSpecialistDao);
                 if (consultant == null || missingSubmittedSignature(request,
-                        messages, loggedInInfo, newSignature, trimmedSignatureImg,
+                        form, messages, loggedInInfo, newSignature, trimmedSignatureImg,
                         manualSignatureRequestId, demographicId, null)) return INPUT;
 
                 // Before the signature and the consultation are written (issue #5272).
-                if (!postedDatesAreValid(format)) {
+                if (!postedDatesAreValid(form, format)) {
                     return refuseInvalidDates(response);
                 }
 
@@ -818,29 +829,29 @@ public class EctConsultationFormRequestController extends PageSupport {
 
 
                 ConsultationRequest consult = new ConsultationRequest();
-                String dateString = this.getReferalDate();
+                String dateString = form.getReferalDate();
                 Date date = null;
                 if (StringUtils.isNotBlank(dateString)) {
                     date = DateUtils.parseDateStrictly(dateString, format);
                 }
                 consult.setReferralDate(date);
-                consult.setServiceId(parseOptionalId(this.getService()));
+                consult.setServiceId(parseOptionalId(form.getService()));
 
                 consult.setSignatureImg(signatureId);
 
-                consult.setLetterheadName(this.getLetterheadName());
-                consult.setLetterheadAddress(this.getLetterheadAddress());
-                consult.setLetterheadPhone(this.getLetterheadPhone());
-                consult.setLetterheadFax(this.getLetterheadFax());
+                consult.setLetterheadName(form.getLetterheadName());
+                consult.setLetterheadAddress(form.getLetterheadAddress());
+                consult.setLetterheadPhone(form.getLetterheadPhone());
+                consult.setLetterheadFax(form.getLetterheadFax());
 
-                if (StringUtils.isNotBlank(this.getAppointmentDate())) {
-                    date = DateUtils.parseDateStrictly(this.getAppointmentDate(), format);
+                if (StringUtils.isNotBlank(form.getAppointmentDate())) {
+                    date = DateUtils.parseDateStrictly(form.getAppointmentDate(), format);
                     consult.setAppointmentDate(date);
 
-                    if (!StringUtils.isEmpty(appointmentHour) && !StringUtils.isEmpty(this.getAppointmentMinute())) {
+                    if (!StringUtils.isEmpty(appointmentHour) && !StringUtils.isEmpty(form.getAppointmentMinute())) {
                         try {
                             date = DateUtils.setHours(date, Integer.valueOf(appointmentHour));
-                            date = DateUtils.setMinutes(date, Integer.valueOf(this.getAppointmentMinute()));
+                            date = DateUtils.setMinutes(date, Integer.valueOf(form.getAppointmentMinute()));
                             consult.setAppointmentTime(date);
                         } catch (NumberFormatException nfEx) {
                             MiscUtils.getLogger().error("Invalid Time ({})", nfEx.getClass().getSimpleName());
@@ -850,27 +861,27 @@ public class EctConsultationFormRequestController extends PageSupport {
                     consult.setAppointmentDate(null);
                     consult.setAppointmentTime(null);
                 }
-                consult.setReasonForReferral(this.getReasonForConsultation());
-                consult.setClinicalInfo(this.getClinicalInformation());
-                consult.setCurrentMeds(this.getCurrentMedications());
-                consult.setAllergies(this.getAllergies());
-                consult.setProviderNo(this.getProviderNo());
+                consult.setReasonForReferral(form.getReasonForConsultation());
+                consult.setClinicalInfo(form.getClinicalInformation());
+                consult.setCurrentMeds(form.getCurrentMedications());
+                consult.setAllergies(form.getAllergies());
+                consult.setProviderNo(form.getProviderNo());
                 consult.setDemographicId(demographicId);
-                consult.setStatus(this.getStatus());
-                consult.setStatusText(this.getAppointmentNotes());
-                consult.setSendTo(this.getSendTo());
-                consult.setConcurrentProblems(this.getConcurrentProblems());
-                consult.setUrgency(this.getUrgency());
-                consult.setAppointmentInstructions(this.getAppointmentInstructions());
-                consult.setSiteName(this.getSiteName());
+                consult.setStatus(form.getStatus());
+                consult.setStatusText(form.getAppointmentNotes());
+                consult.setSendTo(form.getSendTo());
+                consult.setConcurrentProblems(form.getConcurrentProblems());
+                consult.setUrgency(form.getUrgency());
+                consult.setAppointmentInstructions(form.getAppointmentInstructions());
+                consult.setSiteName(form.getSiteName());
                 Boolean pWillBook = false;
-                if (this.getPatientWillBook() != null) {
-                    pWillBook = this.getPatientWillBook().equals("1");
+                if (form.getPatientWillBook() != null) {
+                    pWillBook = form.getPatientWillBook().equals("1");
                 }
                 consult.setPatientWillBook(pWillBook);
 
-                if (StringUtils.isNotBlank(this.getFollowUpDate())) {
-                    date = DateUtils.parseDateStrictly(this.getFollowUpDate(), format);
+                if (StringUtils.isNotBlank(form.getFollowUpDate())) {
+                    date = DateUtils.parseDateStrictly(form.getFollowUpDate(), format);
                     consult.setFollowUpDate(date);
                 }
 
@@ -884,7 +895,7 @@ public class EctConsultationFormRequestController extends PageSupport {
                     if (!lockConsultationPatient(demographicId)) {
                         throw new IllegalArgumentException("Missing consultation patient");
                     }
-                    return saveConsultationWithAttachments(request, loggedInInfo, consult, true);
+                    return saveConsultationWithAttachments(request, form, loggedInInfo, consult, true);
                 });
                 requestId = String.valueOf(consultationRequestId);
                 consultTargetWriteVerified = true;
@@ -917,25 +928,25 @@ public class EctConsultationFormRequestController extends PageSupport {
             int demographicId = target.demographicId();
             demographicNo = target.demographicNo();
             consultTargetWriteVerified = true;
-            requirePatientRecordAccessForDisclosure(loggedInInfo, demographicId, submission, getDocNo(),
-                    getLabNo(), getFormNo(), geteFormNo(), getHrmNo());
+            requirePatientRecordAccessForDisclosure(loggedInInfo, demographicId, submission, form.getDocNo(),
+                    form.getLabNo(), form.getFormNo(), form.geteFormNo(), form.getHrmNo());
 
             // Before the archive copy, the merge and any attachment are written (#3867).
             if (!consultAttachmentsVerified(request, messages,
-                    loggedInInfo, consultationRequestId, demographicId, getDocNo(),
-                    getLabNo(), getFormNo(), geteFormNo(), getHrmNo())) {
+                    loggedInInfo, consultationRequestId, demographicId, form.getDocNo(),
+                    form.getLabNo(), form.getFormNo(), form.geteFormNo(), form.getHrmNo())) {
                 return INPUT;
             }
 
-            ConsultationConsultantSelection consultant = resolveConsultant(request, messages,
+            ConsultationConsultantSelection consultant = resolveConsultant(request, form, messages,
                     loggedInInfo, demographicId,
                     consultationRequestId, professionalSpecialistDao);
             if (consultant == null || missingSubmittedSignature(request,
-                    messages, loggedInInfo, newSignature, trimmedSignatureImg,
+                    form, messages, loggedInInfo, newSignature, trimmedSignatureImg,
                     manualSignatureRequestId, demographicId, consultationRequestId)) return INPUT;
 
             // Before the archive copy, the signature and the merge are written (issue #5272).
-            if (!postedDatesAreValid(format)) {
+            if (!postedDatesAreValid(form, format)) {
                 return refuseInvalidDates(response);
             }
 
@@ -957,7 +968,7 @@ public class EctConsultationFormRequestController extends PageSupport {
                     }
                     try {
                         applyConsultationUpdate(request,
-                                loggedInInfo, current, consultant, signatureRef, manualSignatureRequestId,
+                                form, loggedInInfo, current, consultant, signatureRef, manualSignatureRequestId,
                                 signatureProviderNo, updateHour, format);
                     } catch (ParseException invalidDate) {
                         throw new IllegalArgumentException("Invalid consultation date", invalidDate);
@@ -970,7 +981,7 @@ public class EctConsultationFormRequestController extends PageSupport {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     response.setHeader("Cache-Control", "no-store");
                     request.setAttribute("consultationEditConflict", Boolean.TRUE);
-                    rejectForm(request, messages, demographicId, consultationRequestId,
+                    rejectForm(request, form, messages, demographicId, consultationRequestId,
                             ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("consultation.editConflict.message"));
                     return INPUT;
                 }
@@ -988,7 +999,7 @@ public class EctConsultationFormRequestController extends PageSupport {
             if (previewDemographicNo != null) {
                 try {
                     if (persistManualSignatureForRendering(request, response,
-                            messages, loggedInInfo, requestId, previewDemographicNo,
+                            form, messages, loggedInInfo, requestId, previewDemographicNo,
                             newSignature, trimmedSignatureImg, manualSignatureRequestId,
                             signatureProviderNo)) {
                         if (!newSignature) {
@@ -1016,7 +1027,7 @@ public class EctConsultationFormRequestController extends PageSupport {
         }
 
 
-        this.setRequestId("");
+        form.setRequestId("");
 
         request.setAttribute("teamVar", sendTo);
 
@@ -1063,9 +1074,9 @@ public class EctConsultationFormRequestController extends PageSupport {
             List<FaxConfig>	accounts = faxManager.getFaxGatewayAccounts(loggedInInfo);
 
 			// fax number that will display on the letterhead
-	        request.setAttribute("letterheadFax", this.getLetterheadFax());
+	        request.setAttribute("letterheadFax", form.getLetterheadFax());
 			// fax account that will be used to send the fax
-			request.setAttribute("faxAccount", this.getFaxAccount());
+			request.setAttribute("faxAccount", form.getFaxAccount());
 			request.setAttribute("copyToRecipients", copytoRecipients);
 			request.setAttribute("reqId", requestId);
 			request.setAttribute("accounts", accounts);
@@ -1110,8 +1121,8 @@ public class EctConsultationFormRequestController extends PageSupport {
      * @param format the accepted patterns, as the save paths use them
      * @return {@code false} when any posted referral, appointment or follow-up date is not a real date
      */
-    boolean postedDatesAreValid(String[] format) {
-        for (String value : new String[]{getReferalDate(), getAppointmentDate(), getFollowUpDate()}) {
+    boolean postedDatesAreValid(EctConsultationFormRequestForm form, String[] format) {
+        for (String value : new String[]{form.getReferalDate(), form.getAppointmentDate(), form.getFollowUpDate()}) {
             // Blank, whitespace included, is "no date", exactly as the save paths read it, so a value
             // accepted here can never fail to parse after a side effect. Each save path decides
             // whether no date keeps or clears the stored one.
@@ -1141,6 +1152,7 @@ public class EctConsultationFormRequestController extends PageSupport {
     }
 
     private boolean persistManualSignatureForRendering(HttpServletRequest request, HttpServletResponse response,
+            EctConsultationFormRequestForm form,
             PageMessages messages, LoggedInInfo loggedInInfo, String requestId, String demographicNo,
                                                        boolean newSignature, String submittedSignatureImg,
                                                        String manualSignatureRequestId, String signatureProviderNo) {
@@ -1209,7 +1221,7 @@ public class EctConsultationFormRequestController extends PageSupport {
             return true;
         }
         if (outcome.isSaved()) {
-            this.setSignatureImg(outcome.signatureId());
+            form.setSignatureImg(outcome.signatureId());
             request.setAttribute(ATTR_PREVIEW_SIGNATURE_IMG, outcome.signatureId());
             return true;
         }
@@ -1375,664 +1387,4 @@ public class EctConsultationFormRequestController extends PageSupport {
 
         return formattedDate + "_" + demographicLastName + ".pdf";
     }
-
-    @FormField
-    String allergies;
-
-    @FormField
-    String appointmentDate;
-
-    @FormField
-    String appointmentHour;
-
-    @FormField
-    String appointmentMinute;
-
-    @FormField
-    String appointmentNotes;
-
-    @FormField
-    String appointmentPm;
-
-    @FormField
-    String appointmentTime;
-
-    @FormField
-    String clinicalInformation;
-
-    @FormField
-    String concurrentProblems;
-
-    @FormField
-    String currentMedications;
-
-    @FormField
-    String demographicNo;
-
-    // Patient Will Book Field, can be either "1" or "0"
-    @FormField
-    String patientWillBook;
-
-    @FormField
-    String providerNo;
-
-    @FormField
-    String reasonForConsultation;
-
-    @FormField
-    String referalDate;
-
-    @FormField
-    String requestId;
-
-    @FormField
-    String sendTo;
-
-    @FormField
-    String service;
-
-    @FormField
-    String specialist;
-
-    @FormField
-    String status;
-
-    @FormField
-    String submission;
-
-    @FormField
-    String urgency;
-
-    //multi-site
-    @FormField
-    String siteName;
-
-    @FormField
-    private String signatureImg;
-    @FormField
-    private String patientFirstName;
-    @FormField
-    private String patientLastName;
-    @FormField
-    private String patientAddress;
-    @FormField
-    private String patientPhone;
-    @FormField
-    private String patientWPhone;
-    @FormField
-    private String patientCellPhone;
-    @FormField
-    private String patientEmail;
-    @FormField
-    private String patientDOB;
-    @FormField
-    private String patientSex;
-    @FormField
-    private String patientHealthNum;
-    @FormField
-    private String patientHealthCardVersionCode;
-    @FormField
-    private String patientHealthCardType;
-    @FormField
-    private String patientAge;
-    @FormField
-    private String providerName;
-    @FormField
-    private String professionalSpecialistName;
-    @FormField
-    private String professionalSpecialistPhone;
-    @FormField
-    private String professionalSpecialistAddress;
-    @FormField
-    private String followUpDate;
-    @FormField
-    private boolean eReferral = false;
-    @FormField
-    private String eReferralService = "";
-    @FormField
-    private String eReferralId = null;
-    @FormField
-    private Integer hl7TextMessageId;
-
-    @FormField
-    private String letterheadName, letterheadAddress, letterheadPhone, letterheadFax;
-
-    @FormField
-    private Integer fdid;
-    @FormField
-    private String source;
-
-    @FormField
-    private String appointmentInstructions;
-    @FormField
-    private String appointmentInstructionsLabel;
-
-    @FormField
-    private String[] docNo;
-    @FormField
-    private String[] labNo;
-
-	@FormField
-	private String[] formNo;
-	@FormField
-	private String[] eFormNo;
-	@FormField
-	private String[] hrmNo;
-
-	@FormField
-	private String faxAccount;
-
-
-    public String getProfessionalSpecialistName() {
-        return (StringUtils.trimToEmpty(professionalSpecialistName));
-    }
-
-    public void setProfessionalSpecialistName(String professionalSpecialistName) {
-        this.professionalSpecialistName = professionalSpecialistName;
-    }
-
-    public String getProfessionalSpecialistPhone() {
-        return (StringUtils.trimToEmpty(professionalSpecialistPhone));
-    }
-
-    public void setProfessionalSpecialistPhone(String professionalSpecialistPhone) {
-        this.professionalSpecialistPhone = professionalSpecialistPhone;
-    }
-
-    public String getProfessionalSpecialistAddress() {
-        return (StringUtils.trimToEmpty(professionalSpecialistAddress));
-    }
-
-    public void setProfessionalSpecialistAddress(String professionalSpecialistAddress) {
-        this.professionalSpecialistAddress = professionalSpecialistAddress;
-    }
-
-    public boolean iseReferral() {
-        return eReferral;
-    }
-
-    public void seteReferral(boolean eReferral) {
-        this.eReferral = eReferral;
-    }
-
-    public String geteReferralService() {
-        return eReferralService;
-    }
-
-    public void seteReferralService(String eReferralService) {
-        this.eReferralService = eReferralService;
-    }
-
-    public String geteReferralId() {
-        return eReferralId;
-    }
-
-    public void seteReferralId(String eReferralId) {
-        this.eReferralId = eReferralId;
-    }
-
-    public String getProviderName() {
-        return (StringUtils.trimToEmpty(providerName));
-    }
-
-    public void setProviderName(String providerName) {
-        this.providerName = providerName;
-    }
-
-    public String getPatientAge() {
-        return (StringUtils.trimToEmpty(patientAge));
-    }
-
-    public void setPatientAge(String patientAge) {
-        this.patientAge = patientAge;
-    }
-
-    public String getAllergies() {
-        return (StringUtils.trimToEmpty(allergies));
-    }
-
-    public String getAppointmentDate() {
-        return (StringUtils.trimToEmpty(appointmentDate));
-    }
-
-    public String getAppointmentHour() {
-        return (StringUtils.trimToEmpty(appointmentHour));
-    }
-
-    public String getAppointmentMinute() {
-        return (StringUtils.trimToEmpty(appointmentMinute));
-    }
-
-    public String getAppointmentNotes() {
-        return (StringUtils.trimToEmpty(appointmentNotes));
-    }
-
-    public String getAppointmentPm() {
-        return (StringUtils.trimToEmpty(appointmentPm));
-    }
-
-    public String getAppointmentTime() {
-        return (StringUtils.trimToEmpty(appointmentTime));
-    }
-
-    public String getClinicalInformation() {
-        return (StringUtils.trimToEmpty(clinicalInformation));
-    }
-
-    public String getConcurrentProblems() {
-        return (StringUtils.trimToEmpty(concurrentProblems));
-    }
-
-    public String getCurrentMedications() {
-        return (StringUtils.trimToEmpty(currentMedications));
-    }
-
-    public String getDemographicNo() {
-        return (StringUtils.trimToEmpty(demographicNo));
-    }
-
-    public String getPatientWillBook() {
-        return patientWillBook;
-    }
-
-    public String getProviderNo() {
-        return (StringUtils.trimToEmpty(providerNo));
-    }
-
-    public String getReasonForConsultation() {
-        return (StringUtils.trimToEmpty(reasonForConsultation));
-    }
-
-    public String getReferalDate() {
-        return (StringUtils.trimToEmpty(referalDate));
-    }
-
-    public String getRequestId() {
-        return (StringUtils.trimToEmpty(requestId));
-    }
-
-    public String getSendTo() {
-        return (StringUtils.trimToEmpty(sendTo));
-    }
-
-    public String getService() {
-        return (StringUtils.trimToEmpty(service));
-    }
-
-    public String getSpecialist() {
-        return (StringUtils.trimToEmpty(specialist));
-    }
-
-    public String getStatus() {
-        return (StringUtils.trimToEmpty(status));
-    }
-
-    public String getSubmission() {
-        return (StringUtils.trimToEmpty(submission));
-    }
-
-    public String getUrgency() {
-        return (StringUtils.trimToEmpty(urgency));
-    }
-
-
-    public void setAllergies(String str) {
-        allergies = str;
-    }
-
-    public void setAppointmentDate(String str) {
-        appointmentDate = str;
-    }
-
-    public void setAppointmentHour(String str) {
-        appointmentHour = str;
-    }
-
-    public void setAppointmentMinute(String str) {
-        appointmentMinute = str;
-    }
-
-    public void setAppointmentNotes(String str) {
-        appointmentNotes = str;
-    }
-
-    public void setAppointmentPm(String str) {
-        appointmentPm = str;
-    }
-
-    public void setAppointmentTime(String str) {
-        appointmentTime = str;
-    }
-
-    public void setClinicalInformation(String str) {
-        clinicalInformation = str;
-    }
-
-    public void setConcurrentProblems(String str) {
-        concurrentProblems = str;
-    }
-
-    public void setCurrentMedications(String str) {
-        currentMedications = str;
-    }
-
-    public void setDemographicNo(String str) {
-        demographicNo = str;
-    }
-
-    public void setPatientWillBook(String str) {
-        this.patientWillBook = str;
-    }
-
-    public void setProviderNo(String str) {
-        providerNo = str;
-    }
-
-    public void setReasonForConsultation(String str) {
-        reasonForConsultation = str;
-    }
-
-    public void setReferalDate(String str) {
-        referalDate = str;
-    }
-
-    public void setRequestId(String str) {
-        requestId = str;
-    }
-
-    public void setSendTo(String str) {
-        sendTo = str;
-    }
-
-    public void setService(String str) {
-        service = str;
-    }
-
-    public void setSpecialist(String str) {
-        specialist = str;
-    }
-
-    public void setStatus(String str) {
-        status = str;
-    }
-
-    public void setSubmission(String str) {
-        submission = str;
-    }
-
-    public void setUrgency(String str) {
-        urgency = str;
-    }
-
-    public String getPatientName() {
-        return (StringUtils.trimToEmpty(patientLastName + ", " + patientFirstName));
-    }
-
-    public String getPatientAddress() {
-        return (StringUtils.trimToEmpty(patientAddress));
-    }
-
-    public void setPatientAddress(String patientAddress) {
-        this.patientAddress = patientAddress;
-    }
-
-    public String getPatientPhone() {
-        return (StringUtils.trimToEmpty(patientPhone));
-    }
-
-    public void setPatientPhone(String patientPhone) {
-        this.patientPhone = patientPhone;
-    }
-
-    public String getPatientWPhone() {
-        return (StringUtils.trimToEmpty(patientWPhone));
-    }
-
-    public void setPatientWPhone(String patientWPhone) {
-        this.patientWPhone = patientWPhone;
-    }
-
-    public String getPatientCellPhone() {
-        return StringUtils.trimToEmpty(patientCellPhone);
-    }
-
-    public void setPatientCellPhone(String patientCellPhone) {
-        this.patientCellPhone = patientCellPhone;
-    }
-
-    public void setPatientEmail(String patientEmail) {
-        this.patientEmail = patientEmail;
-    }
-
-    public String getPatientEmail() {
-        return (StringUtils.trimToEmpty(patientEmail));
-    }
-
-    public String getPatientDOB() {
-        return (StringUtils.trimToEmpty(patientDOB));
-    }
-
-    public void setPatientDOB(String patientDOB) {
-        this.patientDOB = patientDOB;
-    }
-
-    public String getPatientSex() {
-        return (StringUtils.trimToEmpty(patientSex));
-    }
-
-    public void setPatientSex(String patientSex) {
-        this.patientSex = patientSex;
-    }
-
-    public String getPatientHealthNum() {
-        return (StringUtils.trimToEmpty(patientHealthNum));
-    }
-
-    public void setPatientHealthNum(String patientHealthNum) {
-        this.patientHealthNum = patientHealthNum;
-    }
-
-    public String getPatientHealthCardVersionCode() {
-        return (StringUtils.trimToEmpty(patientHealthCardVersionCode));
-    }
-
-    public void setPatientHealthCardVersionCode(String patientHealthCardVersionCode) {
-        this.patientHealthCardVersionCode = patientHealthCardVersionCode;
-    }
-
-    public String getPatientHealthCardType() {
-        return (StringUtils.trimToEmpty(patientHealthCardType));
-    }
-
-    public void setPatientHealthCardType(String patientHealthCardType) {
-        this.patientHealthCardType = patientHealthCardType;
-    }
-
-    public Integer getHl7TextMessageId() {
-        return hl7TextMessageId;
-    }
-
-    public void setHl7TextMessageId(Integer hl7TextMessageId) {
-        this.hl7TextMessageId = hl7TextMessageId;
-    }
-
-    public String getPatientFirstName() {
-        return patientFirstName;
-    }
-
-    public void setPatientFirstName(String patientFirstName) {
-        this.patientFirstName = patientFirstName;
-    }
-
-    public String getPatientLastName() {
-        return patientLastName;
-    }
-
-    public void setPatientLastName(String patientLastName) {
-        this.patientLastName = patientLastName;
-    }
-
-    /**
-     * Returns the follow-up date for the consultation request.
-     *
-     * @return String the follow-up date in yyyy-MM-dd or yyyy/MM/dd format
-     */
-    public String getFollowUpDate() {
-        return followUpDate;
-    }
-
-    /**
-     * Sets the follow-up date for the consultation request.
-     *
-     * @param followUpDate String the follow-up date in yyyy-MM-dd or yyyy/MM/dd format
-     */
-    public void setFollowUpDate(String followUpDate) {
-        this.followUpDate = followUpDate;
-    }
-
-    public String getSiteName() {
-        if (siteName == null) {
-            siteName = new String();
-        }
-        return siteName;
-    }
-
-    public void setSiteName(String str) {
-        this.siteName = str;
-    }
-
-    public String getSignatureImg() {
-        return signatureImg;
-    }
-
-    public void setSignatureImg(String signatureImg) {
-        this.signatureImg = signatureImg;
-    }
-
-    public String getLetterheadName() {
-        return letterheadName;
-    }
-
-    public void setLetterheadName(String letterheadName) {
-        this.letterheadName = letterheadName;
-    }
-
-    public String getLetterheadAddress() {
-        return letterheadAddress;
-    }
-
-    public void setLetterheadAddress(String letterheadAddress) {
-        this.letterheadAddress = letterheadAddress;
-    }
-
-    public String getLetterheadPhone() {
-        return letterheadPhone;
-    }
-
-    public void setLetterheadPhone(String letterheadPhone) {
-        this.letterheadPhone = letterheadPhone;
-    }
-
-    public String getLetterheadFax() {
-        return letterheadFax;
-    }
-
-    public void setLetterheadFax(String letterheadFax) {
-        this.letterheadFax = letterheadFax;
-    }
-
-    public Integer getFdid() {
-        return fdid;
-    }
-
-    public void setFdid(Integer fdid) {
-        this.fdid = fdid;
-    }
-
-    public String getSource() {
-        return source;
-    }
-
-    public void setSource(String source) {
-        this.source = source;
-    }
-
-    public String getAppointmentInstructions() {
-        return appointmentInstructions;
-    }
-
-    public void setAppointmentInstructions(String appointmentInstructions) {
-        this.appointmentInstructions = appointmentInstructions;
-    }
-
-    public String getAppointmentInstructionsLabel() {
-        return appointmentInstructionsLabel;
-    }
-
-    public void setAppointmentInstructionsLabel(String appointmentInstructionsLabel) {
-        this.appointmentInstructionsLabel = appointmentInstructionsLabel;
-    }
-
-    public String[] getDocNo() {
-        if (docNo == null) {
-            return new String[]{};
-        }
-        return docNo;
-    }
-
-    public void setDocNo(String[] docNo) {
-        this.docNo = docNo;
-    }
-
-    public String[] getLabNo() {
-        if (labNo == null) {
-            return new String[]{};
-        }
-        return labNo;
-    }
-
-    public void setLabNo(String[] labNo) {
-        this.labNo = labNo;
-    }
-
-    public String[] getFormNo() {
-        if (formNo == null) {
-            return new String[]{};
-        }
-        return formNo;
-    }
-
-    public void setFormNo(String[] formNo) {
-        this.formNo = formNo;
-    }
-
-    public String[] geteFormNo() {
-        if (eFormNo == null) {
-            return new String[]{};
-        }
-        return eFormNo;
-    }
-
-    public void seteFormNo(String[] eFormNo) {
-        this.eFormNo = eFormNo;
-    }
-
-	public String[] getHrmNo() {
-		if (hrmNo == null) {
-			return new String[]{};
-		}
-		return hrmNo;
-	}
-	
-	public void setHrmNo(String[] hrmNo) {
-		this.hrmNo = hrmNo;
-	}
-
-	public String getFaxAccount() {
-		return faxAccount;
-	}
-
-	public void setFaxAccount(String faxAccount) {
-		this.faxAccount = faxAccount;
-	}
 }

@@ -48,7 +48,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -57,6 +56,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.JsonUtil;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -72,20 +72,20 @@ public final class RxSearchAllergyController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/searchAllergy", "/carlosrx/searchAllergy2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp")
-    public String searchAllergy(HttpServletRequest request, HttpServletResponse response)
+    public String searchAllergy(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxSearchAllergyForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = {"/rx/searchAllergy", "/rx/searchAllergy2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/ChooseAllergy2.jsp")
-    public String rxSearchAllergy(HttpServletRequest request, HttpServletResponse response)
+    public String rxSearchAllergy(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxSearchAllergyForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxSearchAllergyForm form)
             throws IOException, ServletException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_allergy", "r", null)) {
@@ -102,12 +102,12 @@ public final class RxSearchAllergyController extends PageSupport {
         if (jsondata != null) {
             RxSearchAllergy2Form frm = (RxSearchAllergy2Form) JsonUtil.jsonToPojo(jsondata, RxSearchAllergy2Form.class);
 
-            this.setType1(frm.getType1());
-            this.setType2(frm.getType2());
-            this.setType3(frm.getType3());
-            this.setType4(frm.getType4());
-            this.setType5(frm.getType5());
-            this.setSearchString(frm.getSearchString());
+            form.setType1(frm.getType1());
+            form.setType2(frm.getType2());
+            form.setType3(frm.getType3());
+            form.setType4(frm.getType4());
+            form.setType5(frm.getType5());
+            form.setSearchString(frm.getSearchString());
         }
 
 
@@ -132,20 +132,20 @@ public final class RxSearchAllergyController extends PageSupport {
          *
          *
          **/
-        if (this.isType1()) {
+        if (form.isType1()) {
             catVec.add("13");
         }
 
-        if (this.isType2()) {
+        if (form.isType2()) {
             catVec.add("11");
             catVec.add("12");
         }
 
-        if (this.isType3()) {
+        if (form.isType3()) {
             catVec.add("14");
         }
 
-        if (this.isType4()) {
+        if (form.isType4()) {
             catVec.add("8");
             catVec.add("10");
 
@@ -153,7 +153,7 @@ public final class RxSearchAllergyController extends PageSupport {
 
         boolean rightOnly = Boolean.parseBoolean(CarlosProperties.getInstance()
                 .getProperty("allergies.search_right_wildcard_only", "false"));
-        Vector<?> rows = drugRef.list_search_element_select_categories(getSearchString(), catVec, rightOnly);
+        Vector<?> rows = drugRef.list_search_element_select_categories(form.getSearchString(), catVec, rightOnly);
         if (rows == null) {
             return searchUnavailable(request, response);
         }
@@ -235,66 +235,5 @@ public final class RxSearchAllergyController extends PageSupport {
             classes.computeIfAbsent(id, key -> new ArrayList<>()).add(new String[]{classId, name});
         }
         return classes;
-    }
-
-    @FormField
-    private String searchString = null;
-    @FormField
-    private boolean type5 = false;
-    @FormField
-    private boolean type4 = false;
-    @FormField
-    private boolean type3 = false;
-    @FormField
-    private boolean type2 = false;
-    @FormField
-    private boolean type1 = false;
-
-    public String getSearchString() {
-        return searchString;
-    }
-
-    public void setSearchString(String searchString) {
-        this.searchString = searchString;
-    }
-
-    public boolean isType5() {
-        return type5;
-    }
-
-    public void setType5(boolean type5) {
-        this.type5 = type5;
-    }
-
-    public boolean isType4() {
-        return type4;
-    }
-
-    public void setType4(boolean type4) {
-        this.type4 = type4;
-    }
-
-    public boolean isType3() {
-        return type3;
-    }
-
-    public void setType3(boolean type3) {
-        this.type3 = type3;
-    }
-
-    public boolean isType2() {
-        return type2;
-    }
-
-    public void setType2(boolean type2) {
-        this.type2 = type2;
-    }
-
-    public boolean isType1() {
-        return type1;
-    }
-
-    public void setType1(boolean type1) {
-        this.type1 = type1;
     }
 }

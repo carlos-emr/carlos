@@ -26,8 +26,8 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.documentManager.upload.DocumentUploadCommand;
@@ -44,6 +44,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -68,19 +70,6 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
     private final transient SecurityInfoManager securityInfoManager;
     private final transient DocumentUploadService documentUploadService;
     private final transient NioFileManager nioFileManager;
-
-    @FormField
-    private String method;
-    @FormField
-    private String destination;
-    @FormField
-    private String queue;
-    @FormField
-    private String destFolder;
-    @FormField
-    private String provider;
-    @FormField
-    private String source;
 
     private File filedata;
     private String filedataFileName;
@@ -141,7 +130,11 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
 
     @RequestMapping(path = "/documentManager/documentUpload", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/documentManager/uploadRejected.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentIntakeUploadForm form, BindingResult problems, PageMessages messages) throws IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         try {
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
                 response.setHeader("Allow", "POST");
@@ -154,19 +147,19 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
                 throw new SecurityException("missing required sec object (_edoc)");
             }
 
-            String op = resolveParam(method, request, "method");
+            String op = resolveParam(form.getMethod(), request, "method");
             if (op == null || op.isBlank() || METHOD_EXECUTE_UPLOAD.equals(op)) {
-                return handleUpload(request, response, loggedInInfo);
+                return handleUpload(request, response, form, loggedInInfo);
             }
             if (METHOD_SET_UPLOAD_DESTINATION.equals(op)) {
-                String targetDestination = resolveParam(destination, request, "destination");
+                String targetDestination = resolveParam(form.getDestination(), request, "destination");
                 if (!documentUploadService.saveUploadDestination(loggedInInfo, targetDestination)) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 }
                 return NONE;
             }
             if (METHOD_SET_UPLOAD_INCOMING_FOLDER.equals(op)) {
-                String targetFolder = resolveParam(destFolder, request, "destFolder");
+                String targetFolder = resolveParam(form.getDestFolder(), request, "destFolder");
                 if (!documentUploadService.saveIncomingDocumentFolder(loggedInInfo, targetFolder)) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 }
@@ -181,7 +174,8 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
     }
 
     private String handleUpload(
-            HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo)
+            HttpServletRequest request, HttpServletResponse response, DocumentIntakeUploadForm form,
+            LoggedInInfo loggedInInfo)
             throws IOException {
         File activeFile = filedata != null ? filedata : docFile;
         String activeFilename = filedata != null ? filedataFileName : docFileFileName;
@@ -191,11 +185,11 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
                 activeFile,
                 activeFilename,
                 activeContentType,
-                resolveParam(destination, request, "destination"),
-                resolveParam(destFolder, request, "destFolder"),
-                resolveParam(provider, request, "provider"),
-                resolveParam(queue, request, "queue"),
-                resolveParam(source, request, "source"),
+                resolveParam(form.getDestination(), request, "destination"),
+                resolveParam(form.getDestFolder(), request, "destFolder"),
+                resolveParam(form.getProvider(), request, "provider"),
+                resolveParam(form.getQueue(), request, "queue"),
+                resolveParam(form.getSource(), request, "source"),
                 request.getRemoteAddr(),
                 request.getLocale(),
                 request.getSession(false),
@@ -243,59 +237,5 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
 
     private String resolveParam(String boundValue, HttpServletRequest request, String paramName) {
         return boundValue != null ? boundValue : request.getParameter(paramName);
-    }
-
-    /**
-     * Binds the requested upload operation method name.
-     *
-     * @param method operation identifier
-     */
-    public void setMethod(String method) {
-        this.method = method;
-    }
-
-    /**
-     * Binds the target upload destination.
-     *
-     * @param destination destination identifier
-     */
-    public void setDestination(String destination) {
-        this.destination = destination;
-    }
-
-    /**
-     * Binds the target queue identifier.
-     *
-     * @param queue queue identifier string
-     */
-    public void setQueue(String queue) {
-        this.queue = queue;
-    }
-
-    /**
-     * Binds the incoming document subfolder name.
-     *
-     * @param destFolder folder name
-     */
-    public void setDestFolder(String destFolder) {
-        this.destFolder = destFolder;
-    }
-
-    /**
-     * Binds the target provider number for standard upload routing.
-     *
-     * @param provider provider number
-     */
-    public void setProvider(String provider) {
-        this.provider = provider;
-    }
-
-    /**
-     * Binds optional upload source metadata.
-     *
-     * @param source upload source label
-     */
-    public void setSource(String source) {
-        this.source = source;
     }
 }

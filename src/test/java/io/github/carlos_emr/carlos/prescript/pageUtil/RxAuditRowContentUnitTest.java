@@ -160,9 +160,10 @@ class RxAuditRowContentUnitTest {
     void shouldAuditDeleteByDrugIdOnly_whenTheDrugListIsDeleted() throws Exception {
         Drug drug = storedDrug(77);
         RxDeleteRxController action = newController(RxDeleteRxController.class);
-        action.setDrugList("77");
+        RxDeleteRxForm form = new RxDeleteRxForm();
+        form.setDrugList("77");
 
-        action.execute(request, response);
+        action.execute(request, response, form);
 
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77",
                 "192.0.2.7", PATIENT, null));
@@ -238,13 +239,14 @@ class RxAuditRowContentUnitTest {
         when(second.getAuditString()).thenReturn(DRUG_TEXT);
         when(second.Print(any(LoggedInInfo.class))).thenReturn(true);
         RxRePrescribeController action = newController(RxRePrescribeController.class);
-        action.setDrugList("9");
+        RxRePrescribeForm form = new RxRePrescribeForm();
+        form.setDrugList("9");
 
         String result;
         try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO))
                         .thenReturn(List.of(first, second)))) {
-            result = action.reprint(request, response);
+            result = action.reprint(request, response, form);
         }
 
         assertThat(result).isEqualTo("reprint");
@@ -292,9 +294,10 @@ class RxAuditRowContentUnitTest {
         when(foreign.getDemographicId()).thenReturn(DEMOGRAPHIC_NO + 1);
         when(dependency(DrugDao.class).find(78)).thenReturn(foreign);
         RxDeleteRxController action = newController(RxDeleteRxController.class);
-        action.setDrugList("78");
+        RxDeleteRxForm form = new RxDeleteRxForm();
+        form.setDrugList("78");
 
-        action.execute(request, response);
+        action.execute(request, response, form);
 
         assertThat(response.getStatus()).isEqualTo(403);
         logActionMock.verify(() -> LogAction.addLog(any(String.class), anyString(), anyString(), anyString(),

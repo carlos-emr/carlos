@@ -23,8 +23,8 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -45,10 +47,6 @@ public class CdsImportDiagnosticController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsWebService web;
     private final transient CdsImportService imports;
-    @FormField
-    private String runId;
-    @FormField
-    private long diagnosticId;
 
     public CdsImportDiagnosticController(CdsWebService web, CdsImportService imports, SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
@@ -58,7 +56,11 @@ public class CdsImportDiagnosticController extends PageSupport {
 
     @RequestMapping(path = "/form/cdsImportDiagnostic", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsImportDiagnosticForm form, BindingResult problems, PageMessages messages) throws Exception {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         if (!Set.of("GET", "HEAD").contains(request.getMethod())) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(405);
@@ -76,12 +78,12 @@ public class CdsImportDiagnosticController extends PageSupport {
         try {
             var actor = web.authorize(request);
             web.parameters(request, Set.of("runId", "diagnosticId"));
-            if (runId == null
-                    || !runId.matches(
+            if (form.getRunId() == null
+                    || !form.getRunId().matches(
                             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-                    || diagnosticId < 1)
+                    || form.getDiagnosticId() < 1)
                 throw new CdsUploadException("IMPORT_DIAGNOSTIC_INVALID", 400);
-            var evidence = web.summary(imports.diagnosticEvidence(actor, runId, diagnosticId));
+            var evidence = web.summary(imports.diagnosticEvidence(actor, form.getRunId(), form.getDiagnosticId()));
             if ("HEAD".equals(request.getMethod())) {
                 response.setStatus(200);
                 response.setContentType("application/json");
@@ -94,13 +96,5 @@ public class CdsImportDiagnosticController extends PageSupport {
             web.failure(response, failure);
         }
         return NONE;
-    }
-
-    public void setRunId(String value) {
-        runId = value;
-    }
-
-    public void setDiagnosticId(long value) {
-        diagnosticId = value;
     }
 }

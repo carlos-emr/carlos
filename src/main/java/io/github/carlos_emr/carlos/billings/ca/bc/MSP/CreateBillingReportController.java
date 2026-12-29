@@ -31,7 +31,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.report.export.BcBillingCsv;
 import io.github.carlos_emr.carlos.report.export.BcRemittanceExportDao;
 import java.sql.SQLException;
@@ -47,6 +46,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.entities.S21;
 import org.apache.commons.io.IOUtils;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.db.ReportSession;
@@ -112,19 +112,19 @@ public class CreateBillingReportController extends PageSupport {
      * Performs Report Generation Logic based on the supplied parameters form the submitted form
      */
     @RequestMapping(path = "/billing/CA/BC/createBillingReportAction", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CreateBillingReportForm form) throws IOException {
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(login, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-        if ("csv".equals(getDocFormat())) return exportCsv(request, response);
-        if (!"pdf".equals(getDocFormat()) || !BcBillingCsv.supports(getRepType())) {
+        if ("csv".equals(form.getDocFormat())) return exportCsv(request, response, form);
+        if (!"pdf".equals(form.getDocFormat()) || !BcBillingCsv.supports(form.getRepType())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         try {
             io.github.carlos_emr.carlos.report.ReportPdfResponse.write(response,
-                    "attachment; filename=\"" + getRepType() + ".pdf\"", output -> renderPdf(request, output));
+                    "attachment; filename=\"" + form.getRepType() + ".pdf\"", output -> renderPdf(request, form, output));
         } catch (io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.MissingBcPaymentProviderException invalid) {
             if (!response.isCommitted()) {
                 response.reset();
@@ -143,24 +143,25 @@ public class CreateBillingReportController extends PageSupport {
         return NONE;
     }
 
-    protected void renderPdf(HttpServletRequest request, OutputStream outputStream) throws IOException {
+    protected void renderPdf(HttpServletRequest request, CreateBillingReportForm form,
+            OutputStream outputStream) throws IOException {
         if (!System.getProperties().containsKey("java.awt.headless")) {
             System.setProperty("java.awt.headless", "true");
         }
 
         //get form field data
-        String docFmt = this.getDocFormat();
-        String repType = this.getRepType();
-        String account = this.getSelAccount();
-        String payee = this.getSelPayee();
-        String provider = this.getSelProv();
-        String startDate = this.getXml_vdate();
-        String endDate = this.getXml_appointment_date();
+        String docFmt = form.getDocFormat();
+        String repType = form.getRepType();
+        String account = form.getSelAccount();
+        String payee = form.getSelPayee();
+        String provider = form.getSelProv();
+        String startDate = form.getXml_vdate();
+        String endDate = form.getXml_appointment_date();
         String repDef = docFmt + "_" + this.reportCfg.getProperty(repType);
-        boolean showICBC = Boolean.valueOf(this.getShowICBC()).booleanValue();
-        boolean showMSP = Boolean.valueOf(this.getShowMSP()).booleanValue();
-        boolean showPriv = Boolean.valueOf(this.getShowPRIV()).booleanValue();
-        boolean showWCB = Boolean.valueOf(this.getShowWCB()).booleanValue();
+        boolean showICBC = Boolean.valueOf(form.getShowICBC()).booleanValue();
+        boolean showMSP = Boolean.valueOf(form.getShowMSP()).booleanValue();
+        boolean showPriv = Boolean.valueOf(form.getShowPRIV()).booleanValue();
+        boolean showWCB = Boolean.valueOf(form.getShowWCB()).booleanValue();
         String insurers = createInsurerList(showICBC, showMSP, showPriv, showWCB);
 
         //Map of insurer types to be used in bill search criteria
@@ -319,15 +320,15 @@ public class CreateBillingReportController extends PageSupport {
 
     }
 
-    private String exportCsv(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (!BcBillingCsv.supports(getRepType())) {
+    private String exportCsv(HttpServletRequest request, HttpServletResponse response, CreateBillingReportForm form) throws IOException {
+        if (!BcBillingCsv.supports(form.getRepType())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        boolean remittance = MSPReconcile.REP_MSPREM.equals(getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(getRepType());
+        boolean remittance = MSPReconcile.REP_MSPREM.equals(form.getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(form.getRepType());
         String remittanceId = request.getParameter("rano");
         if (remittance && (remittanceId == null || !remittanceId.matches("[0-9]+")
-                || (MSPReconcile.REP_MSPREM.equals(getRepType()) && (getSelPayee() == null || getSelPayee().isBlank())))) {
+                || (MSPReconcile.REP_MSPREM.equals(form.getRepType()) && (form.getSelPayee() == null || form.getSelPayee().isBlank())))) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -335,10 +336,10 @@ public class CreateBillingReportController extends PageSupport {
         try {
             file = PathValidationUtils.createSecureTempFile("carlos-bc-export-", ".csv").toPath();
             try (OutputStream output = Files.newOutputStream(file)) {
-                writeCsv(request, output);
+                writeCsv(request, form, output);
             }
             response.setContentType("application/csv; charset=UTF-8");
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + getRepType() + ".csv\"");
+            response.setHeader("Content-Disposition", "attachment; filename=\"" + form.getRepType() + ".csv\"");
             response.setContentLengthLong(Files.size(file));
             Files.copy(file, response.getOutputStream());
         } catch (Exception e) {
@@ -368,12 +369,13 @@ public class CreateBillingReportController extends PageSupport {
      * @param output OutputStream receiving the CSV; closed by the selected writer
      * @throws Exception if a database read, source value or CSV write fails
      */
-    protected void writeCsv(HttpServletRequest request, OutputStream output) throws Exception {
-        if (MSPReconcile.REP_MSPREM.equals(getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(getRepType())) {
+    protected void writeCsv(HttpServletRequest request, CreateBillingReportForm form,
+            OutputStream output) throws Exception {
+        if (MSPReconcile.REP_MSPREM.equals(form.getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(form.getRepType())) {
             try (var session = ReportSession.open(null, 120)) {
                 BcRemittanceExportDao dao = new BcRemittanceExportDao(session.connection());
-                if (MSPReconcile.REP_MSPREM.equals(getRepType())) {
-                    dao.writeBilled(output, getSelPayee(), request.getParameter("rano"));
+                if (MSPReconcile.REP_MSPREM.equals(form.getRepType())) {
+                    dao.writeBilled(output, form.getSelPayee(), request.getParameter("rano"));
                 } else {
                     dao.writeSummary(output, request.getParameter("rano"));
                 }
@@ -381,15 +383,15 @@ public class CreateBillingReportController extends PageSupport {
             return;
         }
         MSPReconcile msp = new MSPReconcile(true);
-        boolean payments = MSPReconcile.REP_PAYREF.equals(getRepType()) || MSPReconcile.REP_PAYREF_SUM.equals(getRepType());
+        boolean payments = MSPReconcile.REP_PAYREF.equals(form.getRepType()) || MSPReconcile.REP_PAYREF_SUM.equals(form.getRepType());
         BillSearch search = payments
-                ? msp.getPayments(getSelAccount(), getSelPayee(), getSelProv(), getXml_vdate(), getXml_appointment_date(),
-                        !Boolean.parseBoolean(getShowWCB()), !Boolean.parseBoolean(getShowMSP()),
-                        !Boolean.parseBoolean(getShowPRIV()), !Boolean.parseBoolean(getShowICBC()), getRepType())
-                : msp.getBillsByType(getSelAccount(), getSelPayee(), getSelProv(), getXml_vdate(), getXml_appointment_date(),
-                        !Boolean.parseBoolean(getShowWCB()), !Boolean.parseBoolean(getShowMSP()),
-                        !Boolean.parseBoolean(getShowPRIV()), !Boolean.parseBoolean(getShowICBC()), getRepType());
-        BcBillingCsv.write(output, getRepType(), search.list.stream().map(MSPBill.class::cast).toList(), msp.getSkippedC12Count());
+                ? msp.getPayments(form.getSelAccount(), form.getSelPayee(), form.getSelProv(), form.getXml_vdate(), form.getXml_appointment_date(),
+                        !Boolean.parseBoolean(form.getShowWCB()), !Boolean.parseBoolean(form.getShowMSP()),
+                        !Boolean.parseBoolean(form.getShowPRIV()), !Boolean.parseBoolean(form.getShowICBC()), form.getRepType())
+                : msp.getBillsByType(form.getSelAccount(), form.getSelPayee(), form.getSelProv(), form.getXml_vdate(), form.getXml_appointment_date(),
+                        !Boolean.parseBoolean(form.getShowWCB()), !Boolean.parseBoolean(form.getShowMSP()),
+                        !Boolean.parseBoolean(form.getShowPRIV()), !Boolean.parseBoolean(form.getShowICBC()), form.getRepType());
+        BcBillingCsv.write(output, form.getRepType(), search.list.stream().map(MSPBill.class::cast).toList(), msp.getSkippedC12Count());
     }
 
     /**
@@ -493,126 +495,5 @@ public class CreateBillingReportController extends PageSupport {
             MiscUtils.getLogger().error("Error", ex);
         }
         return outputStream;
-    }
-
-    @FormField
-    private String docFormat;
-    @FormField
-    private String selAccount;
-    @FormField
-    private String selPayee;
-    @FormField
-    private String selProv;
-    @FormField
-    private String showICBC;
-    @FormField
-    private String showMSP;
-    @FormField
-    private String showPRIV;
-    @FormField
-    private String showWCB;
-    @FormField
-    private String verCode;
-    @FormField
-    private String xml_appointment_date;
-    @FormField
-    private String xml_vdate;
-    @FormField
-    private String repType;
-
-    public String getDocFormat() {
-        return docFormat;
-    }
-
-    public void setDocFormat(String docFormat) {
-        this.docFormat = docFormat;
-    }
-
-    public String getSelAccount() {
-        return selAccount;
-    }
-
-    public void setSelAccount(String selAccount) {
-        this.selAccount = selAccount;
-    }
-
-    public String getSelPayee() {
-        return selPayee;
-    }
-
-    public void setSelPayee(String selPayee) {
-        this.selPayee = selPayee;
-    }
-
-    public String getSelProv() {
-        return selProv;
-    }
-
-    public void setSelProv(String selProv) {
-        this.selProv = selProv;
-    }
-
-    public String getShowICBC() {
-        return showICBC;
-    }
-
-    public void setShowICBC(String showICBC) {
-        this.showICBC = showICBC;
-    }
-
-    public String getShowMSP() {
-        return showMSP;
-    }
-
-    public void setShowMSP(String showMSP) {
-        this.showMSP = showMSP;
-    }
-
-    public String getShowPRIV() {
-        return showPRIV;
-    }
-
-    public void setShowPRIV(String showPRIV) {
-        this.showPRIV = showPRIV;
-    }
-
-    public String getShowWCB() {
-        return showWCB;
-    }
-
-    public void setShowWCB(String showWCB) {
-        this.showWCB = showWCB;
-    }
-
-    public String getVerCode() {
-        return verCode;
-    }
-
-    public void setVerCode(String verCode) {
-        this.verCode = verCode;
-    }
-
-    public String getXml_appointment_date() {
-        return xml_appointment_date;
-    }
-
-    public void setXml_appointment_date(String xml_appointment_date) {
-        this.xml_appointment_date = xml_appointment_date;
-    }
-
-    public String getXml_vdate() {
-        return xml_vdate;
-    }
-
-    public void setXml_vdate(String xml_vdate) {
-        this.xml_vdate = xml_vdate;
-    }
-
-    public String getRepType() {
-        return repType;
-    }
-
-    public void setRepType(String repType) {
-        this.repType = repType;
     }
 }

@@ -76,12 +76,13 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "u", null)).thenReturn(false);
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
-            action.setFavoriteId("42");
-            action.setRepeat("0");
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId("42");
+            form.setRepeat("0");
 
             assertThatThrownBy(() -> {
                 if (ajax) action.ajaxEditFavorite(request, response);
-                else action.execute(request, response);
+                else action.execute(request, response, form);
             }).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_rx)");
             assertThat(data.constructed()).isEmpty();
             verify(bean, org.mockito.Mockito.never()).addStashItem(any(), any());
@@ -90,9 +91,10 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
 
     private String useFavorite(boolean ajax, String id) throws Exception {
         RxUseFavoriteController action = newController(RxUseFavoriteController.class);
-        action.setFavoriteId(id);
+        RxUseFavoriteForm form = new RxUseFavoriteForm();
+        form.setFavoriteId(id);
         request.setParameter("favoriteId", id);
-        return ajax ? action.useFav2(request, response) : action.execute(request, response);
+        return ajax ? action.useFav2(request, response) : action.execute(request, response, form);
     }
 
     @ParameterizedTest
@@ -207,9 +209,10 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     void shouldReturnNotFoundBeforeEditing_whenFavoriteWasDeleted(boolean ajax) throws Exception {
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
-            action.setFavoriteId("42");
-            action.setRepeat("0");
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId("42");
+            form.setRepeat("0");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             verify(data.constructed().getFirst()).getFavorite(42);
             verifyNoMoreInteractions(data.constructed().getFirst());
@@ -222,8 +225,9 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setParameter("favoriteId", "bad");
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
-            action.setFavoriteId("bad");
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId("bad");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(data.constructed()).isEmpty();
         }
@@ -257,7 +261,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, new RxUpdateFavoriteForm())).isEqualTo(PageSupport.NONE);
             response.setCommitted(false);
             response.reset();
             assertThat(action.ajaxEditFavorite(request, response)).isEqualTo(PageSupport.NONE);
@@ -288,9 +292,10 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
             var action = newController(RxUpdateFavoriteController.class);
-            action.setFavoriteId("42");
-            action.setRepeat("0");
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo("none");
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId("42");
+            form.setRepeat("0");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(403);
             verify(favorite).getProviderNo();
             verifyNoMoreInteractions(favorite);
@@ -312,12 +317,13 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
             var action = newController(RxUpdateFavoriteController.class);
-            action.setFavoriteId("42");
-            action.setQuantity("2 bottles");
-            action.setRepeat("0");
-            action.setTakeMin("1");
-            action.setTakeMax("1");
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo(ajax ? "none" : "success");
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId("42");
+            form.setQuantity("2 bottles");
+            form.setRepeat("0");
+            form.setTakeMin("1");
+            form.setTakeMax("1");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo(ajax ? "none" : "success");
             assertThat(response.getStatus()).isEqualTo(ajax ? 204 : 200);
             var writes = org.mockito.Mockito.inOrder(favorite);
             writes.verify(favorite).setQuantity("2");
@@ -359,29 +365,30 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doReturn("999998").when(favorite).getProviderNo();
         favorite.setFavoriteName("Original title");
         var action = newController(RxUpdateFavoriteController.class);
-        action.setFavoriteId("42");
-        action.setRepeat("0");
-        action.setTakeMin("1");
-        action.setTakeMax("1");
-        action.setDuration("7");
+        RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+        form.setFavoriteId("42");
+        form.setRepeat("0");
+        form.setTakeMin("1");
+        form.setTakeMax("1");
+        form.setDuration("7");
         request.setParameter("repeat", "0");
         request.setParameter("takeMin", "1");
         request.setParameter("takeMax", "1");
         request.setParameter("duration", "7");
         if ("name".equals(field)) {
-            action.setFavoriteName(" ");
+            form.setFavoriteName(" ");
             request.setParameter("favoriteName", " ");
         } else if ("frequency".equals(field)) {
             String tooLong = "x".repeat(121);
-            action.setFrequencyCode(tooLong);
+            form.setFrequencyCode(tooLong);
             request.setParameter("frequencyCode", tooLong);
         } else {
-            action.setDurationUnit("DD");
+            form.setDurationUnit("DD");
             request.setParameter("durationUnit", "DD");
         }
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response)).isEqualTo("none");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
             verify(favorite, org.mockito.Mockito.never()).Save();
         }

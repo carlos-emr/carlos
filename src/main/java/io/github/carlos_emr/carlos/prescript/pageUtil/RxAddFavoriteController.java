@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -54,6 +53,7 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -70,37 +70,37 @@ public final class RxAddFavoriteController extends PageSupport {
 
     @RequestMapping(path = "/carlosrx/addFavoriteStaticScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/StaticScript2.jsp")
-    public String addFavoriteStaticScript(HttpServletRequest request, HttpServletResponse response)
+    public String addFavoriteStaticScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/carlosrx/addFavoriteWriteScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String addFavoriteWriteScript(HttpServletRequest request, HttpServletResponse response)
+    public String addFavoriteWriteScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = {"/carlosrx/addFavorite2", "/rx/addFavorite2"},
             method = {RequestMethod.GET, RequestMethod.POST})
-    public String addFavorite2(HttpServletRequest request, HttpServletResponse response)
+    public String addFavorite2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/addFavoriteStaticScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/StaticScript2.jsp")
-    public String rxAddFavoriteStaticScript(HttpServletRequest request, HttpServletResponse response)
+    public String rxAddFavoriteStaticScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/addFavoriteWriteScript", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxAddFavoriteWriteScript(HttpServletRequest request, HttpServletResponse response)
+    public String rxAddFavoriteWriteScript(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxAddFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     /**
@@ -116,7 +116,7 @@ public final class RxAddFavoriteController extends PageSupport {
      */
     // All staged-card lookup and persistence shares the monitor used by edits and closes.
     @SuppressWarnings("java:S2445")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxAddFavoriteForm form)
             throws IOException, ServletException {
         // Adding a favourite writes provider data: POST-only (CSRFGuard does not check GET) (#3908).
         if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
@@ -135,9 +135,9 @@ public final class RxAddFavoriteController extends PageSupport {
         // patient that drug belongs to (#3908). A staged card is looked up by key in the named
         // patient's stash, never the no-patient fallback, so a stale window cannot favourite
         // another patient's draft (#3875).
-        if (!validFavoriteName(response, favoriteName)) return NONE;
-        if (this.getDrugId() != null) {
-            return favouriteSavedDrug(request, response, this.getDrugId(), favoriteName) ? "success" : NONE;
+        if (!validFavoriteName(response, form.getFavoriteName())) return NONE;
+        if (form.getDrugId() != null) {
+            return favouriteSavedDrug(request, response, form.getDrugId(), form.getFavoriteName()) ? "success" : NONE;
         }
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
         if (bean == null) {
@@ -161,7 +161,7 @@ public final class RxAddFavoriteController extends PageSupport {
                 return NONE;
             }
             if (!copyReviewedCard(request, response,
-                    bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, favoriteName)) return NONE;
+                    bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, form.getFavoriteName())) return NONE;
         }
 
         return "success";
@@ -376,43 +376,13 @@ public final class RxAddFavoriteController extends PageSupport {
         return saveFavorite(response, () -> template.AddToFavorites(provider, name));
     }
 
-    @FormField
-    private String drugId = null;
-    @FormField
-    private String stashId = null;
     private boolean validFavoriteName(HttpServletResponse response, String name) throws IOException {
         if (name != null && !name.isBlank() && name.codePointCount(0, name.length()) <= 50) return true;
         response.sendError(HttpServletResponse.SC_BAD_REQUEST);
         return false;
     }
 
-    @FormField
-    private String favoriteName = null;
     private String returnParams = null;
-
-    public String getDrugId() {
-        return (this.drugId);
-    }
-
-    public void setDrugId(String drugId) {
-        this.drugId = drugId;
-    }
-
-    public String getStashId() {
-        return (this.stashId);
-    }
-
-    public void setStashId(String stashId) {
-        this.stashId = stashId;
-    }
-
-    public String getFavoriteName() {
-        return (this.favoriteName);
-    }
-
-    public void setFavoriteName(String favoriteName) {
-        this.favoriteName = favoriteName;
-    }
 
     public String getReturnParams() {
         if (this.returnParams == null) {

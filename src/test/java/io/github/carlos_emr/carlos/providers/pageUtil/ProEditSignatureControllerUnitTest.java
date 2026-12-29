@@ -30,9 +30,10 @@ class ProEditSignatureControllerUnitTest extends CarlosWebTestBase {
                 .thenReturn(false);
         mockRequest.setMethod("POST");
         ProEditSignatureController action = newController(ProEditSignatureController.class);
-        action.setSignature("Must not be persisted");
+        ProEditSignatureForm form = new ProEditSignatureForm();
+        form.setSignature("Must not be persisted");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(dao);
@@ -41,7 +42,7 @@ class ProEditSignatureControllerUnitTest extends CarlosWebTestBase {
     @Test void shouldPreserveSignature_whenRequestIsGet() throws Exception {
         ProviderExtDao dao = register();
         mockRequest.setMethod("GET");
-        assertThat(newController(ProEditSignatureController.class).execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(ProEditSignatureController.class).execute(mockRequest, mockResponse, new ProEditSignatureForm())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(dao);
     }

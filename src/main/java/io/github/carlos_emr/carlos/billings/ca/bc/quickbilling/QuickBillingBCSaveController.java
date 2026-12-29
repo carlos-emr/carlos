@@ -50,7 +50,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
@@ -112,46 +111,8 @@ public class QuickBillingBCSaveController extends PageSupport {
 
     }
     private ArrayList<BillingSessionBean> billingData;
-    @FormField
-    private String billingProvider;
-    @FormField
-    private String billingProviderNo;
-    @FormField
-    private String serviceDate;
-    @FormField
-    private String visitLocation;
     private List<BillingFormData.BillingVisit> billingVisitTypes;
     private List<ProviderData> providerList;
-    @FormField
-    private Boolean isHeaderSet;
-    @FormField
-    private String creator;
-    @FormField
-    private String halfBilling;
-
-    public String getHalfBilling() {
-        return halfBilling;
-    }
-
-    public void setHalfBilling(String halfBilling) {
-        this.halfBilling = halfBilling;
-    }
-
-    public String getCreator() {
-        return creator;
-    }
-
-    public void setCreator(String creator) {
-        this.creator = creator;
-    }
-
-    public void setIsHeaderSet(Boolean set) {
-        this.isHeaderSet = set;
-    }
-
-    public Boolean getIsHeaderSet() {
-        return isHeaderSet;
-    }
 
     public List<ProviderData> getProviderList() {
         return providerList;
@@ -161,44 +122,12 @@ public class QuickBillingBCSaveController extends PageSupport {
         this.providerList = providerList;
     }
 
-    public String getBillingProviderNo() {
-        return billingProviderNo;
-    }
-
-    public void setBillingProviderNo(String billingProviderNo) {
-        this.billingProviderNo = billingProviderNo;
-    }
-
     public List<BillingFormData.BillingVisit> getBillingVisitTypes() {
         return billingVisitTypes;
     }
 
     public void setBillingVisitTypes(List<BillingFormData.BillingVisit> billingVisitTypes) {
         this.billingVisitTypes = billingVisitTypes;
-    }
-
-    public String getBillingProvider() {
-        return billingProvider;
-    }
-
-    public void setBillingProvider(String billingProvider) {
-        this.billingProvider = billingProvider;
-    }
-
-    public String getServiceDate() {
-        return serviceDate;
-    }
-
-    public void setServiceDate(String serviceDate) {
-        this.serviceDate = serviceDate;
-    }
-
-    public String getVisitLocation() {
-        return visitLocation;
-    }
-
-    public void setVisitLocation(String visitLocation) {
-        this.visitLocation = visitLocation;
     }
 
     public ArrayList<BillingSessionBean> getBillingData() {

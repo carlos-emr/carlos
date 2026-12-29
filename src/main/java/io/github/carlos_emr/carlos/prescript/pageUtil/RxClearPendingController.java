@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import java.io.IOException;
@@ -47,6 +46,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -61,17 +61,17 @@ public final class RxClearPendingController extends PageSupport {
     @RequestMapping(path = "/carlosrx/clearPending", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "close", view = "/carlosrx/close.html")
-    public String clearPending(HttpServletRequest request, HttpServletResponse response)
+    public String clearPending(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxClearPendingForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/clearPending", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "close", view = "/rx/close.html")
-    public String rxClearPending(HttpServletRequest request, HttpServletResponse response)
+    public String rxClearPending(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxClearPendingForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     /**
@@ -85,7 +85,7 @@ public final class RxClearPendingController extends PageSupport {
      * @return {@code close}, {@code success}, or {@code NONE} after a 405/409 refusal
      * @throws SecurityException when the caller may not write Rx for the patient
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxClearPendingForm form)
             throws IOException, ServletException {
         // Clearing the stash discards the patient's staged prescriptions. CSRFGuard does not check
         // GET, so a link or image tag could otherwise clear it; ViewScript2's form POSTs (#3908).
@@ -117,21 +117,10 @@ public final class RxClearPendingController extends PageSupport {
         // opened during this reset. Session workspace access stays outside the bean monitor.
         RxReprintWorkspace.clearIfSame(request.getSession(), bean.getDemographicNo(), previousReprint);
 
-        if ("close".equals(action)) {
+        if ("close".equals(form.getAction())) {
             return "close";
         }
 
         return SUCCESS;
-    }
-
-    @FormField
-    private String action = null;
-
-    public String getAction() {
-        return this.action;
-    }
-
-    public void setAction(String RHS) {
-        this.action = RHS;
     }
 }

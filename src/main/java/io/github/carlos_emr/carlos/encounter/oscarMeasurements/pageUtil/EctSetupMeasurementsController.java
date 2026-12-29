@@ -30,8 +30,6 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Vector;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -80,19 +78,10 @@ public final class EctSetupMeasurementsController extends PageSupport {
         String groupName = request.getParameter("groupName");
         EctValidation ectValidation = new EctValidation();
         String css = ectValidation.getCssPath(groupName);
-        java.util.Calendar calender = java.util.Calendar.getInstance();
-        String day = Integer.toString(calender.get(java.util.Calendar.DAY_OF_MONTH));
-        String month = Integer.toString(calender.get(java.util.Calendar.MONTH) + 1);
-        String year = Integer.toString(calender.get(java.util.Calendar.YEAR));
-        String today = year + "-" + month + "-" + day;
-
         request.setAttribute("groupName", groupName);
         request.setAttribute("css", css);
         request.setAttribute("demographicNo", demo);
         EctMeasurementTypesBeanHandler hd = new EctMeasurementTypesBeanHandler(groupName, demo);
-        for (int i = 0; i < hd.getMeasurementTypeVector().size(); i++) {
-            this.setValue("date-" + i, today);
-        }
         request.setAttribute("measurementTypes", hd);
         Vector mInstrcVector = hd.getMeasuringInstrcHdVector();
         for (int i = 0; i < mInstrcVector.size(); i++) {
@@ -103,15 +92,5 @@ public final class EctSetupMeasurementsController extends PageSupport {
 
 
         return "continue";
-    }
-
-    public final Map values = new HashMap();
-
-    public void setValue(String key, Object value) {
-        values.put(key, value);
-    }
-
-    public Object getValue(String key) {
-        return values.get(key);
     }
 }

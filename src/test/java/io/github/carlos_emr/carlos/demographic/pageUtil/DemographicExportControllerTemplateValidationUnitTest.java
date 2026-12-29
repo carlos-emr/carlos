@@ -101,10 +101,10 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
         @DisplayName("should reject the retired E2E template with a validation error")
         void shouldRejectExport_whenTemplateIsE2E() throws Exception {
             when(request.getMethod()).thenReturn("POST");
-            action.setDemographicNo("123");
-            action.setTemplate(String.valueOf(DemographicExportController.E2E));
+            form.setDemographicNo("123");
+            form.setTemplate(String.valueOf(DemographicExportController.E2E));
 
-            String result = action.execute(request, response, PageRequests.messages());
+            String result = action.execute(request, response, form, PageRequests.messages());
 
             // NONE, not "fail": a "fail" result forwards the export page into a 400 response, and
             // ResponseSanitizationFilter cannot replay a captured 4xx body of that size, which
@@ -122,10 +122,10 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
         @DisplayName("should reject a template value that is not an integer")
         void shouldRejectExport_whenTemplateIsNotNumeric() throws Exception {
             when(request.getMethod()).thenReturn("POST");
-            action.setDemographicNo("123");
-            action.setTemplate("not-a-template");
+            form.setDemographicNo("123");
+            form.setTemplate("not-a-template");
 
-            String result = action.execute(request, response, PageRequests.messages());
+            String result = action.execute(request, response, form, PageRequests.messages());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -146,10 +146,10 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
         void shouldRejectExport_whenTemplateIsNotSupported(int template) throws Exception {
             assertThat(DemographicExportController.SUPPORTED_TEMPLATES).doesNotContain(template);
             when(request.getMethod()).thenReturn("POST");
-            action.setDemographicNo("123");
-            action.setTemplate(String.valueOf(template));
+            form.setDemographicNo("123");
+            form.setTemplate(String.valueOf(template));
 
-            String result = action.execute(request, response, PageRequests.messages());
+            String result = action.execute(request, response, form, PageRequests.messages());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -160,10 +160,10 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
         @DisplayName("should still audit the attempt when the template is rejected")
         void shouldAuditExportAttempt_whenTemplateIsRejected() throws Exception {
             when(request.getMethod()).thenReturn("POST");
-            action.setDemographicNo("123");
-            action.setTemplate(String.valueOf(DemographicExportController.E2E));
+            form.setDemographicNo("123");
+            form.setTemplate(String.valueOf(DemographicExportController.E2E));
 
-            action.execute(request, response, PageRequests.messages());
+            action.execute(request, response, form, PageRequests.messages());
 
             ArgumentCaptor<OscarLog> auditLogCaptor = ArgumentCaptor.forClass(OscarLog.class);
             logActionMock.verify(() -> LogAction.addLogSynchronous(auditLogCaptor.capture()));

@@ -49,6 +49,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -72,6 +73,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.form.JSONUtil;
 import io.github.carlos_emr.carlos.fax.action.FaxController;
+import io.github.carlos_emr.carlos.fax.action.FaxForm;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
@@ -106,7 +108,8 @@ public class ManageFaxesController extends FaxController {
     @RequestMapping(path = "/admin/ManageFaxes", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "faxstatus", view = "/WEB-INF/jsp/admin/faxStatusResults.jspf")
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model,
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute FaxForm form,
+            Model model,
             PageMessages messages) {
         String method = request.getParameter("method");
         // Fax actions mutate jobs (and CancelFax reaches the provider);
@@ -139,7 +142,7 @@ public class ManageFaxesController extends FaxController {
         }
 
         // Delegate to parent for getPageCount, getPreview, etc.
-        return super.execute(request, response, model, messages);
+        return super.execute(request, response, form, model, messages);
 
     }
 

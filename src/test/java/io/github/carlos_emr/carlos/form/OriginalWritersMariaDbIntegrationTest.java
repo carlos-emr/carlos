@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.ClinicalFormDao;
 import io.github.carlos_emr.carlos.form.model.clinical.FormConsult;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormForm;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
@@ -422,15 +423,16 @@ class OriginalWritersMariaDbIntegrationTest {
         request.setParameter("saveandbill", "FAKE");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         var action = newController(WcbFormController.class);
-        for (var setter : WcbFormController.class.getMethods()) {
-            if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(action, "");
+        WcbFormForm form = new WcbFormForm();
+        for (var setter : WcbFormForm.class.getMethods()) {
+            if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(form, "");
         }
-        action.setDemographic_no(Integer.toString(patient));
-        action.setW_duration("0");
-        action.setW_servicedate("2026-11-01");
-        action.setW_doi("2026-10-31");
-        action.setW_dob("1980-01-01");
-        String result = action.execute(request, response);
+        form.setDemographic_no(Integer.toString(patient));
+        form.setW_duration("0");
+        form.setW_servicedate("2026-11-01");
+        form.setW_doi("2026-10-31");
+        form.setW_dob("1980-01-01");
+        String result = action.execute(request, response, form);
         boolean saved = "newbill".equals(result);
         assertThat(response.getStatus()).isEqualTo(saved ? 200 : 409);
         assertThat(request.getAttribute("WCBFormId") != null).as("a report for billing").isEqualTo(saved);

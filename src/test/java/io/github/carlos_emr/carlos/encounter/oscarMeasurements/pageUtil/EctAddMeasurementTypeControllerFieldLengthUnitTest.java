@@ -70,22 +70,23 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     private MockedStatic<LoggedInInfo> loginContext;
     private MockedStatic<MeasurementTypes> catalog;
     private EctAddMeasurementTypeController action;
+    private final EctAddMeasurementTypeForm form = new EctAddMeasurementTypeForm();
     private final PageMessages messages = PageRequests.messageKeys();
 
     /** The three free-text columns, each named on the form by the label the action gives it. */
     private enum TextField {
         DESCRIPTION("The type description ",
-                EctAddMeasurementTypeController::setTypeDesc, MeasurementType::getTypeDescription),
+                EctAddMeasurementTypeForm::setTypeDesc, MeasurementType::getTypeDescription),
         DISPLAY_NAME("The display name ",
-                EctAddMeasurementTypeController::setTypeDisplayName, MeasurementType::getTypeDisplayName),
+                EctAddMeasurementTypeForm::setTypeDisplayName, MeasurementType::getTypeDisplayName),
         MEASURING_INSTRUCTION("The measuring instruction ",
-                EctAddMeasurementTypeController::setMeasuringInstrc, MeasurementType::getMeasuringInstruction);
+                EctAddMeasurementTypeForm::setMeasuringInstrc, MeasurementType::getMeasuringInstruction);
 
         private final String label;
-        private final BiConsumer<EctAddMeasurementTypeController, String> submit;
+        private final BiConsumer<EctAddMeasurementTypeForm, String> submit;
         private final Function<MeasurementType, String> stored;
 
-        TextField(String label, BiConsumer<EctAddMeasurementTypeController, String> submit,
+        TextField(String label, BiConsumer<EctAddMeasurementTypeForm, String> submit,
                   Function<MeasurementType, String> stored) {
             this.label = label;
             this.submit = submit;
@@ -110,11 +111,11 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
 
         action = newController(EctAddMeasurementTypeController.class);
-        action.setType(CODE);
-        action.setTypeDesc("Synthetic description");
-        action.setTypeDisplayName("Synthetic display name");
-        action.setMeasuringInstrc("Synthetic instruction");
-        action.setValidation("1");
+        form.setType(CODE);
+        form.setTypeDesc("Synthetic description");
+        form.setTypeDisplayName("Synthetic display name");
+        form.setMeasuringInstrc("Synthetic instruction");
+        form.setValidation("1");
     }
 
     @AfterEach
@@ -127,9 +128,9 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @EnumSource(TextField.class)
     void shouldStoreTheWholeValue_whenATextFieldFillsItsColumn(TextField field) throws Exception {
         String value = permittedText(COLUMN_WIDTH);
-        field.submit.accept(action, value);
+        field.submit.accept(form, value);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
+        assertThat(action.execute(request, response, form, messages)).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
 
         assertThat(messages.errors()).isEmpty();
         ArgumentCaptor<MeasurementType> saved = ArgumentCaptor.forClass(MeasurementType.class);
@@ -142,9 +143,9 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @EnumSource(TextField.class)
     void shouldReportTheFieldWithoutWriting_whenATextFieldExceedsItsColumn(TextField field) throws Exception {
         String value = permittedText(COLUMN_WIDTH + 1);
-        field.submit.accept(action, value);
+        field.submit.accept(form, value);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("failure");
 
         // Only the length error: every character is one the form accepts.
         assertThat(messages.errors()).isEqualTo(List.of(lengthError(field.label + value)));
@@ -155,10 +156,10 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     void shouldReportEveryOverlongTextField_whenAllThreeExceedTheirColumns() throws Exception {
         String value = permittedText(COLUMN_WIDTH + 1);
         for (TextField field : TextField.values()) {
-            field.submit.accept(action, value);
+            field.submit.accept(form, value);
         }
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("failure");
 
         assertThat(messages.errors()).isEqualTo(List.of(
                 lengthError(TextField.DESCRIPTION.label + value),
@@ -170,9 +171,9 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @Test
     void shouldKeepTheSubmittedTextAsTyped_whenReportingAnOverlongField() throws Exception {
         String tail = permittedText(COLUMN_WIDTH - 2);
-        action.setTypeDesc("<b>" + tail);
+        form.setTypeDesc("<b>" + tail);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("failure");
 
         // The form encodes each action error, so the submitted text must not arrive encoded already.
         assertThat(messages.errors()).isEqualTo(List.of(
@@ -184,10 +185,10 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @Test
     void shouldStillReportAnOverlongField_whenMeasuringInstructionIsOmitted() throws Exception {
         String value = permittedText(COLUMN_WIDTH + 1);
-        action.setMeasuringInstrc(null);
-        action.setTypeDisplayName(value);
+        form.setMeasuringInstrc(null);
+        form.setTypeDisplayName(value);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("failure");
 
         assertThat(messages.errors())
                 .isEqualTo(List.of(lengthError(TextField.DISPLAY_NAME.label + value)));
@@ -198,10 +199,10 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @NullAndEmptySource
     @ValueSource(strings = {" \t "})
     void shouldReportRequiredFieldsWithoutWriting_whenDescriptionAndDisplayNameAreBlank(String value) throws Exception {
-        action.setTypeDesc(value);
-        action.setTypeDisplayName(value);
+        form.setTypeDesc(value);
+        form.setTypeDisplayName(value);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("failure");
 
         assertThat(messages.errors()).isEqualTo(List.of(
                 rendered("errors.required", new String[]{"The type description"}),
@@ -213,9 +214,9 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @NullAndEmptySource
     @ValueSource(strings = {" \t "})
     void shouldRejectBlankTypeWithoutQueryingOrWriting_whenTypeIsMissingOrWhitespace(String value) throws Exception {
-        action.setType(value);
+        form.setType(value);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("failure");
 
         assertThat(messages.errors()).isEqualTo(List.of(
                 rendered("errors.invalid", new String[]{"Measurement type is required"})));
@@ -225,9 +226,9 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @Test
     void shouldDetectDuplicateType_whenSubmittedCodeHasSurroundingWhitespace() throws Exception {
         when(dao.findByType(CODE)).thenReturn(List.of(new MeasurementType()));
-        action.setType("  syNlEn  ");
+        form.setType("  syNlEn  ");
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("failure");
 
         assertThat(messages.errors())
                 .isEqualTo(List.of("error.encounter.Measurements.duplicateTypeName"));
@@ -238,9 +239,9 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @NullAndEmptySource
     @ValueSource(strings = {" \t "})
     void shouldReportRequiredValidationWithoutWriting_whenValidationIsBlank(String value) throws Exception {
-        action.setValidation(value);
+        form.setValidation(value);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("failure");
 
         assertThat(messages.errors()).isEqualTo(List.of(
                 rendered("errors.required", new String[]{"The validation"})));
@@ -250,9 +251,9 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @Test
     void shouldReportInvalidAndOverlongValidationWithoutWriting_whenValidationExceedsColumnWidth() throws Exception {
         String overlong = "1".repeat(100) + "<";
-        action.setValidation(overlong);
+        form.setValidation(overlong);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, response, form, messages)).isEqualTo("failure");
 
         String field = "The validation " + overlong;
         assertThat(messages.errors()).isEqualTo(List.of(
@@ -265,9 +266,9 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRefuseAnOverlongSubmission_whenNotPosted(String method) throws Exception {
         request.setMethod(method);
-        action.setTypeDesc(permittedText(COLUMN_WIDTH + 1));
+        form.setTypeDesc(permittedText(COLUMN_WIDTH + 1));
 
-        assertThat(action.execute(request, response, messages)).isEqualTo(EctAddMeasurementTypeController.NONE);
+        assertThat(action.execute(request, response, form, messages)).isEqualTo(EctAddMeasurementTypeController.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

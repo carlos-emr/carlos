@@ -52,7 +52,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
+import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
@@ -126,8 +126,9 @@ class MsgHandleMessagesControllerDeleteGuardUnitTest extends CarlosUnitTestBase 
     private String execute() throws Exception {
         request.addParameter("messageNo", String.valueOf(MESSAGE_ID));
         MsgHandleMessagesController action = newController(MsgHandleMessagesController.class);
-        assertThat(FormBinder.bind(action, request, Locale.ENGLISH)).isEmpty();
-        return action.execute(request, response);
+        MsgHandleMessagesForm form = new MsgHandleMessagesForm();
+        assertThat(FormFields.fill(form, request, Locale.ENGLISH)).isEmpty();
+        return action.execute(request, response, form);
     }
 
     @ParameterizedTest

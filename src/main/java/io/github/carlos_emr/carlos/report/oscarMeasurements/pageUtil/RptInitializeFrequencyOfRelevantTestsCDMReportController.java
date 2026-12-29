@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -48,10 +47,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -71,8 +70,13 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
     @Outcome(name = "input",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RptInitializeFrequencyOfRelevantTestsCDMReportForm form, BindingResult problems,
+            PageMessages messages)
             throws ServletException, IOException {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -86,12 +90,12 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
         ArrayList<String> reportMsg = new ArrayList<String>();
         ArrayList<String> headings = new ArrayList<String>();
         RptMeasurementsData mData = new RptMeasurementsData();
-        String[] patientSeenCheckbox = this.getPatientSeenCheckbox();
-        String startDateA = this.getStartDateA();
-        String endDateA = this.getEndDateA();
+        String[] patientSeenCheckbox = form.getPatientSeenCheckbox();
+        String startDateA = form.getStartDateA();
+        String endDateA = form.getEndDateA();
         int nbPatient = 0;
 
-        if (!validateForm(request, messages)) {
+        if (!validateForm(request, form, messages)) {
             return INPUT;
         }
 
@@ -103,7 +107,7 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
             reportMsg.add(msg);
             reportMsg.add("");
         }
-        getFrequenceOfTestPerformed(request, messages, reportMsg);
+        getFrequenceOfTestPerformed(request, form, messages, reportMsg);
 
         String title = messages.text("oscarReport.CDMReport.msgFrequencyOfRelevantTestsBeingPerformed");
         request.setAttribute("title", title);
@@ -121,11 +125,12 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
         return headings;
     }
 
-    private boolean validateForm(HttpServletRequest request, PageMessages messages) {
+    private boolean validateForm(HttpServletRequest request, RptInitializeFrequencyOfRelevantTestsCDMReportForm form,
+            PageMessages messages) {
         EctValidation ectValidation = new EctValidation();
-        String[] startDateD = this.getStartDateD();
-        String[] endDateD = this.getEndDateD();
-        String[] frequencyCheckbox = this.getFrequencyCheckbox();
+        String[] startDateD = form.getStartDateD();
+        String[] endDateD = form.getEndDateD();
+        String[] frequencyCheckbox = form.getFrequencyCheckbox();
         boolean valid = true;
         // The hidden type/instruction fields are echoes of the session definitions; anything else
         // is a tampered request and its row is skipped, here and in the report loop.
@@ -142,16 +147,16 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
                 }
                 String startDate = startDateD[ctr];
                 String endDate = endDateD[ctr];
-                String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+                String measurementType = selection.acceptedMeasurementType(ctr, MappedFormValues.get(request,
                         "measurementTypeD" + ctr));
                 if (measurementType == null) {
                     continue;
                 }
 
-                if (ctr >= CdmReportSelectionValidator.length(getExactly())
-                        || ctr >= CdmReportSelectionValidator.length(getMoreThan())
-                        || ctr >= CdmReportSelectionValidator.length(getLessThan())
-                        || getExactly()[ctr] < 0 || getMoreThan()[ctr] < 0 || getLessThan()[ctr] < 0) {
+                if (ctr >= CdmReportSelectionValidator.length(form.getExactly())
+                        || ctr >= CdmReportSelectionValidator.length(form.getMoreThan())
+                        || ctr >= CdmReportSelectionValidator.length(form.getLessThan())
+                        || form.getExactly()[ctr] < 0 || form.getMoreThan()[ctr] < 0 || form.getLessThan()[ctr] < 0) {
                     messages.addError("oscarReport.CDMReport.msgInvalidValue", measurementType);
                     valid = false;
                 }
@@ -179,14 +184,15 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
      *
      * @return ArrayList which contain the result in String format
      */
-    private ArrayList<String> getFrequenceOfTestPerformed(HttpServletRequest request, PageMessages messages,
+    private ArrayList<String> getFrequenceOfTestPerformed(HttpServletRequest request, RptInitializeFrequencyOfRelevantTestsCDMReportForm form,
+            PageMessages messages,
             ArrayList<String> percentageMsg) {
-        String[] startDateD = this.getStartDateD();
-        String[] endDateD = this.getEndDateD();
-        int[] exactly = this.getExactly();
-        int[] moreThan = this.getMoreThan();
-        int[] lessThan = this.getLessThan();
-        String[] frequencyCheckbox = this.getFrequencyCheckbox();
+        String[] startDateD = form.getStartDateD();
+        String[] endDateD = form.getEndDateD();
+        int[] exactly = form.getExactly();
+        int[] moreThan = form.getMoreThan();
+        int[] lessThan = form.getLessThan();
+        String[] frequencyCheckbox = form.getFrequencyCheckbox();
 
         RptMeasurementsData mData = new RptMeasurementsData();
         CdmReportSelectionValidator selection = CdmReportSelectionValidator.fromSession(request);
@@ -209,7 +215,7 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
                     int less = lessThan[ctr];
 
                     // Only a type the server rendered for this row may drive the patient-wide queries.
-                    String measurementType = selection.acceptedMeasurementType(ctr, (String) this.getValue(request,
+                    String measurementType = selection.acceptedMeasurementType(ctr, MappedFormValues.get(request,
                             "measurementTypeD" + ctr));
                     if (measurementType == null) {
                         continue;
@@ -229,7 +235,7 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
                         int nbLess = 0;
                         int nbTest = 0;
 
-                        String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue(request,
+                        String mInstrc = selection.acceptedMeasuringInstruction(ctr, MappedFormValues.get(request,
                                 "mInstrcsCheckboxD" + ctr + j));
                         if (mInstrc != null) {
                             for (int k = 0; k < nbPatients; k++) {
@@ -279,123 +285,5 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
             MiscUtils.getLogger().debug("guideline checkbox is null");
         }
         return percentageMsg;
-    }
-    private final Map values = new HashMap();
-
-    public void setValue(String key, Object value) {
-        values.put(key, value);
-    }
-
-    /**
-     * Returns a {@code value(key)} form field. Struts 7 never binds these names through
-     * {@link #setValue}, so the posted request parameter is the source; see
-     * {@link MappedFormValues}.
-     */
-    public Object getValue(HttpServletRequest request, String key) {
-        Object value = values.get(key);
-        return value != null ? value : MappedFormValues.get(request, key);
-    }
-
-    @FormField
-    private String[] patientSeenCheckbox;
-
-    public String[] getPatientSeenCheckbox() {
-        return patientSeenCheckbox;
-    }
-
-    public void setPatientSeenCheckbox(String[] patientSeenCheckbox) {
-        this.patientSeenCheckbox = patientSeenCheckbox;
-    }
-
-    @FormField
-    private String startDateA;
-
-    public String getStartDateA() {
-        return startDateA;
-    }
-
-    public void setStartDateA(String startDateA) {
-        this.startDateA = startDateA;
-    }
-
-    @FormField
-    private String endDateA;
-
-    public String getEndDateA() {
-        return endDateA;
-    }
-
-    public void setEndDateA(String endDateA) {
-        this.endDateA = endDateA;
-    }
-
-
-    /******************************************************************
-     *Getter and Setter for Frequency of Relevant tests being performed
-     ******************************************************************/
-    @FormField
-    private String[] frequencyCheckbox;
-
-    public String[] getFrequencyCheckbox() {
-        return frequencyCheckbox;
-    }
-
-    public void setFrequencyCheckbox(String[] frequencyCheckbox) {
-        this.frequencyCheckbox = frequencyCheckbox;
-    }
-
-    @FormField
-    private String[] startDateD;
-
-    public String[] getStartDateD() {
-        return startDateD;
-    }
-
-    public void setStartDateD(String[] startDateD) {
-        this.startDateD = startDateD;
-    }
-
-    @FormField
-    private String[] endDateD;
-
-    public String[] getEndDateD() {
-        return endDateD;
-    }
-
-    public void setEndDateD(String[] endDateD) {
-        this.endDateD = endDateD;
-    }
-
-    @FormField
-    private int[] exactly;
-
-    public int[] getExactly() {
-        return exactly;
-    }
-
-    public void setExactly(int[] exactly) {
-        this.exactly = exactly;
-    }
-
-    @FormField
-    private int[] moreThan;
-
-    public int[] getMoreThan() {
-        return moreThan;
-    }
-
-    public void setMoreThan(int[] moreThan) {
-        this.moreThan = moreThan;
-    }
-
-    @FormField
-    private int[] lessThan;
-
-    public int[] getLessThan() {
-        return lessThan;
-    }
-
-    public void setLessThan(int[] lessThan) {
-        this.lessThan = lessThan;
     }
 }

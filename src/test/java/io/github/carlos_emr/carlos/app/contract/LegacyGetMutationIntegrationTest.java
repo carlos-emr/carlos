@@ -15,8 +15,10 @@ import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
 import io.github.carlos_emr.carlos.commn.model.EFormGroup;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.eform.actions.AddGroupController;
+import io.github.carlos_emr.carlos.eform.actions.AddGroupForm;
 import io.github.carlos_emr.carlos.eform.actions.DeleteGroupController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqRespController;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqRespForm;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -114,8 +116,9 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
             response.reset();
             request.setMethod(verb);
             AddGroupController add = newController(AddGroupController.class, permissiveSecurity);
-            add.setGroupName(groupName);
-            assertThat(add.execute(request, response)).isEqualTo(PageSupport.NONE);
+            AddGroupForm form = new AddGroupForm();
+            form.setGroupName(groupName);
+            assertThat(add.execute(request, response, form)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             hibernateTemplate.flush();
             assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
@@ -124,8 +127,9 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         response.reset();
         request.setMethod("POST");
         AddGroupController addPost = newController(AddGroupController.class, permissiveSecurity);
-        addPost.setGroupName(groupName);
-        assertThat(addPost.execute(request, response))
+        AddGroupForm addPostForm = new AddGroupForm();
+        addPostForm.setGroupName(groupName);
+        assertThat(addPost.execute(request, response, addPostForm))
                 .isEqualTo("redirect:/eform/efmmanageformgroups?group_view=" + groupName);
         hibernateTemplate.flush();
         List<EFormGroup> created = eFormGroupDao.getByGroupName(groupName);
@@ -213,18 +217,20 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     void shouldPreserveConsultFlags_onGetWhileUpdatingOnPost() throws Exception {
         request.setMethod("GET");
         EctConEnableReqRespController getAction = newController(EctConEnableReqRespController.class, permissiveSecurity);
-        getAction.setConsultRequestEnabled(true);
-        getAction.setConsultResponseEnabled(true);
-        assertThat(getAction.execute(request, response)).isEqualTo(PageSupport.NONE);
+        EctConEnableReqRespForm form = new EctConEnableReqRespForm();
+        form.setConsultRequestEnabled(true);
+        form.setConsultResponseEnabled(true);
+        assertThat(getAction.execute(request, response, form)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED)).isEmpty();
 
         request.setMethod("POST");
         EctConEnableReqRespController postAction = newController(EctConEnableReqRespController.class, permissiveSecurity);
-        postAction.setConsultRequestEnabled(true);
-        postAction.setConsultResponseEnabled(true);
-        assertThat(postAction.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        EctConEnableReqRespForm postActionForm = new EctConEnableReqRespForm();
+        postActionForm.setConsultRequestEnabled(true);
+        postActionForm.setConsultResponseEnabled(true);
+        assertThat(postAction.execute(request, response, postActionForm)).isEqualTo(PageSupport.SUCCESS);
         hibernateTemplate.flush();
         assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED))
                 .singleElement()

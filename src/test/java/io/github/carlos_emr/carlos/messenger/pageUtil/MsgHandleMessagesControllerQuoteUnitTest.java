@@ -105,8 +105,9 @@ class MsgHandleMessagesControllerQuoteUnitTest extends CarlosUnitTestBase {
         request.setParameter(button, button);
 
         MsgHandleMessagesController action = newController(MsgHandleMessagesController.class);
-        action.setMessageNo(String.valueOf(MESSAGE_NO));
-        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("reply");
+        MsgHandleMessagesForm form = new MsgHandleMessagesForm();
+        form.setMessageNo(String.valueOf(MESSAGE_NO));
+        assertThat(action.execute(request, new MockHttpServletResponse(), form)).isEqualTo("reply");
         return (String) request.getAttribute("ReText");
     }
 

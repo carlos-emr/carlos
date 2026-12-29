@@ -125,9 +125,10 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
     void shouldBuildRows_fromPostedMappedGroupParameter() throws Exception {
         when(request.getParameter("value(CDMgroup)")).thenReturn(GROUP);
         RptSelectCDMReportController action = newController(RptSelectCDMReportController.class);
-        action.setForward("patientWhoMetGuideline");
+        RptSelectCDMReportForm form = new RptSelectCDMReportForm();
+        form.setForward("patientWhoMetGuideline");
 
-        String result = action.execute(request);
+        String result = action.execute(request, form);
 
         assertThat(result).isEqualTo("patientWhoMetGuideline");
         verify(groupDao).findByName(GROUP);
@@ -142,15 +143,5 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
                 .getMeasuringInstrcVector())
                 .extracting(RptMeasuringInstructionBean::getMeasuringInstrc)
                 .containsExactly("Provided/Revised/Reviewed", "Yes/No");
-    }
-
-    @Test
-    @DisplayName("should prefer a value set through setValue over the request parameter")
-    void shouldPreferSetValue_overRequestParameter() {
-        when(request.getParameter("value(CDMgroup)")).thenReturn("from-request");
-        RptSelectCDMReportController action = newController(RptSelectCDMReportController.class);
-        action.setValue("CDMgroup", "from-setter");
-
-        assertThat(action.getValue(request, "CDMgroup")).isEqualTo("from-setter");
     }
 }

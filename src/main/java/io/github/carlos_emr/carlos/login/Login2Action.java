@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.login;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
@@ -37,7 +38,6 @@ import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
 import io.github.carlos_emr.carlos.utility.*;
@@ -373,11 +373,11 @@ public final class Login2Action extends PageSupport {
     @Outcome(name = "error", view = "/WEB-INF/jsp/login/loginfailed.jsp")
     @Outcome(name = "mfaHandler", view = "/WEB-INF/jsp/mfa/mfa_handler.jsp")
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute LoginForm form)
             throws ServletException, IOException {
         String result = null;
         try {
-            result = executeLogin(request, response);
+            result = executeLogin(request, response, form);
             return result;
         } finally {
             // The handler retains a live challenge on an incorrect OTP below the retry limit.
@@ -404,7 +404,7 @@ public final class Login2Action extends PageSupport {
 
     private boolean mobileLoginCompleted;
 
-    private String executeLogin(HttpServletRequest request, HttpServletResponse response)
+    private String executeLogin(HttpServletRequest request, HttpServletResponse response, LoginForm form)
             throws ServletException, IOException {
 
         if (!"POST".equals(request.getMethod())) {
@@ -446,7 +446,7 @@ public final class Login2Action extends PageSupport {
         boolean forcedpasswordchange = true;
         boolean forcedPasswordChangeRequest = request.getParameter("forcedpasswordchange") != null
                 && request.getParameter("forcedpasswordchange").equalsIgnoreCase("true")
-                && (this.oldPassword != null || this.newPassword != null || this.confirmPassword != null);
+                && (form.getOldPassword() != null || form.getNewPassword() != null || form.getConfirmPassword() != null);
         boolean resetRoute = isForcedPasswordResetSubmitPath(request);
         if (forcedPasswordChangeRequest != resetRoute) {
             String reason = forcedPasswordChangeRequest
@@ -464,7 +464,7 @@ public final class Login2Action extends PageSupport {
         // CSRF-protected /mfa/loginMfa; and /mfa/loginMfa must not run a primary
         // username/password login, which belongs to /login and its rate-limit zone. A forced
         // reset is already bound to its own route above and ignores a stray code.
-        boolean hasMfaCode = this.code != null && !this.code.isEmpty();
+        boolean hasMfaCode = form.getCode() != null && !form.getCode().isEmpty();
         boolean mfaRoute = MFA_SUBMIT_PATH.equals(containerRoute(request));
         if (!forcedPasswordChangeRequest && hasMfaCode != mfaRoute) {
             String reason = hasMfaCode ? "mfa_code_wrong_route" : "mfa_route_without_code";
@@ -476,7 +476,8 @@ public final class Login2Action extends PageSupport {
         }
 
         if (!forcedPasswordChangeRequest && hasMfaCode) {
-            return validateMfaAndCompleteLogin(request, response, cl, ip, isMobileOptimized, submitType, ajaxResponse);
+            return validateMfaAndCompleteLogin(request, response, form,
+                    cl, ip, isMobileOptimized, submitType, ajaxResponse);
         }
 
         // Forced password reset submit path.
@@ -516,9 +517,9 @@ public final class Login2Action extends PageSupport {
                 nextPage = null;
             }
 
-            String newPassword = this.getNewPassword();
-            String confirmPassword = this.getConfirmPassword();
-            String oldPassword = this.getOldPassword();
+            String newPassword = form.getNewPassword();
+            String confirmPassword = form.getConfirmPassword();
+            String oldPassword = form.getOldPassword();
 
             boolean oldPasswordMatched = oldPasswordMatches(oldPassword, password);
             if (!oldPasswordMatched) {
@@ -605,14 +606,14 @@ public final class Login2Action extends PageSupport {
 
         } else {
             // Standard login attempt.
-            userName = this.getUsername();
+            userName = form.getUsername();
 
             // Username is only letters and numbers; 30 matches security.user_name varchar(30)
             if (userName == null || !Pattern.matches("[a-zA-Z0-9]{1,30}", userName)) {
                 userName = "Invalid Username";
             }
-            password = this.getPassword();
-            pin = loginPinOrBlank(this.getPin());
+            password = form.getPassword();
+            pin = loginPinOrBlank(form.getPin());
             nextPage = request.getParameter("nextPage");
 
             logger.debug("nextPage: {}", LogSafe.sanitize(nextPage)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -913,7 +914,7 @@ public final class Login2Action extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String validateMfaAndCompleteLogin(HttpServletRequest request, HttpServletResponse response,
-            LoginCheckLogin cl, String ip, boolean isMobileOptimized,
+            LoginForm form, LoginCheckLogin cl, String ip, boolean isMobileOptimized,
                                                String submitType, boolean ajaxResponse) throws IOException {
         HttpSession session = request.getSession(false);
         if (!hasPendingMfaSession(session)) {
@@ -1027,7 +1028,7 @@ public final class Login2Action extends PageSupport {
         SecurityDao.MfaAttempt attempt;
         PendingMfaChallengeCache.PendingMfaChallenge terminalChallenge;
         try {
-            Long step = matchingTotpStep(mfaSecret, this.code);
+            Long step = matchingTotpStep(mfaSecret, form.getCode());
             // Serialize only submissions for this exact challenge. A duplicate from
             // the same window must not count against a login that already finished.
             PendingMfaChallengeCache cache = PendingMfaChallengeCache.getInstance();
@@ -2083,86 +2084,6 @@ public final class Login2Action extends PageSupport {
                 credentials.getCredentialVersion(), securityManager.encodePassword(newPassword));
     }
 
-    // ===== Struts2 Action Properties (populated from form parameters) =====
-
-    /** Username submitted from login form (alphanumeric, max 10 characters) */
-    @FormField
-    private String username;
-
-    /** Password submitted from login form (plain-text, encoded before storage/comparison) */
-    @FormField
-    private String password;
-
-    /** Provider PIN submitted from login form (4 digits) */
-    @FormField
-    private String pin;
-
-    /** Property name for user property operations (legacy field) */
-    @FormField
-    private String propname;
-
-    /** Old password submitted from forced password reset form */
-    @FormField
-    private String oldPassword;
-
-    /** New password submitted from forced password reset form */
-    @FormField
-    private String newPassword;
-
-    /** Confirmation of new password from forced password reset form */
-    @FormField
-    private String confirmPassword;
-
-    /** MFA TOTP code submitted from MFA validation form (6 digits) */
-    @FormField
-    private String code;
-
-    /** Flag indicating whether this is MFA registration flow vs. standard MFA validation */
-    @FormField
-    private boolean mfaRegistrationFlow;
-
-    /**
-     * Gets the username from the login form.
-     *
-     * @return String the username (validated to alphanumeric, max 10 characters)
-     */
-    public String getUsername() {
-        return username;
-    }
-
-    /**
-     * Sets the username from the login form parameter.
-     *
-     * <p>Struts2 automatically calls this method to populate the username field
-     * from the "username" request parameter.
-     *
-     * @param username String the username submitted from the form
-     */
-    public void setUsername(String username) {
-        this.username = username;
-    }
-
-    /**
-     * Gets the password from the login form.
-     *
-     * @return String the plain-text password (never store in logs or session without encoding)
-     */
-    public String getPassword() {
-        return password;
-    }
-
-    /**
-     * Sets the password from the login form parameter.
-     *
-     * <p>Struts2 automatically calls this method to populate the password field
-     * from the "password" request parameter.
-     *
-     * @param password String the plain-text password submitted from the form
-     */
-    public void setPassword(String password) {
-        this.password = password;
-    }
-
     /**
      * Returns the PIN login passes on to the credential check, or an empty string for anything
      * that cannot be a PIN.
@@ -2176,145 +2097,5 @@ public final class Login2Action extends PageSupport {
      */
     static String loginPinOrBlank(String pin) {
         return io.github.carlos_emr.carlos.security.PinCredentials.validForLogin(pin) ? pin : "";
-    }
-
-    /**
-     * Gets the provider PIN from the login form.
-     *
-     * @return String the PIN as submitted
-     */
-    public String getPin() {
-        return pin;
-    }
-
-    /**
-     * Sets the PIN from the login form parameter.
-     *
-     * <p>Struts2 automatically calls this method to populate the pin field
-     * from the "pin" request parameter.
-     *
-     * @param pin String the PIN submitted from the form; {@link #loginPinOrBlank} decides
-     *            whether it is passed on to the credential check
-     */
-    public void setPin(String pin) {
-        this.pin = pin;
-    }
-
-    public String getPropname() {
-        return propname;
-    }
-
-    /**
-     * Sets the property name from request parameter.
-     *
-     * @param propname String the property name
-     */
-    public void setPropname(String propname) {
-        this.propname = propname;
-    }
-
-    /**
-     * Gets the old password from the forced password reset form.
-     *
-     * @return String the old password for verification during password change
-     */
-    public String getOldPassword() {
-        return oldPassword;
-    }
-
-    /**
-     * Sets the old password from forced password reset form parameter.
-     *
-     * <p>Struts2 automatically calls this method to populate the oldPassword field
-     * from the "oldPassword" request parameter during forced password reset flow.
-     *
-     * @param oldPassword String the old password for verification
-     */
-    public void setOldPassword(String oldPassword) {
-        this.oldPassword = oldPassword;
-    }
-
-    /**
-     * Gets the new password from the forced password reset form.
-     *
-     * @return String the new password to be set
-     */
-    public String getNewPassword() {
-        return newPassword;
-    }
-
-    /**
-     * Sets the new password from forced password reset form parameter.
-     *
-     * <p>Struts2 automatically calls this method to populate the newPassword field
-     * from the "newPassword" request parameter during forced password reset flow.
-     *
-     * @param newPassword String the new password to be set
-     */
-    public void setNewPassword(String newPassword) {
-        this.newPassword = newPassword;
-    }
-
-    /**
-     * Gets the confirmation password from the forced password reset form.
-     *
-     * @return String the confirmation of the new password
-     */
-    public String getConfirmPassword() {
-        return confirmPassword;
-    }
-
-    /**
-     * Sets the confirmation password from forced password reset form parameter.
-     *
-     * <p>Struts2 automatically calls this method to populate the confirmPassword field
-     * from the "confirmPassword" request parameter during forced password reset flow.
-     *
-     * @param confirmPassword String the confirmation of the new password
-     */
-    public void setConfirmPassword(String confirmPassword) {
-        this.confirmPassword = confirmPassword;
-    }
-
-    /**
-     * Gets the MFA TOTP code from the MFA validation form.
-     *
-     * @return String the 6-digit TOTP code (RFC 6238)
-     */
-    public String getCode() {
-        return code;
-    }
-
-    /**
-     * Sets the MFA code from MFA validation form parameter.
-     *
-     * <p>Struts2 automatically calls this method to populate the code field
-     * from the "code" request parameter during MFA validation flow.
-     *
-     * @param code String the 6-digit TOTP code generated by the user's authenticator app
-     */
-    public void setCode(String code) {
-        this.code = code;
-    }
-
-    /**
-     * Returns the request's MFA registration hint.
-     *
-     * @return request hint only; server-side challenge state decides registration behavior
-     */
-    public boolean isMfaRegistrationFlow() {
-        return mfaRegistrationFlow;
-    }
-
-    /**
-     * Sets the request's MFA registration hint.
-     *
-     * <p>Struts2 populates this from the form, but validation derives registration mode from the
-     * server-side pending challenge so clients cannot choose the security branch.</p>
-     *
-     * @param mfaRegistrationFlow boolean request hint from the MFA form
-     */
-    public void setMfaRegistrationFlow(boolean mfaRegistrationFlow) {
-        this.mfaRegistrationFlow = mfaRegistrationFlow;
     }
 }

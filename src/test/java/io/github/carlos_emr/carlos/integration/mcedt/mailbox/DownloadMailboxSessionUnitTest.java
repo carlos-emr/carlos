@@ -60,8 +60,9 @@ class DownloadMailboxSessionUnitTest extends CarlosUnitTestBase {
              var security = mockStatic(McedtSecurity.class)) {
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
             var action = new DownloadController();
-            action.setServiceId("000123");
-            assertThat(action.execute(request, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+            DownloadForm form = new DownloadForm();
+            form.setServiceId("000123");
+            assertThat(action.execute(request, form, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
             security.verify(() -> McedtSecurity.requireRead(request));
         }
 
@@ -112,9 +113,10 @@ class DownloadMailboxSessionUnitTest extends CarlosUnitTestBase {
         try (var factory = mockStatic(DelegateFactory.class)) {
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
             var action = new DownloadController();
+            DownloadForm form = new DownloadForm();
             PageMessages messages = PageRequests.messages();
-            action.setServiceId("000123");
-            assertThat(action.changeDisplay(request, messages)).isEqualTo(PageSupport.SUCCESS);
+            form.setServiceId("000123");
+            assertThat(action.changeDisplay(request, form, messages)).isEqualTo(PageSupport.SUCCESS);
             assertThat(messages.errors()).containsExactlyElementsOf(message.isEmpty() ? List.of() : List.of("Unable to load resource list: " + message));
         }
         assertThat((List<?>) session.getAttribute("resourceListDL")).isEmpty();

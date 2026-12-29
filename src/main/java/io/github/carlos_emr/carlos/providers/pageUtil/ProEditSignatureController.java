@@ -39,15 +39,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.model.ProviderExt;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -81,7 +80,7 @@ public class ProEditSignatureController extends PageSupport {
     @RequestMapping(path = "/EnterSignature", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/providerSignature.jsp")
     @Outcome(name = "tooLong", view = "/WEB-INF/jsp/provider/editSignature.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditSignatureForm form)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
@@ -96,33 +95,19 @@ public class ProEditSignatureController extends PageSupport {
         if (providerNo == null)
             return "eject";
 
-        if (!ProviderExt.signatureFits(this.signature)) {
+        if (!ProviderExt.signatureFits(form.getSignature())) {
             // The form shows the typed text again, so that the provider can shorten it.
-            request.setAttribute(REFUSED_SIGNATURE, this.signature);
+            request.setAttribute(REFUSED_SIGNATURE, form.getSignature());
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return TOO_LONG;
         }
 
         ProSignatureData sigData = new ProSignatureData();
         //String sig = frm.getSignature();
-        sigData.enterSignature(providerNo, this.signature);
+        sigData.enterSignature(providerNo, form.getSignature());
 
 
         return SUCCESS;
 
-    }
-
-    @FormField
-    String signature;
-
-    public String getSignature() {
-        if (signature == null)
-            signature = new String();
-        return signature;
-    }
-
-    public void setSignature(String str) {
-        MiscUtils.getLogger().debug("signature has been set");
-        signature = str;
     }
 }

@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
@@ -44,6 +43,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -74,9 +74,6 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
     private final ObjectProvider<OneIdAccountLinkService> accountLinkService;
     private final ObjectProvider<OneIdSecurityAuditService> auditService;
 
-    @FormField
-    private String decision;
-
     OneIdLinkConfirmController(
             SecurityInfoManager securityInfoManager,
             OneIdFeatureAvailability availability,
@@ -92,14 +89,10 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
         this.auditService = auditService;
     }
 
-    public void setDecision(String decision) {
-        this.decision = decision;
-    }
-
     @RequestMapping(path = "/oneId/linkConfirm", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
+    public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdLinkConfirmForm form) throws Exception {
         String method = req.getMethod();
 
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {
@@ -111,7 +104,7 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
         if (!"POST".equalsIgnoreCase(method)) {
             return rejectMethod(resp, "GET, HEAD, POST");
         }
-        return handlePost(req, resp);
+        return handlePost(req, resp, form);
     }
 
     private String handleGet(HttpServletRequest req, HttpServletResponse resp) {
@@ -162,7 +155,7 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
         return SUCCESS;
     }
 
-    private String handlePost(HttpServletRequest req, HttpServletResponse resp) {
+    private String handlePost(HttpServletRequest req, HttpServletResponse resp, OneIdLinkConfirmForm form) {
         LoggedInInfo loggedInInfo = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "w");
 
         if (!availability.isOntarioBillingRegion()) {
@@ -190,13 +183,13 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
         }
 
         OneIdAuthorizationFlowService.StagedLinkIdentity staged = stagedOpt.get();
-        if ("cancel".equalsIgnoreCase(decision)) {
+        if ("cancel".equalsIgnoreCase(form.getDecision())) {
             flow.eraseStagedLinkAttempt(staged.attemptId(), false);
             clearStagedLinkSession(session);
             return redirectSeeOther(resp, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath(req.getContextPath()));
         }
 
-        if (!"confirm".equalsIgnoreCase(decision)) {
+        if (!"confirm".equalsIgnoreCase(form.getDecision())) {
             return redirectToStatus(req, resp, "INVALID_DECISION", null);
         }
 

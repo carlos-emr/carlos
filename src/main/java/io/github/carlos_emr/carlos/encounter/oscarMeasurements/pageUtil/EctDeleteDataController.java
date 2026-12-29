@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -55,6 +54,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -73,21 +73,21 @@ public class EctDeleteDataController extends PageSupport {
 
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteData", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayHistory")
-    public String deleteData(HttpServletRequest request, HttpServletResponse response)
+    public String deleteData(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctDeleteDataForm form)
             throws ServletException, IOException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteData2", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/close.jsp")
-    public String deleteData2(HttpServletRequest request, HttpServletResponse response)
+    public String deleteData2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctDeleteDataForm form)
             throws ServletException, IOException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, EctDeleteDataForm form)
             throws ServletException, IOException {
 
         // Deleting is a mutation: every caller (DisplayHistory.jsp, newHistoryIndex.jsp,
@@ -108,7 +108,7 @@ public class EctDeleteDataController extends PageSupport {
         }
 
         String expectedPatient = null;
-        if (getType() != null || request.getParameter("demographicNo") != null
+        if (form.getType() != null || request.getParameter("demographicNo") != null
                 || request.getParameter("demographic_no") != null) {
             try {
                 expectedPatient = EncounterPatientContext.requireDemographicNo(request);
@@ -118,7 +118,7 @@ public class EctDeleteDataController extends PageSupport {
             }
         }
 
-        if (deleteCheckbox != null) {
+        if (form.getDeleteCheckbox() != null) {
 
             // Authorize every row before removing any of them. The ids are
             // client-supplied and name rows directly, so the chart-wide privilege
@@ -129,10 +129,10 @@ public class EctDeleteDataController extends PageSupport {
             // an authorized id with another patient's delete the first and then
             // refuse the second, which is a partial delete nobody asked for.
             List<Measurement> authorized = new ArrayList<>();
-            for (int i = 0; i < deleteCheckbox.length; i++) {
-                MiscUtils.getLogger().debug(deleteCheckbox[i]);
+            for (int i = 0; i < form.getDeleteCheckbox().length; i++) {
+                MiscUtils.getLogger().debug(form.getDeleteCheckbox()[i]);
 
-                Measurement m = measurementDao.find(ConversionUtils.fromIntString(deleteCheckbox[i]));
+                Measurement m = measurementDao.find(ConversionUtils.fromIntString(form.getDeleteCheckbox()[i]));
                 if (m == null) {
                     continue;
                 }
@@ -157,11 +157,11 @@ public class EctDeleteDataController extends PageSupport {
             }
         }
 
-        if (this.getType() != null) {
+        if (form.getType() != null) {
             response.sendRedirect(
                 request.getContextPath()
                     + "/encounter/oscarMeasurements/SetupDisplayHistory?type="
-                    + URLEncoder.encode(this.getType(), StandardCharsets.UTF_8.name())
+                    + URLEncoder.encode(form.getType(), StandardCharsets.UTF_8.name())
                     + "&demographicNo=" + expectedPatient);
             return NONE;
         }
@@ -180,27 +180,5 @@ public class EctDeleteDataController extends PageSupport {
         }
         return securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "d", String.valueOf(demographicNo))
                 && securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo);
-    }
-
-    @FormField
-    private String[] deleteCheckbox;
-
-    public String[] getDeleteCheckbox() {
-        return deleteCheckbox;
-    }
-
-    public void setDeleteCheckbox(String[] deleteCheckbox) {
-        this.deleteCheckbox = deleteCheckbox;
-    }
-
-    @FormField
-    private String type;
-
-    public String getType() {
-        return type;
-    }
-
-    public void setType(String type) {
-        this.type = type;
     }
 }

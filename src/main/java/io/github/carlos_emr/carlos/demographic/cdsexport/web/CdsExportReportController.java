@@ -23,12 +23,12 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -44,8 +44,6 @@ public class CdsExportReportController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsExportWebService web;
     private final transient CdsExportService exports;
-    @FormField
-    private String runId;
 
     public CdsExportReportController(
             CdsExportWebService web,
@@ -57,7 +55,7 @@ public class CdsExportReportController extends PageSupport {
     }
 
     @RequestMapping(path = "/form/cdsExportReport", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsExportReportForm form) throws Exception {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -66,7 +64,7 @@ public class CdsExportReportController extends PageSupport {
         try {
             var viewer = web.authorize(request, securityInfoManager);
             web.parameters(request, Set.of("runId"), false);
-            var report = exports.report(viewer, runId);
+            var report = exports.report(viewer, form.getRunId());
             response.setHeader(
                     "Content-Disposition", "attachment; filename=\"cds-export-diagnostic.json\"");
             web.json(response, 200, Map.of("ok", true, "report", report));
@@ -74,9 +72,5 @@ public class CdsExportReportController extends PageSupport {
             web.navigationFailure(request, response, failed);
         }
         return NONE;
-    }
-
-    public void setRunId(String value) {
-        runId = value;
     }
 }

@@ -39,12 +39,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetData;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -62,7 +62,7 @@ public class EctImmInitConfigDeleteImmuSetController extends PageSupport {
     @RequestMapping(path = "/encounter/immunization/config/deleteImmunizationSet",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctImmInitConfigDeleteImmuSetForm form)
             throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -75,15 +75,15 @@ public class EctImmInitConfigDeleteImmuSetController extends PageSupport {
         }
 
         // The buttons send these fixed values; their labels are translated and are never compared here.
-        boolean delete = OPERATION_DELETE.equals(operation);
-        if (!delete && !OPERATION_RESTORE.equals(operation)) {
+        boolean delete = OPERATION_DELETE.equals(form.getOperation());
+        if (!delete && !OPERATION_RESTORE.equals(form.getOperation())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
         EctImmImmunizationSetData aSet = new EctImmImmunizationSetData();
 
-        String[] strId = this.getChkSetId();
+        String[] strId = form.getChkSetId();
         int stat = delete ? 2 : 0; // 2-delete, 0-undelete
         if (strId != null && strId.length > 0) {
             for (int i = 0; i < strId.length; i++) {
@@ -94,28 +94,5 @@ public class EctImmInitConfigDeleteImmuSetController extends PageSupport {
         if (stat == 0) request.setAttribute("stat", "2"); // like ?stat=2
 
         return SUCCESS;
-    }
-
-    @FormField
-    String operation;
-    @FormField
-    String[] chkSetId;
-
-    public String[] getChkSetId() {
-        if (chkSetId == null)
-            chkSetId = new String[]{
-            };
-        return chkSetId;
-    }
-
-    /**
-     * @param operation {@code delete} or {@code restore}; any other value is refused
-     */
-    public void setOperation(String operation) {
-        this.operation = operation;
-    }
-
-    public void setChkSetId(String[] str) {
-        chkSetId = str;
     }
 }

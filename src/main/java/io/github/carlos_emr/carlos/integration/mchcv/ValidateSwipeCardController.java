@@ -35,10 +35,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -74,7 +74,7 @@ public class ValidateSwipeCardController extends PageSupport {
      */
     @RequestMapping(path = "/demographic/ValidateSwipeCard", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicswipe.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ValidateSwipeCardForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -92,7 +92,7 @@ public class ValidateSwipeCardController extends PageSupport {
             return NONE;
         }
 
-        String magneticStripe = this.getMagneticStripe();
+        String magneticStripe = form.getMagneticStripe();
         HCMagneticStripe hcMagneticStripe;
         try {
             hcMagneticStripe = new HCMagneticStripe(magneticStripe);
@@ -108,29 +108,5 @@ public class ValidateSwipeCardController extends PageSupport {
         request.setAttribute("localCardCheck", validator instanceof SimpleHCValidator);
         request.setAttribute("validationResult", validationResult);
         return SUCCESS;
-    }
-
-    /**
-     * Raw magnetic stripe data read from the health card.
-     */
-    @FormField
-    private String magneticStripe;
-
-    /**
-     * Gets the raw magnetic stripe data from the health card.
-     *
-     * @return String raw magnetic stripe data
-     */
-    public String getMagneticStripe() {
-        return magneticStripe;
-    }
-
-    /**
-     * Sets the raw magnetic stripe data from the health card.
-     *
-     * @param magneticStripe String raw magnetic stripe data
-     */
-    public void setMagneticStripe(String magneticStripe) {
-        this.magneticStripe = magneticStripe;
     }
 }

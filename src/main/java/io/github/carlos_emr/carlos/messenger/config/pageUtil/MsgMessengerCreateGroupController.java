@@ -38,13 +38,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.messenger.data.MsgAddressBookMaker;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -104,7 +104,7 @@ public class MsgMessengerCreateGroupController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/AddGroup", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgMessengerCreateGroupForm form)
             throws IOException, ServletException {
 
         // Enforce security: only administrators can create or modify groups
@@ -117,9 +117,9 @@ public class MsgMessengerCreateGroupController extends PageSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        String groupName = getGroupName();
-        String parent = getParentID();
-        String operation = getType2();
+        String groupName = form.getGroupName();
+        String parent = form.getParentID();
+        String operation = form.getType2();
         try {
             int groupId = Integer.parseInt(parent);
             if (groupId < 0) throw new IllegalArgumentException("Invalid Messenger group id");
@@ -138,89 +138,5 @@ public class MsgMessengerCreateGroupController extends PageSupport {
         new MsgAddressBookMaker().updateAddressBook();
         request.setAttribute("groupNo", parent);
         return SUCCESS;
-    }
-
-    /**
-     * The name/description for the new group or the new name for an existing group.
-     */
-    @FormField
-    String groupName;
-    
-    /**
-     * For type 1: The parent group ID under which to create the new group.
-     * For type 2: The ID of the group to rename.
-     */
-    @FormField
-    String parentID;
-    
-    /**
-     * Operation type indicator:
-     * "1" = Create new group
-     * "2" = Rename existing group
-     */
-    String type;
-
-    /**
-     * Sets the operation type for this action.
-     * 
-     * @param type "1" for create new group, "2" for rename existing group
-     */
-    public void setType2(@FormField String type) {
-        this.type = type;
-    }
-
-    /**
-     * Gets the operation type for this action.
-     * 
-     * @return "1" for create new group, "2" for rename existing group, or empty string if not set
-     */
-    public String getType2() {
-        if (this.type == null) {
-            this.type = new String();
-        }
-        return this.type;
-    }
-
-    /**
-     * Sets the parent group ID for new groups or the target group ID for renaming.
-     * 
-     * @param parentID The group ID to use based on operation type
-     */
-    public void setParentID(String parentID) {
-        this.parentID = parentID;
-    }
-
-    /**
-     * Gets the parent group ID for new groups or the target group ID for renaming.
-     * 
-     * @return The group ID to use based on operation type, or empty string if not set
-     */
-    public String getParentID() {
-        if (this.parentID == null) {
-            this.parentID = new String();
-        }
-        return this.parentID;
-    }
-
-
-    /**
-     * Sets the group name for creation or the new name for renaming.
-     * 
-     * @param groupName The name to use for the group
-     */
-    public void setGroupName(String groupName) {
-        this.groupName = groupName;
-    }
-
-    /**
-     * Gets the group name for creation or the new name for renaming.
-     * 
-     * @return The group name, or empty string if not set
-     */
-    public String getGroupName() {
-        if (this.groupName == null) {
-            this.groupName = new String();
-        }
-        return this.groupName;
     }
 }

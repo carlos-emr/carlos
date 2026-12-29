@@ -26,7 +26,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -36,19 +35,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /** Applies the stored document's existing write policy and its actual chart association before mutation. */
-abstract class AbstractNoteBrowserDocumentMutationController extends PageSupport {
+abstract class AbstractNoteBrowserDocumentMutationController<F extends AbstractNoteBrowserDocumentMutationForm> extends PageSupport {
 
     private static final String METHOD_NOT_ALLOWED = "methodNotAllowed";
     private static final String GENERIC_ERROR_MESSAGE = "Document update failed.";
 
-    @FormField
-    private String demographicNo;
-    @FormField
-    private String view;
-    @FormField
-    private String viewstatus;
-    @FormField
-    private String sortorder;
     private String chartContext;
     private String mutationErrorMessage = "";
     private final SecurityInfoManager securityInfoManager;
@@ -60,7 +51,7 @@ abstract class AbstractNoteBrowserDocumentMutationController extends PageSupport
         this.ctlDocumentDao = ctlDocumentDao;
     }
 
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, F form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", null)) {
             throw new SecurityException("missing required sec object (_eChart w)");
@@ -73,68 +64,69 @@ abstract class AbstractNoteBrowserDocumentMutationController extends PageSupport
         // Validate before any document change and preserve this window across the redirect.
         chartContext = ChartProgramContext.token(request);
         mutationErrorMessage = "";
-        if (!hasMutationParameter()) {
+        if (!hasMutationParameter(form)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidParameterMessage());
             return NONE;
         }
-        if (!hasValidMutationParameters()) {
+        if (!hasValidMutationParameters(form)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidParameterMessage());
             return NONE;
         }
         try {
-            demographicNo = EncounterPatientContext.requireDemographicNo(request);
+            form.setDemographicNo(EncounterPatientContext.requireDemographicNo(request));
         } catch (IllegalArgumentException invalidPatient) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid note browser patient");
             return NONE;
         }
-        String document = Integer.toString(Integer.parseInt(selectedDocumentNo()));
+        String document = Integer.toString(Integer.parseInt(selectedDocumentNo(form)));
         IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, loggedInInfo, document);
-        int patient = Integer.parseInt(demographicNo);
+        int patient = Integer.parseInt(form.getDemographicNo());
         boolean linkedToChart = ctlDocumentDao
                 .findByDocumentNoAndModule(Integer.parseInt(document), "demographic").stream()
                 .anyMatch(link -> link != null && link.getId() != null
                         && "demographic".equals(link.getId().getModule())
                         && Integer.valueOf(patient).equals(link.getId().getModuleId()));
         if (!linkedToChart) throw new SecurityException("Document is not linked to this patient");
-        if (targetQueueId() != null) {
+        if (targetQueueId(form) != null) {
             IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo,
-                    Integer.toString(Integer.parseInt(targetQueueId())));
+                    Integer.toString(Integer.parseInt(targetQueueId(form))));
         }
         try {
-            mutateDocument();
+            mutateDocument(form);
         } catch (SecurityException e) {
             throw e;
         } catch (DocumentMutationException e) {
             if (!handlesMutationException()) {
                 throw e;
             }
-            MiscUtils.getLogger().error(logMessage(), e);
+            MiscUtils.getLogger().error(logMessage(form), e);
             mutationErrorMessage = GENERIC_ERROR_MESSAGE;
         }
 
         return REDIRECT + LocalAddress.of("/casemgmt/ViewNoteBrowser")
-                .withOptional("demographic_no", demographicNo)
+                .withOptional("demographic_no", form.getDemographicNo())
                 .withOptional("chartContext", chartContext)
-                .withOptional("view", view)
-                .withOptional("viewstatus", viewstatus)
-                .withOptional("sortorder", sortorder)
+                .withOptional("view", form.getView())
+                .withOptional("viewstatus", form.getViewstatus())
+                .withOptional("sortorder", form.getSortorder())
                 .withOptional("errorMessage", mutationErrorMessage);
     }
 
-    protected abstract boolean hasMutationParameter();
-    protected abstract boolean hasValidMutationParameters();
+    protected abstract boolean hasMutationParameter(F form);
+    protected abstract boolean hasValidMutationParameters(F form);
     protected abstract String invalidParameterMessage();
-    protected abstract String selectedDocumentNo();
-    protected abstract void mutateDocument() throws DocumentMutationException;
+    protected abstract String selectedDocumentNo(F form);
+    protected abstract void mutateDocument(F form)
+            throws DocumentMutationException;
 
     /** The refile destination, or null for operations that leave the document in place. */
-    protected String targetQueueId() { return null; }
+    protected String targetQueueId(F form) { return null; }
 
     protected boolean handlesMutationException() {
         return false;
     }
 
-    protected String logMessage() {
+    protected String logMessage(F form) {
         return getClass().getSimpleName() + " failed";
     }
 
@@ -143,15 +135,6 @@ abstract class AbstractNoteBrowserDocumentMutationController extends PageSupport
         try { return Integer.parseInt(s) > 0; }
         catch (NumberFormatException invalidId) { return false; }
     }
-
-    public String getDemographicNo() { return demographicNo; }
-    public void setDemographicNo(String v) { this.demographicNo = v; }
-    public String getView() { return view; }
-    public void setView(String v) { this.view = v; }
-    public String getViewstatus() { return viewstatus; }
-    public void setViewstatus(String v) { this.viewstatus = v; }
-    public String getSortorder() { return sortorder; }
-    public void setSortorder(String v) { this.sortorder = v; }
 
     protected static class DocumentMutationException extends Exception {
         private static final long serialVersionUID = 1L;

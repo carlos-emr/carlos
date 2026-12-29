@@ -67,6 +67,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
     private MessengerDemographicManager mockDemoManager;
 
     private MsgCreateMessageController action;
+    private MsgCreateMessageForm form = new MsgCreateMessageForm();
 
     private static final String TEST_PROVIDER = "999998";
 
@@ -93,7 +94,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         setSessionAttribute(loggedInInfoKey, null);
 
         // When/Then
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("No valid session");
     }
@@ -105,7 +106,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         denyPrivilege("_msg", "w");
 
         // When/Then
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_msg");
     }
@@ -117,7 +118,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         allowPrivilege("_msg", "w");
 
         // When/Then
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("session not initialized");
     }
@@ -133,7 +134,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         setSessionAttribute("msgSessionBean", bean);
 
         // When/Then
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("another provider");
     }
@@ -149,16 +150,16 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         setSessionAttribute("msgSessionBean", bean);
 
         // Set action with empty provider array (no recipients)
-        action.setProvider(new String[]{});
-        action.setSubject("Test Subject");
-        action.setMessage("Test body");
+        form.setProvider(new String[]{});
+        form.setSubject("Test Subject");
+        form.setMessage("Test body");
 
         // When/Then - MsgMessageData.getProviderStructure returns empty list for
         // empty providers, triggering the C4 zero-recipient guard (ERROR).
         // MsgMessageData uses JDBC internally via MessageTblDao, so the call may
         // fail before reaching the guard if the DAO bean is unavailable.
         try {
-            String result = executeAction(action);
+            String result = executeAction(action, form);
             // If we reach here, the guard returned ERROR
             assertThat(result).isEqualTo("error");
         } catch (Exception e) {
@@ -178,14 +179,14 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         setSessionAttribute("msgSessionBean", bean);
 
         // Set action with a provider
-        action.setProvider(new String[]{TEST_PROVIDER});
-        action.setSubject("Test Subject");
-        action.setMessage("Test body");
+        form.setProvider(new String[]{TEST_PROVIDER});
+        form.setSubject("Test Subject");
+        form.setMessage("Test body");
 
         // When/Then - MsgMessageData uses JDBC (MessageTblDao) which may not be
         // available in the test context.
         try {
-            String result = executeAction(action);
+            String result = executeAction(action, form);
             assertThat(result).isIn("success", "error");
         } catch (Exception e) {
             // JDBC not available in test — acceptable as we verified the guard
@@ -224,9 +225,9 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             // Two compose windows: this one for patient 101, the other for patient 202.
             MsgAttachmentStaging.stagePdfs(getMockSession(), thisWindow, 101, "<PDF>FAKE patient 101 chart</PDF>");
             MsgAttachmentStaging.stagePdfs(getMockSession(), otherWindow, 202, "<PDF>FAKE patient 202 chart</PDF>");
-            action.setProvider(new String[]{RECIPIENT});
-            action.setSubject("FAKE subject");
-            action.setMessage("FAKE body");
+            form.setProvider(new String[]{RECIPIENT});
+            form.setSubject("FAKE subject");
+            form.setMessage("FAKE body");
         }
 
         private String send() throws Exception {
@@ -254,7 +255,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
                             return sentMessageId;
                         });
             })) {
-                return executeAction(action);
+                return executeAction(action, form);
             }
         }
 
@@ -268,9 +269,9 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @DisplayName("should send a subject that fills messagetbl.thesubject exactly, an emoji counting as one character")
         void shouldSendTheWholeSubject_whenItFillsTheColumnExactly(String character) throws Exception {
             String subject = character.repeat(MessageTbl.SUBJECT_MAX_LENGTH);
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
-            action.setSubject(subject);
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
+            form.setSubject(subject);
 
             assertThat(send()).isEqualTo("success");
 
@@ -283,9 +284,9 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @DisplayName("should refuse a subject one character longer than the column, send nothing and keep what was written")
         void shouldRefuseTheSubject_whenItIsOneCharacterLongerThanTheColumn(String character) throws Exception {
             String subject = character.repeat(MessageTbl.SUBJECT_MAX_LENGTH + 1);
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
-            action.setSubject(subject);
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
+            form.setSubject(subject);
 
             assertThat(send()).isEqualTo("error");
 
@@ -306,7 +307,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @DisplayName("should measure the subject as it is stored, after its surrounding spaces are trimmed")
         void shouldSendTheTrimmedSubject_whenOnlyItsSurroundingSpacesPassTheColumn() throws Exception {
             String subject = "S".repeat(MessageTbl.SUBJECT_MAX_LENGTH);
-            action.setSubject("  " + subject + "  ");
+            form.setSubject("  " + subject + "  ");
 
             assertThat(send()).isEqualTo("success");
 
@@ -316,11 +317,11 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @org.junit.jupiter.params.ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(strings = {"recipients", "delivery", "patient"})
         void shouldKeepTheOriginalArchiveCarrier_whenAReplyOrForwardSendIsRedisplayed(String refusal) throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("patient".equals(refusal) ? "202" : "101");
-            action.setSubject("  FAKE raw <subject> & retry  ");
-            action.setMessage("FAKE raw body H&P + 中文\nretry");
-            action.setProvider(new String[]{"999998-0-1"});
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("patient".equals(refusal) ? "202" : "101");
+            form.setSubject("  FAKE raw <subject> & retry  ");
+            form.setMessage("FAKE raw body H&P + 中文\nretry");
+            form.setProvider(new String[]{"999998-0-1"});
             getMockRequest().setParameter("archiveMessageId", new String[]{"0055", "55"});
             noRecipients = "recipients".equals(refusal);
             if ("delivery".equals(refusal)) sentMessageId = null;
@@ -344,8 +345,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @org.junit.jupiter.params.provider.ValueSource(strings = {"", "0", "-1", "2147483648", "55&messageNo=99", "<script>", " 55", "55.0"})
         void shouldLeaveAnInvalidOptionalArchiveCarrierAbsent_withoutLosingTheRefusedCompose(String raw) throws Exception {
             noRecipients = true;
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
             getMockRequest().setParameter("archiveMessageId", raw);
 
             assertThat(send()).isEqualTo("error");
@@ -381,8 +382,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         void shouldSendTheRecoveredComposition_whenTheUserRetriesAfterAnOrdinarySendFailure() throws Exception {
             noRecipients = true;
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
             getMockRequest().setParameter("archiveMessageId", "55");
             assertThat(send()).isEqualTo("error");
             Object recoveredId = getMockRequest().getAttribute("archiveMessageId");
@@ -394,11 +395,12 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             mockRequest.setSession(getMockSession());
             mockRequest.setParameter("archiveMessageId", recoveredId.toString());
             action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
-            action.setSubject(recoveredSubject);
-            action.setMessage(recoveredBody);
-            action.setProvider(new String[]{RECIPIENT});
+            form = new MsgCreateMessageForm();
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
+            form.setSubject(recoveredSubject);
+            form.setMessage(recoveredBody);
+            form.setProvider(new String[]{RECIPIENT});
             assertThat(mockRequest.getAttribute("archiveMessageId")).isNull();
             noRecipients = false;
 
@@ -420,11 +422,11 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
                 mockRequest.setParameter(FormSubmissionGuard.PARAMETER, token);
             }
             action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
-            action.setSubject("FAKE subject");
-            action.setMessage("FAKE body");
-            action.setProvider(new String[]{RECIPIENT});
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
+            form.setSubject("FAKE subject");
+            form.setMessage("FAKE body");
+            form.setProvider(new String[]{RECIPIENT});
         }
 
         @Test
@@ -468,16 +470,16 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             }
             // The first send took this window's attachments, as a real send does.
             MsgAttachmentStaging.take(getMockSession(), thisWindow);
-            java.lang.reflect.Method digest = MsgCreateMessageController.class.getDeclaredMethod("contentDigest");
+            java.lang.reflect.Method digest = MsgCreateMessageController.class.getDeclaredMethod("contentDigest", MsgCreateMessageForm.class);
             digest.setAccessible(true);
             java.lang.reflect.Method answer = MsgCreateMessageController.class.getDeclaredMethod("answerUsedForm",
                     jakarta.servlet.http.HttpServletRequest.class, jakarta.servlet.http.HttpServletResponse.class,
-                    jakarta.servlet.http.HttpSession.class, String.class);
+                    MsgCreateMessageForm.class, jakarta.servlet.http.HttpSession.class, String.class);
             answer.setAccessible(true);
             // A session that outlived a redeploy: "id:digest:recipients", with no warning digits.
-            String legacy = "77:" + digest.invoke(action) + ":" + storedRecipient;
+            String legacy = "77:" + digest.invoke(action, form) + ":" + storedRecipient;
 
-            assertThat(answer.invoke(action, getMockRequest(), getMockResponse(), getMockSession(), legacy)).isEqualTo("success");
+            assertThat(answer.invoke(action, getMockRequest(), getMockResponse(), form, getMockSession(), legacy)).isEqualTo("success");
 
             assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(storedRecipient);
             assertThat(getMockRequest().getAttribute(MsgCreateMessageController.PATIENT_LINK_AFTER_SEND_FAILED)).isNull();
@@ -493,8 +495,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             assertThat(send()).isEqualTo("success");
 
             repeatSubmission(token);
-            action.setProvider(null);
-            action.setSubject(null);
+            form.setProvider(null);
+            form.setSubject(null);
             send();
 
             assertThat(getMockResponse().getStatus()).isEqualTo(409);
@@ -522,9 +524,9 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @org.junit.jupiter.params.provider.ValueSource(strings = {"   "})
         @DisplayName("should send with the subject 'none' when the subject is missing or only spaces")
         void shouldSendWithTheSubjectNone_whenTheSubjectIsMissingOrOnlySpaces(String subject) throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
-            action.setSubject(subject);
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
+            form.setSubject(subject);
 
             assertThat(send()).isEqualTo("success");
 
@@ -534,8 +536,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should tick no one again when a refused send had no recipients at all")
         void shouldTickNoOneAgain_whenARefusedSendHadNoRecipients() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setProvider(null);
+            form.setAttachmentKey(thisWindow);
+            form.setProvider(null);
             noRecipients = true;
 
             assertThat(send()).isEqualTo("error");
@@ -546,9 +548,9 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should leave a blank recipient id out when ticking a refused send's recipients again")
         void shouldLeaveABlankIdOut_whenTickingARefusedSendsRecipientsAgain() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("202");
-            action.setProvider(new String[]{" ", null, "999998-0-1"});
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("202");
+            form.setProvider(new String[]{" ", null, "999998-0-1"});
 
             assertThat(send()).isEqualTo("error");
 
@@ -560,8 +562,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should send and archive nothing when Send and Archive carries no message replied to")
         void shouldArchiveNothing_whenSendAndArchiveCarriesNoMessage() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
             getMockRequest().setParameter(MsgCreateMessageController.ARCHIVE_AFTER_SEND, "1");
 
             assertThat(send()).isEqualTo("success");
@@ -579,8 +581,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             assertThat(send()).isEqualTo("success");
 
             repeatSubmission(token);
-            action.setDemographic_no(noPatient);
-            action.setMessage("FAKE changed body");
+            form.setDemographic_no(noPatient);
+            form.setMessage("FAKE changed body");
 
             assertThat(send()).isEqualTo("error");
 
@@ -594,12 +596,12 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         void shouldSendOnce_whenTheRecipientIdsRepeatOrAreBlank() throws Exception {
             String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
             repeatSubmission(token);
-            action.setProvider(new String[]{RECIPIENT, " ", null, RECIPIENT});
+            form.setProvider(new String[]{RECIPIENT, " ", null, RECIPIENT});
             assertThat(send()).isEqualTo("success");
 
             // The same recipients ticked in another order, blank ids dropped: the same message.
             repeatSubmission(token);
-            action.setProvider(new String[]{RECIPIENT});
+            form.setProvider(new String[]{RECIPIENT});
             assertThat(send()).isEqualTo("success");
 
             assertThat(sends.get()).isEqualTo(1);
@@ -644,7 +646,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should send to the active recipients and say on the sent page that not everyone chosen received it")
         void shouldWarnOnTheSentPage_whenATickedRecipientIsNoLongerActive() throws Exception {
-            action.setProvider(new String[]{RECIPIENT, "FAKE-departed"});
+            form.setProvider(new String[]{RECIPIENT, "FAKE-departed"});
             reachable = 1;
 
             try (io.github.carlos_emr.carlos.test.logging.LogCapture logs =
@@ -668,12 +670,12 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         void shouldRepeatTheNotReachedWarning_whenThePartlyDeliveredFormIsSubmittedAgain() throws Exception {
             String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
             repeatSubmission(token);
-            action.setProvider(new String[]{RECIPIENT, "FAKE-departed"});
+            form.setProvider(new String[]{RECIPIENT, "FAKE-departed"});
             reachable = 1;
             assertThat(send()).isEqualTo("success");
 
             repeatSubmission(token);
-            action.setProvider(new String[]{"FAKE-departed", RECIPIENT});
+            form.setProvider(new String[]{"FAKE-departed", RECIPIENT});
             assertThat(send()).isEqualTo("success");
 
             assertThat(sends.get()).isEqualTo(1);
@@ -692,16 +694,16 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             repeatSubmission(null);
             // The first send took this window's attachments, as a real send does.
             MsgAttachmentStaging.take(getMockSession(), thisWindow);
-            java.lang.reflect.Method digest = MsgCreateMessageController.class.getDeclaredMethod("contentDigest");
+            java.lang.reflect.Method digest = MsgCreateMessageController.class.getDeclaredMethod("contentDigest", MsgCreateMessageForm.class);
             digest.setAccessible(true);
             java.lang.reflect.Method answer = MsgCreateMessageController.class.getDeclaredMethod("answerUsedForm",
                     jakarta.servlet.http.HttpServletRequest.class, jakarta.servlet.http.HttpServletResponse.class,
-                    jakarta.servlet.http.HttpSession.class, String.class);
+                    MsgCreateMessageForm.class, jakarta.servlet.http.HttpSession.class, String.class);
             answer.setAccessible(true);
             // A session that outlived a redeploy: "id:v2.digest.intent:warnings:recipients" with three digits.
-            String saved = "77:v2." + digest.invoke(action) + ".send:" + digits + ":" + RECIPIENT;
+            String saved = "77:v2." + digest.invoke(action, form) + ".send:" + digits + ":" + RECIPIENT;
 
-            assertThat(answer.invoke(action, getMockRequest(), getMockResponse(), getMockSession(), saved)).isEqualTo("success");
+            assertThat(answer.invoke(action, getMockRequest(), getMockResponse(), form, getMockSession(), saved)).isEqualTo("success");
 
             assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
             assertThat(getMockRequest().getAttribute(MsgCreateMessageController.PATIENT_LINK_AFTER_SEND_FAILED))
@@ -718,16 +720,16 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             repeatSubmission(null);
             // The first send took this window's attachments, as a real send does.
             MsgAttachmentStaging.take(getMockSession(), thisWindow);
-            java.lang.reflect.Method digest = MsgCreateMessageController.class.getDeclaredMethod("contentDigest");
+            java.lang.reflect.Method digest = MsgCreateMessageController.class.getDeclaredMethod("contentDigest", MsgCreateMessageForm.class);
             digest.setAccessible(true);
             java.lang.reflect.Method answer = MsgCreateMessageController.class.getDeclaredMethod("answerUsedForm",
                     jakarta.servlet.http.HttpServletRequest.class, jakarta.servlet.http.HttpServletResponse.class,
-                    jakarta.servlet.http.HttpSession.class, String.class);
+                    MsgCreateMessageForm.class, jakarta.servlet.http.HttpSession.class, String.class);
             answer.setAccessible(true);
             // Every versioned result carries its warning digits; one without them is read as recipients only.
-            String saved = "77:v2." + digest.invoke(action) + ".send:" + RECIPIENT;
+            String saved = "77:v2." + digest.invoke(action, form) + ".send:" + RECIPIENT;
 
-            assertThat(answer.invoke(action, getMockRequest(), getMockResponse(), getMockSession(), saved)).isEqualTo("success");
+            assertThat(answer.invoke(action, getMockRequest(), getMockResponse(), form, getMockSession(), saved)).isEqualTo("success");
 
             assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
             assertThat(getMockRequest().getAttribute(MsgCreateMessageController.PATIENT_LINK_AFTER_SEND_FAILED)).isNull();
@@ -745,8 +747,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
 
             // The user went back to the page that had sent, changed the message and sent again.
             repeatSubmission(token);
-            action.setSubject("FAKE corrected subject");
-            action.setMessage("FAKE corrected body");
+            form.setSubject("FAKE corrected subject");
+            form.setMessage("FAKE corrected body");
             String result = send();
 
             // Not the first send's "message sent" page: the corrected message has not been sent.
@@ -762,8 +764,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             // The page shown again carries a token of its own; sending from it delivers the correction once.
             String fresh = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
             repeatSubmission(fresh);
-            action.setSubject("FAKE corrected subject");
-            action.setMessage("FAKE corrected body");
+            form.setSubject("FAKE corrected subject");
+            form.setMessage("FAKE corrected body");
             assertThat(send()).isEqualTo("success");
             assertThat(sends.get()).isEqualTo(2);
         }
@@ -776,7 +778,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             assertThat(send()).isEqualTo("success");
 
             repeatSubmission(token);
-            action.setProvider(new String[]{"999997-0-1"});
+            form.setProvider(new String[]{"999997-0-1"});
 
             assertThat(send()).isEqualTo("error");
             assertThat(getMockResponse().getStatus()).isEqualTo(409);
@@ -829,8 +831,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should send this window's chart PDFs only, and only once")
         void shouldSendOnlyThisWindowsAttachments_whenAnotherWindowHasAttachments() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
 
             assertThat(send()).isEqualTo("success");
 
@@ -847,7 +849,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             String saved = MsgAttachmentStaging.forwardKey(getMockSession(), 55);
             MsgAttachmentStaging.stageItems(getMockSession(), saved, "<root>FAKE saved item</root>");
             String reply = MsgAttachmentStaging.composeKey(getMockSession(), 55);
-            action.setAttachmentKey(reply);
+            form.setAttachmentKey(reply);
 
             assertThat(send()).isEqualTo("success");
 
@@ -860,7 +862,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should send no attachments when the form names no compose window")
         void shouldSendNoAttachments_whenComposeKeyMissing() throws Exception {
-            action.setDemographic_no("101");
+            form.setDemographic_no("101");
 
             assertThat(send()).isEqualTo("success");
 
@@ -872,8 +874,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should refuse chart PDFs on a message linked to another patient and keep everything")
         void shouldRefuseChartPdfs_whenMessageLinkedToAnotherPatient() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("202");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("202");
 
             assertThat(send()).isEqualTo("error");
 
@@ -893,8 +895,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         void shouldRefuseChartPdfs_whenLargerThanAMessageCanHold() throws Exception {
             String tooLarge = "<PDF>" + "A".repeat(MessageTbl.PDF_ATTACHMENT_MAX_BYTES) + "</PDF>";
             MsgAttachmentStaging.stagePdfs(getMockSession(), thisWindow, 101, tooLarge);
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
 
             assertThat(send()).isEqualTo("error");
 
@@ -912,8 +914,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             String record = "<PDF>" + "A".repeat(MessageTbl.PDF_ATTACHMENT_MAX_BYTES - "<PDF></PDF>".length() - 1) + "\\" + "</PDF>";
             assertThat(record).hasSize(MessageTbl.PDF_ATTACHMENT_MAX_BYTES);
             MsgAttachmentStaging.stagePdfs(getMockSession(), thisWindow, 101, record);
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
 
             assertThat(send()).isEqualTo("error");
 
@@ -929,8 +931,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         void shouldSendChartPdfs_whenTheyFillAMessageExactlyOnceQuoted() throws Exception {
             String record = "<PDF>" + "A".repeat(MessageTbl.PDF_ATTACHMENT_MAX_BYTES - "<PDF></PDF>".length() - 2) + "\\" + "</PDF>";
             MsgAttachmentStaging.stagePdfs(getMockSession(), thisWindow, 101, record);
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
 
             assertThat(send()).isEqualTo("success");
 
@@ -944,8 +946,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             String exact = "<PDF>" + "A".repeat(MessageTbl.PDF_ATTACHMENT_MAX_BYTES - "<PDF></PDF>".length()) + "</PDF>";
             assertThat(exact).hasSize(MessageTbl.PDF_ATTACHMENT_MAX_BYTES);
             MsgAttachmentStaging.stagePdfs(getMockSession(), thisWindow, 101, exact);
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
 
             assertThat(send()).isEqualTo("success");
 
@@ -956,9 +958,9 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should tick the refused message's recipients again, leaving out an id that is not a contact's")
         void shouldTickTheRecipientsAgain_whenASendIsRefused() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("202");
-            action.setProvider(new String[]{"999998-0-1", "FAKE-recipient", "5-"});
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("202");
+            form.setProvider(new String[]{"999998-0-1", "FAKE-recipient", "5-"});
 
             assertThat(send()).isEqualTo("error");
 
@@ -970,8 +972,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should refuse chart PDFs on a message whose patient link was cleared")
         void shouldRefuseChartPdfs_whenPatientLinkCleared() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("");
 
             assertThat(send()).isEqualTo("error");
 
@@ -986,8 +988,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             for (int i = 0; i < MsgAttachmentStaging.MAX_ENTRIES; i++) {
                 MsgAttachmentStaging.stageItems(getMockSession(), MsgAttachmentStaging.newKey(), "<root/>");
             }
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
 
             assertThat(send()).isEqualTo("error");
 
@@ -1008,8 +1010,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         @DisplayName("should put the attachments back when there is no valid recipient")
         void shouldKeepAttachments_whenNoValidRecipients() throws Exception {
             noRecipients = true;
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
 
             assertThat(send()).isEqualTo("error");
 
@@ -1021,8 +1023,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
 
         @Test
         void shouldKeepTheChooserClear_whenTheInflightSendReturnsNoMessageId() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
             duringSend = () -> MsgAttachmentStaging.stagePdfs(getMockSession(), thisWindow, 101, null);
             sentMessageId = null;
 
@@ -1038,8 +1040,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
 
         @Test
         void shouldKeepDiscardedAttachmentsAbsent_whenTheInflightSendThrows() {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
             duringSend = () -> MsgAttachmentStaging.discard(getMockSession(), thisWindow);
             sendFailure = new IllegalStateException("FAKE transport failure");
 
@@ -1051,8 +1053,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
 
         @Test
         void shouldKeepTheNewerReplacement_whenTheInflightSendFails() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
             duringSend = () -> MsgAttachmentStaging.stagePdfs(getMockSession(), thisWindow, 202, "<PDF>FAKE replacement</PDF>");
             sentMessageId = "";
 
@@ -1065,8 +1067,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
 
         @Test
         void shouldKeepTheNewerSendRestorable_whenTheOlderSendSucceeds() throws Exception {
-            action.setAttachmentKey(thisWindow);
-            action.setDemographic_no("101");
+            form.setAttachmentKey(thisWindow);
+            form.setDemographic_no("101");
             AtomicReference<MsgAttachmentStaging.Staged> newerSend = new AtomicReference<>();
             duringSend = () -> {
                 MsgAttachmentStaging.stagePdfs(getMockSession(), thisWindow, 202, "<PDF>FAKE newer send</PDF>");
@@ -1107,8 +1109,8 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
                     assertThat(sends.get()).isEqualTo(1);
                     return List.of(ownCopy);
                 });
-                action.setAttachmentKey(thisWindow);
-                action.setDemographic_no("101");
+                form.setAttachmentKey(thisWindow);
+                form.setDemographic_no("101");
                 getMockRequest().setParameter("archiveMessageId", "55");
             }
 
@@ -1158,7 +1160,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             @Test
             void shouldKeepTheMessageRepliedTo_whenTheReplyDidNotReachEveryRecipient() throws Exception {
                 getMockRequest().setParameter(MsgCreateMessageController.ARCHIVE_AFTER_SEND, "1");
-                action.setProvider(new String[]{RECIPIENT, "FAKE-departed"});
+                form.setProvider(new String[]{RECIPIENT, "FAKE-departed"});
                 reachable = 1;
 
                 assertThat(send()).isEqualTo("success");
@@ -1279,7 +1281,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
                 getMockRequest().setParameter(MsgCreateMessageController.ARCHIVE_AFTER_SEND, "1");
                 switch (refusal) {
                     case "recipients" -> noRecipients = true;
-                    case "patient" -> action.setDemographic_no("202");
+                    case "patient" -> form.setDemographic_no("202");
                     default -> sentMessageId = "";
                 }
 

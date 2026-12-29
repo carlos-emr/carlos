@@ -26,7 +26,6 @@ package io.github.carlos_emr.carlos.waitinglist.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,14 +40,12 @@ import jakarta.servlet.http.HttpSession;
 import java.util.Date;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class WLEditWaitingListNameController extends PageSupport {
-    @FormField
-    private String message = "";
-
     private final SecurityInfoManager securityInfoManager;
 
     public WLEditWaitingListNameController(SecurityInfoManager securityInfoManager) {
@@ -60,7 +57,7 @@ public final class WLEditWaitingListNameController extends PageSupport {
     @Outcome(name = "continue", view = "/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/waitinglist/EditWaitingListName.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute WLEditWaitingListNameForm form)
             throws Exception {
         MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): just entering.");
         HttpSession session = request.getSession();
@@ -80,11 +77,11 @@ public final class WLEditWaitingListNameController extends PageSupport {
         String selectedWL2 = (String) wlnForm.get("selectedWL2");*/
         int successCode = 0;
         request.setAttribute("message", "");
-        setMessage("");
+        form.setMessage("");
 
         MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): actionChosen = " + actionChosen);
-        MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): selectedWL = " + selectedWL);
-        MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): selectedWL2 = " + selectedWL2);
+        MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): selectedWL = " + form.getSelectedWL());
+        MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): selectedWL2 = " + form.getSelectedWL2());
 
         if (actionChosen != null && !actionChosen.isEmpty()) {
 
@@ -97,8 +94,8 @@ public final class WLEditWaitingListNameController extends PageSupport {
                 throw new SecurityException("missing required sec object (_demographic w)");
             }
 
-            if (wlNewName == null || wlNewName.length() <= 0) {
-                wlNewName = wlChangedName;
+            if (form.getWlNewName() == null || form.getWlNewName().length() <= 0) {
+                form.setWlNewName(form.getWlChangedName());
             }
 
             ProviderPreference providerPreference = (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
@@ -111,53 +108,53 @@ public final class WLEditWaitingListNameController extends PageSupport {
                 if (providerNo != null && providerNo.length() > 0) {
 
                     if (actionChosen.equalsIgnoreCase("create")) {
-                        if (wlNewName != null && wlNewName.length() > 0) {
+                        if (form.getWlNewName() != null && form.getWlNewName().length() > 0) {
                             try {
-                                WLWaitingListNameUtil.createWaitingListName(wlNewName, groupNo, providerNo);
+                                WLWaitingListNameUtil.createWaitingListName(form.getWlNewName(), groupNo, providerNo);
                                 successCode = 1;
                             } catch (Exception ex1) {
                                 if (ex1.getMessage().equals("wlNameExists")) {
-                                    setMessage("oscar.waitinglistname.wlNameExists");
+                                    form.setMessage("oscar.waitinglistname.wlNameExists");
                                     //msgs.add(ActionMessages.GLOBAL_MESSAGE,
                                     //		 new ActionMessage("oscar.waitinglistname.wlNameExists"));
                                 } else {
-                                    setMessage("oscar.waitinglistname.error");
+                                    form.setMessage("oscar.waitinglistname.error");
                                     //msgs.add(ActionMessages.GLOBAL_MESSAGE,
                                     //		 new ActionMessage("oscar.waitinglistname.error"));
                                 }
                             }
                         }
                     } else if (actionChosen.equalsIgnoreCase("change")) {
-                        if (selectedWL != null && selectedWL.length() > 0 &&
-                                wlNewName != null && wlNewName.length() > 0) {
+                        if (form.getSelectedWL() != null && form.getSelectedWL().length() > 0 &&
+                                form.getWlNewName() != null && form.getWlNewName().length() > 0) {
                             try {
-                                WLWaitingListNameUtil.updateWaitingListName(selectedWL, wlNewName, groupNo, providerNo);
+                                WLWaitingListNameUtil.updateWaitingListName(form.getSelectedWL(), form.getWlNewName(), groupNo, providerNo);
                                 successCode = 2;
                             } catch (Exception ex2) {
                                 if (ex2.getMessage().equals("wlNameExists")) {
-                                    setMessage("oscar.waitinglistname.wlNameExists");
+                                    form.setMessage("oscar.waitinglistname.wlNameExists");
                                     //msgs.add(ActionMessages.GLOBAL_MESSAGE,
                                     //		 new ActionMessage("oscar.waitinglistname.noSuchWL"));
                                 } else {
-                                    setMessage("oscar.waitinglistname.error");
+                                    form.setMessage("oscar.waitinglistname.error");
                                     //msgs.add(ActionMessages.GLOBAL_MESSAGE,
                                     //		 new ActionMessage("oscar.waitinglistname.error"));
                                 }
                             }
                         }
                     } else if (actionChosen.equalsIgnoreCase("remove")) {
-                        if (selectedWL2 != null && selectedWL2.length() > 0) {
-                            MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): selectedWL2 = " + selectedWL2);
+                        if (form.getSelectedWL2() != null && form.getSelectedWL2().length() > 0) {
+                            MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): selectedWL2 = " + form.getSelectedWL2());
                             try {
-                                WLWaitingListNameUtil.removeFromWaitingListName(selectedWL2, groupNo);
+                                WLWaitingListNameUtil.removeFromWaitingListName(form.getSelectedWL2(), groupNo);
                                 successCode = 3;
                             } catch (Exception ex3) {
                                 if (ex3.getMessage().equals("wlNameUsed")) {
-                                    setMessage("oscar.waitinglistname.wlNameUsed");
+                                    form.setMessage("oscar.waitinglistname.wlNameUsed");
                                     //msgs.add(ActionMessages.GLOBAL_MESSAGE,
                                     //		 new ActionMessage("oscar.waitinglistname.wlNameUsed"));
                                 } else {
-                                    setMessage("oscar.waitinglistname.error");
+                                    form.setMessage("oscar.waitinglistname.error");
                                     //msgs.add(ActionMessages.GLOBAL_MESSAGE,
                                     //		 new ActionMessage("oscar.waitinglistname.error"));
                                 }
@@ -170,7 +167,7 @@ public final class WLEditWaitingListNameController extends PageSupport {
 
             } catch (Exception ex) {
                 MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): Exception: " + ex);
-                setMessage("oscar.waitinglistname.error");
+                form.setMessage("oscar.waitinglistname.error");
                 //msgs.add(ActionMessages.GLOBAL_MESSAGE, new ActionMessage("oscar.waitinglistname.error"));
                 return "failure";
             }
@@ -178,13 +175,13 @@ public final class WLEditWaitingListNameController extends PageSupport {
         }
 
         if (successCode == 1) {
-            setMessage("oscar.waitinglistname.createSuccess");
+            form.setMessage("oscar.waitinglistname.createSuccess");
             //msgs.add(ActionMessages.GLOBAL_MESSAGE, new ActionMessage("oscar.waitinglistname.createSuccess"));
         } else if (successCode == 2) {
-            setMessage("oscar.waitinglistname.editSuccess");
+            form.setMessage("oscar.waitinglistname.editSuccess");
             //msgs.add(ActionMessages.GLOBAL_MESSAGE, new ActionMessage("oscar.waitinglistname.editSuccess"));
         } else if (successCode == 3) {
-            setMessage("oscar.waitinglistname.removeSuccess");
+            form.setMessage("oscar.waitinglistname.removeSuccess");
             //msgs.add(ActionMessages.GLOBAL_MESSAGE, new ActionMessage("oscar.waitinglistname.removeSuccess"));
         } else {
             // no idea if this is good or bad, original author didn't document
@@ -192,7 +189,7 @@ public final class WLEditWaitingListNameController extends PageSupport {
 
         MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): groupNo = " + groupNo);
         MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): providerNo = " + providerNo);
-        MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): wlNewName = " + wlNewName);
+        MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): wlNewName = " + form.getWlNewName());
 
 
         WLWaitingListNameBeanHandler wlNameHd = new WLWaitingListNameBeanHandler(groupNo, providerNo);
@@ -203,59 +200,10 @@ public final class WLEditWaitingListNameController extends PageSupport {
 
         session.setAttribute("today", today); // nosemgrep: tainted-session-from-http-request -- server-generated date string from new Date()
 
-        MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): getMessage() = " + getMessage());
-        request.setAttribute("message", getMessage());
+        MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): getMessage() = " + form.getMessage());
+        request.setAttribute("message", form.getMessage());
         //saveMessages(request, msgs); //<-- since only one message is needed each time, this function is not needed
 
         return "continue";
-    }
-
-    public String getMessage() {
-        return message;
-    }
-
-    public void setMessage(String message) {
-        this.message = message;
-    }
-
-    @FormField
-    private String wlNewName;
-    @FormField
-    private String wlChangedName;
-    @FormField
-    private String selectedWL;
-    @FormField
-    private String selectedWL2;
-
-    public String getWlNewName() {
-        return wlNewName;
-    }
-
-    public void setWlNewName(String wlNewName) {
-        this.wlNewName = wlNewName;
-    }
-
-    public String getWlChangedName() {
-        return wlChangedName;
-    }
-
-    public void setWlChangedName(String wlChangedName) {
-        this.wlChangedName = wlChangedName;
-    }
-
-    public String getSelectedWL() {
-        return selectedWL;
-    }
-
-    public void setSelectedWL(String selectedWL) {
-        this.selectedWL = selectedWL;
-    }
-
-    public String getSelectedWL2() {
-        return selectedWL2;
-    }
-
-    public void setSelectedWL2(String selectedWL2) {
-        this.selectedWL2 = selectedWL2;
     }
 }

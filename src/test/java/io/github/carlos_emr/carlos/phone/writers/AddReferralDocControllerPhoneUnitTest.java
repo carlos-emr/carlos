@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.phone.writers;
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocForm;
 import org.junit.jupiter.api.Tag;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
@@ -26,8 +27,9 @@ class AddReferralDocControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase
         when(dao.getById(37)).thenReturn(row);
         doAnswer(this::written).when(dao).updateBillingreferral(any());
         var action = newController(AddReferralDocController.class);
-        action.setReferral_no("7400"); action.setPhone(typed); request.setParameter("id", "37");
+        AddReferralDocForm form = new AddReferralDocForm();
+        form.setReferral_no("7400"); form.setPhone(typed); request.setParameter("id", "37");
         request.setParameter(input(), typed);
-        return action.execute(request, response);
+        return action.execute(request, response, form);
     }
 }

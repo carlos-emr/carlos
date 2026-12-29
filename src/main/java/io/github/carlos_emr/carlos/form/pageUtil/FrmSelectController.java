@@ -41,7 +41,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
@@ -78,7 +78,7 @@ public class FrmSelectController extends PageSupport {
      */
     @RequestMapping(path = "/form/select", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/form/setupSelect")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute FrmSelectForm form)
             throws ServletException, IOException {
         // Every branch below mutates encounter form display order, and CSRFGuard only
         // validates non-GET methods — so a crafted GET such as
@@ -96,14 +96,14 @@ public class FrmSelectController extends PageSupport {
             throw new SecurityException("missing required sec object (_form)");
         }
 
-        String fwd = this.getForward();
+        String fwd = form.getForward();
         if (fwd != null) {
             // Hide, Up and Down change the forms at one place; shared places would move or hide every form there.
             ShownEncounterForms.renumber(encounterFormDao);
             if (fwd.compareTo("add") == 0) {
                 logger.debug("the add button is pressed");
 
-                String[] selectedAddTypes = this.getSelectedAddTypes();
+                String[] selectedAddTypes = form.getSelectedAddTypes();
                 if (selectedAddTypes != null) {
                     for (int i = 0; i < selectedAddTypes.length; i++) {
                         addForm(selectedAddTypes[i]);
@@ -111,7 +111,7 @@ public class FrmSelectController extends PageSupport {
                 }
             } else if (fwd.compareTo("delete") == 0) {
                 logger.debug("the delete button is pressed");
-                String[] selectedDeleteTypes = this.getSelectedDeleteTypes();
+                String[] selectedDeleteTypes = form.getSelectedDeleteTypes();
                 if (selectedDeleteTypes != null) {
                     for (int i = 0; i < selectedDeleteTypes.length; i++) {
                         deleteForm(selectedDeleteTypes[i]);
@@ -119,7 +119,7 @@ public class FrmSelectController extends PageSupport {
                 }
             } else if (fwd.compareTo("up") == 0) {
                 logger.debug("The Move UP button is pressed!");
-                String[] selectedMoveUpTypes = this.getSelectedDeleteTypes();
+                String[] selectedMoveUpTypes = form.getSelectedDeleteTypes();
                 if (selectedMoveUpTypes != null) {
                     for (int i = 0; i < selectedMoveUpTypes.length; i++) {
                         moveUpOne(selectedMoveUpTypes[i]);
@@ -127,7 +127,7 @@ public class FrmSelectController extends PageSupport {
                 }
             } else if (fwd.compareTo("down") == 0) {
                 logger.debug("The Move DOWN button is pressed!");
-                String[] selectedMoveDownTypes = this.getSelectedDeleteTypes();
+                String[] selectedMoveDownTypes = form.getSelectedDeleteTypes();
                 if (selectedMoveDownTypes != null) {
                     for (int i = selectedMoveDownTypes.length - 1; i >= 0; i--) {
                         moveDown(selectedMoveDownTypes[i]);
@@ -235,49 +235,5 @@ public class FrmSelectController extends PageSupport {
                 }
             }
         }
-    }
-
-    @FormField
-    private String[] selectedAddTypes;
-
-    public String[] getSelectedAddTypes() {
-        return selectedAddTypes;
-    }
-
-    public void setSelectedAddTypes(String[] selectedAddTypes) {
-        this.selectedAddTypes = selectedAddTypes;
-    }
-
-    @FormField
-    private String[] selectedDeleteTypes;
-
-    public String[] getSelectedDeleteTypes() {
-        return selectedDeleteTypes;
-    }
-
-    public void setSelectedDeleteTypes(String[] selectedDeleteTypes) {
-        this.selectedDeleteTypes = selectedDeleteTypes;
-    }
-
-    @FormField
-    private String forward;
-
-    public String getForward() {
-        return forward;
-    }
-
-    public void setForward(String forward) {
-        this.forward = forward;
-    }
-
-    @FormField
-    private String groupName;
-
-    public String getGroupName() {
-        return groupName;
-    }
-
-    public void setGroupName(String groupName) {
-        this.groupName = groupName;
     }
 }

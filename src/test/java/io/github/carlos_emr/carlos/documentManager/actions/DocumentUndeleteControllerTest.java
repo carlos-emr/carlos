@@ -44,6 +44,7 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private TestDocumentUndeleteController action;
+    private final DocumentUndeleteForm form = new DocumentUndeleteForm();
 
     /** Subclass that overrides EDocUtil seams. */
     static class TestDocumentUndeleteController extends DocumentUndeleteController {
@@ -93,8 +94,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenNoPrivileges() {
         grantAdmin(false);
         grantEdocWrite(false);
-        action.setUndelDocumentNo("42");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        form.setUndelDocumentNo("42");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
             .isInstanceOf(SecurityException.class);
     }
 
@@ -105,8 +106,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
         grantAdmin(true);
         grantEdocWrite(true);
         mockRequest.setMethod(verb);
-        action.setUndelDocumentNo("42");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("methodNotAllowed");
+        form.setUndelDocumentNo("42");
+        assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("methodNotAllowed");
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         assertThat(action.undeleted).isEmpty();
     }
@@ -116,8 +117,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
     void shouldAllowAdmin_toUndeleteAny() throws Exception {
         grantAdmin(true);
         grantEdocWrite(false);
-        action.setUndelDocumentNo("42");
-        action.execute(mockRequest, mockResponse);
+        form.setUndelDocumentNo("42");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(action.undeleted).containsExactly("42");
         assertThat(mockResponse.getRedirectedUrl()).contains("ViewDocumentReport");
     }
@@ -128,8 +129,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
         grantAdmin(true);
         grantEdocWrite(false);
         mockRequest.addParameter("scheduleNav", "1");
-        action.setUndelDocumentNo("42");
-        action.execute(mockRequest, mockResponse);
+        form.setUndelDocumentNo("42");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(mockResponse.getRedirectedUrl()).contains("scheduleNav=1");
     }
 
@@ -138,8 +139,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
     void shouldOmitScheduleNav_whenNotInScheduleShell() throws Exception {
         grantAdmin(true);
         grantEdocWrite(false);
-        action.setUndelDocumentNo("42");
-        action.execute(mockRequest, mockResponse);
+        form.setUndelDocumentNo("42");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(mockResponse.getRedirectedUrl()).doesNotContain("scheduleNav");
     }
 
@@ -154,8 +155,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
         action.docsByNo.put("42", doc);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provA");
 
-        action.setUndelDocumentNo("42");
-        action.execute(mockRequest, mockResponse);
+        form.setUndelDocumentNo("42");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(action.undeleted).containsExactly("42");
     }
 
@@ -170,8 +171,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
         action.docsByNo.put("42", doc);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provA");
 
-        action.setUndelDocumentNo("42");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        form.setUndelDocumentNo("42");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
             .isInstanceOf(SecurityException.class)
             .hasMessageContaining("creator");
         assertThat(action.undeleted).isEmpty();
@@ -181,8 +182,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
     @DisplayName("should reject non-numeric undelDocumentNo with 400")
     void shouldReject_whenDocNoNotNumeric() throws Exception {
         grantAdmin(true);
-        action.setUndelDocumentNo("junk");
-        action.execute(mockRequest, mockResponse);
+        form.setUndelDocumentNo("junk");
+        action.execute(mockRequest, mockResponse, form);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -191,8 +192,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenNotLoggedIn() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(
                 any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(null);
-        action.setUndelDocumentNo("42");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        form.setUndelDocumentNo("42");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
             .isInstanceOf(SecurityException.class)
             .hasMessageContaining("not logged in");
     }
@@ -204,8 +205,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
         grantEdocWrite(true);
         // action.docsByNo has no mapping for "42" -> loadDoc returns null
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provA");
-        action.setUndelDocumentNo("42");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        form.setUndelDocumentNo("42");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
             .isInstanceOf(SecurityException.class)
             .hasMessageContaining("creator");
         assertThat(action.undeleted).isEmpty();
@@ -220,8 +221,8 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
         when(doc.getCreatorId()).thenReturn(null);
         action.docsByNo.put("42", doc);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("provA");
-        action.setUndelDocumentNo("42");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        form.setUndelDocumentNo("42");
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
             .isInstanceOf(SecurityException.class)
             .hasMessageContaining("creator");
         assertThat(action.undeleted).isEmpty();

@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LegacyXmlBeans;
 import cdsrourke.PatientDocument;
 import cdsrourke.PatientDocument.Patient;
@@ -41,6 +40,7 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.xmlbeans.XmlOptions;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -218,7 +218,7 @@ public class RourkeExportController extends PageSupport {
     @RequestMapping(path = "/demographic/eRourkeExport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "display", view = "/WEB-INF/jsp/demographic/rourkeExport.jsp")
     @SuppressWarnings("rawtypes")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RourkeExportForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -231,7 +231,7 @@ public class RourkeExportController extends PageSupport {
             return getFile(request, response);
         }
 
-        String patientSet = this.getPatientSet();
+        String patientSet = form.getPatientSet();
         boolean hasPatientSet = patientSet != null && !patientSet.isEmpty() && !"-1".equals(patientSet);
         if (hasPatientSet && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -244,22 +244,22 @@ public class RourkeExportController extends PageSupport {
         List<DataExport> dataExportList = dataExportDAO.findAllByType(DataExportDao.ROURKE);
 
         if (!hasPatientSet) {
-            this.setOrgName(clinic.getClinicName());
-            this.setVendorId(properties.getProperty("vendorId", ""));
-            this.setVendorBusinessName(properties.getProperty("vendorBusinessName", ""));
-            this.setVendorCommonName(properties.getProperty("vendorCommonName", ""));
-            this.setVendorSoftware(properties.getProperty("softwareName", ""));
-            this.setVendorSoftwareCommonName(properties.getProperty("softwareCommonName", ""));
-            this.setVendorSoftwareVer(properties.getProperty("version", ""));
-            this.setInstallDate(properties.getProperty("buildDateTime", ""));
+            form.setOrgName(clinic.getClinicName());
+            form.setVendorId(properties.getProperty("vendorId", ""));
+            form.setVendorBusinessName(properties.getProperty("vendorBusinessName", ""));
+            form.setVendorCommonName(properties.getProperty("vendorCommonName", ""));
+            form.setVendorSoftware(properties.getProperty("softwareName", ""));
+            form.setVendorSoftwareCommonName(properties.getProperty("softwareCommonName", ""));
+            form.setVendorSoftwareVer(properties.getProperty("version", ""));
+            form.setInstallDate(properties.getProperty("buildDateTime", ""));
 
             if (dataExportList.size() > 0) {
                 DataExport dataExport = dataExportList.get(dataExportList.size() - 1);
-                this.setContactLName(dataExport.getContactLName());
-                this.setContactFName(dataExport.getContactFName());
-                this.setContactPhone(dataExport.getContactPhone());
-                this.setContactEmail(dataExport.getContactEmail());
-                this.setContactUserName(dataExport.getUser());
+                form.setContactLName(dataExport.getContactLName());
+                form.setContactFName(dataExport.getContactFName());
+                form.setContactPhone(dataExport.getContactPhone());
+                form.setContactEmail(dataExport.getContactEmail());
+                form.setContactUserName(dataExport.getUser());
             }
             request.setAttribute("dataExportList", dataExportList);
             return "display";
@@ -277,7 +277,7 @@ public class RourkeExportController extends PageSupport {
 
         //grab patient list from set
         DemographicSets demoSets = new DemographicSets();
-        List<String> patientList = demoSets.getDemographicSet(this.getPatientSet());
+        List<String> patientList = demoSets.getDemographicSet(form.getPatientSet());
 
         log.info("Exporting Rourke 2009 " + patientList.size() + " patients");
 
@@ -295,12 +295,12 @@ public class RourkeExportController extends PageSupport {
 
         //we got this far so save entry to db
         DataExport dataExport = new DataExport();
-        dataExport.setContactLName(this.getContactLName());
-        dataExport.setContactFName(this.getContactFName());
-        dataExport.setContactPhone(this.getContactPhone());
-        dataExport.setContactEmail(this.getContactEmail());
-        dataExport.setUser(this.getContactUserName());
-        dataExport.setType(this.getExtractType());
+        dataExport.setContactLName(form.getContactLName());
+        dataExport.setContactFName(form.getContactFName());
+        dataExport.setContactPhone(form.getContactPhone());
+        dataExport.setContactEmail(form.getContactEmail());
+        dataExport.setUser(form.getContactUserName());
+        dataExport.setType(form.getExtractType());
         Timestamp runDate = new Timestamp(Calendar.getInstance().getTimeInMillis());
         dataExport.setDaterun(runDate);
         dataExport.setFile(filename);
@@ -4062,158 +4062,5 @@ public class RourkeExportController extends PageSupport {
         } finally {
             org.apache.commons.io.FileUtils.deleteQuietly(stagingDir.toFile());
         }
-    }
-
-    @FormField
-    private String patientSet;
-
-    public String getPatientSet() {
-        return patientSet;
-    }
-
-    public void setPatientSet(String patientSet) {
-        this.patientSet = patientSet;
-    }
-
-    @FormField
-    private String orgName;
-    @FormField
-    private String vendorId;
-    @FormField
-    private String vendorBusinessName;
-    @FormField
-    private String vendorCommonName;
-    @FormField
-    private String vendorSoftware;
-
-    public String getOrgName() {
-        return orgName;
-    }
-
-    public void setOrgName(String orgName) {
-        this.orgName = orgName;
-    }
-
-    public String getVendorId() {
-        return vendorId;
-    }
-
-    public void setVendorId(String vendorId) {
-        this.vendorId = vendorId;
-    }
-
-    public String getVendorBusinessName() {
-        return vendorBusinessName;
-    }
-
-    public void setVendorBusinessName(String vendorBusinessName) {
-        this.vendorBusinessName = vendorBusinessName;
-    }
-
-    public String getVendorCommonName() {
-        return vendorCommonName;
-    }
-
-    public void setVendorCommonName(String vendorCommonName) {
-        this.vendorCommonName = vendorCommonName;
-    }
-
-    public String getVendorSoftware() {
-        return vendorSoftware;
-    }
-
-    public void setVendorSoftware(String vendorSoftware) {
-        this.vendorSoftware = vendorSoftware;
-    }
-
-    public String getVendorSoftwareCommonName() {
-        return vendorSoftwareCommonName;
-    }
-
-    public void setVendorSoftwareCommonName(String vendorSoftwareCommonName) {
-        this.vendorSoftwareCommonName = vendorSoftwareCommonName;
-    }
-
-    public String getVendorSoftwareVer() {
-        return vendorSoftwareVer;
-    }
-
-    public void setVendorSoftwareVer(String vendorSoftwareVer) {
-        this.vendorSoftwareVer = vendorSoftwareVer;
-    }
-
-    public String getInstallDate() {
-        return installDate;
-    }
-
-    public void setInstallDate(String installDate) {
-        this.installDate = installDate;
-    }
-
-    public String getContactLName() {
-        return contactLName;
-    }
-
-    public void setContactLName(String contactLName) {
-        this.contactLName = contactLName;
-    }
-
-    public String getContactFName() {
-        return contactFName;
-    }
-
-    public void setContactFName(String contactFName) {
-        this.contactFName = contactFName;
-    }
-
-    public String getContactPhone() {
-        return contactPhone;
-    }
-
-    public void setContactPhone(String contactPhone) {
-        this.contactPhone = contactPhone;
-    }
-
-    public String getContactEmail() {
-        return contactEmail;
-    }
-
-    public void setContactEmail(String contactEmail) {
-        this.contactEmail = contactEmail;
-    }
-
-    public String getContactUserName() {
-        return contactUserName;
-    }
-
-    public void setContactUserName(String contactUserName) {
-        this.contactUserName = contactUserName;
-    }
-
-    @FormField
-    private String vendorSoftwareCommonName;
-    @FormField
-    private String vendorSoftwareVer;
-    @FormField
-    private String installDate;
-    @FormField
-    private String contactLName;
-    @FormField
-    private String contactFName;
-    @FormField
-    private String contactPhone;
-    @FormField
-    private String contactEmail;
-    @FormField
-    private String contactUserName;
-    @FormField
-    private String extractType;
-
-    public String getExtractType() {
-        return extractType;
-    }
-
-    public void setExtractType(String extractType) {
-        this.extractType = extractType;
     }
 }

@@ -37,7 +37,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -47,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -152,7 +152,7 @@ public class MsgDisplayMessagesController extends PageSupport {
     @RequestMapping(path = "/messenger/DisplayMessages", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgDisplayMessagesForm form)
             throws IOException, ServletException {
 
         // Retrieve and validate logged-in provider session
@@ -211,31 +211,31 @@ public class MsgDisplayMessagesController extends PageSupport {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
                 throw new SecurityException("missing required sec object (_msg) for write");
             }
-            if (getMessageNo().length == 0) {
+            if (form.getMessageNo().length == 0) {
                 MiscUtils.getLogger().info("No messages selected for deletion, returning back to page");
                 return findForward;
             }
-            MsgBulkOperationHelper.updateSelectedMessages(request, bean.getProviderNo(), getMessageNo(), msg -> msg.setDeleted(true));
+            MsgBulkOperationHelper.updateSelectedMessages(request, bean.getProviderNo(), form.getMessageNo(), msg -> msg.setDeleted(true));
 
         } else if (request.getParameter("btnRead") != null) {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
                 throw new SecurityException("missing required sec object (_msg) for write");
             }
-            if (getMessageNo().length == 0) {
+            if (form.getMessageNo().length == 0) {
                 MiscUtils.getLogger().info("No messages selected for marking as read, returning back to page");
                 return findForward;
             }
-            MsgBulkOperationHelper.updateSelectedMessages(request, bean.getProviderNo(), getMessageNo(), msg -> msg.setStatus(MessageList.STATUS_READ));
+            MsgBulkOperationHelper.updateSelectedMessages(request, bean.getProviderNo(), form.getMessageNo(), msg -> msg.setStatus(MessageList.STATUS_READ));
 
         } else if (request.getParameter("btnUnread") != null) {
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "w", null)) {
                 throw new SecurityException("missing required sec object (_msg) for write");
             }
-            if (getMessageNo().length == 0) {
+            if (form.getMessageNo().length == 0) {
                 MiscUtils.getLogger().info("No messages selected for marking as unread, returning back to page");
                 return findForward;
             }
-            MsgBulkOperationHelper.updateSelectedMessages(request, bean.getProviderNo(), getMessageNo(), msg -> msg.setStatus(MessageList.STATUS_NEW));
+            MsgBulkOperationHelper.updateSelectedMessages(request, bean.getProviderNo(), form.getMessageNo(), msg -> msg.setStatus(MessageList.STATUS_NEW));
 
         } else {
             if ("POST".equalsIgnoreCase(request.getMethod())) {
@@ -244,37 +244,5 @@ public class MsgDisplayMessagesController extends PageSupport {
         }
 
         return findForward;
-    }
-
-    /**
-     * Array of message IDs selected for bulk operations (delete, mark read, mark unread).
-     * Populated from form submission when user selects messages via checkboxes.
-     */
-    @FormField
-    String[] messageNo;
-
-    /**
-     * Gets the array of message IDs selected for processing.
-     *
-     * @return String[] array of message IDs selected for processing, never null
-     */
-    public String[] getMessageNo() {
-        if (messageNo == null) {
-            messageNo = new String[]{};
-        }
-        return messageNo;
-    }
-
-    /**
-     * Sets the array of message IDs for bulk operations.
-     *
-     * <p>This method is called by the Struts framework when processing
-     * form submissions containing selected messages. Used for deletion,
-     * marking as read, and marking as unread operations.</p>
-     *
-     * @param mess String[] array of message IDs selected for processing
-     */
-    public void setMessageNo(String[] mess) {
-        this.messageNo = mess;
     }
 }

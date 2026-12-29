@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.commn.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.util.ArrayList;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
@@ -45,7 +46,6 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -70,17 +70,17 @@ public class BillingreferralEditController extends PageSupport {
 
     @RequestMapping(path = "/admin/ManageBillingReferral", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/billingreferralAdmin.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingreferralEditForm form) throws Exception {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
         String method = request.getParameter("method");
         if ("searchByNo".equals(method)) {
-            return searchByNo(request, response);
+            return searchByNo(request, response, form);
         } else if ("searchBySpecialty".equals(method)) {
-            return searchBySpecialty(request, response);
+            return searchBySpecialty(request, response, form);
         } else if ("searchByName".equals(method)) {
-            return searchByName(request, response);
+            return searchByName(request, response, form);
         } else if ("modifyBatch".equals(method)) {
             return modifyBatch(request, response);
         } else if ("advancedSearch".equals(method)) {
@@ -93,16 +93,16 @@ public class BillingreferralEditController extends PageSupport {
         return directoryPage(request, response, null, null, null, null, null, true, "searchByName");
     }
 
-    public String searchByNo(HttpServletRequest request, HttpServletResponse response) {
-        return directoryPage(request, response, search, null, null, null, null, true, "searchByNo");
+    public String searchByNo(HttpServletRequest request, HttpServletResponse response, BillingreferralEditForm form) {
+        return directoryPage(request, response, form.getSearch(), null, null, null, null, true, "searchByNo");
     }
 
-    public String searchBySpecialty(HttpServletRequest request, HttpServletResponse response) {
-        return directoryPage(request, response, null, null, null, search, null, true, "searchBySpecialty");
+    public String searchBySpecialty(HttpServletRequest request, HttpServletResponse response, BillingreferralEditForm form) {
+        return directoryPage(request, response, null, null, null, form.getSearch(), null, true, "searchBySpecialty");
     }
 
-    public String searchByName(HttpServletRequest request, HttpServletResponse response) {
-        String[] names = (search == null ? "" : search).split(",", 2);
+    public String searchByName(HttpServletRequest request, HttpServletResponse response, BillingreferralEditForm form) {
+        String[] names = (form.getSearch() == null ? "" : form.getSearch()).split(",", 2);
         return directoryPage(request, response, null, names[0].trim(), names.length == 2 ? names[1].trim() : "",
                 null, null, true, "searchByName");
     }
@@ -232,16 +232,5 @@ public class BillingreferralEditController extends PageSupport {
         io.github.carlos_emr.carlos.utility.ServerTablePage.publish(request, page,
                 "/admin/ManageBillingReferral", "get", parameters);
         return "list";
-    }
-
-    @FormField
-    private String search;
-
-    public String getSearch() {
-        return search;
-    }
-
-    public void setSearch(String search) {
-        this.search = search;
     }
 }

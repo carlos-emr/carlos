@@ -28,13 +28,9 @@ import jakarta.servlet.http.HttpServletRequest;
  * Reads the Struts 1 mapped-property fields ({@code value(key)}) that the CDM report JSPs still
  * post, for example {@code value(CDMgroup)} and {@code value(measurementType0)}.
  *
- * <p>Struts 7's {@code params} interceptor never binds these names. Its accepted-name pattern
- * allows only a numeric or quoted key inside the parentheses ({@code value(0)},
- * {@code value('key')}), and {@code struts.parameters.requireAnnotations=true} also rejects the
- * un-annotated {@code setValue(String, Object)}. The actions' {@code values} map therefore stayed
- * empty and every CDM screen rendered no rows. The actions read the raw request parameter
- * instead. The value is used only as a lookup key or a trusted-by-validation string, exactly as
- * the Struts 1 form bean would have supplied it.</p>
+ * <p>No form class has a property of such a name, so the controllers read the raw request parameter. The value is
+ * used only as a lookup key or a trusted-by-validation string, exactly as the Struts 1 form bean would have
+ * supplied it.</p>
  *
  * @since 2026-09-24
  */

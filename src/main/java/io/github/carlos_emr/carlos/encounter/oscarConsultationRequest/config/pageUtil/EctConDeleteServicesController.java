@@ -39,12 +39,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -61,7 +61,7 @@ public class EctConDeleteServicesController extends PageSupport {
 
     @RequestMapping(path = "/encounter/DelService", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DeleteServices.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConDeleteServicesForm form)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -75,10 +75,10 @@ public class EctConDeleteServicesController extends PageSupport {
             return NONE;
         }
 
-        String servs[] = this.getService();
+        String servs[] = form.getService();
         if (servs.length > 0) {
 
-            for (String serv : this.getService()) {
+            for (String serv : form.getService()) {
                 ConsultationServices cs = consultationServiceDao.find(Integer.valueOf(serv));
                 if (cs != null) {
                     cs.setActive(consultationServiceDao.INACTIVE);
@@ -88,16 +88,4 @@ public class EctConDeleteServicesController extends PageSupport {
         }
         return SUCCESS;
     }
-    public String[] getService() {
-        if (service == null)
-            service = new String[0];
-        return service;
-    }
-
-    public void setService(String str[]) {
-        service = str;
-    }
-
-    @FormField
-    String service[];
 }

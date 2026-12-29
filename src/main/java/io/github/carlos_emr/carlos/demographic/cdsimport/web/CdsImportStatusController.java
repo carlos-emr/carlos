@@ -23,8 +23,8 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsUploadService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsUploadException;
@@ -36,6 +36,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -46,12 +48,6 @@ public class CdsImportStatusController extends PageSupport {
     private final transient CdsWebService web;
     private final transient CdsImportService imports;
     private final transient CdsUploadService uploads;
-    @FormField
-    private String section = "job", runId, uploadId, afterKey = "";
-    @FormField
-    private long afterId;
-    @FormField
-    private int limit = 50;
 
     public CdsImportStatusController(
             CdsWebService web,
@@ -66,7 +62,11 @@ public class CdsImportStatusController extends PageSupport {
 
     @RequestMapping(path = "/form/cdsImportStatus", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsImportStatusForm form, BindingResult problems, PageMessages messages) throws Exception {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         if (!("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -100,39 +100,39 @@ public class CdsImportStatusController extends PageSupport {
             if (background != null && !Set.of("true", "false").contains(background)) {
                 throw new CdsUploadException("IMPORT_PARAMETERS_INVALID", 400);
             }
-            if (limit < 1 || limit > 100 || afterId < 0)
+            if (form.getLimit() < 1 || form.getLimit() > 100 || form.getAfterId() < 0)
                 throw new CdsUploadException("IMPORT_PAGE_INVALID", 400);
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("ok", true);
-            switch (section) {
+            switch (form.getSection()) {
                 case "job" -> {
-                    var observed = imports.observe(actor, runId);
+                    var observed = imports.observe(actor, form.getRunId());
                     result.put("job", web.job(observed.job()));
                     result.put("summary", web.summary(observed.summary()));
                 }
                 case "patients" -> {
-                    var rows = imports.patients(actor, runId, afterKey, limit);
+                    var rows = imports.patients(actor, form.getRunId(), form.getAfterKey(), form.getLimit());
                     result.put("rows", rows.stream().map(web::patient).toList());
                     result.put(
                             "nextCursor",
                             rows.isEmpty() ? null : rows.get(rows.size() - 1).patientKey());
-                    result.put("pageLimit", limit);
+                    result.put("pageLimit", form.getLimit());
                 }
                 case "diagnostics" -> {
-                    var rows = imports.diagnostics(actor, runId, afterId, limit);
+                    var rows = imports.diagnostics(actor, form.getRunId(), form.getAfterId(), form.getLimit());
                     result.put("rows", rows.stream().map(web::diagnostic).toList());
                     result.put(
                             "nextCursor", rows.isEmpty() ? null : rows.get(rows.size() - 1).id());
-                    result.put("pageLimit", limit);
+                    result.put("pageLimit", form.getLimit());
                 }
                 case "uploads" ->
-                        result.put("rows", uploads.pending(web.operator(actor), afterKey, limit));
+                        result.put("rows", uploads.pending(web.operator(actor), form.getAfterKey(), form.getLimit()));
                 case "upload" ->
-                        result.put("upload", uploads.status(web.operator(actor), uploadId));
+                        result.put("upload", uploads.status(web.operator(actor), form.getUploadId()));
                 case "chunks" ->
                         result.put(
                                 "rows",
-                                uploads.chunks(web.operator(actor), uploadId, afterId, limit));
+                                uploads.chunks(web.operator(actor), form.getUploadId(), form.getAfterId(), form.getLimit()));
                 default -> throw new CdsUploadException("IMPORT_SECTION_INVALID", 400);
             }
             web.json(response, 200, result);
@@ -140,29 +140,5 @@ public class CdsImportStatusController extends PageSupport {
             web.failure(response, failure);
         }
         return NONE;
-    }
-
-    public void setSection(String value) {
-        section = value;
-    }
-
-    public void setRunId(String value) {
-        runId = value;
-    }
-
-    public void setUploadId(String value) {
-        uploadId = value;
-    }
-
-    public void setAfterKey(String value) {
-        afterKey = value;
-    }
-
-    public void setAfterId(long value) {
-        afterId = value;
-    }
-
-    public void setLimit(int value) {
-        limit = value;
     }
 }

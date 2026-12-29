@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -49,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -65,7 +65,7 @@ public class EctEditMeasurementGroupController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/EditMeasurementGroup",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctEditMeasurementGroupForm form)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
@@ -75,28 +75,28 @@ public class EctEditMeasurementGroupController extends PageSupport {
             return NONE;
         }
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-            if (this.getForward() != null) {
-                if (this.getForward().compareTo("add") == 0) {
+            if (form.getForward() != null) {
+                if (form.getForward().compareTo("add") == 0) {
                     MiscUtils.getLogger().debug("the add button is pressed");
-                    String[] selectedAddTypes = this.getSelectedAddTypes();
+                    String[] selectedAddTypes = form.getSelectedAddTypes();
                     if (selectedAddTypes != null) {
                         for (int i = 0; i < selectedAddTypes.length; i++) {
                             MiscUtils.getLogger().debug(selectedAddTypes[i]);
                             MeasurementGroup mg = new MeasurementGroup();
-                            mg.setName(groupName);
+                            mg.setName(form.getGroupName());
                             mg.setTypeDisplayName(selectedAddTypes[i]);
                             dao.persist(mg);
                         }
                     }
-                } else if (this.getForward().compareTo("delete") == 0) {
+                } else if (form.getForward().compareTo("delete") == 0) {
                     MiscUtils.getLogger().debug("the delete button is pressed");
-                    String[] selectedDeleteTypes = this.getSelectedDeleteTypes();
+                    String[] selectedDeleteTypes = form.getSelectedDeleteTypes();
                     List<MeasurementGroup> mesList = null;
                     if (selectedDeleteTypes != null) {
                         for (int i = 0; i < selectedDeleteTypes.length; i++) {
                             MiscUtils.getLogger().debug(selectedDeleteTypes[i]);
 
-                            List<MeasurementGroup> mgList = dao.findByNameAndTypeDisplayName(groupName, selectedDeleteTypes[i]);
+                            List<MeasurementGroup> mgList = dao.findByNameAndTypeDisplayName(form.getGroupName(), selectedDeleteTypes[i]);
                             if (mgList != null && mgList.size() == 1)
                                 dao.remove(mgList.get(0).getId());
                         }
@@ -111,49 +111,5 @@ public class EctEditMeasurementGroupController extends PageSupport {
         } else {
             throw new SecurityException("missing required sec object (_admin.measurements)");
         }
-    }
-
-    @FormField
-    private String[] selectedAddTypes;
-
-    public String[] getSelectedAddTypes() {
-        return selectedAddTypes;
-    }
-
-    public void setSelectedAddTypes(String[] selectedAddTypes) {
-        this.selectedAddTypes = selectedAddTypes;
-    }
-
-    @FormField
-    private String[] selectedDeleteTypes;
-
-    public String[] getSelectedDeleteTypes() {
-        return selectedDeleteTypes;
-    }
-
-    public void setSelectedDeleteTypes(String[] selectedDeleteTypes) {
-        this.selectedDeleteTypes = selectedDeleteTypes;
-    }
-
-    @FormField
-    private String forward;
-
-    public String getForward() {
-        return forward;
-    }
-
-    public void setForward(String forward) {
-        this.forward = forward;
-    }
-
-    @FormField
-    private String groupName;
-
-    public String getGroupName() {
-        return groupName;
-    }
-
-    public void setGroupName(String groupName) {
-        this.groupName = groupName;
     }
 }

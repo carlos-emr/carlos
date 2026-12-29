@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDeletedDao;
@@ -55,6 +54,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementT
 
 
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -77,7 +77,7 @@ public class EctDeleteMeasurementTypesController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteMeasurementTypes",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementTypes")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctDeleteMeasurementTypesForm form)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
@@ -87,11 +87,11 @@ public class EctDeleteMeasurementTypesController extends PageSupport {
             return NONE;
         }
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-            if (deleteCheckbox != null) {
-                for (int i = 0; i < deleteCheckbox.length; i++) {
-                    MiscUtils.getLogger().debug(deleteCheckbox[i]);
+            if (form.getDeleteCheckbox() != null) {
+                for (int i = 0; i < form.getDeleteCheckbox().length; i++) {
+                    MiscUtils.getLogger().debug(form.getDeleteCheckbox()[i]);
 
-                    MeasurementType mt = measurementTypeDao.find(Integer.parseInt(deleteCheckbox[i]));
+                    MeasurementType mt = measurementTypeDao.find(Integer.parseInt(form.getDeleteCheckbox()[i]));
                     if (mt != null) {
 
                         for (MeasurementGroup g : measurementGroupDao.findByTypeDisplayName(mt.getTypeDisplayName())) {
@@ -124,15 +124,5 @@ public class EctDeleteMeasurementTypesController extends PageSupport {
         } else {
             throw new SecurityException("missing required sec object (_admin.measurements)");
         }
-    }
-    @FormField
-    private String[] deleteCheckbox;
-
-    public String[] getDeleteCheckbox() {
-        return deleteCheckbox;
-    }
-
-    public void setDeleteCheckbox(String[] deleteCheckbox) {
-        this.deleteCheckbox = deleteCheckbox;
     }
 }

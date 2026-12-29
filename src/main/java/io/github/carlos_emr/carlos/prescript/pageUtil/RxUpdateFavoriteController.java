@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -51,6 +50,7 @@ import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -66,17 +66,17 @@ public final class RxUpdateFavoriteController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/updateFavorite", "/carlosrx/updateFavorite2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/EditFavorites2.jsp")
-    public String updateFavorite(HttpServletRequest request, HttpServletResponse response)
+    public String updateFavorite(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxUpdateFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = {"/rx/updateFavorite", "/rx/updateFavorite2"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/EditFavorites2.jsp")
-    public String rxUpdateFavorite(HttpServletRequest request, HttpServletResponse response)
+    public String rxUpdateFavorite(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxUpdateFavoriteForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     /**
@@ -87,7 +87,7 @@ public final class RxUpdateFavoriteController extends PageSupport {
      *
      * @return {@code success}, or {@code NONE} after an error response
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxUpdateFavoriteForm form)
             throws IOException, ServletException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "u", null)) {
             throw new SecurityException("missing required sec object (_rx)");
@@ -100,25 +100,25 @@ public final class RxUpdateFavoriteController extends PageSupport {
             return ajaxEditFavorite(request, response);
         }
 
-        String repeatText = this.getRepeat();
+        String repeatText = form.getRepeat();
         Integer repeatCount = RxFavoriteAccess.parseRepeat(repeatText);
         if (repeatCount == null && !"".equals(repeatText)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        RxPrescriptionData.Favorite fav = RxFavoriteAccess.loadOwned(request, response, this.getFavoriteId());
+        RxPrescriptionData.Favorite fav = RxFavoriteAccess.loadOwned(request, response, form.getFavoriteId());
         if (fav == null) {
             return NONE;
         }
 
-        if (this.getFavoriteName() != null) fav.setFavoriteName(this.getFavoriteName());
-        if (!prepareFavoriteEdit(response, fav, this.getCustomName(), this.getSpecial(), repeatCount,
-                this.getQuantity(), false, this.getNosubs())) return NONE;
-        if (!setDoseBounds(response, fav, getTakeMin(), getTakeMax())) return NONE;
-        fav.setFrequencyCode(this.getFrequencyCode());
-        applyFavoriteDuration(fav, this.getDuration(), this.getDurationUnit());
-        fav.setPrn(this.getPrn());
-        fav.setCustomInstr(this.getCustomInstr());
+        if (form.getFavoriteName() != null) fav.setFavoriteName(form.getFavoriteName());
+        if (!prepareFavoriteEdit(response, fav, form.getCustomName(), form.getSpecial(), repeatCount,
+                form.getQuantity(), false, form.getNosubs())) return NONE;
+        if (!setDoseBounds(response, fav, form.getTakeMin(), form.getTakeMax())) return NONE;
+        fav.setFrequencyCode(form.getFrequencyCode());
+        applyFavoriteDuration(fav, form.getDuration(), form.getDurationUnit());
+        fav.setPrn(form.getPrn());
+        fav.setCustomInstr(form.getCustomInstr());
 
         if (!fitsFavoriteText(fav)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -336,146 +336,4 @@ public final class RxUpdateFavoriteController extends PageSupport {
         }
         fav.setQuantity(normalized);
     }
-
-    @FormField
-    private String favoriteId = null;
-    @FormField
-    private String favoriteName = null;
-    @FormField
-    private String customName = null;
-    @FormField
-    private String takeMin = null;
-    @FormField
-    private String takeMax = null;
-    @FormField
-    private String frequencyCode = null;
-    @FormField
-    private String duration = null;
-    @FormField
-    private String durationUnit = null;
-    @FormField
-    private String quantity = null;
-    @FormField
-    private String repeat = null;
-    @FormField
-    private boolean nosubs = false;
-    @FormField
-    private boolean prn = false;
-    @FormField
-    private boolean customInstr = false;
-    @FormField
-    private String special = null;
-
-    public boolean getCustomInstr() {
-        return this.customInstr;
-    }
-
-    public void setCustomInstr(boolean customInstr) {
-        this.customInstr = customInstr;
-    }
-
-    public String getFavoriteId() {
-        return (this.favoriteId);
-    }
-
-    public void setFavoriteId(String favoriteId) {
-        this.favoriteId = favoriteId;
-    }
-
-    public String getFavoriteName() {
-        return (this.favoriteName);
-    }
-
-    public void setFavoriteName(String RHS) {
-        this.favoriteName = RHS;
-    }
-
-    public String getCustomName() {
-        return this.customName;
-    }
-
-    public void setCustomName(String RHS) {
-        this.customName = RHS;
-    }
-
-    public String getTakeMin() {
-        return (this.takeMin);
-    }
-
-    public void setTakeMin(String RHS) {
-        this.takeMin = RHS;
-    }
-
-    public String getTakeMax() {
-        return (this.takeMax);
-    }
-
-    public void setTakeMax(String RHS) {
-        this.takeMax = RHS;
-    }
-
-    public String getFrequencyCode() {
-        return (this.frequencyCode);
-    }
-
-    public void setFrequencyCode(String RHS) {
-        this.frequencyCode = RHS;
-    }
-
-    public String getDuration() {
-        return (this.duration);
-    }
-
-    public void setDuration(String RHS) {
-        this.duration = RHS;
-    }
-
-    public String getDurationUnit() {
-        return (this.durationUnit);
-    }
-
-    public void setDurationUnit(String RHS) {
-        this.durationUnit = RHS;
-    }
-
-    public String getQuantity() {
-        return (this.quantity);
-    }
-
-    public void setQuantity(String RHS) {
-        this.quantity = RHS;
-    }
-
-    public String getRepeat() {
-        return (this.repeat);
-    }
-
-    public void setRepeat(String RHS) {
-        this.repeat = RHS;
-    }
-
-    public boolean getNosubs() {
-        return (this.nosubs);
-    }
-
-    public void setNosubs(boolean RHS) {
-        this.nosubs = RHS;
-    }
-
-    public boolean getPrn() {
-        return (this.prn);
-    }
-
-    public void setPrn(boolean RHS) {
-        this.prn = RHS;
-    }
-
-    public String getSpecial() {
-        return (this.special);
-    }
-
-    public void setSpecial(String RHS) {
-        this.special = RHS;
-    }
-
 }

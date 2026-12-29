@@ -42,6 +42,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private final PageMessages messages = PageRequests.messages();
     private EctAddMeasuringInstructionController action;
+    private final EctAddMeasuringInstructionForm form = new EctAddMeasuringInstructionForm();
 
     @BeforeEach
     void setUp() {
@@ -53,9 +54,9 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/AddMeasuringInstruction");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         action = new EctAddMeasuringInstructionController(types, security);
-        action.setTypeDisplayName("Synthetic weight");
-        action.setMeasuringInstrc("in kg");
-        action.setValidation("4");
+        form.setTypeDisplayName("Synthetic weight");
+        form.setMeasuringInstrc("in kg");
+        form.setValidation("4");
     }
 
     @Test
@@ -69,7 +70,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(types).persist(any());
 
-        assertThat(action.execute(request, new MockHttpServletResponse(), messages)).isEqualTo("success");
+        assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("success");
 
         ArgumentCaptor<MeasurementType> stored = ArgumentCaptor.forClass(MeasurementType.class);
         verify(types).persist(stored.capture());
@@ -82,7 +83,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStoreNothing_whenNoTypeHasTheDisplayName() throws Exception {
-        assertThat(action.execute(request, new MockHttpServletResponse(), messages)).isEqualTo("failure");
+        assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("failure");
 
         verify(types, never()).persist(any());
         assertThat(messages.errors()).singleElement().asString().contains("no matching measurement type found");

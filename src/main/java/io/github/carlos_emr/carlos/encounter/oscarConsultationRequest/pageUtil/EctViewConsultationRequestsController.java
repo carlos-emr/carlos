@@ -40,10 +40,9 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDaoImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -65,34 +64,6 @@ public class EctViewConsultationRequestsController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationListFilterResolver filterResolver;
 
-    @FormField
-    private String sendTo;
-    @FormField
-    private String currentTeam;
-
-    @FormField
-    private String startDate;
-    @FormField
-    private String endDate;
-    @FormField
-    private String includeCompleted;
-    @FormField
-    private String orderby;
-    @FormField
-    private String desc;
-    @FormField
-    private String searchDate = null;
-    @FormField
-    private Integer offset;
-    @FormField
-    private Integer limit = ConsultationRequestDaoImpl.DEFAULT_CONSULT_REQUEST_RESULTS_LIMIT;
-    // Bound as text and parsed here: an Integer property would turn "abc" into a Struts
-    // conversion error and an unmapped "input" result instead of simply ignoring the filter.
-    @FormField
-    private String consultantId;
-    @FormField
-    private String filterProviderNo;
-
     EctViewConsultationRequestsController(SecurityInfoManager securityInfoManager,
                                        ConsultationListFilterResolver filterResolver) {
         this.securityInfoManager = securityInfoManager;
@@ -101,7 +72,7 @@ public class EctViewConsultationRequestsController extends PageSupport {
 
     @RequestMapping(path = "/encounter/ViewConsultation", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ViewConsultationRequests.jsp")
-    public String execute(HttpServletRequest request) throws ServletException, IOException {
+    public String execute(HttpServletRequest request, @ModelAttribute EctViewConsultationRequestsForm form) throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null)) {
             throw new SecurityException("missing required sec object (_con)");
@@ -118,183 +89,28 @@ public class EctViewConsultationRequestsController extends PageSupport {
         SimpleDateFormat simpleDateFormat = null;
 
         try {
-            if (startDate != null && !startDate.isEmpty()) {
+            if (form.getStartDate() != null && !form.getStartDate().isEmpty()) {
                 simpleDateFormat = new SimpleDateFormat(defaultPattern);
-                request.setAttribute("startDate", simpleDateFormat.parse(startDate));
+                request.setAttribute("startDate", simpleDateFormat.parse(form.getStartDate()));
             }
 
-            if (endDate != null && !endDate.isEmpty()) {
+            if (form.getEndDate() != null && !form.getEndDate().isEmpty()) {
                 if (simpleDateFormat == null) {
                     simpleDateFormat = new SimpleDateFormat(defaultPattern);
                 }
-                request.setAttribute("endDate", simpleDateFormat.parse(endDate));
+                request.setAttribute("endDate", simpleDateFormat.parse(form.getEndDate()));
             }
         } catch (Exception e) {
-            logger.error("Cannot parse start date " + startDate + " and/or end date " + endDate + " for consultation request report. ", e);
+            logger.error("Cannot parse start date " + form.getStartDate() + " and/or end date " + form.getEndDate() + " for consultation request report. ", e);
         }
 
         request.setAttribute("includeCompleted", Boolean.valueOf(includedComp));
-        request.setAttribute("teamVar", sendTo);
-        request.setAttribute("orderby", orderby);
-        request.setAttribute("desc", desc);
-        request.setAttribute("searchDate", searchDate);
+        request.setAttribute("teamVar", form.getSendTo());
+        request.setAttribute("orderby", form.getOrderby());
+        request.setAttribute("desc", form.getDesc());
+        request.setAttribute("searchDate", form.getSearchDate());
 
-        filterResolver.publish(request, loggedInInfo, consultantId, filterProviderNo);
+        filterResolver.publish(request, loggedInInfo, form.getConsultantId(), form.getFilterProviderNo());
         return SUCCESS;
-    }
-
-    public String getSendTo() {
-        return sendTo;
-    }
-
-    public void setSendTo(String str) {
-        sendTo = str;
-    }
-
-    public String getCurrentTeam() {
-        if (currentTeam == null)
-            currentTeam = new String();
-        return currentTeam;
-    }
-
-    public void setCurrentTeam(String str) {
-        currentTeam = str;
-    }
-
-    /**
-     * Getter for property startDate.
-     *
-     * @return Value of property startDate.
-     */
-    public String getStartDate() {
-        return startDate;
-    }
-
-    /**
-     * Setter for property startDate.
-     *
-     * @param startDate New value of property startDate.
-     */
-    public void setStartDate(String startDate) {
-        this.startDate = startDate;
-    }
-
-    /**
-     * Getter for property endDate.
-     *
-     * @return Value of property endDate.
-     */
-    public String getEndDate() {
-        return endDate;
-    }
-
-    /**
-     * Setter for property endDate.
-     *
-     * @param endDate New value of property endDate.
-     */
-    public void setEndDate(String endDate) {
-        this.endDate = endDate;
-    }
-
-    /**
-     * Getter for property includeCompleted.
-     *
-     * @return Value of property includeCompleted.
-     */
-    public String getIncludeCompleted() {
-        return includeCompleted;
-    }
-
-    /**
-     * Setter for property includeCompleted.
-     *
-     * @param includeCompleted New value of property includeCompleted.
-     */
-    public void setIncludeCompleted(String includeCompleted) {
-        this.includeCompleted = includeCompleted;
-    }
-
-    /**
-     * Getter for property orderby.
-     *
-     * @return Value of property orderby.
-     */
-    public String getOrderby() {
-        return orderby;
-    }
-
-    /**
-     * Setter for property orderby.
-     *
-     * @param orderby New value of property orderby.
-     */
-    public void setOrderby(String orderby) {
-        this.orderby = orderby;
-    }
-
-    /**
-     * Getter for property desc.
-     *
-     * @return Value of property desc.
-     */
-    public String getDesc() {
-        return desc;
-    }
-
-    /**
-     * Setter for property desc.
-     *
-     * @param desc New value of property desc.
-     */
-    public void setDesc(String desc) {
-        this.desc = desc;
-    }
-
-    /**
-     * Getter for property searchDate.
-     *
-     * @return Value of property searchDate.
-     */
-    public String getSearchDate() {
-        if (searchDate == null) {
-            searchDate = "0";
-        }
-        return searchDate;
-    }
-
-    /**
-     * Setter for property searchDate.
-     *
-     * @param searchDate New value of property searchDate.
-     */
-    public void setSearchDate(String searchDate) {
-        this.searchDate = searchDate;
-    }
-
-    public Integer getOffset() {
-        return offset;
-    }
-
-    public void setOffset(Integer offset) {
-        this.offset = offset;
-    }
-
-    public Integer getLimit() {
-        return limit;
-    }
-
-    public void setLimit(Integer limit) {
-        this.limit = limit;
-    }
-
-    // No getters for consultantId / filterProviderNo on purpose: the JSP must only ever see the
-    // values ConsultationListFilterResolver validated, never the raw parameters via the value stack.
-    public void setConsultantId(String consultantId) {
-        this.consultantId = consultantId;
-    }
-
-    public void setFilterProviderNo(String filterProviderNo) {
-        this.filterProviderNo = filterProviderNo;
     }
 }

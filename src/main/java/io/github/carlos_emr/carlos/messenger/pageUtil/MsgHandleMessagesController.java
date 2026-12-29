@@ -40,7 +40,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.commn.model.MsgDemoMap;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
@@ -53,6 +52,7 @@ import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -153,7 +153,7 @@ public class MsgHandleMessagesController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @Outcome(name = "reply", view = "/WEB-INF/jsp/messenger/CreateMessage.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgHandleMessagesForm form)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -166,7 +166,7 @@ public class MsgHandleMessagesController extends PageSupport {
         // ViewMessage.jsp posts it, but the route's name has no verb HttpMethodGuardFilter knows, so a
         // GET carrying "delete" (which has no CSRF token) deleted the message (issue #3394). The test is
         // the one the delete below makes: the parameter, or a value Struts already bound to the field.
-        boolean deletes = request.getParameter("delete") != null || DELETE_FLAG.equalsIgnoreCase(delete);
+        boolean deletes = request.getParameter("delete") != null || DELETE_FLAG.equalsIgnoreCase(form.getDelete());
         if (deletes && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -175,7 +175,7 @@ public class MsgHandleMessagesController extends PageSupport {
 
         // Module access alone does not authorize a saved message. Check before reading its
         // linked patients or quoting its body, including a reply/forward reconstructed on GET.
-        int requestedMessageId = io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(messageNo);
+        int requestedMessageId = io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(form.getMessageNo());
         boolean sharedChart = MsgAttachmentAccess.find(loggedInInfo, requestedMessageId) == null;
         String chartPatient = request.getParameter("chartPatientNo");
         if (sharedChart && (deletes || MsgAttachmentAccess.find(loggedInInfo, requestedMessageId, chartPatient) == null)) {
@@ -183,7 +183,7 @@ public class MsgHandleMessagesController extends PageSupport {
             return NONE;
         }
 
-        String demographicNo = this.getDemographic_no();
+        String demographicNo = form.getDemographic_no();
         if (sharedChart) {
             demographicNo = Integer.toString(io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(chartPatient));
             request.setAttribute("chartPatientNo", demographicNo);
@@ -204,23 +204,23 @@ public class MsgHandleMessagesController extends PageSupport {
 
         // Determine which operation to perform based on request parameters
         if (request.getParameter("delete") != null) {
-            delete = DELETE_FLAG;
+            form.setDelete(DELETE_FLAG);
         } else if (request.getParameter("reply") != null) {
-            reply = "Reply";
+            form.setReply("Reply");
         } else if (request.getParameter("replyAll") != null) {
-            replyAll = "reply All";
+            form.setReplyAll("reply All");
         } else if (request.getParameter("forward") != null) {
-            forward = "Forward";
+            form.setForward("Forward");
         }
 
         // Process delete operation
-        if (DELETE_FLAG.equalsIgnoreCase(delete)) {
+        if (DELETE_FLAG.equalsIgnoreCase(form.getDelete())) {
             // Soft delete the message
             messagingManager.deleteMessage(loggedInInfo, requestedMessageId);
 
         } 
         // Process reply or reply all operations
-        else if ("Reply".equalsIgnoreCase(reply) || "reply All".equalsIgnoreCase(replyAll)) {
+        else if ("Reply".equalsIgnoreCase(form.getReply()) || "reply All".equalsIgnoreCase(form.getReplyAll())) {
 
             // Retrieve original message and format for quoting
             StringBuilder theSendMessage = new StringBuilder();
@@ -242,10 +242,10 @@ public class MsgHandleMessagesController extends PageSupport {
 
             // Determine recipients based on reply type
             List<ContactIdentifier> replyList = Collections.emptyList();
-            if ("Reply".equalsIgnoreCase(reply)) {
+            if ("Reply".equalsIgnoreCase(form.getReply())) {
                 // Reply to sender only
                 replyList = messagingManager.getReplyToSender(loggedInInfo, message);
-            } else if ("reply All".equalsIgnoreCase(replyAll)) {
+            } else if ("reply All".equalsIgnoreCase(form.getReplyAll())) {
                 // Reply to all original recipients
                 replyList = messagingManager.getAllMessageReplyRecipients(loggedInInfo, message);
             }
@@ -256,14 +256,14 @@ public class MsgHandleMessagesController extends PageSupport {
             // "Re:" before a subject that already fills messagetbl.thesubject would be refused on
             // send: the subject built here is cut to fit, in the compose box where the user sees it.
             request.setAttribute("ReSubject", MessageTbl.fitSubject(subject.toString()));
-            request.setAttribute("archiveMessageId", Integer.parseInt(messageNo));
+            request.setAttribute("archiveMessageId", Integer.parseInt(form.getMessageNo()));
             keepForwardedAttachments(request, message.getId());
 
             return "reply";
 
         } 
         // Process forward operation
-        else if ("Forward".equalsIgnoreCase(forward)) {
+        else if ("Forward".equalsIgnoreCase(form.getForward())) {
             // Prepare subject with "Fwd:" prefix
             StringBuilder subject = new StringBuilder("Fwd:");
             String themessage = new String();
@@ -284,7 +284,7 @@ public class MsgHandleMessagesController extends PageSupport {
             request.setAttribute("ReText", theSendMessage.toString());
             // As for a reply: "Fwd:" must not make the built subject longer than the column.
             request.setAttribute("ReSubject", MessageTbl.fitSubject(subject.toString()));
-            request.setAttribute("archiveMessageId", Integer.parseInt(messageNo));
+            request.setAttribute("archiveMessageId", Integer.parseInt(form.getMessageNo()));
             keepForwardedAttachments(request, forwardMessage.getId());
             return "reply";
         }
@@ -307,165 +307,4 @@ public class MsgHandleMessagesController extends PageSupport {
                             : MsgAttachmentStaging.composeKey(request.getSession(), messageId));
         }
     }
-
-
-    /**
-     * Reply action flag.
-     */
-    @FormField
-    String reply;
-    
-    /**
-     * Reply all action flag.
-     */
-    @FormField
-    String replyAll;
-    
-    /**
-     * Delete action flag.
-     */
-    @FormField
-    String delete;
-    
-    /**
-     * Forward action flag.
-     */
-    @FormField
-    String forward;
-    
-    /**
-     * Message ID to operate on.
-     */
-    @FormField
-    String messageNo;
-    
-    /**
-     * Associated demographic number.
-     */
-    @FormField
-    String demographic_no;
-
-    /**
-     * Gets the forward action flag.
-     * 
-     * @return String the forward flag, empty string if null
-     */
-    public String getForward() {
-        if (this.forward == null) {
-            this.forward = new String();
-        }
-        return this.forward;
-    }
-
-    /**
-     * Sets the forward action flag.
-     * 
-     * @param str String the forward flag value
-     */
-    public void setForward(String str) {
-        this.forward = str;
-    }
-
-    /**
-     * Sets the message number to operate on.
-     * 
-     * @param messageNo String the message ID
-     */
-    public void setMessageNo(String messageNo) {
-        this.messageNo = messageNo;
-    }
-
-    /**
-     * Gets the message number.
-     * 
-     * @return String the message ID, empty string if null
-     */
-    public String getMessageNo() {
-        return messageNo != null ? messageNo : "";
-    }
-
-    /**
-     * Sets the reply action flag.
-     * 
-     * <p>Clears other action flags to ensure only one operation is performed.</p>
-     * 
-     * @param reply String the reply flag value
-     */
-    public void setReply(String reply) {
-        this.reply = reply;
-        this.replyAll = "";
-        this.delete = "";
-    }
-
-    /**
-     * Gets the reply action flag.
-     * 
-     * @return String the reply flag, empty string if null
-     */
-    public String getReply() {
-        return reply != null ? reply : "";
-    }
-
-    /**
-     * Sets the reply all action flag.
-     * 
-     * <p>Clears other action flags to ensure only one operation is performed.</p>
-     * 
-     * @param replyAll String the reply all flag value
-     */
-    public void setReplyAll(String replyAll) {
-        this.replyAll = replyAll;
-        this.reply = "";
-        this.delete = "";
-    }
-
-    /**
-     * Gets the reply all action flag.
-     * 
-     * @return String the reply all flag, empty string if null
-     */
-    public String getReplyAll() {
-        return replyAll != null ? replyAll : "";
-    }
-
-    /**
-     * Sets the delete action flag.
-     * 
-     * <p>Clears other action flags to ensure only one operation is performed.</p>
-     * 
-     * @param delete String the delete flag value
-     */
-    public void setDelete(String delete) {
-        this.delete = delete;
-        this.reply = "";
-        this.replyAll = "";
-    }
-
-    /**
-     * Gets the delete action flag.
-     * 
-     * @return String the delete flag, empty string if null
-     */
-    public String getDelete() {
-        return delete != null ? delete : "";
-    }
-
-    /**
-     * Gets the demographic number.
-     * 
-     * @return String the demographic number
-     */
-    public String getDemographic_no() {
-        return demographic_no;
-    }
-
-    /**
-     * Sets the demographic number.
-     * 
-     * @param demographic_no String the demographic number to set
-     */
-    public void setDemographic_no(String demographic_no) {
-        this.demographic_no = demographic_no;
-    }
-
 }

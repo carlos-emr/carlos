@@ -35,55 +35,54 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctImmCreateImmunizationSetInitController extends PageSupport {
-    @FormField
-    private String setName;
-    @FormField
-    private String numRows;
-    @FormField
-    private String numCols;
-
     @RequestMapping(path = "/encounter/immunization/config/CreateInitImmunization",
             method = {RequestMethod.GET, RequestMethod.POST})
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetConfig.jsp")
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetInit.jsp")
-    public String execute(HttpServletRequest request, PageMessages messages) {
-        validate(messages);
+    public String execute(HttpServletRequest request, @ModelAttribute EctImmCreateImmunizationSetInitForm form, BindingResult problems,
+            PageMessages messages) {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
+        validate(form, messages);
         if (messages.hasErrors()) {
             return INPUT;
         }
 
-        if (numCols != null) numCols = numCols.trim();
-        if (numRows != null) numRows = numRows.trim();
+        if (form.getNumCols() != null) form.setNumCols(form.getNumCols().trim());
+        if (form.getNumRows() != null) form.setNumRows(form.getNumRows().trim());
 
-        messages.addNoteText("cols: " + numCols);
-        messages.addNoteText("rows: " + numRows);
-        messages.addNoteText("name: " + setName);
+        messages.addNoteText("cols: " + form.getNumCols());
+        messages.addNoteText("rows: " + form.getNumRows());
+        messages.addNoteText("name: " + form.getSetName());
 
-        request.setAttribute("cols", numCols);
-        request.setAttribute("rows", numRows);
-        request.setAttribute("name", setName);
+        request.setAttribute("cols", form.getNumCols());
+        request.setAttribute("rows", form.getNumRows());
+        request.setAttribute("name", form.getSetName());
 
         return SUCCESS;
     }
 
-    private void validate(PageMessages messages) {
-        if (setName == null || setName.trim().isEmpty()) {
+    private void validate(EctImmCreateImmunizationSetInitForm form, PageMessages messages) {
+        if (form.getSetName() == null || form.getSetName().trim().isEmpty()) {
             messages.addError("Error.setName.missing");
         }
-        if (numRows == null || numRows.trim().isEmpty()) {
+        if (form.getNumRows() == null || form.getNumRows().trim().isEmpty()) {
             messages.addError("Error.numRows.missing");
         } else {
             try {
-                int rows = Integer.parseInt(numRows);
+                int rows = Integer.parseInt(form.getNumRows());
                 if (rows <= 0) {
                     messages.addError("Error.numRows.below.zero");
                 }
@@ -91,11 +90,11 @@ public class EctImmCreateImmunizationSetInitController extends PageSupport {
                 messages.addError("Error.numRows.non.numeric");
             }
         }
-        if (numCols == null || numCols.trim().isEmpty()) {
+        if (form.getNumCols() == null || form.getNumCols().trim().isEmpty()) {
             messages.addError("Error.numCols.missing");
         } else {
             try {
-                int cols = Integer.parseInt(numCols);
+                int cols = Integer.parseInt(form.getNumCols());
                 if (cols <= 0) {
                     messages.addError("Error.numCols.below.zero");
                 }
@@ -103,30 +102,5 @@ public class EctImmCreateImmunizationSetInitController extends PageSupport {
                 messages.addError("Error.numCols.non.numeric");
             }
         }
-    }
-
-    // Getters and Setters
-    public String getSetName() {
-        return setName;
-    }
-
-    public void setSetName(String setName) {
-        this.setName = setName;
-    }
-
-    public String getNumRows() {
-        return numRows;
-    }
-
-    public void setNumRows(String numRows) {
-        this.numRows = numRows;
-    }
-
-    public String getNumCols() {
-        return numCols;
-    }
-
-    public void setNumCols(String numCols) {
-        this.numCols = numCols;
     }
 }

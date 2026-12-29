@@ -234,8 +234,8 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
 
-        String result = "dedicated".equals(route) ? newController(MsgDisplayDemographicMessagesController.class).execute(request, response)
-                : newController(MsgDisplayMessagesController.class).execute(request, response);
+        String result = "dedicated".equals(route) ? newController(MsgDisplayDemographicMessagesController.class).execute(request, response, new MsgDisplayDemographicMessagesForm())
+                : newController(MsgDisplayMessagesController.class).execute(request, response, new MsgDisplayMessagesForm());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -254,9 +254,10 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
         var action = newController(MsgDisplayDemographicMessagesController.class);
-        action.setMessageNo(new String[]{"100", "999"});
+        MsgDisplayDemographicMessagesForm form = new MsgDisplayDemographicMessagesForm();
+        form.setMessageNo(new String[]{"100", "999"});
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo("POST".equals(method) ? 404 : 405);
         verifyNoInteractions(messaging, demographics);
@@ -277,15 +278,16 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
         var action = newController(MsgDisplayDemographicMessagesController.class);
-        action.setMessageNo(new String[]{"100"});
+        MsgDisplayDemographicMessagesForm form = new MsgDisplayDemographicMessagesForm();
+        form.setMessageNo(new String[]{"100"});
 
         if (writable) {
             when(transactions.getTransaction(any())).thenReturn(status);
-            assertThat(action.execute(request, response)).isEqualTo("demoMsg");
+            assertThat(action.execute(request, response, form)).isEqualTo("demoMsg");
             verify(mappings).remove(100, 42);
             verify(transactions).commit(status);
         } else {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response, form)).isInstanceOf(SecurityException.class);
             verify(mappings, never()).remove(anyInt(), anyInt());
             verifyNoInteractions(transactions);
         }
@@ -308,7 +310,8 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         }
         request.addParameter(operation, "1");
         var action = newController(MsgHandleMessagesController.class);
-        action.setMessageNo("100");
-        return action.execute(request, response);
+        MsgHandleMessagesForm form = new MsgHandleMessagesForm();
+        form.setMessageNo("100");
+        return action.execute(request, response, form);
     }
 }

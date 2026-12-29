@@ -60,6 +60,8 @@ class GstControlControllerUnitTest {
     private static final String NOT_SAVED =
             "Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.";
     private MockHttpServletRequest request;
+    /** The form of the controller that was made last. */
+    private GstControlForm form;
 
     private GstSettingsService newService() {
         GstSettingsService gstSettingsService = mock(GstSettingsService.class);
@@ -74,7 +76,8 @@ class GstControlControllerUnitTest {
         request = new MockHttpServletRequest();
         request.setMethod(method);
         GstControlController action = new GstControlController(securityInfoManager, service);
-        action.setGstPercent(percent);
+        form = new GstControlForm();
+        form.setGstPercent(percent);
         return action;
     }
 
@@ -84,7 +87,7 @@ class GstControlControllerUnitTest {
         GstControlController action = newAction(service, "POST", "");
         PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(request, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, form, messages)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(messages.errors()).containsExactly(NOT_SAVED);
         verify(service, never()).setCurrentPercent(any(BigDecimal.class));
@@ -97,7 +100,7 @@ class GstControlControllerUnitTest {
         GstControlController action = newAction(service, "POST", value);
         PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(request, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, form, messages)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(messages.errors()).isEmpty();
         verify(service, times(1)).setCurrentPercent(new BigDecimal(value));
@@ -110,7 +113,7 @@ class GstControlControllerUnitTest {
         GstControlController action = newAction(service, "POST", value);
         PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(request, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, form, messages)).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(messages.errors()).containsExactly(NOT_SAVED);
         verify(service, never()).setCurrentPercent(any(BigDecimal.class));
@@ -122,7 +125,7 @@ class GstControlControllerUnitTest {
         GstControlController action = newAction(service, "POST", " 13 ");
         PageMessages messages = PageRequests.messages();
 
-        action.execute(request, messages);
+        action.execute(request, form, messages);
 
         assertThat(messages.errors()).isEmpty();
         verify(service, times(1)).setCurrentPercent(new BigDecimal("13"));
@@ -141,7 +144,7 @@ class GstControlControllerUnitTest {
         GstControlController action = newAction(newService(), "GET", null);
         PageMessages messages = PageRequests.messages();
 
-        action.execute(request, messages);
+        action.execute(request, form, messages);
 
         assertThat(messages.errors()).isEmpty();
     }
@@ -163,10 +166,11 @@ class GstControlControllerUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
         GstControlController action = new GstControlController(securityInfoManager, gstSettingsService);
+        GstControlForm actionForm = new GstControlForm();
         PageMessages messages = PageRequests.messages();
-        action.setGstPercent("not-a-number");
+        actionForm.setGstPercent("not-a-number");
 
-        String result = action.execute(request, messages);
+        String result = action.execute(request, actionForm, messages);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(messages.errors()).containsExactly(NOT_SAVED);
@@ -184,9 +188,10 @@ class GstControlControllerUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("GET");
         GstControlController action = new GstControlController(securityInfoManager, gstSettingsService);
-        action.setGstPercent("15.00");
+        GstControlForm actionForm = new GstControlForm();
+        actionForm.setGstPercent("15.00");
 
-        String result = action.execute(request, PageRequests.messages());
+        String result = action.execute(request, actionForm, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(gstSettingsService, never()).setCurrentPercent(any(BigDecimal.class));

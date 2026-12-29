@@ -24,12 +24,12 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -47,10 +47,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * @since 2026-06-01
  */
 @PageController
-public class NoteBrowserDocumentUndeleteController extends AbstractNoteBrowserDocumentMutationController {
-
-    @FormField
-    private String undelDocumentNo;
+public class NoteBrowserDocumentUndeleteController extends AbstractNoteBrowserDocumentMutationController<NoteBrowserDocumentUndeleteForm> {
 
     public NoteBrowserDocumentUndeleteController(SecurityInfoManager securityInfoManager,
             CtlDocumentDao ctlDocumentDao) {
@@ -58,13 +55,13 @@ public class NoteBrowserDocumentUndeleteController extends AbstractNoteBrowserDo
     }
 
     @Override
-    protected boolean hasMutationParameter() {
-        return undelDocumentNo != null && !undelDocumentNo.isEmpty();
+    protected boolean hasMutationParameter(NoteBrowserDocumentUndeleteForm form) {
+        return form.getUndelDocumentNo() != null && !form.getUndelDocumentNo().isEmpty();
     }
 
     @Override
-    protected boolean hasValidMutationParameters() {
-        return isPositiveInteger(undelDocumentNo);
+    protected boolean hasValidMutationParameters(NoteBrowserDocumentUndeleteForm form) {
+        return isPositiveInteger(form.getUndelDocumentNo());
     }
 
     @Override
@@ -73,11 +70,11 @@ public class NoteBrowserDocumentUndeleteController extends AbstractNoteBrowserDo
     }
 
     @Override
-    protected String selectedDocumentNo() { return undelDocumentNo; }
+    protected String selectedDocumentNo(NoteBrowserDocumentUndeleteForm form) { return form.getUndelDocumentNo(); }
 
     @Override
-    protected void mutateDocument() throws DocumentMutationException {
-        undeleteDocument(undelDocumentNo);
+    protected void mutateDocument(NoteBrowserDocumentUndeleteForm form) throws DocumentMutationException {
+        undeleteDocument(form.getUndelDocumentNo());
     }
 
     @Override
@@ -86,8 +83,8 @@ public class NoteBrowserDocumentUndeleteController extends AbstractNoteBrowserDo
     }
 
     @Override
-    protected String logMessage() {
-        return "noteBrowser undeleteDocument failed docNo=" + LogSafe.sanitize(undelDocumentNo);
+    protected String logMessage(NoteBrowserDocumentUndeleteForm form) {
+        return "noteBrowser undeleteDocument failed docNo=" + LogSafe.sanitize(form.getUndelDocumentNo());
     }
 
     protected void undeleteDocument(String docNo) throws DocumentMutationException {
@@ -98,13 +95,10 @@ public class NoteBrowserDocumentUndeleteController extends AbstractNoteBrowserDo
         }
     }
 
-    public String getUndelDocumentNo() { return undelDocumentNo; }
-    public void setUndelDocumentNo(String v) { this.undelDocumentNo = v; }
-
     @RequestMapping(path = "/casemgmt/NoteBrowserDocumentUndelete", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "methodNotAllowed", status = 405)
-    public String noteBrowserDocumentUndelete(HttpServletRequest request, HttpServletResponse response)
+    public String noteBrowserDocumentUndelete(HttpServletRequest request, HttpServletResponse response, @ModelAttribute NoteBrowserDocumentUndeleteForm form)
             throws Exception {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 }

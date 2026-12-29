@@ -44,17 +44,16 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtMessageCreator;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class ReSubmitController extends PageSupport {
@@ -62,7 +61,8 @@ public class ReSubmitController extends PageSupport {
 
     @RequestMapping(path = "/mcedt/reSubmit", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
-    public String execute(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
+    public String execute(HttpServletRequest request, @ModelAttribute ReSubmitForm form,
+            Model model, PageMessages messages) throws Exception {
         McedtSecurity.requireWrite(request);
         McedtSecurity.requirePost(request);
         List<BigInteger> resourceIds = getResourceIds(request);
@@ -82,41 +82,42 @@ public class ReSubmitController extends PageSupport {
                 }
             }
 
-            List<DetailDataCustom> resourceList = getResourceList(request, messages);
+            List<DetailDataCustom> resourceList = getResourceList(request, form, messages);
 
             request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
 
-            showFilter(model);
+            showFilter(form, model);
             return SUCCESS;
         } catch (Exception e) {
             logger.error("Unable to submit resource ", e);
             messages.addError("uploadAction.submit.failure", McedtMessageCreator.exceptionToString(e));
-            showFilter(model);
+            showFilter(form, model);
             return SUCCESS;
         }
     }
 
     /** What the lists of the page are filtered by. */
-    private void showFilter(Model model) {
-        model.addAttribute("pageNo", pageNo);
+    private void showFilter(ReSubmitForm form, Model model) {
+        model.addAttribute("pageNo", form.getPageNo());
         model.addAttribute("resourceStatusValues", getResourceStatusValues());
-        model.addAttribute("resourceType", resourceType);
-        model.addAttribute("serviceIdSent", serviceIdSent);
-        model.addAttribute("status", status);
+        model.addAttribute("resourceType", form.getResourceType());
+        model.addAttribute("serviceIdSent", form.getServiceIdSent());
+        model.addAttribute("status", form.getStatus());
     }
 
-    private List<DetailDataCustom> getResourceList(HttpServletRequest request, PageMessages messages) {
+    private List<DetailDataCustom> getResourceList(HttpServletRequest request, ReSubmitForm form,
+            PageMessages messages) {
         Detail result = ActionUtils.getDetails(request);
         List<DetailDataCustom> resourceList = new ArrayList<DetailDataCustom>();
         if (result == null) {
             try {
-                String resourceType = this.getResourceType();
+                String resourceType = form.getResourceType();
                 if (resourceType != null && resourceType.trim().isEmpty()) {
                     resourceType = null;
                 }
 
                 EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-                result = delegate.list(resourceType, this.getStatusAsResourceStatus(), this.getPageNoAsBigInt());
+                result = delegate.list(resourceType, form.getStatusAsResourceStatus(), form.getPageNoAsBigInt());
 
                 BigInteger resultSize = null;
                 if (result != null)
@@ -138,7 +139,7 @@ public class ReSubmitController extends PageSupport {
                         //add to list if only of certain status
                         //if(ActionUtils.filterResourceStatus(detailData)){
                         detailDataK = new DetailDataCustom();
-                        detailDataK = Action2Utils.mapDetailData(detailDataK, detailData, this.getTypeListResult().getData(), this.getServiceIdSent());
+                        detailDataK = Action2Utils.mapDetailData(detailDataK, detailData, this.getTypeListResult().getData(), form.getServiceIdSent());
                         resourceList.add(detailDataK);
                         //}
                     }
@@ -154,17 +155,8 @@ public class ReSubmitController extends PageSupport {
     }
 
 
-    @FormField
-    private String resourceType;
-    @FormField
-    private String status;
-    @FormField
-    private Integer pageNo;
-
     private TypeListResult typeListResult;
     private Detail detail;
-    @FormField
-    private String serviceIdSent;
 
     public TypeListResult getTypeListResult() {
         return typeListResult;
@@ -182,30 +174,6 @@ public class ReSubmitController extends PageSupport {
         this.detail = detail;
     }
 
-    public String getResourceType() {
-        return resourceType;
-    }
-
-    public void setResourceType(String resourceType) {
-        this.resourceType = resourceType;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public Integer getPageNo() {
-        return pageNo;
-    }
-
-    public void setPageNo(Integer pageNo) {
-        this.pageNo = pageNo;
-    }
-
     public List<String> getResourceStatusValues() {
         List<String> result = new ArrayList<String>();
         for (ResourceStatus r : ResourceStatus.values()) {
@@ -214,36 +182,5 @@ public class ReSubmitController extends PageSupport {
             result.add(new String(name));
         }
         return result;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public ResourceStatus getStatusAsResourceStatus() {
-        if (getStatus() == null) {
-            return null;
-        }
-
-        for (ResourceStatus r : ResourceStatus.values()) {
-            if (r.name().equalsIgnoreCase(getStatus())) {
-                return r;
-            }
-        }
-
-        return null;
-    }
-
-    public BigInteger getPageNoAsBigInt() {
-        if (getPageNo() == null) {
-            return null;
-        }
-        return BigInteger.valueOf(getPageNo().longValue());
-    }
-
-    public String getServiceIdSent() {
-        return serviceIdSent;
-    }
-
-    public void setServiceIdSent(String serviceId) {
-        this.serviceIdSent = serviceId;
     }
 }

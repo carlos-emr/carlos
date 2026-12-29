@@ -27,13 +27,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -52,22 +52,6 @@ public class DocumentRefileController extends PageSupport {
 
     private static final String METHOD_NOT_ALLOWED = "methodNotAllowed";
 
-    @FormField
-    private String refileDocumentNo;
-    @FormField
-    private String queueId;
-    @FormField
-    private String demographicID;
-    @FormField
-    private String function;
-    @FormField
-    private String doctype;
-    @FormField
-    private String functionid;
-    @FormField
-    private String categorykey;
-    @FormField
-    private String viewstatus;
     private final SecurityInfoManager securityInfoManager;
 
     public DocumentRefileController(SecurityInfoManager securityInfoManager) {
@@ -79,7 +63,7 @@ public class DocumentRefileController extends PageSupport {
     @RequestMapping(path = "/documentManager/DocumentRefile", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "methodNotAllowed", status = 405)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentRefileForm form) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc w)");
@@ -90,16 +74,16 @@ public class DocumentRefileController extends PageSupport {
         }
 
         String errorMessage = null;
-        if (refileDocumentNo != null && !refileDocumentNo.isEmpty()) {
-            if (!isPositiveInteger(refileDocumentNo) || !isPositiveInteger(queueId)) {
+        if (form.getRefileDocumentNo() != null && !form.getRefileDocumentNo().isEmpty()) {
+            if (!isPositiveInteger(form.getRefileDocumentNo()) || !isPositiveInteger(form.getQueueId())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid refileDocumentNo or queueId");
                 return NONE;
             }
-            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo, queueId);
+            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo, form.getQueueId());
             io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireRefileSourceAccess(
-                    securityInfoManager, loggedInInfo, Integer.parseInt(refileDocumentNo));
+                    securityInfoManager, loggedInInfo, Integer.parseInt(form.getRefileDocumentNo()));
             try {
-                refileDocument(refileDocumentNo, queueId);
+                refileDocument(form.getRefileDocumentNo(), form.getQueueId());
             } catch (SecurityException | Error e) {
                 // Never swallow auth failures or JVM errors.
                 throw e;
@@ -108,8 +92,8 @@ public class DocumentRefileController extends PageSupport {
                 // a generic message — e.getMessage() from EDocUtil.refileDocument
                 // can contain the document description, which is PHI-adjacent.
                 MiscUtils.getLogger().error(
-                    "refileDocument failed docNo=" + refileDocumentNo
-                    + " queueId=" + queueId
+                    "refileDocument failed docNo=" + form.getRefileDocumentNo()
+                    + " queueId=" + form.getQueueId()
                     + " provider=" + loggedInInfo.getLoggedInProviderNo(), e);
                 errorMessage = "Refile failed. Please contact support if the issue persists.";
             }
@@ -117,12 +101,12 @@ public class DocumentRefileController extends PageSupport {
 
         String redirect = new RedirectUrlBuilder(
                     request.getContextPath() + "/documentManager/ViewDocumentBrowser")
-                .param("demographicID", demographicID)
-                .param("function", function)
-                .param("doctype", doctype)
-                .param("functionid", functionid)
-                .param("categorykey", categorykey)
-                .param("viewstatus", viewstatus)
+                .param("demographicID", form.getDemographicID())
+                .param("function", form.getFunction())
+                .param("doctype", form.getDoctype())
+                .param("functionid", form.getFunctionid())
+                .param("categorykey", form.getCategorykey())
+                .param("viewstatus", form.getViewstatus())
                 .param("errorMessage", errorMessage)
                 .toString();
         response.sendRedirect(redirect);
@@ -137,21 +121,4 @@ public class DocumentRefileController extends PageSupport {
     private static boolean isPositiveInteger(String s) {
         return io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.positiveId(s);
     }
-
-    public String getRefileDocumentNo() { return refileDocumentNo; }
-    public void setRefileDocumentNo(String v) { this.refileDocumentNo = v; }
-    public String getQueueId() { return queueId; }
-    public void setQueueId(String v) { this.queueId = v; }
-    public String getDemographicID() { return demographicID; }
-    public void setDemographicID(String v) { this.demographicID = v; }
-    public String getFunction() { return function; }
-    public void setFunction(String v) { this.function = v; }
-    public String getDoctype() { return doctype; }
-    public void setDoctype(String v) { this.doctype = v; }
-    public String getFunctionid() { return functionid; }
-    public void setFunctionid(String v) { this.functionid = v; }
-    public String getCategorykey() { return categorykey; }
-    public void setCategorykey(String v) { this.categorykey = v; }
-    public String getViewstatus() { return viewstatus; }
-    public void setViewstatus(String v) { this.viewstatus = v; }
 }

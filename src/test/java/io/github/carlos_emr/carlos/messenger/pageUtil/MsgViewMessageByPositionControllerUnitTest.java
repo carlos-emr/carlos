@@ -98,9 +98,10 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
         when(query.getSingleResult()).thenReturn(1000000000L);
 
         var action = newController(MsgViewMessageByPositionController.class);
+        MsgViewMessageByPositionForm form = new MsgViewMessageByPositionForm();
 
-        assertThat(action.execute(request, response)).isEqualTo(redirectToMessage("1000000000"));
-        assertThat(action.getMessageID()).isEqualTo("1000000000");
+        assertThat(action.execute(request, response, form)).isEqualTo(redirectToMessage("1000000000"));
+        assertThat(form.getMessageID()).isEqualTo("1000000000");
         verify(query).setParameter("demographic_no", "42");
         verify(query).setFirstResult(1);
         verify(query).setMaxResults(1);
@@ -110,21 +111,22 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnQuiet404WithoutPreviousIdentifier_whenPositionHasNoMessage() throws Exception {
         when(query.getSingleResult()).thenReturn(100L).thenThrow(new NoResultException());
         var action = newController(MsgViewMessageByPositionController.class);
-        assertThat(action.execute(request, response)).isEqualTo(redirectToMessage("100"));
+        MsgViewMessageByPositionForm form = new MsgViewMessageByPositionForm();
+        assertThat(action.execute(request, response, form)).isEqualTo(redirectToMessage("100"));
 
         try (var logs = LogCapture.forLogger(MsgViewMessageByPositionController.class)) {
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
             assertThat(logs.messages()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(action.getMessageID()).isNull();
+        assertThat(form.getMessageID()).isNull();
     }
 
     @Test
     void shouldReturn500_whenDatabaseLookupFails() throws Exception {
         when(query.getSingleResult()).thenThrow(new jakarta.persistence.PersistenceException("FAKE database failure"));
 
-        assertThat(newController(MsgViewMessageByPositionController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MsgViewMessageByPositionController.class).execute(request, response, new MsgViewMessageByPositionForm())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
     }
 
@@ -132,7 +134,7 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     void shouldAvoidQueryingMessageIdentifiers_whenPatientAccessIsDenied() throws Exception {
         when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(false);
 
-        assertThat(newController(MsgViewMessageByPositionController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MsgViewMessageByPositionController.class).execute(request, response, new MsgViewMessageByPositionForm())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(forms, query);

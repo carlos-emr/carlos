@@ -30,6 +30,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsUploadDto;
@@ -112,19 +113,21 @@ class CdsWebContractUnitTest extends CarlosUnitTestBase {
             if ("submit".equals(operation)) {
                 new SubmitCdsImportController(
                                 new CdsWebService(access), submissions, securityInfoManager)
-                        .execute(request, response);
+                        .execute(request, response, new SubmitCdsImportForm(), PageRequests.noProblems(), PageRequests.messages());
             } else if (Set.of("resume", "cancel", "review").contains(operation)) {
                 var action =
                         new CdsImportControlController(
                                 new CdsWebService(access), imports, securityInfoManager);
-                action.setOperation(operation);
-                action.execute(request, response);
+                CdsImportControlForm form = new CdsImportControlForm();
+                form.setOperation(operation);
+                action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
             } else {
                 var action =
                         new CdsUploadController(
                                 new CdsWebService(access), uploads, securityInfoManager);
-                action.setOperation(operation);
-                action.execute(request, response);
+                CdsUploadForm actionForm = new CdsUploadForm();
+                actionForm.setOperation(operation);
+                action.execute(request, response, actionForm, PageRequests.noProblems(), PageRequests.messages());
             }
             assertThat(response.getStatus()).as(operation).isEqualTo(409);
             assertThat(response.getHeader(CdsWebService.API_VERSION_HEADER)).isEqualTo("2");

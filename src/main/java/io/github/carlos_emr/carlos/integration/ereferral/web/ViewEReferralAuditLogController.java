@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
@@ -46,6 +45,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -69,11 +69,6 @@ public class ViewEReferralAuditLogController extends PageSupport {
     private final ObjectProvider<SmartAuditLogDao> auditLogDao;
     private final transient ProviderDao providerDao;
 
-    @FormField
-    private String demographicNo;
-    @FormField
-    private String after;
-
     /**
      * @param securityInfoManager SecurityInfoManager checks the privilege
      * @param availability        SmartFeatureAvailability says whether this is an Ontario install
@@ -91,19 +86,9 @@ public class ViewEReferralAuditLogController extends PageSupport {
         this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
     }
 
-    /** @param demographicNo String the patient whose entries are wanted; blank for all */
-    public void setDemographicNo(String demographicNo) {
-        this.demographicNo = demographicNo;
-    }
-
-    /** @param after String id of the last entry of the page before */
-    public void setAfter(String after) {
-        this.after = after;
-    }
-
     @RequestMapping(path = "/admin/ereferral/viewAuditLog", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/integration/ereferral/auditLog.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ViewEReferralAuditLogForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "r", null)
@@ -120,10 +105,10 @@ public class ViewEReferralAuditLogController extends PageSupport {
             return NONE;
         }
 
-        String wanted = demographicNo == null ? "" : demographicNo.trim();
+        String wanted = form.getDemographicNo() == null ? "" : form.getDemographicNo().trim();
         Long patient = readNumber(wanted, Integer.MAX_VALUE);
-        Long last = readNumber(after, Long.MAX_VALUE);
-        if (after != null && last == null) {
+        Long last = readNumber(form.getAfter(), Long.MAX_VALUE);
+        if (form.getAfter() != null && last == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }

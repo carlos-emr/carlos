@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerComment;
@@ -51,6 +50,7 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.commons.lang3.time.DateUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -112,7 +112,8 @@ public class EditTicklerController extends PageSupport {
     @Outcome(name = "staleRefused", view = "/WEB-INF/jsp/tickler/ticklerEditStaleRefused.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EditTicklerForm form,
+            PageMessages messages) {
         // Both dispatch targets mutate; refuse GET/HEAD (and every other verb) before dispatch so
         // a link or image tag can never update a tickler or its suggested texts.
         if (!"POST".equals(request.getMethod())) {
@@ -121,7 +122,8 @@ public class EditTicklerController extends PageSupport {
             return NONE;
         }
         String method = request.getParameter("method");
-        if (suggestedTextRoute() && (method == null || "updateTextSuggest".equals(method))) return updateTextSuggest(request, response, messages);
+        if (suggestedTextRoute() && (method == null || "updateTextSuggest".equals(method))) return updateTextSuggest(request, response, form,
+                messages);
         if (!suggestedTextRoute() && (method == null || "editTickler".equals(method))) return editTickler(request, response, messages);
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         return NONE;
@@ -356,7 +358,8 @@ public class EditTicklerController extends PageSupport {
 
     }
 
-    public String updateTextSuggest(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String updateTextSuggest(HttpServletRequest request, HttpServletResponse response, EditTicklerForm form,
+            PageMessages messages) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -370,13 +373,13 @@ public class EditTicklerController extends PageSupport {
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        if (activeText == null) {
+        if (form.getActiveText() == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             messages.addError("tickler.ticklerEdit.arg.error");
             return "failure";
         }
 
-        if (inactiveText == null) {
+        if (form.getInactiveText() == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             messages.addError("tickler.ticklerEdit.arg.error");
 
@@ -388,7 +391,7 @@ public class EditTicklerController extends PageSupport {
         boolean prefixedTextValues = "prefixed".equals(request.getParameter("suggestionValueFormat"));
 
 
-        for (String activeTextStr : activeText) {
+        for (String activeTextStr : form.getActiveText()) {
             boolean newText = prefixedTextValues && activeTextStr != null && activeTextStr.startsWith("text:");
             String text = newText ? activeTextStr.substring(5) : activeTextStr;
             // Accept legacy empty-list markers while preserving prefixed literal "0" text.
@@ -422,7 +425,7 @@ public class EditTicklerController extends PageSupport {
         }
 
 
-        for (String inactiveTextStr : inactiveText) {
+        for (String inactiveTextStr : form.getInactiveText()) {
             boolean newText = prefixedTextValues && inactiveTextStr != null && inactiveTextStr.startsWith("text:");
             String text = newText ? inactiveTextStr.substring(5) : inactiveTextStr;
             // Accept legacy empty-list markers while preserving prefixed literal "0" text.
@@ -469,26 +472,5 @@ public class EditTicklerController extends PageSupport {
         response.setHeader("Allow", "POST");
         response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         return false;
-    }
-
-    @FormField
-    private String[] activeText;
-    @FormField
-    private String[] inactiveText;
-
-    public String[] getActiveText() {
-        return activeText;
-    }
-
-    public void setActiveText(String[] activeText) {
-        this.activeText = activeText;
-    }
-
-    public String[] getInactiveText() {
-        return inactiveText;
-    }
-
-    public void setInactiveText(String[] inactiveText) {
-        this.inactiveText = inactiveText;
     }
 }

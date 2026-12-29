@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import java.io.IOException;
 import java.util.ResourceBundle;
@@ -47,6 +46,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -64,7 +64,8 @@ public class EctConAddInstitutionController extends PageSupport {
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditInstitutions.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConAddInstitutionForm form,
+            Model model, PageMessages messages)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -78,23 +79,23 @@ public class EctConAddInstitutionController extends PageSupport {
             return NONE;
         }
 
-        int whichType = getWhichType();
+        int whichType = form.getWhichType();
         if (whichType != 1 && whichType != 2) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         boolean editing = whichType == 2;
         if (editing) request.setAttribute("upd", true);
-        Institution institution = editing ? institutionDao.find(Integer.valueOf(getId())) : new Institution();
+        Institution institution = editing ? institutionDao.find(Integer.valueOf(form.getId())) : new Institution();
         if (institution == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         // The lists show the name as the link to edit an entry, so one without a name cannot be opened again.
-        if (getName() == null || getName().isBlank()) {
+        if (form.getName() == null || form.getName().isBlank()) {
             messages.addErrorText(ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("encounter.oscarConsultationRequest.config.msgNameRequired"));
-            showForm(model);
+            showForm(form, model);
             return SUCCESS;
         }
         var phones = new PhoneColumnForm(request, "Institution",
@@ -106,193 +107,45 @@ public class EctConAddInstitutionController extends PageSupport {
         var checked = phones.check();
         if (checked.refused()) return phones.refuse(checked, response);
         phones.save(checked, () -> {
-            populateFields(institution);
+            populateFields(form, institution);
             if (editing) institutionDao.merge(institution);
             else institutionDao.persist(institution);
         }, institution::getId);
 
-        this.resetForm();
+        form.resetForm();
         // An emptied form that still names this entry would store its empty boxes on the next Update.
         if (editing) return "edited";
 
         String added = "" + institution.getName();
         request.setAttribute("Added", added);
-        showForm(model);
+        showForm(form, model);
         return SUCCESS;
     }
 
     /** What the form of the page shows. */
-    private void showForm(Model model) {
-        model.addAttribute("name", getName());
-        model.addAttribute("address", getAddress());
-        model.addAttribute("city", getCity());
-        model.addAttribute("province", getProvince());
-        model.addAttribute("postal", getPostal());
-        model.addAttribute("phone", getPhone());
-        model.addAttribute("fax", getFax());
-        model.addAttribute("website", getWebsite());
-        model.addAttribute("email", getEmail());
-        model.addAttribute("annotation", getAnnotation());
-        model.addAttribute("id", getId());
+    private void showForm(EctConAddInstitutionForm form, Model model) {
+        model.addAttribute("name", form.getName());
+        model.addAttribute("address", form.getAddress());
+        model.addAttribute("city", form.getCity());
+        model.addAttribute("province", form.getProvince());
+        model.addAttribute("postal", form.getPostal());
+        model.addAttribute("phone", form.getPhone());
+        model.addAttribute("fax", form.getFax());
+        model.addAttribute("website", form.getWebsite());
+        model.addAttribute("email", form.getEmail());
+        model.addAttribute("annotation", form.getAnnotation());
+        model.addAttribute("id", form.getId());
     }
 
-    private void populateFields(Institution institution) {
-        institution.setName(this.getName());
-        institution.setAddress(this.getAddress());
-        institution.setCity(this.getCity());
-        institution.setProvince(this.getProvince());
-        institution.setPostal(this.getPostal());
-        institution.setCountry(this.getCountry());
-        institution.setWebsite(this.getWebsite());
-        institution.setEmail(this.getEmail());
-        institution.setAnnotation(this.getAnnotation());
-    }
-
-    @FormField
-    private String id;
-
-    @FormField
-    private String name;
-    @FormField
-    private String address;
-    @FormField
-    private String city;
-    @FormField
-    private String province;
-    @FormField
-    private String country;
-    @FormField
-    private String postal;
-    @FormField
-    private String phone;
-    @FormField
-    private String fax;
-    @FormField
-    private String website;
-    @FormField
-    private String email;
-    @FormField
-    int whichType;
-    @FormField
-    private String annotation;
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getAddress() {
-        return address;
-    }
-
-    public void setAddress(String address) {
-        this.address = address;
-    }
-
-    public String getCity() {
-        return city;
-    }
-
-    public void setCity(String city) {
-        this.city = city;
-    }
-
-    public String getProvince() {
-        return province;
-    }
-
-    public void setProvince(String province) {
-        this.province = province;
-    }
-
-    public String getCountry() {
-        return country;
-    }
-
-    public void setCountry(String country) {
-        this.country = country;
-    }
-
-    public String getPostal() {
-        return postal;
-    }
-
-    public void setPostal(String postal) {
-        this.postal = postal;
-    }
-
-    public String getPhone() {
-        return phone;
-    }
-
-    public void setPhone(String phone) {
-        this.phone = phone;
-    }
-
-    public String getFax() {
-        return fax;
-    }
-
-    public void setFax(String fax) {
-        this.fax = fax;
-    }
-
-    public String getWebsite() {
-        return website;
-    }
-
-    public void setWebsite(String website) {
-        this.website = website;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-    public int getWhichType() {
-        return whichType;
-    }
-
-    public void setWhichType(int whichType) {
-        this.whichType = whichType;
-    }
-
-    public String getId() {
-        return id;
-    }
-
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public String getAnnotation() {
-        return annotation;
-    }
-
-    public void setAnnotation(String annotation) {
-        this.annotation = annotation;
-    }
-
-    public void resetForm() {
-        name = null;
-
-        address = null;
-        phone = null;
-        fax = null;
-        website = null;
-        email = null;
-        city = null;
-        province = null;
-        country = null;
-        postal = null;
-
-        whichType = 0;
+    private void populateFields(EctConAddInstitutionForm form, Institution institution) {
+        institution.setName(form.getName());
+        institution.setAddress(form.getAddress());
+        institution.setCity(form.getCity());
+        institution.setProvince(form.getProvince());
+        institution.setPostal(form.getPostal());
+        institution.setCountry(form.getCountry());
+        institution.setWebsite(form.getWebsite());
+        institution.setEmail(form.getEmail());
+        institution.setAnnotation(form.getAnnotation());
     }
 }

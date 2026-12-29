@@ -67,6 +67,8 @@ class SmartAdminActionsUnitTest {
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/admin/smart");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final LoggedInInfo administrator = new LoggedInInfo();
+    /** The form of the controller that was made last. */
+    private SaveSmartClientForm form;
 
     @BeforeEach
     void signIn() {
@@ -82,10 +84,11 @@ class SmartAdminActionsUnitTest {
     @ValueSource(booleans = {true, false})
     void shouldChangeOnlyTheNamedClientAndRedirectAfterPost(boolean enabled) throws Exception {
         var action = new SetSmartClientEnabledController(security, providerOf(service));
-        action.setClientId("FAKE-client");
-        action.setEnabled(enabled);
+        SetSmartClientEnabledForm actionForm = new SetSmartClientEnabledForm();
+        actionForm.setClientId("FAKE-client");
+        actionForm.setEnabled(enabled);
 
-        action.execute(request, response);
+        action.execute(request, response, actionForm);
 
         verify(service).setClientEnabled(administrator, "FAKE-client", enabled);
         assertThat(response.getStatus()).isEqualTo(303);
@@ -97,8 +100,9 @@ class SmartAdminActionsUnitTest {
         when(security.hasPrivilege(administrator, SmartPrivileges.SMART_ADMIN, "w", (String) null))
                 .thenReturn(false);
         var action = new SetSmartClientEnabledController(security, providerOf(service));
-        action.setClientId("FAKE-client");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        SetSmartClientEnabledForm actionForm = new SetSmartClientEnabledForm();
+        actionForm.setClientId("FAKE-client");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response, actionForm)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(service);
     }
 
@@ -139,9 +143,9 @@ class SmartAdminActionsUnitTest {
     void shouldShowFormAgain_whenEntryIsRefused(String field, String entry, String messageKey) throws Exception {
         SmartClientDao clients = mock(SmartClientDao.class);
         SaveSmartClientController action = saveAction(clients);
-        ReflectionTestUtils.setField(action, field, entry);
+        ReflectionTestUtils.setField(form, field, entry);
 
-        assertThat(action.execute(request, response)).isEqualTo("invalid");
+        assertThat(action.execute(request, response, form)).isEqualTo("invalid");
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("smartClientErrors")).isEqualTo(Map.of(field, messageKey));
@@ -154,10 +158,10 @@ class SmartAdminActionsUnitTest {
     @DisplayName("should ask for a key when the application signs its requests")
     void shouldAskForKeySet_whenApplicationSignsItsRequests() throws Exception {
         SaveSmartClientController action = saveAction(mock(SmartClientDao.class));
-        action.setAuthMethod("private_key_jwt");
-        action.setJwksUri(" ");
+        form.setAuthMethod("private_key_jwt");
+        form.setJwksUri(" ");
 
-        assertThat(action.execute(request, response)).isEqualTo("invalid");
+        assertThat(action.execute(request, response, form)).isEqualTo("invalid");
 
         assertThat(request.getAttribute("smartClientErrors"))
                 .isEqualTo(Map.of("jwksJson", "smart.admin.error.keySetMissing"));
@@ -167,9 +171,9 @@ class SmartAdminActionsUnitTest {
     @DisplayName("should keep the entries but never hand back a secret or key material")
     void shouldKeepEntries_withoutSecretAndKeySet() throws Exception {
         SaveSmartClientController action = saveAction(mock(SmartClientDao.class));
-        action.setJwksJson("{\"keys\":[{\"kty\":\"oct\",\"k\":\"FAKE-shared\"}]}");
+        form.setJwksJson("{\"keys\":[{\"kty\":\"oct\",\"k\":\"FAKE-shared\"}]}");
 
-        assertThat(action.execute(request, response)).isEqualTo("invalid");
+        assertThat(action.execute(request, response, form)).isEqualTo("invalid");
 
         assertThat(request.getAttribute("smartClientErrors"))
                 .isEqualTo(Map.of("jwksJson", "smart.admin.error.privateKey"));
@@ -189,13 +193,14 @@ class SmartAdminActionsUnitTest {
                 configuration(), clients, mock(SmartSigningKeyDao.class),
                 new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES")),
                 null, security, null, null)));
-        action.setClientId("FAKE-client");
-        action.setDisplayName("FAKE App");
-        action.setAuthMethod("client_secret_basic");
-        action.setClientSecret("FAKE-secret-0123456789");
-        action.setJwksUri("https://partner.example.test/jwks");
-        action.setRedirectUris("https://partner.example.test/callback");
-        action.setAllowedScopes("launch openid");
+        form = new SaveSmartClientForm();
+        form.setClientId("FAKE-client");
+        form.setDisplayName("FAKE App");
+        form.setAuthMethod("client_secret_basic");
+        form.setClientSecret("FAKE-secret-0123456789");
+        form.setJwksUri("https://partner.example.test/jwks");
+        form.setRedirectUris("https://partner.example.test/callback");
+        form.setAllowedScopes("launch openid");
         return action;
     }
 
@@ -203,8 +208,9 @@ class SmartAdminActionsUnitTest {
     @DisplayName("should create an RS256 key when the request names no signature type")
     void shouldCreateRs256Key_whenNoTypeIsNamed() throws Exception {
         RotateSmartSigningKeyController rotate = new RotateSmartSigningKeyController(security, providerOf(service));
-        rotate.setActionMode("rotate");
-        rotate.execute(request, response);
+        RotateSmartSigningKeyForm rotateForm = new RotateSmartSigningKeyForm();
+        rotateForm.setActionMode("rotate");
+        rotate.execute(request, response, rotateForm);
 
         verify(service).rotateSigningKey(any(), eq("RS256"));
         assertThat(response.getStatus()).isEqualTo(303);
@@ -214,10 +220,11 @@ class SmartAdminActionsUnitTest {
     @DisplayName("should refuse a signature type CARLOS cannot make instead of failing")
     void shouldRefuseRequest_whenTypeIsUnknown() throws Exception {
         RotateSmartSigningKeyController action = new RotateSmartSigningKeyController(security, providerOf(service));
-        action.setActionMode("rotate");
-        action.setAlgorithm("HS256");
+        RotateSmartSigningKeyForm actionForm = new RotateSmartSigningKeyForm();
+        actionForm.setActionMode("rotate");
+        actionForm.setAlgorithm("HS256");
 
-        action.execute(request, response);
+        action.execute(request, response, actionForm);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(service);
@@ -234,8 +241,9 @@ class SmartAdminActionsUnitTest {
 
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
             var action = new RevokeSmartGrantsController(security, providerOf(revocations(grants, audit)));
-            action.setScope("oneId");
-            action.execute(request, response);
+            RevokeSmartGrantsForm actionForm = new RevokeSmartGrantsForm();
+            actionForm.setScope("oneId");
+            action.execute(request, response, actionForm);
             log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
                     "ONE ID", null, "revoked=" + revoked));
         }
@@ -253,11 +261,12 @@ class SmartAdminActionsUnitTest {
         when(grants.revokeByProviderNo(eq("999997"), any())).thenReturn(3);
         SmartAuditService audit = mock(SmartAuditService.class);
         RevokeSmartGrantsController action = new RevokeSmartGrantsController(security, providerOf(revocations(grants, audit)));
-        action.setScope("provider");
-        action.setTargetProviderNo(" 999997 ");
+        RevokeSmartGrantsForm actionForm = new RevokeSmartGrantsForm();
+        actionForm.setScope("provider");
+        actionForm.setTargetProviderNo(" 999997 ");
 
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            action.execute(request, response);
+            action.execute(request, response, actionForm);
             log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
                     "provider 999997", null, "revoked=3"));
         }
@@ -274,17 +283,18 @@ class SmartAdminActionsUnitTest {
         when(grants.revokeByClientId(eq(clientId), any())).thenReturn(2);
         SmartAuditService audit = mock(SmartAuditService.class);
         RevokeSmartGrantsController action = new RevokeSmartGrantsController(security, providerOf(revocations(grants, audit)));
-        action.setScope("client");
-        action.setTargetClientId(clientId);
+        RevokeSmartGrantsForm actionForm = new RevokeSmartGrantsForm();
+        actionForm.setScope("client");
+        actionForm.setTargetClientId(clientId);
         if (clientId.isEmpty()) {
-            action.execute(request, response);
+            action.execute(request, response, actionForm);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(grants, audit);
             return;
         }
 
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            action.execute(request, response);
+            action.execute(request, response, actionForm);
             log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
                     "client " + clientId, null, "revoked=2"));
         }
@@ -298,19 +308,21 @@ class SmartAdminActionsUnitTest {
     @Test
     @DisplayName("should tell the page what the other buttons did")
     void shouldReportOutcome_forEachButton() throws Exception {
-        saveAction(mock(SmartClientDao.class)).execute(request, response);
+        saveAction(mock(SmartClientDao.class)).execute(request, response, form);
         showPageAfterRedirect();
         assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.saved");
 
         RotateSmartSigningKeyController rotate = new RotateSmartSigningKeyController(security, providerOf(service));
-        rotate.setActionMode("rotate");
-        rotate.execute(request, response);
+        RotateSmartSigningKeyForm rotateForm = new RotateSmartSigningKeyForm();
+        rotateForm.setActionMode("rotate");
+        rotate.execute(request, response, rotateForm);
         showPageAfterRedirect();
         assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.rotated");
 
         WithdrawSmartSigningKeyController withdraw = new WithdrawSmartSigningKeyController(security, providerOf(service));
-        withdraw.setKid("FAKE-key");
-        withdraw.execute(request, response);
+        WithdrawSmartSigningKeyForm withdrawForm = new WithdrawSmartSigningKeyForm();
+        withdrawForm.setKid("FAKE-key");
+        withdraw.execute(request, response, withdrawForm);
         showPageAfterRedirect();
         assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.withdrawn");
     }

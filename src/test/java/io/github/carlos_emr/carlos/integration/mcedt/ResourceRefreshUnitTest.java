@@ -42,7 +42,7 @@ class ResourceRefreshUnitTest extends CarlosUnitTestBase {
             factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(delegate);
             var action = new ResourceController();
 
-            assertThat(action.execute(request, new MockHttpServletResponse(), new ExtendedModelMap(), PageRequests.messages())).isEqualTo("success");
+            assertThat(action.execute(request, new MockHttpServletResponse(), new ResourceFilterForm(), new ExtendedModelMap(), PageRequests.messages())).isEqualTo("success");
 
             verify(delegate, times("submit".equals(method) ? 1 : 0)).submit(List.of(resource));
             verify(delegate, times("delete".equals(method) ? 1 : 0)).delete(List.of(resource));

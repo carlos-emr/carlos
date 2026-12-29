@@ -232,7 +232,7 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
     void shouldIgnoreResourceTypeFilter_whenFetchingFilesForAutomaticDownload() throws Exception {
         mailboxes.get(FIRST_NUMBER).holds(10);
 
-        submit(Map.of(), action -> action.setResourceType("ER"));
+        submit(Map.of(), form -> form.setResourceType("ER"));
 
         org.mockito.Mockito.verify(mailboxes.get(FIRST_NUMBER).delegate)
                 .list(org.mockito.ArgumentMatchers.isNull(), eq(ResourceStatus.DOWNLOADABLE), eq(BigInteger.ONE));
@@ -269,10 +269,10 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
     }
 
     private Page submit(Map<String, String> parameters) throws Exception {
-        return submit(parameters, action -> { });
+        return submit(parameters, form -> { });
     }
 
-    private Page submit(Map<String, String> parameters, java.util.function.Consumer<DownloadController> configureAction)
+    private Page submit(Map<String, String> parameters, java.util.function.Consumer<DownloadForm> filledIn)
             throws Exception {
         var request = new MockHttpServletRequest("POST", "/mcedt/kaiautodl");
         request.setSession(session);
@@ -284,8 +284,9 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
                     .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);
             var action = new DownloadController();
             PageMessages messages = PageRequests.messages();
-            configureAction.accept(action);
-            action.execute(request, messages);
+            DownloadForm form = new DownloadForm();
+            filledIn.accept(form);
+            action.execute(request, form, messages);
             Object next = session.getAttribute("resourceID");
             return new Page(List.copyOf(messages.errors()), List.copyOf(messages.notes()),
                     next == null || BigInteger.ZERO.equals(next) ? null : next.toString());

@@ -109,6 +109,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     private RxSessionBean bean;
     private RxPrescriptionData.Prescription stagedCard;
     private RxWriteScriptController action;
+    private final RxScriptForm form = new RxScriptForm();
     @Mock
     private RxSubmissionReceiptService receipts;
 
@@ -519,12 +520,12 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("draftRevision_2", selected.getDraftRevision());
             request.setParameter("draftRevision_3", other.getDraftRevision());
             action.setAction("updateAndPrint");
-            action.setRxDate("2026-09-28");
-            action.setGCN_SEQNO("0");
-            action.setCustomName("Updated medication");
-            action.setSpecial("take one tablet daily");
-            action.setUnit("tab");
-            action.setDosage("1");
+            form.setRxDate("2026-09-28");
+            form.setGCN_SEQNO("0");
+            form.setCustomName("Updated medication");
+            form.setSpecial("take one tablet daily");
+            form.setUnit("tab");
+            form.setDosage("1");
             action = spy(action);
             doAnswer(invocation -> {
                 assertThat(concurrentBean.getStash()).containsExactly(first, selected, other);
@@ -532,7 +533,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
                 return "9001";
             }).when(action).persistStash(request, mockLoggedInInfo, concurrentBean);
 
-            assertThat(action.execute(request, response)).isEqualTo("viewScript");
+            assertThat(action.execute(request, response, form)).isEqualTo("viewScript");
             concurrentBean.awaitCompletion();
 
             assertThat(concurrentBean.getStash()).containsExactly(first, other);
@@ -622,7 +623,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", card.getDraftRevision());
         request.setParameter("calculationAck", "0");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("NOT saved");
         assertThat(card.getMethod()).isNotEqualTo("Changed");
@@ -650,7 +651,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         when(receipts.find("999998", DEMOGRAPHIC_NO, token)).thenReturn(receipt);
         when(receipts.storedContent(eq("999998"), eq(DEMOGRAPHIC_NO), eq(receipt), anyString())).thenReturn(exact);
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains(message);
         if ("SAVED".equals(outcome)) {
@@ -669,7 +670,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "updateAndPrint");
         if (withPatient) request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         else request.setParameter("draftRevision_1", java.util.UUID.randomUUID().toString());
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("could not confirm");
         if (withPatient) assertThat(response.getContentAsString()).contains("/rx/choosePatient?demographicNo=" + DEMOGRAPHIC_NO);
@@ -681,7 +682,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     void shouldRejectRetiredEditorSelector_whenMixedWithCardAction() throws Exception {
         request.setParameter("parameterValue", "updateDrug");
         request.setParameter("action", "updateQty", "updateAndPrint");
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("NOT saved");
         verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService);
@@ -692,7 +693,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     void shouldRejectRetiredEditorBeforeRecovery_whenMethodIsNotPost(String method) throws Exception {
         request.setMethod(method);
         request.setParameter("action", "update");
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService);
@@ -706,7 +707,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         action = spy(action);
         doReturn(null).when(action).updateDrug(any(), any());
 
-        assertThat(action.execute(request, response)).isNull();
+        assertThat(action.execute(request, response, form)).isNull();
         verify(action).updateDrug(any(), any());
     }
 
@@ -716,7 +717,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     void shouldKeepStagedItem_whenUpdateNamesNoPatient(String updateAction) throws Exception {
         action.setAction(updateAction);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -732,7 +733,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         action.setAction(updateAction);
         request.setParameter("demographicNo", "9999");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -746,7 +747,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         action.setAction("refresh");
         request.setParameter("demographicNo", "9999");
 
-        assertThat(action.execute(request, response)).isNull();
+        assertThat(action.execute(request, response, form)).isNull();
 
         assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
         verifyNoInteractions(stagedCard, mockRxManager, mockSignatureStampService);
@@ -762,15 +763,15 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", stagedCard.getDraftRevision());
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         action.setAction("update");
-        action.setGCN_SEQNO("0");
-        action.setCustomName("Custom drug");
-        action.setRxDate("2026-09-24");
-        action.setWrittenDate("2026-09-24");
-        action.setSpecial("take one tablet daily");
-        action.setUnit("tab");
-        action.setDosage("1");
+        form.setGCN_SEQNO("0");
+        form.setCustomName("Custom drug");
+        form.setRxDate("2026-09-24");
+        form.setWrittenDate("2026-09-24");
+        form.setSpecial("take one tablet daily");
+        form.setUnit("tab");
+        form.setDosage("1");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo("refresh");
         assertThat(stagedCard.getCustomName()).isEqualTo("Custom drug");
@@ -784,7 +785,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         bean.setStashIndex(-1);
         action.setAction("update");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -799,7 +800,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("drugName_abc", "MALFORMED");
         submitDraftRevision("abc");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         // Only a malformed key: nothing names a staged card, so it is an empty save (400).
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
@@ -812,7 +813,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     void shouldRefuseRefresh_whenNonUpdateActionNamesNoPatient() throws Exception {
         action.setAction("refresh");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isNull();
         assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
@@ -828,7 +829,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("parameterValue", "updateSaveAllDrugs");
         request.setParameter("drugName_111111", "CARD");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -845,10 +846,10 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
         action.setAction(updateAction);
-        action.setGCN_SEQNO("0");
-        action.setCustomName("Custom drug");
+        form.setGCN_SEQNO("0");
+        form.setCustomName("Custom drug");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -875,7 +876,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("isLongTerm", "true");
         request.setParameter("randomId", "111111");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -908,7 +909,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         action.setAction("edit");
 
-        assertThat(action.execute(request, response)).isEqualTo("refresh");
+        assertThat(action.execute(request, response, form)).isEqualTo("refresh");
         verifyNoInteractions(stagedCard);
     }
 
@@ -920,7 +921,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         RxPrescriptionData.Prescription second = mock(RxPrescriptionData.Prescription.class);
         bean.getStashList().add(second);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -942,7 +943,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         submitDraftRevision("999999");
         when(stagedCard.getRandomId()).thenReturn(111111L);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -964,7 +965,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("reRxDrugId", "77");
         bean.addReRxDrugIdList("77");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -985,7 +986,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("reRxDrugId", "77");
         bean.addReRxDrugIdList("77");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -1001,7 +1002,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("ltDrugId", "77");
         request.setParameter("isLongTerm", "true");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, form);
 
         assertThat(result).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -1032,16 +1033,16 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "1");
         request.setParameter("draftRevision", card.getDraftRevision());
         action.setAction("update");
-        action.setRxDate("2026-09-28");
-        action.setWrittenDate("2026-09-28");
-        action.setBrandName("");
-        action.setCustomName("");
-        action.setGCN_SEQNO("123");
-        action.setSpecial("Take as directed");
-        action.setQuantity("30");
+        form.setRxDate("2026-09-28");
+        form.setWrittenDate("2026-09-28");
+        form.setBrandName("");
+        form.setCustomName("");
+        form.setGCN_SEQNO("123");
+        form.setSpecial("Take as directed");
+        form.setQuantity("30");
         try (var lookup = org.mockito.Mockito.mockConstruction(io.github.carlos_emr.carlos.prescript.data.RxDrugData.class,
                 (drugData, construction) -> when(drugData.getDrugForm("123")).thenReturn("TABLET,CAPSULE"))) {
-            assertThat(action.execute(request, response)).isEqualTo("refresh");
+            assertThat(action.execute(request, response, form)).isEqualTo("refresh");
             assertThat(lookup.constructed()).hasSize(1);
         }
         assertThat(card.getDrugForm()).isEqualTo(expectedForm);
@@ -1066,12 +1067,12 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "1");
         request.setParameter("draftRevision", card.getDraftRevision());
         action.setAction("update");
-        action.setRxDate("2026-09-28");
-        action.setWrittenDate("2026-09-28");
-        action.setTakeMin(minimum);
-        action.setTakeMax(maximum);
+        form.setRxDate("2026-09-28");
+        form.setWrittenDate("2026-09-28");
+        form.setTakeMin(minimum);
+        form.setTakeMax(maximum);
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).get("error").asText())
                 .isEqualTo(expectedError);
@@ -1332,21 +1333,21 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         submitDraftRevision("1");
         submitDraftRevision("2");
         action.setAction("updateAndPrint");
-        action.setRxDate("2026-09-28");
-        action.setGCN_SEQNO("0");
-        action.setCustomName("updated first");
-        action.setSpecial("take one tablet daily");
-        action.setUnit("tab");
-        action.setDosage("1");
+        form.setRxDate("2026-09-28");
+        form.setGCN_SEQNO("0");
+        form.setCustomName("updated first");
+        form.setSpecial("take one tablet daily");
+        form.setUnit("tab");
+        form.setDosage("1");
         doReturn(true).when(first).Save("9001");
         doReturn(true).when(other).Save("9001");
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
-            assertThat(action.execute(request, response)).isEqualTo("viewScript");
+            assertThat(action.execute(request, response, form)).isEqualTo("viewScript");
             assertThat(first.getCustomName()).isEqualTo("updated first");
             assertThat(other.getBrandName()).isEqualTo("other");
             response.reset();
-            assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(data.constructed()).hasSize(1);
             verify(first).Save("9001");
@@ -1431,10 +1432,10 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", first.getDraftRevision());
         submitDraftRevision("1");
         action.setAction("updateAndPrint");
-        action.setCustomName("changed");
+        form.setCustomName("changed");
         action = spy(action);
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(first.getBrandName()).isEqualTo("first");
         assertThat(bean.getStash()).containsExactly(first, unseen);
@@ -1481,11 +1482,11 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", card.getDraftRevision());
         submitDraftRevision("1");
         action.setAction("updateAndPrint");
-        action.setRxDate(date);
-        action.setCustomName("must not replace draft");
+        form.setRxDate(date);
+        form.setCustomName("must not replace draft");
         action = spy(action);
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class)) {
-            assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+            assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).contains("INVALID_RX_DRAFT");
             assertThat(card.getBrandName()).isEqualTo("original");
@@ -1507,15 +1508,15 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "1");
         request.setParameter("draftRevision", stagedCard.getDraftRevision());
         action.setAction("update");
-        action.setRxDate(rxDate);
-        action.setWrittenDate(writtenDate);
-        action.setGCN_SEQNO("0");
-        action.setCustomName("Custom drug");
-        action.setSpecial("take one tablet daily");
-        action.setUnit("tab");
-        action.setDosage("1");
+        form.setRxDate(rxDate);
+        form.setWrittenDate(writtenDate);
+        form.setGCN_SEQNO("0");
+        form.setCustomName("Custom drug");
+        form.setSpecial("take one tablet daily");
+        form.setUnit("tab");
+        form.setDosage("1");
 
-        assertThat(action.execute(request, response)).isEqualTo("refresh");
+        assertThat(action.execute(request, response, form)).isEqualTo("refresh");
         assertThat(stagedCard.getRxDate()).isEqualTo(io.github.carlos_emr.carlos.prescript.util.RxUtil.StringToDate(rxDate, "yyyy-MM-dd"));
         assertThat(stagedCard.getWrittenDate()).isEqualTo(writtenDate == null ? null
                 : io.github.carlos_emr.carlos.prescript.util.RxUtil.StringToDate(writtenDate, "yyyy-MM-dd"));
@@ -1530,10 +1531,10 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "1");
         request.setParameter("draftRevision", "current-revision");
         action.setAction("update");
-        action.setRxDate("2026-09-28");
-        action.setWrittenDate("2025-02-29");
+        form.setRxDate("2026-09-28");
+        form.setWrittenDate("2025-02-29");
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(stagedCard, never()).setRxDate(any());
         verify(stagedCard, never()).setWrittenDate(any());
@@ -1554,13 +1555,13 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", card.getDraftRevision());
         submitDraftRevision("1");
         action.setAction("updateAndPrint");
-        action.setRxDate("2026-09-28");
-        action.setDuration(duration);
-        action.setDurationUnit(unit);
-        action.setRepeat(repeats);
+        form.setRxDate("2026-09-28");
+        form.setDuration(duration);
+        form.setDurationUnit(unit);
+        form.setRepeat(repeats);
         action = spy(action);
 
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getErrorMessage()).contains("whole number");
         assertThat(card.getDuration()).isEqualTo("14");
@@ -1626,17 +1627,17 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", card.getDraftRevision());
         submitDraftRevision("1");
         action.setAction("updateAndPrint");
-        action.setGCN_SEQNO("0");
-        action.setCustomName("Custom drug");
-        action.setRxDate("2026-09-28");
-        action.setWrittenDate("2026-09-28");
-        action.setDuration(course);
-        action.setDurationUnit(courseUnit);
-        action.setQuantity("30");
-        action.setUnitName(dispenseUnit);
-        action.setSpecial("take one tablet daily");
-        action.setUnit("tab");
-        action.setDosage("1");
+        form.setGCN_SEQNO("0");
+        form.setCustomName("Custom drug");
+        form.setRxDate("2026-09-28");
+        form.setWrittenDate("2026-09-28");
+        form.setDuration(course);
+        form.setDurationUnit(courseUnit);
+        form.setQuantity("30");
+        form.setUnitName(dispenseUnit);
+        form.setSpecial("take one tablet daily");
+        form.setUnit("tab");
+        form.setDosage("1");
         var drugDao = mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
         doAnswer(invocation -> {
@@ -1652,7 +1653,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         }).when(drugDao).persist(any());
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
-            assertThat(action.execute(request, response)).isEqualTo("viewScript");
+            assertThat(action.execute(request, response, form)).isEqualTo("viewScript");
             verify(drugDao).persist(any());
             assertThat(card.getDrugId()).isEqualTo(77);
             assertThat(card.getScript_no()).isEqualTo("9001");
@@ -1673,15 +1674,15 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", card.getDraftRevision());
         submitDraftRevision("1");
         action.setAction("updateAndPrint");
-        action.setGCN_SEQNO("0");
-        action.setCustomName("Synthetic favorite");
-        action.setRxDate("2026-09-28");
-        action.setWrittenDate("2026-09-28");
-        action.setDuration(duration);
-        action.setDurationUnit(unit == null ? "" : unit);
-        action.setEndDate(end);
-        action.setQuantity("30");
-        action.setSpecial("Take daily");
+        form.setGCN_SEQNO("0");
+        form.setCustomName("Synthetic favorite");
+        form.setRxDate("2026-09-28");
+        form.setWrittenDate("2026-09-28");
+        form.setDuration(duration);
+        form.setDurationUnit(unit == null ? "" : unit);
+        form.setEndDate(end);
+        form.setQuantity("30");
+        form.setSpecial("Take daily");
         var drugDao = mock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class);
         registerMock(io.github.carlos_emr.carlos.commn.dao.DrugDao.class, drugDao);
         doAnswer(invocation -> {
@@ -1694,7 +1695,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         }).when(drugDao).persist(any());
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(mockLoggedInInfo, bean)).thenReturn("9001"))) {
-            assertThat(action.execute(request, response)).isEqualTo("viewScript");
+            assertThat(action.execute(request, response, form)).isEqualTo("viewScript");
             verify(drugDao).persist(any());
         }
     }
@@ -1716,20 +1717,20 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         submitDraftRevision("1");
         if (!selected) submitDraftRevision("2");
         action.setAction("updateAndPrint");
-        action.setRxDate("2026-09-28");
-        action.setDuration(selected ? "until reviewed" : "7");
-        action.setDurationUnit(selected ? "" : "D");
+        form.setRxDate("2026-09-28");
+        form.setDuration(selected ? "until reviewed" : "7");
+        form.setDurationUnit(selected ? "" : "D");
         if (supplyUnit != null) {
-            action.setRxDate("9999-12-01");
-            action.setDuration("");
-            action.setQuantity("30");
-            action.setUnitName(supplyUnit);
+            form.setRxDate("9999-12-01");
+            form.setDuration("");
+            form.setQuantity("30");
+            form.setUnitName(supplyUnit);
         }
-        action.setSpecial("Updated directions");
-        action.setEndDate(end);
+        form.setSpecial("Updated directions");
+        form.setEndDate(end);
         action = spy(action);
         String originalDirections = current.getSpecial();
-        assertThat(action.execute(request, response)).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getErrorMessage()).contains("end date");
         assertThat(current.getSpecial()).isEqualTo(originalDirections);

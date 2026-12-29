@@ -190,15 +190,16 @@ class MsgAttachmentRefusalIntegrationTest {
                     converter,
                     (req, info, patient, limit) -> { throw new AssertionError("A stale attachment reached chart printing"); },
                     (info, patient, preview) -> { throw new AssertionError("A stale attachment wrote a disclosure audit"); });
-            action.setDemographic_no(Integer.toString(PATIENT));
-            action.setAttachmentKey(key);
+            MsgAttachPDFForm form = new MsgAttachPDFForm();
+            form.setDemographic_no(Integer.toString(PATIENT));
+            form.setAttachmentKey(key);
             if (Boolean.parseBoolean(request.getParameter("isPreview"))) {
-                action.setIsPreview(true);
-                action.setPreviewItem("encounter");
+                form.setIsPreview(true);
+                form.setPreviewItem("encounter");
             } else {
-                action.setItem(new String[]{"encounter"});
+                form.setItem(new String[]{"encounter"});
             }
-            action.execute(request, response);
+            action.execute(request, response, form);
             ATTACHMENT_KEPT.set(EARLIER_ATTACHMENT.equals(MsgAttachmentStaging.peek(session, key).pdfAttachment()));
         }
     }

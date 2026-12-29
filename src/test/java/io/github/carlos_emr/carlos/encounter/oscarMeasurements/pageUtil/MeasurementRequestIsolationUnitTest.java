@@ -277,9 +277,10 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
     private String delete(MockHttpServletRequest request, MockHttpServletResponse response,
                           String type, String... ids) throws Exception {
         EctDeleteDataController action = newController(EctDeleteDataController.class);
-        action.setType(type);
-        action.setDeleteCheckbox(ids);
-        return action.execute(request, response);
+        EctDeleteDataForm form = new EctDeleteDataForm();
+        form.setType(type);
+        form.setDeleteCheckbox(ids);
+        return action.execute(request, response, form);
     }
 
     private void assertGlobalUnchanged() {

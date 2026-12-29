@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilder;
 import io.github.carlos_emr.carlos.integration.ebs.client.ng.EdtClientBuilderConfig;
 import io.github.carlos_emr.carlos.integration.mcedt.mailbox.UserController;
+import io.github.carlos_emr.carlos.integration.mcedt.mailbox.UserForm;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 import java.util.ArrayList;
@@ -68,8 +69,9 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             assertThat(DelegateFactory.getEDTDelegateInstance("default")).isSameAs(initial);
             assertThat(configs.getFirst().getUserNameTokenPassword()).isEqualTo("synthetic legacy");
             var action = newController(UserController.class);
-            action.setPassword("synthetic replacement");
-            action.changePassword(request);
+            UserForm form = new UserForm();
+            form.setPassword("synthetic replacement");
+            action.changePassword(request, form);
             verify(dao).replaceMcedtPassword(row.getValue());
             assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("true");
             assertThat(row.getValue()).startsWith(UserProperty.MCEDT_PASSWORD_PREFIX + "{ENC}").doesNotContain("synthetic replacement");
@@ -95,8 +97,9 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
              var factory = mockStatic(DelegateFactory.class)) {
             encryption.when(() -> EncryptionUtils.encrypt("example")).thenThrow(new IllegalStateException());
             var action = newController(UserController.class);
-            action.setPassword("example");
-            action.changePassword(request);
+            UserForm form = new UserForm();
+            form.setPassword("example");
+            action.changePassword(request, form);
             assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("false");
             verify(dao, never()).replaceMcedtPassword(any(String.class));
             factory.verifyNoInteractions();

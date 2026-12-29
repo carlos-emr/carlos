@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
@@ -45,6 +44,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -75,17 +75,17 @@ public final class RxSearchDrugController extends PageSupport {
     @RequestMapping(path = "/carlosrx/searchDrug", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ChooseDrug.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/500.jsp")
-    public String searchDrug(HttpServletRequest request, HttpServletResponse response)
+    public String searchDrug(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxSearchDrugForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     @RequestMapping(path = "/rx/searchDrug", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/ChooseDrug.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/500.jsp")
-    public String rxSearchDrug(HttpServletRequest request, HttpServletResponse response)
+    public String rxSearchDrug(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxSearchDrugForm form)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, form);
     }
 
     /**
@@ -94,7 +94,7 @@ public final class RxSearchDrugController extends PageSupport {
      *
      * @return the search result view
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, RxSearchDrugForm form)
             throws IOException, ServletException {
 
         boolean canReadRx = securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_rx", "r", null);
@@ -121,10 +121,10 @@ public final class RxSearchDrugController extends PageSupport {
 
 
         // Setup variables
-        String genericSearch = this.getGenericSearch();
+        String genericSearch = form.getGenericSearch();
         //String searchString = reqForm.getSearchString();
         //String searchRoute = reqForm.getSearchRoute();
-        if (searchRoute == null) searchRoute = "";
+        if (form.getSearchRoute() == null) form.setSearchRoute("");
 
         RxDrugData drugData = new RxDrugData();
 
@@ -133,10 +133,10 @@ public final class RxSearchDrugController extends PageSupport {
         try {
             if (genericSearch != null) {
                 drugSearch = drugData.listDrugFromElement(genericSearch);
-            } else if (!searchRoute.equals("")) {
-                drugSearch = drugData.listDrugByRoute(searchString, searchRoute);
-            } else if (searchString != null) {
-                drugSearch = drugData.listDrug(searchString);
+            } else if (!form.getSearchRoute().equals("")) {
+                drugSearch = drugData.listDrugByRoute(form.getSearchString(), form.getSearchRoute());
+            } else if (form.getSearchString() != null) {
+                drugSearch = drugData.listDrug(form.getSearchString());
             } else {
                 // Back to Search supplies only the patient. DrugRef treats a null term as
                 // a request for every product. Keep explicit searches, including route-only ones.
@@ -349,14 +349,6 @@ public final class RxSearchDrugController extends PageSupport {
 
 
     private String demographicNo = null;
-    @FormField
-    private String searchString = null;
-    @FormField
-    private String searchRoute = null;
-    private String genericString = null;
-    @FormField
-    private String otcExcluded = null;
-    private String ahfsString = null;
 
 
     public String getAction() {
@@ -368,26 +360,6 @@ public final class RxSearchDrugController extends PageSupport {
         MiscUtils.getLogger().debug("Can i be deleted SETTER getAction RxSearchDrug2Form");
     }
 
-    public String getAhfsSearch() {
-        return ahfsString;
-    }
-
-    public void setAhfsSearch(@FormField String str) {
-        ahfsString = str;
-    }
-
-    public String getOtcExcluded() {
-        if (otcExcluded == null) {
-            otcExcluded = "0";
-        }
-        return otcExcluded;
-    }
-
-    public void setOtcExcluded(String str) {
-        otcExcluded = str;
-    }
-
-
     public String getDemographicNo() {
         return (this.demographicNo);
     }
@@ -398,29 +370,5 @@ public final class RxSearchDrugController extends PageSupport {
      */
     public void setDemographicNo(String demographicNo) {
         this.demographicNo = demographicNo;
-    }
-
-    public String getSearchString() {
-        return (this.searchString);
-    }
-
-    public void setSearchString(String searchString) {
-        this.searchString = searchString;
-    }
-
-    public String getSearchRoute() {
-        return (this.searchRoute);
-    }
-
-    public void setSearchRoute(String searchRoute) {
-        this.searchRoute = searchRoute;
-    }
-
-    public String getGenericSearch() {
-        return genericString;
-    }
-
-    public void setGenericSearch(@FormField String str) {
-        genericString = str;
     }
 }

@@ -30,41 +30,41 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
-public final class EctConAddSpecialistForm {
-    String fName;
-    String lName;
-    String proLetters;
-    String address;
-    String phone;
-    String fax;
-    String website;
-    String email;
-    String specType;
-    String transType;
-    String specId;
-    int whichType;
-    String annotation;
-    String institution;
-    String department;
-    String privatePhoneNumber;
-    String cellPhoneNumber;
-    String pagerNumber;
-    String salutation;
-    Boolean hideFromView;
-    Integer eformId;
+/**
+ * The fields of a request to {@link EctConAddSpecialistController}.
+ *
+ * @since 2026-12-29
+ */
+public class EctConAddSpecialistForm {
 
+    private String fName;
+    private String lName;
+    private String proLetters;
+    private String address;
+    private String phone;
+    private String fax;
+    private String website;
+    private String email;
+    private String specType;
+    private String transType;
+    private String specId;
+    private Integer whichType = 0;
+    private String annotation;
+    private String institution;
+    private String department;
+    private String privatePhoneNumber;
+    private String cellPhoneNumber;
+    private String pagerNumber;
+    private String salutation;
+    private Boolean hideFromView;
+    private Integer eformId;
     private String referralNo;
 
-    public EctConAddSpecialistForm() {
-        whichType = 0;
-    }
-
-    public int getwhichType() {
+    public Integer getwhichType() {
         return whichType;
     }
 
     public String getTransType() {
-        if (transType == null) transType = new String();
         return transType;
     }
 
@@ -162,12 +162,37 @@ public final class EctConAddSpecialistForm {
         specId = str;
     }
 
+    public void reset() {
+        resetForm();
+    }
+
+    public void resetForm() {
+        fName = null;
+        lName = null;
+        proLetters = null;
+        address = null;
+        phone = null;
+        fax = null;
+        website = null;
+        email = null;
+        specType = null;
+        transType = null;
+        specId = null;
+        annotation = null;
+        referralNo = null;
+        privatePhoneNumber = null;
+        cellPhoneNumber = null;
+        pagerNumber = null;
+        salutation = null;
+        whichType = 0;
+    }
+
     /**
      * Returns the whichType.
      *
      * @return int
      */
-    public int getWhichType() {
+    public Integer getWhichType() {
         return whichType;
     }
 
@@ -176,8 +201,10 @@ public final class EctConAddSpecialistForm {
      *
      * @param whichType The whichType to set
      */
-    public void setWhichType(int whichType) {
-        this.whichType = whichType;
+    public void setWhichType(Integer whichType) {
+        if (whichType != null) {
+            this.whichType = whichType;
+        }
     }
 
     public String getAnnotation() {
@@ -259,6 +286,4 @@ public final class EctConAddSpecialistForm {
     public void setEformId(Integer eformId) {
         this.eformId = eformId;
     }
-
-
 }

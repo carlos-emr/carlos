@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
 import io.github.carlos_emr.carlos.programs.web.ProgramAdminController;
 import io.github.carlos_emr.carlos.programs.web.ProgramReferralController;
 import io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController;
+import io.github.carlos_emr.carlos.programs.web.ProgramWaitlistForm;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.PersistenceException;
@@ -1226,8 +1227,9 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 attachLoggedInInfo(wlReq, loggedInInfo);
                 MockHttpServletResponse wlResp = new MockHttpServletResponse();
                 ProgramWaitlistController action = newController(ProgramWaitlistController.class);
-                action.setMethod(method);
-                assertThat(action.execute(wlReq, wlResp, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+                ProgramWaitlistForm form = new ProgramWaitlistForm();
+                form.setMethod(method);
+                assertThat(action.execute(wlReq, wlResp, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
                 assertThat(wlResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             }
         }

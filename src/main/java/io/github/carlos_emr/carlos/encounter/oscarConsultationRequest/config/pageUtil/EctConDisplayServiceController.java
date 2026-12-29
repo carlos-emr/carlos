@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialists;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialistsPK;
@@ -47,6 +46,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -62,7 +62,7 @@ public class EctConDisplayServiceController extends PageSupport {
 
     @RequestMapping(path = "/encounter/UpdateServiceSpecialists", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConDisplayServiceForm form)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -76,8 +76,8 @@ public class EctConDisplayServiceController extends PageSupport {
             return NONE;
         }
 
-        String serviceId = this.getServiceId();
-        String specialists[] = this.getSpecialists();
+        String serviceId = form.getServiceId();
+        String specialists[] = form.getSpecialists();
         MiscUtils.getLogger().debug("service id ".concat(String.valueOf(String.valueOf(serviceId))));
         MiscUtils.getLogger().debug("num specs".concat(String.valueOf(specialists.length)));
 
@@ -92,29 +92,4 @@ public class EctConDisplayServiceController extends PageSupport {
 
         return SUCCESS;
     }
-
-    public String getServiceId() {
-        if (serviceId == null)
-            serviceId = new String();
-        return serviceId;
-    }
-
-    public void setServiceId(String str) {
-        serviceId = str;
-    }
-
-    public String[] getSpecialists() {
-        if (specialists == null)
-            specialists = new String[0];
-        return specialists;
-    }
-
-    public void setSpecialists(String str[]) {
-        specialists = str;
-    }
-
-    @FormField
-    String serviceId;
-    @FormField
-    String specialists[];
 }

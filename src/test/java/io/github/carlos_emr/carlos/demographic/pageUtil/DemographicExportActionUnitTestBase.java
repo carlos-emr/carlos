@@ -98,6 +98,7 @@ abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
 
     /** Action under test, rebuilt for each test method. */
     protected DemographicExportController action;
+    final DemographicExportForm form = new DemographicExportForm();
 
     @BeforeEach
     void setUpExportAction() {

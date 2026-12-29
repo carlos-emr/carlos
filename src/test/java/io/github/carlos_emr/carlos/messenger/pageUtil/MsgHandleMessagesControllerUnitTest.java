@@ -231,7 +231,8 @@ class MsgHandleMessagesControllerUnitTest extends CarlosUnitTestBase {
     private String execute() throws Exception {
         // Constructed after the static mocks: the action reads its managers in field initializers.
         MsgHandleMessagesController action = newController(MsgHandleMessagesController.class);
-        action.setMessageNo(String.valueOf(MESSAGE_ID));
-        return action.execute(request, response);
+        MsgHandleMessagesForm form = new MsgHandleMessagesForm();
+        form.setMessageNo(String.valueOf(MESSAGE_ID));
+        return action.execute(request, response, form);
     }
 }

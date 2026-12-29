@@ -75,6 +75,8 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private SecurityInfoManager security;
     private MockedConstruction<BillingAssociationPersistence> persistence;
+    /** The form of the controller that was made last. */
+    private EditServiceCodeAssocForm form;
 
     @BeforeEach
     void setUp() {
@@ -100,8 +102,9 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
 
     private EditServiceCodeAssocController open(String svcCode) {
         EditServiceCodeAssocController action = newController(EditServiceCodeAssocController.class);
-        action.setSvcCode(svcCode);
-        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
+        form = new EditServiceCodeAssocForm();
+        form.setSvcCode(svcCode);
+        assertThat(action.execute(request, form)).isEqualTo(PageSupport.SUCCESS);
         return action;
     }
 
@@ -117,7 +120,7 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
         EditServiceCodeAssocController action = open(svcCode);
 
         assertThat(request.getAttribute("mode")).isEqualTo("");
-        assertThat(action.getMode()).isEqualTo("");
+        assertThat(form.getMode()).isEqualTo("");
         assertThat(shown().getServiceCode()).isNull();
         assertThat(shown().getDxCodes()).isEmpty();
         assertThat(persistence.constructed()).isEmpty();
@@ -156,9 +159,10 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_withoutBillingWrite() {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), nullable(String.class))).thenReturn(false);
         EditServiceCodeAssocController action = newController(EditServiceCodeAssocController.class);
-        action.setSvcCode(CODE);
+        EditServiceCodeAssocForm actionForm = new EditServiceCodeAssocForm();
+        actionForm.setSvcCode(CODE);
 
-        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, actionForm)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         assertThat(persistence.constructed()).isEmpty();
     }

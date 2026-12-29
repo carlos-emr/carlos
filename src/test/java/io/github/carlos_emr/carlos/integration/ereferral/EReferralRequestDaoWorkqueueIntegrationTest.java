@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageL
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPatientDto;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueForm;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -107,6 +108,8 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     private final Set<Integer> lockedPatients = new HashSet<>();
     private final LoggedInInfo clinician = new LoggedInInfo();
     private MockHttpServletRequest request;
+    /** The form of the controller that was made last. */
+    private ViewEReferralWorkqueueForm form;
 
     @BeforeEach
     void signInClinician() {
@@ -140,7 +143,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             save("FAKE-done-" + i, 1, "completed", i);
         }
 
-        assertThat(idsOf(open(queue()))).containsExactly("FAKE-open");
+        assertThat(idsOf(open(queue(), new ViewEReferralWorkqueueForm()))).containsExactly("FAKE-open");
     }
 
     @Test
@@ -158,11 +161,11 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             save("FAKE-refused-" + i, 2 + i % 2, "active", 100 + i);
         }
 
-        MockHttpServletRequest first = open(queue());
+        MockHttpServletRequest first = open(queue(), new ViewEReferralWorkqueueForm());
         assertThat(idsOf(first)).containsExactlyElementsOf(readable.subList(0, 50));
         assertThat(first.getAttribute("ereferralNextAfter")).isNotNull();
 
-        MockHttpServletRequest second = open(after(first, false));
+        MockHttpServletRequest second = open(after(first, false), form);
         assertThat(idsOf(second)).containsExactlyElementsOf(readable.subList(50, 60));
         assertThat(second.getAttribute("ereferralNextAfter")).isNull();
     }
@@ -176,7 +179,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             save("FAKE-open-" + i, 1, "active", i);
         }
 
-        MockHttpServletRequest page = open(queue());
+        MockHttpServletRequest page = open(queue(), new ViewEReferralWorkqueueForm());
 
         assertThat(idsOf(page)).hasSize(50).doesNotContain("FAKE-refused");
         assertThat(page.getAttribute("ereferralNextAfter")).isNull();
@@ -188,12 +191,12 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         for (int i = 0; i < 60; i++) {
             save("FAKE-open-" + i, 1, "active", i);
         }
-        MockHttpServletRequest first = open(queue());
+        MockHttpServletRequest first = open(queue(), new ViewEReferralWorkqueueForm());
         for (int i = 50; i < 60; i++) {
             change("FAKE-open-" + i, i % 2 == 0 ? "completed" : "active", 200 + i);
         }
 
-        assertThat(idsOf(open(after(first, false)))).containsExactly(
+        assertThat(idsOf(open(after(first, false), form))).containsExactly(
                 "FAKE-open-9", "FAKE-open-8", "FAKE-open-7", "FAKE-open-6", "FAKE-open-5",
                 "FAKE-open-4", "FAKE-open-3", "FAKE-open-2", "FAKE-open-1", "FAKE-open-0");
     }
@@ -210,15 +213,16 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         save("FAKE-revoked", 1, EReferralRequest.STATUS_REVOKED, 101);
         save("FAKE-revoked-by-partner", 1, "revoked", 102);
         ViewEReferralWorkqueueController all = queue();
-        all.setIncludeClosed(true);
+        ViewEReferralWorkqueueForm allForm = new ViewEReferralWorkqueueForm();
+        allForm.setIncludeClosed(true);
 
-        MockHttpServletRequest first = open(all);
+        MockHttpServletRequest first = open(all, allForm);
         assertThat(idsOf(first)).hasSize(50).allMatch(id -> id.startsWith("FAKE-open-"));
 
-        MockHttpServletRequest second = open(after(first, true));
+        MockHttpServletRequest second = open(after(first, true), form);
         assertThat(idsOf(second)).containsExactly("FAKE-revoked-by-partner", "FAKE-revoked", "FAKE-completed",
                 "FAKE-cancelled-by-specialist", "FAKE-finished-by-specialist");
-        assertThat(idsOf(open(queue()))).hasSize(50).doesNotContainAnyElementsOf(idsOf(second));
+        assertThat(idsOf(open(queue(), new ViewEReferralWorkqueueForm()))).hasSize(50).doesNotContainAnyElementsOf(idsOf(second));
     }
 
     @Test
@@ -229,12 +233,13 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
             save("FAKE-other-" + i, 4, "active", i);
         }
         ViewEReferralWorkqueueController one = queue();
-        one.setDemographicNo("1");
+        ViewEReferralWorkqueueForm oneForm = new ViewEReferralWorkqueueForm();
+        oneForm.setDemographicNo("1");
 
-        MockHttpServletRequest first = open(one);
+        MockHttpServletRequest first = open(one, oneForm);
         ViewEReferralWorkqueueController next = after(first, false);
-        next.setDemographicNo("1");
-        MockHttpServletRequest second = open(next);
+        form.setDemographicNo("1");
+        MockHttpServletRequest second = open(next, form);
 
         assertThat(idsOf(first)).hasSize(50).allMatch(id -> id.startsWith("FAKE-one-"));
         assertThat(idsOf(second)).hasSize(5).allMatch(id -> id.startsWith("FAKE-one-"));
@@ -253,7 +258,7 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         Demographic imported = patient(4, "FAKE-ROE", "SAM", "", "", "", null);
         when(demographicDao.getDemographics(List.of(4, 1))).thenReturn(List.of(complete, imported));
 
-        MockHttpServletRequest page = open(queue());
+        MockHttpServletRequest page = open(queue(), new ViewEReferralWorkqueueForm());
 
         assertThat((Map<Integer, EReferralPatientDto>) page.getAttribute("ereferralPatients"))
                 .containsOnly(
@@ -269,11 +274,12 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     @DisplayName("should refuse a page position that no page handed out")
     void shouldRefusePage_forMalformedPosition(String position) throws Exception {
         ViewEReferralWorkqueueController action = queue();
-        action.setAfter(position);
+        ViewEReferralWorkqueueForm actionForm = new ViewEReferralWorkqueueForm();
+        actionForm.setAfter(position);
         MockHttpServletResponse response = new MockHttpServletResponse();
         bind();
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, actionForm)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -284,12 +290,13 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         save("FAKE-allowed", 1, "active", 0);
         save("FAKE-con-denied", 2, "active", 1);
 
-        assertThat(idsOf(open(queue()))).containsExactly("FAKE-allowed");
+        assertThat(idsOf(open(queue(), new ViewEReferralWorkqueueForm()))).containsExactly("FAKE-allowed");
 
         ViewEReferralWorkqueueController single = queue();
-        single.setDemographicNo("2");
+        ViewEReferralWorkqueueForm singleForm = new ViewEReferralWorkqueueForm();
+        singleForm.setDemographicNo("2");
         bind();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> single.execute(request, new MockHttpServletResponse()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> single.execute(request, new MockHttpServletResponse(), singleForm))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
     }
@@ -299,8 +306,9 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
         save("FAKE-ten-digits", 1234567890, "active", 0);
         save("FAKE-other", 1, "active", 1);
         var action = queue();
-        action.setDemographicNo("1234567890");
-        assertThat(idsOf(open(action))).containsExactly("FAKE-ten-digits");
+        ViewEReferralWorkqueueForm actionForm = new ViewEReferralWorkqueueForm();
+        actionForm.setDemographicNo("1234567890");
+        assertThat(idsOf(open(action, actionForm))).containsExactly("FAKE-ten-digits");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -309,11 +317,12 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     void shouldRefuseWorkqueue_whenDemographicNoIsInvalid(String badDemographicNo) throws Exception {
         save("FAKE-open", 1, "active", 0);
         ViewEReferralWorkqueueController action = queue();
-        action.setDemographicNo(badDemographicNo);
+        ViewEReferralWorkqueueForm actionForm = new ViewEReferralWorkqueueForm();
+        actionForm.setDemographicNo(badDemographicNo);
         MockHttpServletResponse response = new MockHttpServletResponse();
         bind();
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, actionForm)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
     }
 
@@ -324,14 +333,15 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
 
     private ViewEReferralWorkqueueController after(MockHttpServletRequest page, boolean includeClosed) {
         ViewEReferralWorkqueueController next = queue();
-        next.setIncludeClosed(includeClosed);
-        next.setAfter((String) page.getAttribute("ereferralNextAfter"));
+        form = new ViewEReferralWorkqueueForm();
+        form.setIncludeClosed(includeClosed);
+        form.setAfter((String) page.getAttribute("ereferralNextAfter"));
         return next;
     }
 
-    private MockHttpServletRequest open(ViewEReferralWorkqueueController action) throws Exception {
+    private MockHttpServletRequest open(ViewEReferralWorkqueueController action, ViewEReferralWorkqueueForm actionForm) throws Exception {
         MockHttpServletRequest request = bind();
-        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("success");
+        assertThat(action.execute(request, new MockHttpServletResponse(), actionForm)).isEqualTo("success");
         return request;
     }
 

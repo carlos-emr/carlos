@@ -43,7 +43,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -166,21 +165,8 @@ public class QuickBillingBCController extends PageSupport {
         return SUCCESS;
     }
     private ArrayList<BillingSessionBean> billingData;
-    @FormField
-    private String billingProvider;
-    @FormField
-    private String billingProviderNo;
-    @FormField
-    private String serviceDate;
-    @FormField
-    private String visitLocation;
     private List<BillingVisit> billingVisitTypes;
     private List<ProviderData> providerList;
-    private Boolean isHeaderSet;
-    @FormField
-    private String creator;
-    @FormField
-    private String halfBilling;
 
     public ArrayList<BillingSessionBean> getBillingData() {
         return billingData;
@@ -188,38 +174,6 @@ public class QuickBillingBCController extends PageSupport {
 
     public void setBillingData(ArrayList<BillingSessionBean> billingData) {
         this.billingData = billingData;
-    }
-
-    public String getBillingProvider() {
-        return billingProvider;
-    }
-
-    public void setBillingProvider(String billingProvider) {
-        this.billingProvider = billingProvider;
-    }
-
-    public String getBillingProviderNo() {
-        return billingProviderNo;
-    }
-
-    public void setBillingProviderNo(String billingProviderNo) {
-        this.billingProviderNo = billingProviderNo;
-    }
-
-    public String getServiceDate() {
-        return serviceDate;
-    }
-
-    public void setServiceDate(String serviceDate) {
-        this.serviceDate = serviceDate;
-    }
-
-    public String getVisitLocation() {
-        return visitLocation;
-    }
-
-    public void setVisitLocation(String visitLocation) {
-        this.visitLocation = visitLocation;
     }
 
     public List<BillingVisit> getBillingVisitTypes() {
@@ -236,29 +190,5 @@ public class QuickBillingBCController extends PageSupport {
 
     public void setProviderList(List<ProviderData> providerList) {
         this.providerList = providerList;
-    }
-
-    public Boolean getHeaderSet() {
-        return isHeaderSet;
-    }
-
-    public void setHeaderSet(@FormField Boolean headerSet) {
-        isHeaderSet = headerSet;
-    }
-
-    public String getCreator() {
-        return creator;
-    }
-
-    public void setCreator(String creator) {
-        this.creator = creator;
-    }
-
-    public String getHalfBilling() {
-        return halfBilling;
-    }
-
-    public void setHalfBilling(String halfBilling) {
-        this.halfBilling = halfBilling;
     }
 }

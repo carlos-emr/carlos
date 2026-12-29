@@ -160,11 +160,12 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     void shouldRejectOutOfRangeNumDays_inObecController(int days) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)).thenReturn(true);
         ObecController action = newController(ObecController.class);
+        ObecForm form = new ObecForm();
         PageMessages messages = PageRequests.messages();
-        action.setXml_vdate("2026-08-01");
-        action.setNumDays(days);
+        form.setXml_vdate("2026-08-01");
+        form.setNumDays(days);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response, form, PageRequests.noProblems(), messages)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(messages.errors()).isNotEmpty();
     }

@@ -131,7 +131,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
 
     private String ajaxEdit() throws Exception {
         request.setParameter("method", "ajaxEditFavorite");
-        return newController(RxUpdateFavoriteController.class).execute(request, response);
+        return newController(RxUpdateFavoriteController.class).execute(request, response, new RxUpdateFavoriteForm());
     }
 
     private void editParameters(String favoriteId, String repeat) {
@@ -185,12 +185,13 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         stored.setTakeMin(1);
         stored.setTakeMax(3);
         var action = newController(RxUpdateFavoriteController.class);
-        action.setFavoriteId(String.valueOf(FAVORITE_ID));
-        action.setFavoriteName("renamed");
-        action.setRepeat("0");
-        action.setTakeMin(minimum);
-        action.setTakeMax(maximum);
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+        form.setFavoriteId(String.valueOf(FAVORITE_ID));
+        form.setFavoriteName("renamed");
+        form.setRepeat("0");
+        form.setTakeMin(minimum);
+        form.setTakeMax(maximum);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
         verify(favoriteDao).merge(stored);
         assertThat(stored.getTakeMin()).isEqualTo(expectedMinimum);
         assertThat(stored.getTakeMax()).isEqualTo(expectedMaximum);
@@ -205,13 +206,14 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         stored.setTakeMin(oldMinimum);
         stored.setTakeMax(oldMaximum);
         var action = newController(RxUpdateFavoriteController.class);
-        action.setFavoriteId(String.valueOf(FAVORITE_ID));
-        action.setFavoriteName("Reviewed favourite");
-        action.setRepeat("0");
-        action.setTakeMin(submittedMinimum);
-        action.setTakeMax(submittedMaximum);
+        RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+        form.setFavoriteId(String.valueOf(FAVORITE_ID));
+        form.setFavoriteName("Reviewed favourite");
+        form.setRepeat("0");
+        form.setTakeMin(submittedMinimum);
+        form.setTakeMax(submittedMaximum);
 
-        assertThat(action.execute(request, response)).isEqualTo(accepted ? PageSupport.SUCCESS : PageSupport.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(accepted ? PageSupport.SUCCESS : PageSupport.NONE);
 
         if (accepted) {
             verify(favoriteDao).merge(stored);
@@ -230,11 +232,12 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         stored.setRepeat(2);
         stored.setName("Recorded favourite");
         var action = newController(RxUpdateFavoriteController.class);
-        action.setFavoriteId(String.valueOf(FAVORITE_ID));
-        action.setFavoriteName("New name");
-        action.setRepeat("");
+        RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+        form.setFavoriteId(String.valueOf(FAVORITE_ID));
+        form.setFavoriteName("New name");
+        form.setRepeat("");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(favoriteDao, never()).merge(any());
@@ -248,12 +251,13 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         stored.setTakeMin(1);
         stored.setTakeMax(3);
         var action = newController(RxUpdateFavoriteController.class);
-        action.setFavoriteId(String.valueOf(FAVORITE_ID));
-        action.setFavoriteName("renamed");
-        action.setRepeat("0");
-        action.setTakeMin("1");
-        action.setTakeMax(maximum);
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+        form.setFavoriteId(String.valueOf(FAVORITE_ID));
+        form.setFavoriteName("renamed");
+        form.setRepeat("0");
+        form.setTakeMin("1");
+        form.setTakeMax(maximum);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verify(favoriteDao, never()).merge(any());
         assertThat(stored.getTakeMin()).isEqualTo(1);
@@ -330,13 +334,14 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(204);
         } else {
             RxUpdateFavoriteController action = newController(RxUpdateFavoriteController.class);
-            action.setFavoriteId(String.valueOf(FAVORITE_ID));
-            action.setFavoriteName("renamed");
-            action.setRepeat("0");
-            action.setTakeMin("1");
-            action.setTakeMax("1");
-            action.setQuantity(submitted);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId(String.valueOf(FAVORITE_ID));
+            form.setFavoriteName("renamed");
+            form.setRepeat("0");
+            form.setTakeMin("1");
+            form.setTakeMax("1");
+            form.setQuantity(submitted);
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(stored.getQuantity()).isEqualTo(expectedQuantity);
         assertThat(stored.getUnitName()).isEqualTo(expectedUnit);
@@ -385,12 +390,13 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         stored.setQuantity("7");
         stored.setUnitName("bottle");
         var action = newController(RxUpdateFavoriteController.class);
-        action.setFavoriteId(String.valueOf(FAVORITE_ID));
-        action.setFavoriteName("renamed");
-        action.setRepeat("0");
-        action.setQuantity("7");
+        RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+        form.setFavoriteId(String.valueOf(FAVORITE_ID));
+        form.setFavoriteName("renamed");
+        form.setRepeat("0");
+        form.setQuantity("7");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
         verify(favoriteDao).merge(stored);
         assertThat(stored.getQuantity()).isEqualTo("7");
         assertThat(stored.getUnitName()).isEqualTo("bottle");
@@ -472,13 +478,14 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(204);
         } else {
             var action = newController(RxUpdateFavoriteController.class);
-            action.setFavoriteId(String.valueOf(FAVORITE_ID));
-            action.setFavoriteName("Edited");
-            action.setRepeat(java.util.Objects.toString(newRepeat, ""));
-            action.setQuantity("30 cap");
-            action.setCustomName("");
-            action.setSpecial(original);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId(String.valueOf(FAVORITE_ID));
+            form.setFavoriteName("Edited");
+            form.setRepeat(java.util.Objects.toString(newRepeat, ""));
+            form.setQuantity("30 cap");
+            form.setCustomName("");
+            form.setSpecial(original);
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(stored.getSpecial()).isEqualTo(directions);
         assertThat(stored.getRecordedRepeat()).isEqualTo(newRepeat);
@@ -505,12 +512,13 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             ajaxEdit();
         } else {
             var action = newController(RxUpdateFavoriteController.class);
-            action.setFavoriteId(String.valueOf(FAVORITE_ID));
-            action.setFavoriteName("Reviewed favourite");
-            action.setRepeat("2");
-            action.setQuantity("30");
-            action.setSpecial(conflictingDirections);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId(String.valueOf(FAVORITE_ID));
+            form.setFavoriteName("Reviewed favourite");
+            form.setRepeat("2");
+            form.setQuantity("30");
+            form.setSpecial(conflictingDirections);
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
         }
         verify(favoriteDao, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(409);
@@ -554,12 +562,13 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(204);
         } else {
             var edit = newController(RxUpdateFavoriteController.class);
-            edit.setFavoriteId(String.valueOf(FAVORITE_ID));
-            edit.setFavoriteName("Edited");
-            edit.setRepeat("3");
-            edit.setQuantity(quantity);
-            edit.setSpecial(old);
-            assertThat(edit.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId(String.valueOf(FAVORITE_ID));
+            form.setFavoriteName("Edited");
+            form.setRepeat("3");
+            form.setQuantity(quantity);
+            form.setSpecial(old);
+            assertThat(edit.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(stored.getRecordedRepeat()).isEqualTo(3);
         assertThat(stored.getSpecial()).contains("Take as directed").doesNotContain("Repeats:1");
@@ -581,11 +590,12 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             ajaxEdit();
         } else {
             var action = newController(RxUpdateFavoriteController.class);
-            action.setFavoriteId(String.valueOf(FAVORITE_ID));
-            action.setFavoriteName("Renamed");
-            action.setRepeat("");
-            action.setSpecial(directions);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
+            form.setFavoriteId(String.valueOf(FAVORITE_ID));
+            form.setFavoriteName("Renamed");
+            form.setRepeat("");
+            form.setSpecial(directions);
+            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo("dispensing");
@@ -711,8 +721,9 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
         RxDeleteFavoriteController delete = newController(RxDeleteFavoriteController.class);
-        delete.setFavoriteId(String.valueOf(FAVORITE_ID));
-        assertThat(delete.execute(request, response)).isEqualTo(PageSupport.NONE);
+        RxDeleteFavoriteForm form = new RxDeleteFavoriteForm();
+        form.setFavoriteId(String.valueOf(FAVORITE_ID));
+        assertThat(delete.execute(request, response, form)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
 
         verifyNoInteractions(favoriteDao);
@@ -722,15 +733,17 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
     @DisplayName("should delete only the caller's own favourite")
     void shouldDeleteOnlyOwnFavorite_whenDeleting() throws Exception {
         RxDeleteFavoriteController delete = newController(RxDeleteFavoriteController.class);
-        delete.setFavoriteId(String.valueOf(FAVORITE_ID));
-        assertThat(delete.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        RxDeleteFavoriteForm form = new RxDeleteFavoriteForm();
+        form.setFavoriteId(String.valueOf(FAVORITE_ID));
+        assertThat(delete.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
         verify(favoriteDao).remove(FAVORITE_ID);
 
         stored.setProviderNo("123456");
         response = new MockHttpServletResponse();
         RxDeleteFavoriteController foreign = newController(RxDeleteFavoriteController.class);
-        foreign.setFavoriteId(String.valueOf(FAVORITE_ID));
-        assertThat(foreign.execute(request, response)).isEqualTo(PageSupport.NONE);
+        RxDeleteFavoriteForm foreignForm = new RxDeleteFavoriteForm();
+        foreignForm.setFavoriteId(String.valueOf(FAVORITE_ID));
+        assertThat(foreign.execute(request, response, foreignForm)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         verify(favoriteDao).remove(FAVORITE_ID);
     }
@@ -827,15 +840,16 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         });
 
         var action = newController(RxAddFavoriteController.class);
+        RxAddFavoriteForm form = new RxAddFavoriteForm();
         if (ajax) {
             request.setParameter("parameterValue", "addFav2");
             request.setParameter("drugId", "77");
             request.setParameter("favoriteName", "My inhaler");
         } else {
-            action.setDrugId("77");
-            action.setFavoriteName("My inhaler");
+            form.setDrugId("77");
+            form.setFavoriteName("My inhaler");
         }
-        action.execute(request, response);
+        action.execute(request, response, form);
 
         if (source == DispenseUnitSource.NON_AUTHORITATIVE_IMPORT) {
             assertThat(response.getStatus()).isEqualTo(409);
@@ -884,14 +898,15 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             bean.getStashList().addAll(List.of(first, selected, third));
             RxSessionBeanResolver.register(request.getSession(), bean);
             RxAddFavoriteController add = newController(RxAddFavoriteController.class);
+            RxAddFavoriteForm form = new RxAddFavoriteForm();
             if (ajax) {
                 request.setParameter("randomId", "222");
                 request.setParameter("favoriteName", "chosen");
                 assertThat(add.addFav2(request, response)).isEqualTo(PageSupport.NONE);
             } else {
                 request.setParameter("randomId", "222");
-                add.setFavoriteName("chosen");
-                assertThat(add.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+                form.setFavoriteName("chosen");
+                assertThat(add.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
             }
             bean.awaitCompletion();
 
@@ -1140,11 +1155,12 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
             return favorite;
         });
         var action = newController(RxAddFavoriteController.class);
+        RxAddFavoriteForm form = new RxAddFavoriteForm();
         if (submission.startsWith("policy")) card.setPolicyViolations(List.of("Medication requires review"));
         if ("policyForm".equals(submission)) {
-            action.setFavoriteName("Reviewed dose");
-            action.setStashId("0");
-            action.execute(request, response);
+            form.setFavoriteName("Reviewed dose");
+            form.setStashId("0");
+            action.execute(request, response, form);
         } else {
             action.addFav2(request, response);
         }
@@ -1230,11 +1246,12 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         bean.getStashList().addAll(List.of(first, selected, third));
         bean.removeStashItem(0);
         RxAddFavoriteController add = newController(RxAddFavoriteController.class);
-        add.setStashId("1"); // The former position now belongs to a different medication.
-        add.setFavoriteName("chosen");
+        RxAddFavoriteForm form = new RxAddFavoriteForm();
+        form.setStashId("1"); // The former position now belongs to a different medication.
+        form.setFavoriteName("chosen");
         request.setParameter("randomId", "222");
 
-        assertThat(add.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(add.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
 
         verify(selected).AddToFavorites(PROVIDER_NO, "chosen");
         verify(third, never()).AddToFavorites(anyString(), anyString());
@@ -1250,11 +1267,12 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         when(card.getRandomId()).thenReturn(222L);
         bean.getStashList().add(card);
         RxAddFavoriteController add = newController(RxAddFavoriteController.class);
-        add.setStashId("0");
-        add.setFavoriteName("chosen");
+        RxAddFavoriteForm form = new RxAddFavoriteForm();
+        form.setStashId("0");
+        form.setFavoriteName("chosen");
         if (key != null) request.setParameter("randomId", key);
 
-        assertThat(add.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(add.execute(request, response, form)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(card, never()).AddToFavorites(anyString(), anyString());
@@ -1326,8 +1344,9 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         request.setParameter("favoriteId", String.valueOf(FAVORITE_ID));
         request.setParameter("randomId", "123");
         RxUseFavoriteController use = newController(RxUseFavoriteController.class);
-        use.setFavoriteId(String.valueOf(FAVORITE_ID));
-        return ajax ? use.useFav2(request, response) : use.execute(request, response);
+        RxUseFavoriteForm form = new RxUseFavoriteForm();
+        form.setFavoriteId(String.valueOf(FAVORITE_ID));
+        return ajax ? use.useFav2(request, response) : use.execute(request, response, form);
     }
 
     /** Places another window's identical staging just before insertion. */

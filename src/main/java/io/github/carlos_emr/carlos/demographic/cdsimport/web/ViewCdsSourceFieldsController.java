@@ -23,13 +23,15 @@ package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.demographic.cdsimport.assembler.CdsSourceFieldsViewModelAssembler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Set;
 
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -41,10 +43,6 @@ import jakarta.servlet.http.HttpServletResponse;
 public class ViewCdsSourceFieldsController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CdsSourceFieldsViewModelAssembler assembler;
-    @FormField
-    private int demographicNo;
-    @FormField
-    private String category, after = "", reviewAfter = "";
     private final transient CdsWebService web;
 
     public ViewCdsSourceFieldsController(
@@ -59,7 +57,11 @@ public class ViewCdsSourceFieldsController extends PageSupport {
     @RequestMapping(path = "/demographic/cdsSourceFields", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", status = 400)
     @Outcome(view = "/WEB-INF/jsp/demographic/cdsSourceFields.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ViewCdsSourceFieldsForm form, BindingResult problems, PageMessages messages) throws Exception {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
+        }
         if (!("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(405);
@@ -78,7 +80,7 @@ public class ViewCdsSourceFieldsController extends PageSupport {
                     request, Set.of("demographicNo", "category", "after", "reviewAfter"));
             request.setAttribute(
                     "model",
-                    assembler.assemble(actor, demographicNo, category, after, reviewAfter));
+                    assembler.assemble(actor, form.getDemographicNo(), form.getCategory(), form.getAfter(), form.getReviewAfter()));
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("X-Content-Type-Options", "nosniff");
             return SUCCESS;
@@ -88,21 +90,5 @@ public class ViewCdsSourceFieldsController extends PageSupport {
             web.failure(response, failure);
             return NONE;
         }
-    }
-
-    public void setDemographicNo(int value) {
-        demographicNo = value;
-    }
-
-    public void setCategory(String value) {
-        category = value;
-    }
-
-    public void setAfter(String value) {
-        after = value;
-    }
-
-    public void setReviewAfter(String value) {
-        reviewAfter = value;
     }
 }

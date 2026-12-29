@@ -156,7 +156,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("attachmentsSubmitted", "1");
         request.setParameter("docNo", "11");
 
-        String result = newController(EditTicklerController.class).execute(request, response, PageRequests.messages());
+        String result = newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -173,7 +173,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("docNo", "11", "12");
         request.addParameter("labNo", "77");
 
-        String result = newController(EditTicklerController.class).execute(request, response, PageRequests.messages());
+        String result = newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages());
 
         assertThat(result).isEqualTo("close");
         ArgumentCaptor<Map<DocumentType, Set<String>>> captor = ArgumentCaptor.forClass(Map.class);
@@ -194,7 +194,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("renderedDocNo", "11", "12");
         request.addParameter("renderedLabNo", "HL7:77");
 
-        assertThat(newController(EditTicklerController.class).execute(request, response, PageRequests.messages())).isEqualTo("close");
+        assertThat(newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo("close");
 
         ArgumentCaptor<Map<DocumentType, Set<String>>> submitted = ArgumentCaptor.forClass(Map.class);
         ArgumentCaptor<Map<DocumentType, Set<String>>> rendered = ArgumentCaptor.forClass(Map.class);
@@ -211,7 +211,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         unchangedEditParameters();
         request.addParameter("docNo", "11");
 
-        String result = newController(EditTicklerController.class).execute(request, response, PageRequests.messages());
+        String result = newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages());
 
         assertThat(result).isEqualTo("close");
         verify(ticklerAttachmentService, never()).syncAttachments(any(), any(), any(), any());
@@ -232,7 +232,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
 
         var action = newController(EditTicklerController.class);
         PageMessages messages = PageRequests.messageKeys();
-        String result = action.execute(request, response, messages);
+        String result = action.execute(request, response, new EditTicklerForm(), messages);
 
         assertThat(result).isEqualTo("attachmentsRefused");
         assertThat(response.getStatus()).isEqualTo(400);
@@ -250,7 +250,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new SecurityException("Document is not available"))
                 .when(ticklerAttachmentService).syncAttachments(any(), any(), any(), any());
 
-        assertThat(newController(EditTicklerController.class).execute(request, response, PageRequests.messages())).isEqualTo("attachmentsRefused");
+        assertThat(newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo("attachmentsRefused");
 
         verify(ticklerManager, never()).updateTickler(any(), any());
         assertThat(tickler.getStatus()).isEqualTo(Tickler.STATUS.A);
@@ -266,7 +266,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("attachmentsSubmitted", "1");
         request.setParameter("docNo", "11");
 
-        assertThat(newController(EditTicklerController.class).execute(request, response, PageRequests.messages())).isEqualTo("close");
+        assertThat(newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo("close");
 
         var order = org.mockito.Mockito.inOrder(ticklerAttachmentService, ticklerManager);
         order.verify(ticklerAttachmentService).syncAttachments(eq(loggedInInfo), eq(tickler), any(), any());
@@ -293,7 +293,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         }).when(ticklerAttachmentService).syncAttachments(any(), any(), any(), any());
         when(ticklerManager.updateTickler(any(), any())).thenReturn(false);
 
-        assertThat(newController(EditTicklerController.class).execute(request, response, PageRequests.messages())).isEqualTo("error");
+        assertThat(newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo("error");
 
         assertThat(jdbc.queryForObject("SELECT attached FROM attach_probe WHERE id=42", Integer.class)).isZero();
         jdbc.execute("DROP ALL OBJECTS");
@@ -319,7 +319,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         });
         doThrow(new IllegalArgumentException("Attachment does not belong to this patient"))
                 .when(ticklerAttachmentService).syncAttachments(any(), any(), any(), any());
-        assertThat(newController(EditTicklerController.class).execute(request, response, PageRequests.messages())).isEqualTo("attachmentsRefused");
+        assertThat(newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo("attachmentsRefused");
         assertThat(jdbc.queryForObject("SELECT comment_count FROM edit_probe WHERE id=42", Integer.class)).isZero();
         jdbc.execute("DROP ALL OBJECTS");
     }
@@ -332,7 +332,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new IllegalStateException("storage unavailable"))
                 .when(ticklerAttachmentService).syncAttachments(any(), any(), any(), any());
 
-        assertThat(newController(EditTicklerController.class).execute(request, response, PageRequests.messages())).isEqualTo("error");
+        assertThat(newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo("error");
         verify(ticklerManager, never()).updateTickler(any(), any());
     }
 
@@ -343,10 +343,11 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     void shouldIgnoreEmptyListPlaceholders_withoutPersistingSuggestions(String placeholder) {
         TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
         var action = newController(EditTicklerController.class);
-        action.setActiveText(new String[]{placeholder});
-        action.setInactiveText(new String[]{placeholder});
+        EditTicklerForm form = new EditTicklerForm();
+        form.setActiveText(new String[]{placeholder});
+        form.setInactiveText(new String[]{placeholder});
 
-        assertThat(action.updateTextSuggest(request, response, PageRequests.messageKeys())).isEqualTo("close");
+        assertThat(action.updateTextSuggest(request, response, form, PageRequests.messageKeys())).isEqualTo("close");
         verifyNoInteractions(dao);
     }
 
@@ -354,10 +355,11 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     void shouldPreserveExactNewText_andSkipPlaceholdersInBothLists() {
         TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
         var action = newController(EditTicklerController.class);
-        action.setActiveText(new String[]{"", "0", "  Active suggestion <follow-up>  "});
-        action.setInactiveText(new String[]{" ", "0", "Inactive suggestion"});
+        EditTicklerForm form = new EditTicklerForm();
+        form.setActiveText(new String[]{"", "0", "  Active suggestion <follow-up>  "});
+        form.setInactiveText(new String[]{" ", "0", "Inactive suggestion"});
 
-        assertThat(action.updateTextSuggest(request, response, PageRequests.messageKeys())).isEqualTo("close");
+        assertThat(action.updateTextSuggest(request, response, form, PageRequests.messageKeys())).isEqualTo("close");
         ArgumentCaptor<TicklerTextSuggest> saved = ArgumentCaptor.forClass(TicklerTextSuggest.class);
         verify(dao, org.mockito.Mockito.times(2)).persist(saved.capture());
         assertThat(saved.getAllValues()).extracting(TicklerTextSuggest::getSuggestedText)
@@ -388,10 +390,11 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         when(dao.find(Integer.valueOf(11))).thenReturn(active);
         when(dao.find(Integer.valueOf(12))).thenReturn(inactive);
         var action = newController(EditTicklerController.class);
-        action.setActiveText(new String[]{"11", ""});
-        action.setInactiveText(new String[]{"0", "12"});
+        EditTicklerForm form = new EditTicklerForm();
+        form.setActiveText(new String[]{"11", ""});
+        form.setInactiveText(new String[]{"0", "12"});
 
-        assertThat(action.updateTextSuggest(request, response, PageRequests.messageKeys())).isEqualTo("close");
+        assertThat(action.updateTextSuggest(request, response, form, PageRequests.messageKeys())).isEqualTo("close");
         verify(dao).merge(active);
         verify(dao).merge(inactive);
         verify(dao, never()).persist(any());
@@ -410,10 +413,11 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
         request.setParameter("suggestionValueFormat", "prefixed");
         var action = newController(EditTicklerController.class);
-        action.setActiveText(new String[]{"", "text:" + text});
-        action.setInactiveText(new String[]{"text:" + text, "text: ", "text:"});
+        EditTicklerForm form = new EditTicklerForm();
+        form.setActiveText(new String[]{"", "text:" + text});
+        form.setInactiveText(new String[]{"text:" + text, "text: ", "text:"});
 
-        assertThat(action.updateTextSuggest(request, response, PageRequests.messageKeys())).isEqualTo("close");
+        assertThat(action.updateTextSuggest(request, response, form, PageRequests.messageKeys())).isEqualTo("close");
         ArgumentCaptor<TicklerTextSuggest> saved = ArgumentCaptor.forClass(TicklerTextSuggest.class);
         verify(dao, org.mockito.Mockito.times(2)).persist(saved.capture());
         assertThat(saved.getAllValues()).extracting(TicklerTextSuggest::getSuggestedText)
@@ -427,10 +431,11 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     void shouldPreserveLegacyTextPrefixes_whenNoNewFormatIsDeclared() {
         TicklerTextSuggestDao dao = createAndRegisterMock(TicklerTextSuggestDao.class);
         var action = newController(EditTicklerController.class);
-        action.setActiveText(new String[]{"text:literal"});
-        action.setInactiveText(new String[]{""});
+        EditTicklerForm form = new EditTicklerForm();
+        form.setActiveText(new String[]{"text:literal"});
+        form.setInactiveText(new String[]{""});
 
-        assertThat(action.updateTextSuggest(request, response, PageRequests.messageKeys())).isEqualTo("close");
+        assertThat(action.updateTextSuggest(request, response, form, PageRequests.messageKeys())).isEqualTo("close");
         ArgumentCaptor<TicklerTextSuggest> saved = ArgumentCaptor.forClass(TicklerTextSuggest.class);
         verify(dao).persist(saved.capture());
         assertThat(saved.getValue().getSuggestedText()).isEqualTo("text:literal");
@@ -440,7 +445,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectSuggestedTextOperation_onTicklerRoute() {
         request.setParameter("method", "updateTextSuggest");
-        assertThat(newController(EditTicklerController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(ticklerManager, ticklerAttachmentService);
     }
@@ -448,7 +453,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectTicklerOperation_onSuggestedTextRoute() {
         request.setParameter("method", "editTickler");
-        assertThat(newController(EditTicklerTextSuggestController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(EditTicklerTextSuggestController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(ticklerManager, ticklerAttachmentService);
     }
@@ -456,7 +461,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnBadRequest_forMissingSuggestedTextLists() {
         request.setParameter("method", "updateTextSuggest");
-        assertThat(new EditTicklerTextSuggestController(registered(TicklerManager.class), registered(SecurityInfoManager.class), registered(TicklerAttachmentService.class), registered(PlatformTransactionManager.class), registered(TicklerTextSuggestDao.class)).execute(request, response, PageRequests.messages())).isEqualTo("failure");
+        assertThat(new EditTicklerTextSuggestController(registered(TicklerManager.class), registered(SecurityInfoManager.class), registered(TicklerAttachmentService.class), registered(PlatformTransactionManager.class), registered(TicklerTextSuggestDao.class)).execute(request, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo("failure");
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(ticklerManager, ticklerAttachmentService);
     }
@@ -478,7 +483,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
 
         var action = newController(EditTicklerController.class);
         PageMessages messages = PageRequests.messageKeys();
-        String result = action.execute(request, response, messages);
+        String result = action.execute(request, response, new EditTicklerForm(), messages);
 
         assertThat(result).isEqualTo("staleRefused");
         assertThat(response.getStatus()).isEqualTo(409);
@@ -501,7 +506,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("priority", "High");
         request.setParameter(TicklerEditVersion.PARAMETER, TicklerEditVersion.of(tickler));
 
-        String result = newController(EditTicklerController.class).execute(request, response, PageRequests.messages());
+        String result = newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages());
 
         assertThat(result).isEqualTo("close");
         assertThat(tickler.getPriority()).isEqualTo(Tickler.PRIORITY.High);
@@ -516,7 +521,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         unchangedEditParameters();
         request.setParameter("priority", "High");
 
-        String result = newController(EditTicklerController.class).execute(request, response, PageRequests.messages());
+        String result = newController(EditTicklerController.class).execute(request, response, new EditTicklerForm(), PageRequests.messages());
 
         assertThat(result).isEqualTo("close");
         verify(ticklerManager, never()).getTicklerForUpdate(any(), any());
@@ -551,7 +556,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
         request = recording;
         unchangedEditParameters();
 
-        assertThat(newController(EditTicklerController.class).execute(recording, response, PageRequests.messages())).isEqualTo("close");
+        assertThat(newController(EditTicklerController.class).execute(recording, response, new EditTicklerForm(), PageRequests.messages())).isEqualTo("close");
         assertThat(read).containsAll(offered);
     }
 }
