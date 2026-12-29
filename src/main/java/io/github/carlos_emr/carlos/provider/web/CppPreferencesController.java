@@ -53,22 +53,21 @@ public class CppPreferencesController extends PageSupport {
     @Outcome(name = "form", view = "/WEB-INF/jsp/provider/cpp_preferences.jsp")
     @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
     public String execute(HttpServletRequest request) {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if ("save".equals(request.getParameter("method"))) {
-            return save(request);
+            return save(request, loggedInInfo);
         }
-        return view(request);
+        return view(request, loggedInInfo);
     }
 
-    public String view(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public String view(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         CppPreferencesUIBean bean = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
         bean.loadValues();
         request.setAttribute("bean", bean);
         return "form";
     }
 
-    public String save(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public String save(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         @SuppressWarnings("unchecked")
         HashMap<String, String[]> parameters = new HashMap<String, String[]>(request.getParameterMap());
         CppPreferencesUIBean bean = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());

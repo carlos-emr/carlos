@@ -53,6 +53,13 @@ class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefusePreferenceAccess_whenNobodyIsSignedIn() {
+        when(security.hasPrivilege(null, "_pref", "w", null)).thenReturn(true);
+        assertThatThrownBy(() -> action.execute(new MockHttpServletRequest())).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(properties);
+    }
+
+    @Test
     void shouldReadCurrentPreferences_whenOpeningTheForm() throws Exception {
         when(security.hasPrivilege(login, "_pref", "w", null)).thenReturn(true);
         when(properties.getProviderPropertiesAsMap(OWNER)).thenReturn(Map.of(CppPreferencesUIBean.ENABLE, "on"));

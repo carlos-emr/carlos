@@ -74,7 +74,7 @@
             <tr>
                 <td class="MainTableLeftColumn"></td>
                 <td class="MainTableRightColumn">
-                    <table border=0 cellspacing=4 width=800>
+                    <table border=0 cellspacing=4 width=800 role="presentation">
                         <tr>
                             <td>
                                 <table>

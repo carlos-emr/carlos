@@ -114,14 +114,14 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
 
                 MiscUtils.getLogger().debug("Lab Upload content type = " + importFile.getName());
                 File validatedImportFile = PathValidationUtils.validateUpload(importFile);
-                InputStream is = Files.newInputStream(validatedImportFile.toPath());
 
                 // Get sanitized filename from the validated source
                 filename = uploadedFileName == null ? importFile.getName() : uploadedFileName;
 
-                String localFileName = saveFile(is, filename);
-                is.close();
-
+                String localFileName;
+                try (InputStream is = Files.newInputStream(validatedImportFile.toPath())) {
+                    localFileName = saveFile(is, filename);
+                }
 
                 if (localFileName != null) {
                     File localFile;

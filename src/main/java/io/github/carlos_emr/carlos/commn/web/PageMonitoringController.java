@@ -94,21 +94,20 @@ public class PageMonitoringController extends PageSupport {
     @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception{
         if ("update".equals(request.getParameter("method"))) {
-            return update(request, response);
+            return update(request, response, loggedInInfo);
         }
-        return cancel(request);
+        return cancel(request, loggedInInfo);
     }
 
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String update(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String update(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo) throws IOException {
         String pageName = request.getParameter("page");
         String pageId = request.getParameter("pageId");
         String sessionId = request.getSession().getId();
         String ip = request.getRemoteAddr();
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String cleanupExisting = request.getParameter("cleanupExisting");
@@ -220,11 +219,10 @@ public class PageMonitoringController extends PageSupport {
         return NONE;
     }
 
-    public String cancel(HttpServletRequest request) {
+    public String cancel(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         String pageName = request.getParameter("page");
         String pageId = request.getParameter("pageId");
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         //User hit cancel, so they actively want to release their (potential) lock on the page

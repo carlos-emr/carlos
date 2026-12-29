@@ -118,7 +118,7 @@ public class EctAddShortMeasurementController extends PageSupport {
 
             // Properly encode user input to prevent XSS vulnerability
             String encodedId = URLEncoder.encode(id != null ? id : "", "UTF-8");
-            String encodedFollowupValue = URLEncoder.encode(followUpValue != null ? followUpValue : "", "UTF-8");
+            String encodedFollowupValue = URLEncoder.encode(followUpValue, "UTF-8");
             String encodedDate = URLEncoder.encode(UtilDateUtilities.DateToString(new Date()), "UTF-8");
             
             response.getWriter().print("id=" + encodedId + // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- text/plain response with URLEncoder.encode()

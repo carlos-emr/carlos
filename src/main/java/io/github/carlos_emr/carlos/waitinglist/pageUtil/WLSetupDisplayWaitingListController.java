@@ -330,19 +330,14 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
         log.debug("WLSetupDisplayWaitingListController/execute(): demographicNo = {}", LogSafe.sanitize(demographicNo));
         log.debug("WLSetupDisplayWaitingListController/execute(): onListSince = {}", LogSafe.sanitize(onListSince));
 
-        WLWaitingListBeanHandler hd = null;
         WLWaitingListNameBeanHandler wlNameHd = null;
         Collection allProviders = null;
         String nbPatients = "";
         String today = "";
 
-        if (waitingListId != null && waitingListId.length() > 0) {
-            hd = new WLWaitingListBeanHandler(waitingListId);
-        } else {
-            //even though waitingListId is null, still need to create hd for hd.getWaitingListArrayList()
-            // to display in DisplayWaitingList.jsp
-            hd = new WLWaitingListBeanHandler(waitingListId);
-        }
+        //even though waitingListId is null, still need to create hd for hd.getWaitingListArrayList()
+        // to display in DisplayWaitingList.jsp
+        WLWaitingListBeanHandler hd = new WLWaitingListBeanHandler(waitingListId);
         filterWaitingListCohort(loggedInInfo, hd.getWaitingList());
 
         if (groupNo != null && providerNo != null) {
@@ -369,11 +364,7 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
                 }
             }
 
-            if (hd != null) {
-                nbPatients = Integer.toString(hd.getWaitingList().size());
-            } else {
-                nbPatients = "0";
-            }
+            nbPatients = Integer.toString(hd.getWaitingList().size());
 
         }
 
@@ -381,11 +372,7 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
 
         request.setAttribute("WLId", waitingListId);
         session.setAttribute("waitingList", hd); // nosemgrep: tainted-session-from-http-request -- DAO-sourced WLWaitingListBeanHandler built from validated waitingListId
-        if (hd != null) {
-            session.setAttribute("waitingListName", hd.getWaitingListName()); // nosemgrep: tainted-session-from-http-request -- getter on DAO-sourced waiting list bean
-        } else {
-            session.setAttribute("waitingListName", null); // nosemgrep: tainted-session-from-http-request -- null literal, no tainted data
-        }
+        session.setAttribute("waitingListName", hd.getWaitingListName()); // nosemgrep: tainted-session-from-http-request -- getter on DAO-sourced waiting list bean
         if (wlNameHd != null) {
             session.setAttribute("waitingListNames", wlNameHd.getWaitingListNames()); // nosemgrep: tainted-session-from-http-request -- DAO-sourced list from WLWaitingListNameBeanHandler
         } else {

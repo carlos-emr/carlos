@@ -439,7 +439,7 @@ public class AddPreventionController extends PageSupport {
             boolean hasIspaConsent = ispaConsent != null && !ispaConsent.isOptout();
             boolean hasNonIspaConsent = nonIspaConsent != null && !nonIspaConsent.isOptout();
 
-            boolean ispa = Boolean.valueOf(imm != null && imm.isIspa());
+            boolean ispa = imm != null && imm.isIspa();
 
             if ((ispa && hasIspaConsent) || (!ispa && hasNonIspaConsent)) {
 

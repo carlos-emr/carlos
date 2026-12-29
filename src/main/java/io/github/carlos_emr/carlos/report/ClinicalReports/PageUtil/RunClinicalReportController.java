@@ -224,7 +224,7 @@ public class RunClinicalReportController extends PageSupport {
         request.setAttribute("name", re.getName());
         request.setAttribute("numerator", Integer.toString(num));
         request.setAttribute("denominator", Integer.toString(denom));
-        request.setAttribute("percentage", Integer.toString(Float.valueOf(percentage).intValue()));
+        request.setAttribute("percentage", Integer.toString((int) percentage));
         request.setAttribute("csv", re.getCSV());
         request.setAttribute("list", re.getReportResultList());
         request.setAttribute("outputfields", n.getOutputFields());

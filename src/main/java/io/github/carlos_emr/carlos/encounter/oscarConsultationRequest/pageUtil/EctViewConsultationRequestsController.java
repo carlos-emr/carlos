@@ -73,13 +73,6 @@ public class EctViewConsultationRequestsController extends PageSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String defaultPattern = "yyyy-MM-dd";
-        String includeCompleted = null;
-        boolean includedComp = false;
-
-        if (includeCompleted != null && includeCompleted.equals("include")) {
-            includedComp = true;
-        }
-
         SimpleDateFormat simpleDateFormat = null;
 
         try {
@@ -98,7 +91,8 @@ public class EctViewConsultationRequestsController extends PageSupport {
             logger.error("Cannot parse start date " + form.getStartDate() + " and/or end date " + form.getEndDate() + " for consultation request report. ", e);
         }
 
-        request.setAttribute("includeCompleted", Boolean.valueOf(includedComp));
+        // The page only asks whether this is present and reads the tick box from the request itself.
+        request.setAttribute("includeCompleted", Boolean.FALSE);
         request.setAttribute("teamVar", form.getSendTo());
         request.setAttribute("orderby", form.getOrderby());
         request.setAttribute("desc", form.getDesc());

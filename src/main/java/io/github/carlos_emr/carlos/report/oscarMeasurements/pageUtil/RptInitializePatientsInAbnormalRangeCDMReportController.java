@@ -331,11 +331,9 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                                     Integer demographicNo = (Integer) o[0];
                                     Date maxDateEntered = (Date) o[1];
 
-                                    for (Measurement m : measurementDao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
-                                        if (checkGuideline.isYesNoMetGuideline(m.getDataField(), upper)) {
-                                            nbMetGL++;
-                                        }
-                                        break;
+                                    List<Measurement> entered = measurementDao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc);
+                                    if (!entered.isEmpty() && checkGuideline.isYesNoMetGuideline(entered.get(0).getDataField(), upper)) {
+                                        nbMetGL++;
                                     }
                                     nbGeneral++;
                                 }

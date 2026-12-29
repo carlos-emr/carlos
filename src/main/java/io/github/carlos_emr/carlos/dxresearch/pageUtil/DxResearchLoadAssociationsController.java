@@ -134,10 +134,8 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
     }
 
     private String getDescription(String dxCodeType, String dxCode) {
-        for (Object[] o : dxDao.findCodingSystemDescription(dxCodeType, dxCode)) {
-            return String.valueOf(o[1]);
-        }
-        return null;
+        List<Object[]> found = dxDao.findCodingSystemDescription(dxCodeType, dxCode);
+        return found.isEmpty() ? null : String.valueOf(found.get(0)[1]);
     }
 
     public String clearAssociations(HttpServletRequest request, HttpServletResponse response) throws IOException {

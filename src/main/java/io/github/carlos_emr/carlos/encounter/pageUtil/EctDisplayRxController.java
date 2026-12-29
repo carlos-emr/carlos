@@ -238,7 +238,7 @@ public class EctDisplayRxController extends EctDisplayController {
             return "";
         }
 
-        return retval.substring(0, retval.length()) + "\"";
+        return retval + "\"";
 
     }
 

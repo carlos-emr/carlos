@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
@@ -394,6 +395,71 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
 
             assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messageKeys())).isEqualTo("success");
             verify(formsDao, times(2)).runParameterizedNativeQuery(anyString(), any(Object[].class));
+        }
+
+        /** One patient whose first value fits, one of whom only the second fits, and one without a value. */
+        @Test
+        @DisplayName("should let only the first of several values entered at the same time count")
+        void shouldCountOnlyTheFirstValue_whenSeveralWereEnteredAtTheSameTime() throws Exception {
+            threePatients("AACP", "Provided", "Reviewed");
+            var action = actionForRow0("AACP", "Yes/No");
+            assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messageKeys())).isEqualTo("success");
+            assertThat(reportLines()).hasSize(2).allMatch(line -> line.contains("(1.0/3.0)"));
+
+            request.setParameter("value(measurementTypeC0)", "AACP");
+            request.setParameter("value(mInstrcsCheckboxC00)", "Yes/No");
+            var range = newController(RptInitializePatientsInAbnormalRangeCDMReportController.class);
+            var rangeForm = new RptInitializePatientsInAbnormalRangeCDMReportForm();
+            rangeForm.setAbnormalCheckbox(new String[]{"0"});
+            rangeForm.setStartDateC(new String[]{"2025-01-01"});
+            rangeForm.setEndDateC(new String[]{"2026-01-01"});
+            rangeForm.setLowerBound(new String[]{"Provided"});
+            rangeForm.setUpperBound(new String[]{"Provided"});
+            assertThat(range.execute(request, response, rangeForm, PageRequests.noProblems(), PageRequests.messageKeys())).isEqualTo("success");
+            assertThat(reportLines()).first().asString().contains("Yes/No", "(1.0/3.0)");
+        }
+
+        @Test
+        @DisplayName("should let only the first blood pressure count when the instruction does not matter")
+        void shouldCountOnlyTheFirstBloodPressure_whenSeveralWereEnteredAtTheSameTime() throws Exception {
+            MeasurementType bloodPressure = mock(MeasurementType.class);
+            when(bloodPressure.getType()).thenReturn("BP");
+            when(bloodPressure.getTypeDisplayName()).thenReturn("Asthma Action Plan");
+            when(typeDao.findByTypeDisplayName("Asthma Action Plan")).thenReturn(List.of(bloodPressure));
+            var definitions = new RptMeasurementTypesBeanHandler(GROUP);
+            request.setParameter(CdmReportContexts.PARAMETER,
+                    CdmReportContexts.issue(request, Map.of(CdmReportContexts.MEASUREMENT_TYPES, definitions)));
+            threePatients("BP", "150/95", "120/80");
+            var action = actionForRow0("BP", null);
+            form.setGuidelineB(new String[] {"140/90"});
+
+            assertThat(action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messageKeys())).isEqualTo("success");
+
+            assertThat(reportLines()).singleElement().asString().contains("(1.0/3.0)");
+        }
+
+        private void threePatients(String type, String fits, String doesNotFit) {
+            Timestamp entered = Timestamp.valueOf("2025-06-01 14:30:12");
+            List<Object[]> latest = List.of(new Object[] {123, entered}, new Object[] {124, entered}, new Object[] {125, entered});
+            when(measurementDao.findLastEntered(any(Date.class), any(Date.class), eq(type), anyString())).thenReturn(latest);
+            when(measurementDao.findLastEntered(any(Date.class), any(Date.class), eq(type))).thenReturn(latest);
+            var values = Map.of(123, List.of(measurement(fits), measurement(fits)),
+                    124, List.of(measurement(doesNotFit), measurement(fits)), 125, List.<Measurement>of());
+            when(measurementDao.findByDemographicNoTypeAndDate(any(), eq(entered), eq(type), anyString()))
+                    .thenAnswer(call -> values.get(call.<Integer>getArgument(0)));
+            when(measurementDao.findByDemoNoDateAndType(any(), eq(entered), eq(type)))
+                    .thenAnswer(call -> values.get(call.<Integer>getArgument(0)));
+        }
+
+        private static Measurement measurement(String value) {
+            Measurement measurement = new Measurement();
+            measurement.setDataField(value);
+            return measurement;
+        }
+
+        @SuppressWarnings("unchecked")
+        private List<String> reportLines() {
+            return (List<String>) request.getAttribute("messages");
         }
 
         @ParameterizedTest

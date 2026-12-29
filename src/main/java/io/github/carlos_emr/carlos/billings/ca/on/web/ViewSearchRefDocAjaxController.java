@@ -71,6 +71,7 @@ public class ViewSearchRefDocAjaxController extends PageSupport {
     private static final int MAX_RESULTS = 20;
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
     private static final String SPECIALTY_CACHE_ATTR = "specialtyNamesCache";
+    private static final Object SPECIALTY_CACHE_LOCK = new Object();
 
     private final ProfessionalSpecialistDao professionalSpecialistDao;
     private final ConsultationServiceDao consultationServiceDao;
@@ -123,7 +124,7 @@ public class ViewSearchRefDocAjaxController extends PageSupport {
         if (cached != null) {
             return cached;
         }
-        synchronized (application) {
+        synchronized (SPECIALTY_CACHE_LOCK) {
             @SuppressWarnings("unchecked")
             Map<String, String> recheck = (Map<String, String>) application.getAttribute(SPECIALTY_CACHE_ATTR);
             if (recheck != null) {
