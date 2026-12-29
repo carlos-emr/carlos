@@ -532,10 +532,10 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-layout.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-mf+OsCPOCTnmh3XPwZtehkKpDYhL5cBAo23ZYLWO8+Dr8opmEKDbxnEb2xtTGjh1"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-header.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-KPSH6qFcGBf9c8G8PxuKaOI5YcRz8XULvxxi4i3WkH8/xJc8G/AStFwJqB6Lbulj"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-edit.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-Tt8fyLpHiJj7aE44A/ZxmjKA97YZwSPjZ9hhPajOBo6qKkh/7njUUwpSNJsFIy4W"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-JOSsEC847AzuEKDNcgcX69gp9deUZKYjMtxUbqM7aI6Ugag/oF+Wz25HH8FCoKML"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-block-fetch.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-yC+dPVsTtsVvoILMj3gy3rw165+KhmYOWdfc2ShW+zkmBcF+IegDv8TxCBX+mR15"></script>
 <c:if test="${not empty csPage.sample}">
 <%-- The template editor's boxes answer invented rows (chartspace-samples.js), never a request. --%>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-ACitocm921kusGjIu7uutoHF0hl7HSV8G0wMhFrg+i8dxpd4d7XXvZ2nixRr1MLg"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-samples.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-YuxRXc+n9eCKR2YIanR1srAPXltTaDOq50yK6hzkuqvNfaDjeaPY6iuHgBmNanQ+"></script>
 </c:if>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-tip.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-igMkr0L9dXUFGtE5t3s7vDZdiQ2cNTuJjH86U8hixtUYddyAo3hxDSsP4Rt5lEd9"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-allergies.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-yaL/0GLknhXKXKFioE57gOAUpzK0oTFSFzjJBz1njt/HJiz+HgY3Sba6pt6lf4Ra"></script>
@@ -543,12 +543,12 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-preventions.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-0KJGJcSBq8pftv58DK9P7Il+tMWIvWgjq/rpnKN/usPdtKLCVBDF/fTrur9Adbqw"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-rows.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-7cR1Vrj03AE6PB53wnWifJyx/c2w4ReGV5WcNZxIC39HGwbbP3rZ4G9Seq2s4QDS"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-ocean.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-xMXGdOD65DVmq8WxvnaJCIWkZ8pzgLisFNutF3RI7NecCdJ7UUEeUdpGOMupBhhp"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-pSssg5hcxpVh0CS6gyraLGQl7g0Fx1omyCE3mJFAmyXQR+KVw/CmjJFqiqIC0F0U"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-photo.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-gGLLjGSHy1QThaK2XhrM6u/7B1HqtCgSVuhvACKCQu7Cjjsu2aQPfweaPMGpD5TX"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-notes.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-8Qcg+kAk5qRPOqrw4pP215LayY3PSV5AmE6PgnDaNbk4A94RESIsOKQxIAz6bLhz"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-search.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-EKg+zL/BAafMo985jSdppkPbaFdF5U2ni5O/nmorVKp1ztCnHi8IIHpWwwEWLu2b"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-note-hits.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-GHX9j3yWwEfi8ubcfxloIxmhIc30VQlaiAiqxoOf8+rlSn3OVIx195ttixtcTQy+"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-widgets.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-/xyFAjD94pOYyWIhEp1u6mwdn51bGKKtWW2bdCk45IHmcmMMys0XHQpZ671iRiQk"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-Jn/RbN06z2QWjxgLc8qDVm+eG4mD9kaybvTjikw2Qu3gI/XjbL7JZ+GxQn5bSWl8"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace.js?v=${carlos:forUriComponent(csPage.assetVersion)}" integrity="sha384-HODsNsTkXklF+EYPqHOdki6oxXmOz3V9fwwdDClczyN63G3d7ZRGx56AQaN5Hb6V"></script>
 <%-- Non-executable page data. The browser decodes attributes before JSON.parse.
      Label paths below are fixed by the view. Translations are text, never code. --%>
 <div hidden id="cs-config"
@@ -565,7 +565,7 @@
      data-expand-on-hover="${csPage.layout.expandOnHover ? 'true' : 'false'}"
      data-can-edit="${csPage.layout.canEdit ? 'true' : 'false'}"
      data-editor-src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/chartspace/chartspace-editor.js?v=${carlos:forUriComponent(csPage.assetVersion)}"
-     data-editor-integrity="sha384-dWSst27Q9XfypCqCX9nRSNn3FyOp8ZLUI0/Rvc4KJeP3/SUv4dMEiK9cGk6/2Ud5"
+     data-editor-integrity="sha384-2f7BvnVrEeUTB20oKGEFMKRBXvK3RxEPWtsPhBoeCpphoqZ8QVYbze5lpKJXRMSM"
      data-can-save-clinic="${csPage.layout.canSaveClinic ? 'true' : 'false'}"
      data-layout-source="${carlos:forHtmlAttribute(csPage.layout.source)}"
      data-layout-customised="${csPage.layout.customised ? 'true' : 'false'}"

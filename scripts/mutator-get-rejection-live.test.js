@@ -230,7 +230,7 @@ test('the live check names the conditional mutators it does not probe', () => {
     'the contract declares conditional mutators; parsing none would report full coverage of a contract '
     + 'this check does not fully cover');
   for (const name of conditional) {
-    assert.match(name, /Action$/);
+    assert.match(name, /Controller$/);
   }
 
   const source = require('node:fs').readFileSync(
