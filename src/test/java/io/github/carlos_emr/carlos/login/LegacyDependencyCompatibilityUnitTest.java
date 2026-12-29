@@ -144,10 +144,13 @@ class LegacyDependencyCompatibilityUnitTest {
             png.setAccessible(true);
             for (String payload : new String[]{"test", "https://example.com/", "CARLOS café 中文",
                     "otpauth://totp/CARLOS:test?secret=JBSWY3DPEHPK3PXP&issuer=CARLOS", "x".repeat(500)}) {
+                // CARLOS encodes text beyond ASCII as UTF-8; ZXing's own default would store "??" for the last word.
+                boolean ascii = payload.chars().allMatch(character -> character < 0x80);
                 for (ErrorCorrectionLevel level : ErrorCorrectionLevel.values()) {
+                    Map<EncodeHintType, Object> hints = ascii ? Map.of(EncodeHintType.ERROR_CORRECTION, level)
+                            : Map.of(EncodeHintType.ERROR_CORRECTION, level, EncodeHintType.CHARACTER_SET, "UTF-8");
                     for (int scale : new int[]{1, 2, 8}) {
-                        BitMatrix matrix = new QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 100, 100,
-                                Map.of(EncodeHintType.ERROR_CORRECTION, level));
+                        BitMatrix matrix = new QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 100, 100, hints);
                         BufferedImage expected = (BufferedImage) image.invoke(null, matrix);
                         if (scale != 1) {
                             expected = ImageIoUtils.toBufferedImage(expected.getScaledInstance(
