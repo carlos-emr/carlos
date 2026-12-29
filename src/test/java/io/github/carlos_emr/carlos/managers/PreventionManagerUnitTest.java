@@ -566,9 +566,8 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         }
 
         private Set<String> hiddenItems(String setting) {
-            Property prop = new Property();
-            prop.setName("hide_prevention_item");
-            prop.setValue(setting);
+            Property prop = mock(Property.class);   // its setter would trim the value
+            when(prop.getValue()).thenReturn(setting);
             when(mockPropertyDao.checkByName("hide_prevention_item")).thenReturn(prop);
             return preventionManager.getHiddenItems();
         }
