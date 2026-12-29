@@ -31,10 +31,11 @@ import static org.mockito.Mockito.when;
 @DisplayName("Province check of the BC billing pages")
 class BcBillingProvinceInterceptorUnitTest {
 
+    /** Every address of the BC billing package, so that one with another beginning is noticed here. */
     static Stream<String> bcRoutes() {
-        List<String> routes = PageRoutes.all().stream().map(PageRoutes.Route::address)
-                .filter(address -> address.startsWith("/billing/CA/BC/") || address.equals("/quickBillingBC")
-                        || address.equals("/saveQuickBillingBC")).toList();
+        List<String> routes = PageRoutes.all().stream()
+                .filter(route -> route.controller().startsWith("io.github.carlos_emr.carlos.billings.ca.bc."))
+                .map(PageRoutes.Route::address).toList();
         assertThat(routes).hasSizeGreaterThan(75).contains("/quickBillingBC", "/saveQuickBillingBC");
         return routes.stream();
     }

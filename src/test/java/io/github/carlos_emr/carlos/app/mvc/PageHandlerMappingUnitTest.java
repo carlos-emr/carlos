@@ -95,12 +95,13 @@ class PageHandlerMappingUnitTest {
                 Arguments.of(SameAddress.class, "GET /same, which already belongs to"),
                 Arguments.of(RelativeAddress.class, "must start with one slash"),
                 Arguments.of(NoAddress.class, "no address"),
-                Arguments.of(ByParameter.class, "chosen by address and HTTP method only"),
+                Arguments.of(ByParameter.class, "params can only refuse a parameter"),
+                Arguments.of(ByHeader.class, "chosen by address and HTTP method only"),
                 Arguments.of(OnClass.class, "write the whole address on the method"),
                 Arguments.of(Options.class, "OPTIONS is answered"),
                 Arguments.of(Hidden.class, "public instance method"),
-                Arguments.of(OtherArgument.class, "not a String"),
-                Arguments.of(OtherResult.class, "returns the name of an outcome"),
+                Arguments.of(OtherArgument.class, "nothing says where the argument String"),
+                Arguments.of(OtherResult.class, "returns the name of its answer"),
                 Arguments.of(Protected.class, "nothing acts on @PreAuthorize"),
                 Arguments.of(InTransaction.class, "nothing acts on @Transactional"),
                 Arguments.of(TwoTargets.class, "needs exactly one target, not 2"),
@@ -154,6 +155,13 @@ class PageHandlerMappingUnitTest {
     @PageController
     public static class ByParameter {
         @GetMapping(path = "/page", params = "method=save")
+        public void page() {
+        }
+    }
+
+    @PageController
+    public static class ByHeader {
+        @GetMapping(path = "/page", headers = "X-Requested-With")
         public void page() {
         }
     }

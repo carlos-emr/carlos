@@ -100,7 +100,8 @@ class McedtResourceIdUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = authorizeEndpoint("r", McedtSecurity.PRIVILEGE);
         grantEndpointPrivileges(security, "w", McedtSecurity.PRIVILEGE);
 
-        try (PageServletFixture pages = new PageServletFixture(PageRoutes.of(address).controllerType());
+        try (PageServletFixture pages = new PageServletFixture(
+                PageRoutes.of(address).controllerType(), McedtFailures.class);
              LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
             MockHttpServletRequest request = pages.signedIn("POST", address);
             request.setParameter("resourceId", "secret-looking-value");

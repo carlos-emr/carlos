@@ -1,0 +1,275 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc.form;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.stereotype.Controller;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+
+/** What Spring makes of a request for a form object, with the rules of CARLOS for values. */
+@DisplayName("Form objects and arguments")
+@Tag("unit")
+class FormBindingUnitTest {
+
+    private static Object seen;
+    private static List<String> unreadable;
+
+    private PageServletFixture pages;
+
+    enum Colour { RED, GREEN }
+
+    /** The usual shape: one component for each field of the form. */
+    public record PlainForm(String name, Integer count, BigDecimal amount, boolean active, Boolean known,
+                            String[] codes, List<String> tags, Colour colour) {
+    }
+
+    /** The other shape, for a form whose fields the handler still changes. */
+    public static class ChangeableForm {
+        private String name = "unchanged";
+        private Long number = 7L;
+        private String host;
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public Long getNumber() {
+            return number;
+        }
+
+        public void setNumber(Long number) {
+            this.number = number;
+        }
+
+        public void setHost(String host) {
+            this.host = host;
+        }
+
+        /** No request may reach what is behind this. */
+        public Inner getInner() {
+            return INNER;
+        }
+    }
+
+    /** Something the form can lead to. */
+    public static class Inner {
+        private String secret;
+
+        public void setSecret(String secret) {
+            this.secret = secret;
+        }
+    }
+
+    private static final Inner INNER = new Inner();
+
+    /** Passes on what it is given. */
+    @Controller
+    @PublicPage
+    public static class Forms {
+
+        @PostMapping("/plain")
+        public void plain(@ModelAttribute PlainForm form, HttpServletResponse response) {
+            seen = form;
+        }
+
+        @PostMapping("/decides")
+        public String decides(@ModelAttribute PlainForm form, BindingResult problems, PageMessages messages) {
+            seen = form;
+            unreadable = problems.getFieldErrors().stream().map(problem -> problem.getField()).toList();
+            messages.addErrors(problems);
+            return "page";
+        }
+
+        @PostMapping("/changeable")
+        public void changeable(@ModelAttribute ChangeableForm form, HttpServletResponse response) {
+            seen = form;
+        }
+
+        @PostMapping("/single")
+        public void single(@RequestParam("id") int id, @RequestParam(name = "name", required = false) String name,
+                           @RequestParam(name = "size", defaultValue = "20") Integer size, HttpServletResponse response) {
+            seen = id + " " + name + " " + size;
+        }
+    }
+
+    @BeforeEach
+    void start() {
+        seen = null;
+        unreadable = null;
+        INNER.secret = null;
+        pages = new PageServletFixture(Forms.class);
+    }
+
+    @AfterEach
+    void stop() {
+        pages.close();
+    }
+
+    /** Sends name and value pairs. */
+    private MockHttpServletResponse post(String address, String... parameters) throws Exception {
+        MockHttpServletRequest request = pages.request("POST", address);
+        request.addPreferredLocale(Locale.CANADA);
+        for (int i = 0; i < parameters.length; i += 2) {
+            request.addParameter(parameters[i], parameters[i + 1]);
+        }
+        return pages.send(request);
+    }
+
+    @Test
+    @DisplayName("should fill a record from the fields of the form")
+    void shouldFillRecord_fromRequest() throws Exception {
+        post("/plain", "name", " FAKE \u00e9, x ", "count", "1,200", "amount", "3.50", "active", "true", "known", "false",
+                "codes", "a,b", "codes", "c", "tags", "x,y", "tags", "z", "colour", "GREEN");
+
+        PlainForm form = (PlainForm) seen;
+        assertThat(form.name()).isEqualTo(" FAKE \u00e9, x ");
+        assertThat(form.count()).isEqualTo(1200);
+        assertThat(form.amount()).isEqualByComparingTo("3.50");
+        assertThat(form.active()).isTrue();
+        assertThat(form.known()).isFalse();
+        assertThat(form.codes()).containsExactly("a,b", "c");
+        assertThat(form.tags()).containsExactly("x,y", "z");
+        assertThat(form.colour()).isEqualTo(Colour.GREEN);
+    }
+
+    @Test
+    @DisplayName("should have nothing for a field that was not sent, and for a number without digits")
+    void shouldLeaveEmpty_whenNothingWasSent() throws Exception {
+        post("/plain");
+        assertThat(seen).usingRecursiveComparison().isEqualTo(new PlainForm(null, null, null, false, null, null, null, null));
+
+        post("/plain", "name", "", "count", "", "amount", "", "known", "", "colour", "");
+        assertThat(seen).usingRecursiveComparison().isEqualTo(new PlainForm("", null, null, false, null, null, null, null));
+    }
+
+    @Test
+    @DisplayName("should keep all texts of a field that was sent more than once")
+    void shouldJoinTexts_ofRepeatedField() throws Exception {
+        post("/plain", "name", "a", "name", "b");
+        assertThat(((PlainForm) seen).name()).isEqualTo("a, b");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"count, 1 2", "count, 0x10", "count, 1.5", "count, 12abc", "count, 99999999999", "count, '1,2'",
+            "amount, abc", "colour, BLUE"})
+    @DisplayName("should refuse a value it cannot read, and guess nothing")
+    void shouldRefuse_unreadableValue(String field, String text) throws Exception {
+        assertThat(post("/plain", "name", "FAKE", field, text).getStatus()).isEqualTo(400);
+        assertThat(seen).isNull();
+
+        assertThat(post("/decides", "name", "FAKE", field, text).getStatus()).isEqualTo(200);
+        assertThat(unreadable).containsExactly(field);
+        assertThat(((PlainForm) seen).name()).isEqualTo("FAKE");
+        assertThat(((PlainForm) seen).count()).isNull();
+    }
+
+    @Test
+    @DisplayName("should tell the user which value was not readable, without repeating it")
+    void shouldDescribeProblem_inLanguageOfUser() throws Exception {
+        MockHttpServletRequest request = pages.request("POST", "/decides");
+        request.addParameter("count", "FAKE-Patient");
+        request.addPreferredLocale(Locale.CANADA);
+
+        pages.send(request);
+
+        assertThat(request.getAttribute("fieldErrors").toString()).startsWith("{count=[").contains("\"count\"")
+                .doesNotContain("FAKE-Patient", "typeMismatch", "java");
+    }
+
+    @Test
+    @DisplayName("should change only what was sent in a form with setters")
+    void shouldFillChangeableForm_byItsSetters() throws Exception {
+        post("/changeable", "Name", "x");
+
+        ChangeableForm form = (ChangeableForm) seen;
+        assertThat(form.name).as("the first letter may have either case").isEqualTo("x");
+        assertThat(form.number).isEqualTo(7L);
+    }
+
+    @Test
+    @DisplayName("should take a field from the request's parameters only")
+    void shouldIgnoreHeaders_forFields() throws Exception {
+        MockHttpServletRequest request = pages.request("POST", "/changeable");
+        request.addHeader("Host", "evil.example");
+        request.addHeader("name", "from a header");
+        pages.send(request);
+
+        ChangeableForm form = (ChangeableForm) seen;
+        assertThat(form.host).isNull();
+        assertThat(form.name).isEqualTo("unchanged");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"inner.secret", "Inner.secret", "inner[secret]", "class.classLoader", "class.name", "codes[5]",
+            "tags[2000000000]", "name.x", "name[0]", "_name", "!name", "_active", "nobody", "unknown.field", "form",
+            "changeableForm", "plainForm", ".", "[", "]", "[]", "name[", "['x']"})
+    @DisplayName("should ignore a name that is not a field of the form")
+    void shouldIgnore_otherNames(String name) throws Exception {
+        assertThat(post("/changeable", name, "evil").getStatus()).isEqualTo(200);
+        assertThat(((ChangeableForm) seen).name).isEqualTo("unchanged");
+        assertThat(INNER.secret).isNull();
+
+        assertThat(post("/plain", name, "evil").getStatus()).isEqualTo(200);
+        assertThat(seen).usingRecursiveComparison().isEqualTo(new PlainForm(null, null, null, false, null, null, null, null));
+    }
+
+    @Test
+    @DisplayName("should give an argument the first text, and its default when there is none")
+    void shouldFillArgument_byName() throws Exception {
+        assertThat(post("/single", "id", "5", "id", "6", "name", "a", "name", "b", "size", "").getStatus()).isEqualTo(200);
+        assertThat(seen).isEqualTo("5 a 20");
+
+        assertThat(post("/single", "id", "5").getStatus()).isEqualTo(200);
+        assertThat(seen).isEqualTo("5 null 20");
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"-, -", "id, ''", "id, x", "id, 1 2", "id, 0x10"})
+    @DisplayName("should refuse a request without a needed argument")
+    void shouldRefuse_withoutNeededArgument(String name, String text) throws Exception {
+        assertThat((name == null ? post("/single") : post("/single", name, text)).getStatus()).isEqualTo(400);
+        assertThat(seen).isNull();
+    }
+
+    @Test
+    @DisplayName("should name every readable type in one place")
+    void shouldListFields_ofForm() {
+        assertThat(FormClass.fields(PlainForm.class).keySet()).containsExactly("active", "amount", "codes", "colour", "count",
+                "known", "name", "tags");
+        assertThat(FormClass.fields(ChangeableForm.class).keySet()).containsExactly("host", "name", "number");
+        assertThat(Arrays.asList(int.class, boolean.class, String.class, String[].class)).allMatch(FormClass::isReadable);
+        assertThat(Arrays.asList(Object.class, Class.class, Locale.class, java.io.File.class, StandardCharsets.class))
+                .noneMatch(FormClass::isReadable);
+    }
+}

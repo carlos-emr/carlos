@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -19,6 +21,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -75,10 +78,42 @@ public final class PageServletFixture implements AutoCloseable {
     /**
      * A controller that the test builds, for example with mocks.
      *
-     * @param controller called for every request; the request is current already
+     * @param controller called whenever Spring needs a new one; the request is current already
+     * @param others     classes that Spring builds beside it, such as a {@code @ControllerAdvice}
      */
-    public static <T> PageServletFixture with(Class<T> type, Supplier<? extends T> controller) {
-        return new PageServletFixture(application -> createContext(application, null, Map.of(type, controller)));
+    public static <T> PageServletFixture with(Class<T> type, Supplier<? extends T> controller, Class<?>... others) {
+        return with((ApplicationContext) null, type, controller, others);
+    }
+
+    /**
+     * A controller that the test builds and whose addresses need a right.
+     *
+     * @param rights decides who has it, for example a mock that grants one right
+     */
+    public static <T> PageServletFixture with(SecurityInfoManager rights, Class<T> type, Supplier<? extends T> controller,
+                                              Class<?>... others) {
+        return with(root(rights), type, controller, others);
+    }
+
+    private static PageServletFixture with(ApplicationContext root, Class<?> type, Supplier<?> controller, Class<?>... others) {
+        Map<Class<?>, Supplier<?>> all = new LinkedHashMap<>();
+        all.put(type, controller);
+        for (Class<?> other : others) {
+            all.put(other, null);
+        }
+        return new PageServletFixture(application -> createContext(application, root, all));
+    }
+
+    /**
+     * A root context in which these rights decide who may use an address.
+     *
+     * @param rights for example a mock that grants one right
+     */
+    public static ApplicationContext root(SecurityInfoManager rights) {
+        GenericApplicationContext root = new GenericApplicationContext();
+        root.registerBean("carlosMethodSecurity", CarlosMethodSecurity.class, () -> new CarlosMethodSecurity(rights));
+        root.refresh();
+        return root;
     }
 
     /** The context of the page servlet with controllers that Spring builds. */
@@ -110,7 +145,8 @@ public final class PageServletFixture implements AutoCloseable {
 
     @SuppressWarnings("unchecked") // Every caller pairs a class with a supplier of that class.
     private static <T> void register(AnnotatedBeanDefinitionReader reader, Class<T> type, Supplier<?> controller) {
-        reader.registerBean(type, type.getName(), (Supplier<T>) controller);
+        // Like the application, which creates a controller for the first request it gets.
+        reader.registerBean(type, type.getName(), (Supplier<T>) controller, definition -> definition.setLazyInit(true));
     }
 
     GenericWebApplicationContext pages() {

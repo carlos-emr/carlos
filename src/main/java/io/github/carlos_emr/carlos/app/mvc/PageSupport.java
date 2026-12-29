@@ -5,8 +5,9 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+
+import org.springframework.context.i18n.LocaleContextHolder;
 
 /**
  * Base class for a controller that shows messages to the user or looks up translated texts. A
@@ -33,21 +34,21 @@ public class PageSupport {
     // Created on demand: a partial mock runs neither a constructor nor a field initialiser.
     private PageMessages messages() {
         if (messages == null) {
-            messages = new PageMessages();
+            messages = new PageMessages(PageTexts.TEXTS, LocaleContextHolder.getLocale());
         }
         return messages;
     }
 
     public void addActionError(String text) {
-        messages().addError(text);
+        messages().addErrorText(text);
     }
 
     public void addActionMessage(String text) {
-        messages().addNote(text);
+        messages().addNoteText(text);
     }
 
     public void addFieldError(String field, String text) {
-        messages().addFieldError(field, text);
+        messages().addFieldErrorText(field, text);
     }
 
     public List<String> getActionErrors() {
@@ -88,8 +89,6 @@ public class PageSupport {
     }
 
     private static String getText(String key, String fallback, Object[] arguments) {
-        PageRequestContext page = PageRequestContext.current();
-        Locale language = page == null ? Locale.getDefault() : page.language();
-        return PageTexts.text(key, fallback, arguments, language);
+        return PageTexts.TEXTS.getMessage(key, arguments, fallback, LocaleContextHolder.getLocale());
     }
 }

@@ -4,17 +4,13 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Executable;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.Phaser;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.billings.ca.on.web.OntarioBillingFailures;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtFailures;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.support.ApplicationBeans;
 
@@ -24,8 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.DependencyDescriptor;
-import org.springframework.core.MethodParameter;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,63 +49,29 @@ class PageControllerWiringUnitTest {
     void shouldFindOneBean_forEverythingAControllerIsGiven() {
         List<Class<?>> controllers = PageControllers.all();
 
-        assertThat(controllers.stream().flatMap(controller -> given(controller).stream())).hasSizeGreaterThan(AT_LEAST);
-        assertThat(controllers.stream().flatMap(controller -> problems(controller).stream())).isEmpty();
+        assertThat(controllers.stream().flatMap(controller -> ApplicationBeans.given(controller).stream())).hasSizeGreaterThan(AT_LEAST);
+        assertThat(controllers.stream().flatMap(controller -> application.problems(controller).stream())).isEmpty();
     }
 
     @Test
     void shouldNameTheArgument_thatNoBeanOrSeveralBeansFit() {
-        assertThat(problems(Broken.class)).satisfiesExactly(
+        assertThat(application.problems(Broken.class)).satisfiesExactly(
                 nothing -> assertThat(nothing).isEqualTo("Broken needs one Phaser \"unknown\" but finds []"),
                 several -> assertThat(several).startsWith("Broken needs one Filter \"anyFilter\" but finds [").contains(", "),
                 later -> assertThat(later).isEqualTo("Broken needs one Phaser \"later\" but finds []"),
                 field -> assertThat(field).isEqualTo("Broken needs one Phaser \"field\" but finds []"));
-        assertThat(problems(Unclear.class)).containsExactly("Unclear has no constructor that Spring would choose");
+        assertThat(application.problems(Unclear.class)).containsExactly("Unclear has no constructor that Spring would choose");
     }
 
-    private static List<String> problems(Class<?> controller) {
-        String name = controller.getSimpleName();
-        if (constructor(controller).isEmpty()) {
-            return List.of(name + " has no constructor that Spring would choose");
-        }
-        return given(controller).stream().flatMap(wanted -> application.problem(name, wanted).stream()).toList();
-    }
+    @Test
+    void shouldLeaveControllersOut_ofTheBeansThatStartWithTheServer() {
+        DefaultListableBeanFactory definitions = application.definitions();
+        List<String> controllers = PageControllers.all().stream().map(Class::getName).toList();
 
-    /** What Spring gives to a new controller: the arguments of its constructor and of the marked methods, the marked fields. */
-    private static List<DependencyDescriptor> given(Class<?> controller) {
-        List<DependencyDescriptor> given = new ArrayList<>();
-        constructor(controller).ifPresent(chosen -> given.addAll(arguments(chosen)));
-        for (Class<?> type = controller; type != Object.class; type = type.getSuperclass()) {
-            for (Method method : type.getDeclaredMethods()) {
-                if (method.isAnnotationPresent(Autowired.class)) {
-                    given.addAll(arguments(method));
-                }
-            }
-            for (Field field : type.getDeclaredFields()) {
-                if (field.isAnnotationPresent(Autowired.class)) {
-                    given.add(new DependencyDescriptor(field, true));
-                }
-            }
-        }
-        return given;
-    }
-
-    private static List<DependencyDescriptor> arguments(Executable called) {
-        List<DependencyDescriptor> arguments = new ArrayList<>();
-        for (int index = 0; index < called.getParameterCount(); index++) {
-            arguments.add(new DependencyDescriptor(MethodParameter.forExecutable(called, index), true));
-        }
-        return arguments;
-    }
-
-    /** The one that Spring takes: the marked one, else the only one, else the one without arguments. */
-    private static Optional<Constructor<?>> constructor(Class<?> controller) {
-        List<Constructor<?>> all = List.of(controller.getDeclaredConstructors());
-        List<Constructor<?>> marked = all.stream().filter(one -> one.isAnnotationPresent(Autowired.class)).toList();
-        if (!marked.isEmpty() || all.size() == 1) {
-            return Stream.concat(marked.stream(), all.stream()).findFirst().filter(_ -> marked.size() < 2);
-        }
-        return all.stream().filter(one -> one.getParameterCount() == 0).findFirst();
+        assertThat(Stream.of(definitions.getBeanDefinitionNames())
+                .map(name -> definitions.getBeanDefinition(name).getBeanClassName()))
+                .hasSizeGreaterThan(AT_LEAST).doesNotContainAnyElementsOf(controllers)
+                .doesNotContain(OntarioBillingFailures.class.getName(), McedtFailures.class.getName());
     }
 
     /** Asks for what no bean or more than one bean can be. */

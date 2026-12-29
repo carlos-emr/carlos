@@ -33,6 +33,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.billings.ca.on.web.OntarioBillingFailures;
+import io.github.carlos_emr.carlos.integration.mcedt.McedtFailures;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -72,7 +74,7 @@ class PageExceptionResolverUnitTest {
 
     @BeforeEach
     void start() {
-        pages = new PageServletFixture(Failing.class);
+        pages = new PageServletFixture(Failing.class, OntarioBillingFailures.class, McedtFailures.class);
         log = LogCapture.forLogger(IncidentLog.class);
     }
 
@@ -271,10 +273,6 @@ class PageExceptionResolverUnitTest {
     void shouldBeTheOnlyResolver_ofThePageServlet() {
         assertThat(pages.pages().getBeansOfType(org.springframework.web.servlet.HandlerExceptionResolver.class).values())
                 .singleElement().isInstanceOf(PageExceptionResolver.class);
-        assertThat(PageRoutes.all()).extracting(PageRoutes.Route::controllerType).isNotEmpty()
-                .allSatisfy(type -> assertThat(List.of(type.getMethods()))
-                        .noneMatch(method -> method.isAnnotationPresent(
-                                org.springframework.web.bind.annotation.ExceptionHandler.class)));
     }
 
     /** A page of the application whose handler fails. */
@@ -289,7 +287,7 @@ class PageExceptionResolverUnitTest {
     }
 
     private static <T> PageServletFixture fixture(Class<T> type, Answer<?> answer) {
-        return PageServletFixture.with(type, () -> mock(type, answer));
+        return PageServletFixture.with(type, () -> mock(type, answer), OntarioBillingFailures.class, McedtFailures.class);
     }
 
     private MockHttpServletResponse send(MockHttpServletRequest request, Exception thrown) throws Exception {

@@ -9,6 +9,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -44,9 +45,9 @@ final class FormInterceptor implements HandlerInterceptor {
         if (controller instanceof UploadReceiver receiver) {
             usable = receive(receiver, MultipartRequest.of(request));
         }
-        List<String> unreadable = FormBinder.bind(controller, request, PageRequestContext.current().language());
+        List<String> unreadable = FormBinder.bind(controller, request, LocaleContextHolder.getLocale());
         if (controller instanceof PageSupport page) {
-            unreadable.forEach(field -> page.addFieldError(field, page.getText("form.refused.unreadable", List.of(field))));
+            unreadable.forEach(field -> page.addFieldError(field, page.getText("typeMismatch", List.of(field))));
             usable = !page.hasErrors();
         } else if (!unreadable.isEmpty()) {
             usable = false;

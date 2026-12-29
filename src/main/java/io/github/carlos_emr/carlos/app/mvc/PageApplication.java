@@ -11,6 +11,8 @@ import org.springframework.context.annotation.AnnotatedBeanDefinitionReader;
 import org.springframework.context.annotation.ClassPathBeanDefinitionScanner;
 import org.springframework.context.annotation.FullyQualifiedAnnotationBeanNameGenerator;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 
 /**
@@ -26,12 +28,18 @@ final class PageApplication {
     private PageApplication() {
     }
 
-    /** All page controllers of the application. */
+    /**
+     * All page controllers of the application. A controller is created when it is needed for the first
+     * time, so that the services behind a feature nobody uses are not started either.
+     */
     static GenericWebApplicationContext create(ServletContext servletContext, ApplicationContext root) {
         GenericWebApplicationContext pages = prepare(servletContext, root);
         ClassPathBeanDefinitionScanner scanner = new ClassPathBeanDefinitionScanner(pages, false);
         // Some controllers in different packages have the same class name.
         scanner.setBeanNameGenerator(FullyQualifiedAnnotationBeanNameGenerator.INSTANCE);
+        scanner.getBeanDefinitionDefaults().setLazyInit(true);
+        scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
+        scanner.addIncludeFilter(new AnnotationTypeFilter(ControllerAdvice.class));
         scanner.addIncludeFilter(new AnnotationTypeFilter(PageController.class));
         scanner.scan(APPLICATION_PACKAGE);
         pages.refresh();

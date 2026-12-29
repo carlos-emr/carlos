@@ -11,6 +11,7 @@ import java.util.List;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
+import org.springframework.stereotype.Controller;
 
 /**
  * The page controllers of the application itself, without the ones that tests declare for their own use.
@@ -29,6 +30,7 @@ public final class PageControllers {
     public static List<Class<?>> all() {
         String application = PageController.class.getProtectionDomain().getCodeSource().getLocation().toString();
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
         scanner.addIncludeFilter(new AnnotationTypeFilter(PageController.class));
         List<Class<?>> controllers = new ArrayList<>();
         for (BeanDefinition found : scanner.findCandidateComponents("io.github.carlos_emr")) {

@@ -5,6 +5,12 @@
 package io.github.carlos_emr.carlos.app.mvc.upload;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * An uploaded file in the temporary directory of the application.
@@ -12,7 +18,7 @@ import java.io.File;
  * @since 2026-12-28
  */
 record TemporaryUpload(File content, String inputName, String originalName, String contentType)
-        implements UploadedFile {
+        implements UploadedFile, MultipartFile {
 
     @Override
     public File getContent() {
@@ -42,5 +48,47 @@ record TemporaryUpload(File content, String inputName, String originalName, Stri
     @Override
     public boolean isFile() {
         return content.isFile();
+    }
+
+    @Override
+    public String getName() {
+        return inputName;
+    }
+
+    @Override
+    public String getOriginalFilename() {
+        return originalName;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return getSize() == 0;
+    }
+
+    @Override
+    public long getSize() {
+        return content.length();
+    }
+
+    @Override
+    public byte[] getBytes() throws IOException {
+        return Files.readAllBytes(content.toPath());
+    }
+
+    @Override
+    public InputStream getInputStream() throws IOException {
+        return Files.newInputStream(content.toPath());
+    }
+
+    /** Copies the content; the temporary file stays until the request ends. */
+    @Override
+    public void transferTo(File target) throws IOException {
+        Files.copy(content.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /** Without the names, which can be patient information. */
+    @Override
+    public String toString() {
+        return "uploaded file " + content.getName();
     }
 }

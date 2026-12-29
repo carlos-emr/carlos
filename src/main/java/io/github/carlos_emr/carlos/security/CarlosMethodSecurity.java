@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.security;
 
+import java.util.Arrays;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
@@ -101,6 +103,18 @@ public class CarlosMethodSecurity {
         }
 
         return hasPrivilege(loggedInInfo, secObject, privilege);
+    }
+
+    /**
+     * The question behind {@code @RequiresPrivilege}.
+     *
+     * @param user    the signed-in user as Spring Security passes it on; anybody else has no privilege
+     * @param objects one security object, or several with commas between them, of which any one is enough
+     * @param level   the privilege level
+     */
+    public boolean hasPrivilege(Object user, String objects, String level) {
+        return user instanceof LoggedInInfo signedIn
+                && Arrays.stream(objects.split(",")).anyMatch(object -> hasPrivilege(signedIn, object, level));
     }
 
     private LoggedInInfo getCurrentLoggedInInfo() {

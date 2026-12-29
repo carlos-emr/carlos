@@ -24,6 +24,7 @@ import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.RequestToViewNameTranslator;
 import org.springframework.web.servlet.ViewResolver;
 
+import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingProvinceInterceptor;
 import io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor;
 
@@ -38,7 +39,7 @@ class PageServletConfigurationUnitTest {
     /** The order is part of the behaviour: who may ask comes before anything that reads the request. */
     private static final List<Class<? extends HandlerInterceptor>> INTERCEPTORS = List.of(
             BcBillingProvinceInterceptor.class, LanguageInterceptor.class, BrowserPolicyInterceptor.class,
-            FormInterceptor.class, OneIdProviderChangeInterceptor.class);
+            AccessInterceptor.class, FormInterceptor.class, OneIdProviderChangeInterceptor.class);
 
     /** Does nothing. */
     @PageController

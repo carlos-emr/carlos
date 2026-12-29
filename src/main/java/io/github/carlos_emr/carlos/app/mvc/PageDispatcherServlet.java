@@ -20,12 +20,13 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.i18n.LocaleContext;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.View;
 
 import io.github.carlos_emr.carlos.app.mvc.upload.MultipartRequest;
 import io.github.carlos_emr.carlos.utility.ClientAbort;
@@ -110,11 +111,6 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         }
     }
 
-    /** No language for the whole thread: code shared with other entry points reads it from there. */
-    @Override
-    protected LocaleContext buildLocaleContext(HttpServletRequest request) {
-        return null;
-    }
 
     @Override
     protected void doService(HttpServletRequest request, HttpServletResponse response) throws Exception {
@@ -161,18 +157,21 @@ public final class PageDispatcherServlet extends DispatcherServlet {
             throws Exception {
         HandlerMethod handler = PageRequestContext.current().handler();
         try {
-            show((OutcomeView) answer.getView(), handler, request, response);
+            show(answer, handler, request, response);
         } catch (Exception failure) {
             answerFailure(request, response, handler, failure);
         }
     }
 
-    private static void show(OutcomeView outcome, HandlerMethod handler, HttpServletRequest request,
-                             HttpServletResponse response) throws Exception {
-        if (handler != null && outcome.handsOver()) {
+    private void show(ModelAndView answer, HandlerMethod handler, HttpServletRequest request,
+                      HttpServletResponse response) throws Exception {
+        View view = answer.getView();
+        if (view == null) {
+            view = resolveViewName(answer.getViewName(), answer.getModel(), LocaleContextHolder.getLocale(), request);
+        } else if (handler != null && view instanceof OutcomeView outcome && outcome.handsOver()) {
             PageAttributes.publish(handler.getBean(), request);
         }
-        outcome.render(request, response);
+        view.render(answer.getModel(), request, response);
     }
 
     /** Called by Spring when an interceptor or a controller fails. */
@@ -215,8 +214,7 @@ public final class PageDispatcherServlet extends DispatcherServlet {
             return;
         }
         try {
-            show((OutcomeView) answer.getView(), handler instanceof HandlerMethod method ? method : null,
-                    request, target);
+            show(answer, handler instanceof HandlerMethod method ? method : null, request, target);
         } catch (Exception second) {
             if (ClientAbort.isClientAbort(second)) {
                 throw second;

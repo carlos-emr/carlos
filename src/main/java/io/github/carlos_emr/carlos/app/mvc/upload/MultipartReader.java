@@ -55,7 +55,7 @@ final class MultipartReader {
     private final Path directory;
     private final JakartaServletFileUpload<DiskFileItem, DiskFileItemFactory> form = new JakartaServletFileUpload<>();
     private final Map<String, List<String>> texts = new LinkedHashMap<>();
-    private final List<UploadedFile> files = new ArrayList<>();
+    private final List<TemporaryUpload> files = new ArrayList<>();
     private final List<UploadRefusal> refusals = new ArrayList<>();
     private final List<Path> created = new ArrayList<>();
     private int fieldCount;
@@ -72,7 +72,7 @@ final class MultipartReader {
         return texts;
     }
 
-    List<UploadedFile> files() {
+    List<TemporaryUpload> files() {
         return files;
     }
 

@@ -9,22 +9,32 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
+import org.springframework.web.method.annotation.ErrorsMethodArgumentResolver;
+import org.springframework.web.method.annotation.InitBinderDataBinderFactory;
+import org.springframework.web.method.annotation.ModelMethodProcessor;
+import org.springframework.web.method.annotation.RequestParamMethodArgumentResolver;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
+import org.springframework.web.method.support.InvocableHandlerMethod;
 import org.springframework.web.servlet.FlashMap;
 import org.springframework.web.servlet.FlashMapManager;
-import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.RequestToViewNameTranslator;
 import org.springframework.web.servlet.ViewResolver;
-import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
+import org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver;
+import org.springframework.web.servlet.mvc.method.annotation.PathVariableMethodArgumentResolver;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
+import org.springframework.web.servlet.mvc.method.annotation.ServletModelAttributeMethodProcessor;
+import org.springframework.web.servlet.mvc.method.annotation.ServletRequestMethodArgumentResolver;
+import org.springframework.web.servlet.mvc.method.annotation.ServletResponseMethodArgumentResolver;
+import org.springframework.web.servlet.mvc.method.annotation.ViewNameMethodReturnValueHandler;
 
 import io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor;
-import io.github.carlos_emr.carlos.app.mvc.PageExceptionResolver.ExpectedFailure;
+import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.form.FormDataBinderFactory;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingProvinceInterceptor;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
-import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
-import io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException;
 
 /**
  * Every part of the page servlet. Spring finds most of them by name.
@@ -36,65 +46,88 @@ import io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException;
  */
 class PageServletConfiguration {
 
-    private static final String ONTARIO_BILLING = "io.github.carlos_emr.carlos.billings.ca.on";
-    private static final String INTEGRATIONS = "io.github.carlos_emr.carlos.integration";
-
     @Bean
-    PageHandlerMapping handlerMapping() {
+    PageHandlerMapping handlerMapping(PageLocaleResolver localeResolver, ApplicationContext pages) {
         PageHandlerMapping mapping = new PageHandlerMapping();
         // In this order before the controller runs, and in the opposite order after it.
         mapping.setInterceptors(
                 new BcBillingProvinceInterceptor(),
-                new LanguageInterceptor(mapping),
+                new LanguageInterceptor(mapping, localeResolver),
                 new BrowserPolicyInterceptor(mapping),
+                new AccessInterceptor(pages),
                 new FormInterceptor(mapping),
                 new OneIdProviderChangeInterceptor());
         return mapping;
     }
 
-    /**
-     * Calls the controllers. The two lists are complete: a handler takes the request and the
-     * response, and returns the name of a declared outcome. Spring's own lists would also fill any
-     * other argument from the request, and take the returned text for the address of a view.
-     */
     @Bean
-    RequestMappingHandlerAdapter handlerAdapter(PageHandlerMapping handlerMapping) {
-        RequestMappingHandlerAdapter adapter = new RequestMappingHandlerAdapter();
-        adapter.setArgumentResolvers(List.of(new ServletArgumentResolver()));
-        adapter.setReturnValueHandlers(List.of(new OutcomeReturnValueHandler(handlerMapping)));
+    RequestMappingHandlerAdapter handlerAdapter(PageHandlerMapping handlerMapping, MessageSource messageSource) {
+        RequestMappingHandlerAdapter adapter = new RequestMappingHandlerAdapter() {
+            @Override
+            protected InitBinderDataBinderFactory createDataBinderFactory(List<InvocableHandlerMethod> binderMethods) {
+                return new FormDataBinderFactory(binderMethods);
+            }
+        };
+        adapter.setArgumentResolvers(arguments(messageSource));
+        adapter.setReturnValueHandlers(answers(handlerMapping));
         return adapter;
     }
 
-    @Bean
-    PageExceptionResolver handlerExceptionResolver(PageHandlerMapping handlerMapping) {
-        // Failures the user can do something about. Their pages say what; every other failure gets the
-        // error page with an incident number.
-        OutcomeView claimFileError = new DispatchView("/WEB-INF/jsp/billing/CA/ON/billingFileWriteError.jsp");
-        return new PageExceptionResolver(handlerMapping, List.of(
-                new ExpectedFailure(ONTARIO_BILLING, BillingValidationException.class,
-                        new DispatchView("/WEB-INF/jsp/billing/CA/ON/billingValidationError.jsp")),
-                new ExpectedFailure(ONTARIO_BILLING, BillingFileWriteException.class, claimFileError),
-                new ExpectedFailure(ONTARIO_BILLING, BillingDataLoadException.class, claimFileError),
-                new ExpectedFailure(INTEGRATIONS, McedtResourceIdException.class,
-                        new StatusView(HttpServletResponse.SC_BAD_REQUEST, true))));
+    /**
+     * What a handler can have as an argument. The list is complete, and {@link PageDeclaration} refuses
+     * a handler that asks for anything else. Spring's own list ends with a resolver that fills any
+     * object at all from the request.
+     */
+    private static List<HandlerMethodArgumentResolver> arguments(MessageSource texts) {
+        return List.of(
+                new ServletRequestMethodArgumentResolver(),
+                new ServletResponseMethodArgumentResolver(),
+                new SignedInUserArgumentResolver(),
+                new PageMessagesArgumentResolver(texts),
+                new ModelMethodProcessor(),
+                new RequestParamMethodArgumentResolver(false),
+                new PathVariableMethodArgumentResolver(),
+                new ServletModelAttributeMethodProcessor(false),
+                new ErrorsMethodArgumentResolver());
+    }
+
+    /** What a handler can answer with: the name of a page or address, for {@link PageViewResolver}. */
+    private static List<HandlerMethodReturnValueHandler> answers(PageHandlerMapping mapping) {
+        return List.of(new OutcomeReturnValueHandler(mapping), new ViewNameMethodReturnValueHandler());
     }
 
     @Bean
-    LocaleResolver localeResolver() {
-        return new AcceptHeaderLocaleResolver();
+    PageExceptionResolver handlerExceptionResolver(PageHandlerMapping handlerMapping, MessageSource messageSource,
+                                                   ApplicationContext pages) {
+        // Finds the @ExceptionHandler methods of the controller itself and of each @ControllerAdvice.
+        ExceptionHandlerExceptionResolver declared = new ExceptionHandlerExceptionResolver();
+        declared.setApplicationContext(pages);
+        declared.setArgumentResolvers(arguments(messageSource));
+        declared.setReturnValueHandlers(answers(handlerMapping));
+        declared.afterPropertiesSet();
+        return new PageExceptionResolver(handlerMapping, declared);
+    }
+
+    /** The translated texts, for {@link PageMessages} and for controllers that take them. */
+    @Bean
+    MessageSource messageSource() {
+        return PageTexts.load();
+    }
+
+    @Bean
+    PageLocaleResolver localeResolver() {
+        return new PageLocaleResolver();
     }
 
     @Bean
     ViewResolver viewResolver() {
-        return (name, locale) -> {
-            throw new IllegalStateException("A page is chosen by a declared outcome, not by a view name");
-        };
+        return new PageViewResolver();
     }
 
     @Bean
     RequestToViewNameTranslator viewNameTranslator() {
         return request -> {
-            throw new IllegalStateException("A handler ended without an outcome");
+            throw new IllegalStateException("A handler ended without an answer");
         };
     }
 

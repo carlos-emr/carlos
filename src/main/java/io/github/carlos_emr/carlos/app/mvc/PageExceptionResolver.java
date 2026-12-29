@@ -11,15 +11,18 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.tomcat.util.http.InvalidParameterException;
+import org.springframework.beans.ConversionNotSupportedException;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 
 import io.github.carlos_emr.carlos.app.MalformedRequestParameters;
-import io.github.carlos_emr.carlos.app.PublicExceptionDetails;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest;
 
@@ -38,19 +41,12 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
     private static final ModelAndView ANSWERED = new ModelAndView();
 
     private final PageHandlerMapping mapping;
-    private final List<ExpectedFailure> expected;
+    private final HandlerExceptionResolver declared;
 
-    /**
-     * An exception that tells the user something specific, with its own answer.
-     *
-     * @param controllers the package whose controllers mean this answer; elsewhere it is a fault
-     */
-    record ExpectedFailure(String controllers, Class<? extends Exception> type, OutcomeView answer) {
-    }
-
-    PageExceptionResolver(PageHandlerMapping mapping, List<ExpectedFailure> expected) {
+    /** @param declared finds the answers that controllers declare themselves for certain exceptions */
+    PageExceptionResolver(PageHandlerMapping mapping, HandlerExceptionResolver declared) {
         this.mapping = mapping;
-        this.expected = List.copyOf(expected);
+        this.declared = declared;
     }
 
     /** @return the answer; empty when the response is complete */
@@ -67,8 +63,18 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
                 MalformedRequestParameters.refuse(unreadable, request, response);
                 return ANSWERED;
             }
+            if (cause instanceof Exception exception && !isCircular(exception)) {
+                ModelAndView own = declared.resolveException(request, response, handler, exception);
+                if (own != null) {
+                    return own;
+                }
+            }
             if (cause instanceof ErrorResponse known) {
                 response.sendError(known.getStatusCode().value());
+                return ANSWERED;
+            }
+            if (isUnreadableRequest(cause)) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return ANSWERED;
             }
         } catch (IOException disconnected) {
@@ -78,13 +84,6 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
         if (cause instanceof SecurityException || isSpringRefusal(cause)) {
             show(request, IncidentLog.refusal(cause, controller, request));
             return page(REFUSAL_PAGE, HttpStatus.FORBIDDEN, request, response);
-        }
-        for (ExpectedFailure known : expected) {
-            if (known.type().isInstance(cause) && controller.startsWith(known.controllers() + '.')) {
-                show(request, IncidentLog.expected(cause, controller, request));
-                request.setAttribute("exception", PublicExceptionDetails.forView((Exception) cause));
-                return new ModelAndView(known.answer());
-            }
         }
         if (ReportBusyNotice.causedBy(cause)) {
             show(request, IncidentLog.busy(controller, request));
@@ -115,6 +114,17 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
 
     private static boolean isSpringRefusal(Throwable cause) {
         return cause instanceof org.springframework.security.access.AccessDeniedException;
+    }
+
+    /** Java lets an exception be the cause of its own cause, and Spring follows the causes to the end. */
+    private static boolean isCircular(Throwable failure) {
+        return ExceptionUtils.getThrowableList(failure).getLast().getCause() != null;
+    }
+
+    /** What Spring throws without a status when it cannot give a handler its arguments. */
+    private static boolean isUnreadableRequest(Throwable cause) {
+        return cause instanceof MultipartException
+                || cause instanceof TypeMismatchException && !(cause instanceof ConversionNotSupportedException);
     }
 
     /** A page wraps what its Java code throws, and Spring wraps an {@link Error}. */

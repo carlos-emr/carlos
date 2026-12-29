@@ -4,8 +4,6 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
-import java.util.Locale;
-import java.util.Objects;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,7 +31,6 @@ public final class PageRequestContext implements AutoCloseable {
     private final HttpServletRequest request;
     private final HttpServletResponse response;
     private final ServletContext servletContext;
-    private Locale language;
     private HandlerMethod handler;
 
     private PageRequestContext(HttpServletRequest request, HttpServletResponse response, ServletContext servletContext) {
@@ -61,7 +58,6 @@ public final class PageRequestContext implements AutoCloseable {
             return open(null, response, null);
         }
         PageRequestContext context = open(around.request, response, around.servletContext);
-        context.language = around.language;
         context.handler = around.handler;
         return context;
     }
@@ -83,17 +79,6 @@ public final class PageRequestContext implements AutoCloseable {
         return servletContext;
     }
 
-    /** The language of messages and numbers: the browser's, unless the user chose another one. */
-    public Locale language() {
-        if (language != null) {
-            return language;
-        }
-        return request == null ? Locale.getDefault() : request.getLocale();
-    }
-
-    void language(Locale chosen) {
-        this.language = Objects.requireNonNull(chosen);
-    }
 
     /** The page's handler; {@code null} until it is found. */
     HandlerMethod handler() {

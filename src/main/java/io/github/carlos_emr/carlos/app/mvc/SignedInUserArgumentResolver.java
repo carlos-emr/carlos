@@ -5,36 +5,29 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import org.springframework.core.MethodParameter;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
 /**
- * Gives a handler method the request and the response.
+ * Gives a handler the signed-in user, or {@code null} on a public page without one.
  *
- * <p>Nothing else is supported. Spring's own list ends with a resolver that fills any object from
- * the request parameters, which would let a caller set the fields of whatever type a handler
- * happens to ask for.</p>
- *
- * @since 2026-12-28
+ * @since 2026-12-29
  */
-final class ServletArgumentResolver implements HandlerMethodArgumentResolver {
+final class SignedInUserArgumentResolver implements HandlerMethodArgumentResolver {
 
     @Override
     public boolean supportsParameter(MethodParameter parameter) {
-        return parameter.getParameterType() == HttpServletRequest.class
-                || parameter.getParameterType() == HttpServletResponse.class;
+        return parameter.getParameterType() == LoggedInInfo.class;
     }
 
     @Override
     public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
-        return parameter.getParameterType() == HttpServletRequest.class
-                ? webRequest.getNativeRequest(HttpServletRequest.class)
-                : webRequest.getNativeResponse(HttpServletResponse.class);
+        return LoggedInInfo.getLoggedInInfoFromSession(webRequest.getNativeRequest(HttpServletRequest.class));
     }
 }

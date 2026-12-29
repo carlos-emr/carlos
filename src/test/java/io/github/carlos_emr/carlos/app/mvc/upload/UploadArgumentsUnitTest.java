@@ -1,0 +1,209 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc.upload;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+
+/** Uploaded files as arguments of a handler and in its form object. */
+@DisplayName("Uploaded files for a handler")
+@Tag("unit")
+class UploadArgumentsUnitTest {
+
+    private static String seen;
+    private static Path copy;
+
+    @TempDir
+    private Path directory;
+
+    private PageServletFixture pages;
+
+    /** The file is optional, the text is not a file. */
+    public record ScanForm(String note, MultipartFile scan) {
+    }
+
+    /** Has no answer of its own for a refused form. */
+    @Controller
+    @PublicPage
+    public static class Plain {
+
+        @PostMapping("/one")
+        public void one(@RequestParam("scan") MultipartFile scan, HttpServletResponse response) throws IOException {
+            scan.transferTo(copy.toFile());
+            seen = String.join("|", scan.getName(), scan.getOriginalFilename(), scan.getContentType(),
+                    Long.toString(scan.getSize()), Boolean.toString(scan.isEmpty()),
+                    new String(scan.getBytes(), StandardCharsets.UTF_8), Files.readString(copy));
+        }
+
+        @PostMapping("/several")
+        public void several(@RequestParam(name = "scan", required = false) List<MultipartFile> scans,
+                            HttpServletResponse response) {
+            seen = scans == null ? "none" : String.join("|", scans.stream().map(MultipartFile::getOriginalFilename).toList());
+        }
+
+        @PostMapping("/form")
+        public void form(@ModelAttribute ScanForm form, HttpServletResponse response) {
+            seen = form.note() + "|" + (form.scan() == null ? "none" : form.scan().getOriginalFilename());
+        }
+
+        @PostMapping("/texts-only")
+        public void textsOnly(HttpServletRequest request, HttpServletResponse response) {
+            seen = request.getParameter("note");
+        }
+    }
+
+    /** Shows the reasons on its page. */
+    @Controller
+    @PublicPage
+    public static class Explaining {
+
+        @PostMapping("/explaining")
+        public String save(@ModelAttribute ScanForm form) {
+            seen = "saved";
+            return "redirect:/done";
+        }
+
+        @ExceptionHandler
+        public String refused(UploadRefusedException refused, PageMessages messages) {
+            messages.addErrors(refused);
+            return "upload";
+        }
+    }
+
+    @BeforeEach
+    void start() {
+        seen = null;
+        pages = new PageServletFixture(Plain.class, Explaining.class);
+    }
+
+    @AfterEach
+    void stop() {
+        pages.close();
+        assertThat(directory).as("files left behind").isEmptyDirectory();
+    }
+
+    private MockHttpServletRequest upload(String address, String... parts) {
+        MockHttpServletRequest request = pages.request("POST", address);
+        request.getServletContext().setAttribute(ServletContext.TEMPDIR, directory.toFile());
+        request.setContentType("multipart/form-data; boundary=----FAKE");
+        StringBuilder body = new StringBuilder();
+        for (String part : parts) {
+            body.append("------FAKE\r\nContent-Disposition: form-data; ").append(part).append("\r\n");
+        }
+        request.setContent(body.append("------FAKE--\r\n").toString().getBytes(StandardCharsets.UTF_8));
+        return request;
+    }
+
+    private static String text(String name, String value) {
+        return "name=\"" + name + "\"\r\n\r\n" + value;
+    }
+
+    private static String file(String name, String fileName, String content) {
+        return "name=\"" + name + "\"; filename=\"" + fileName + "\"\r\nContent-Type: text/plain\r\n\r\n" + content;
+    }
+
+    @Test
+    @DisplayName("should give a handler the file with its name, type and content")
+    void shouldPassFile_asArgument(@TempDir Path target) throws Exception {
+        copy = Files.writeString(target.resolve("copy.txt"), "an older file");
+
+        MockHttpServletResponse response = pages.send(upload("/one", file("scan", "r\u00e9sum\u00e9.txt", "FAKE")));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(seen).isEqualTo("scan|r\u00e9sum\u00e9.txt|text/plain|4|false|FAKE|FAKE");
+    }
+
+    @Test
+    @DisplayName("should give a handler all files of one name in their order")
+    void shouldPassFiles_asList() throws Exception {
+        pages.send(upload("/several", file("scan", "1.txt", "a"), file("other", "2.txt", "b"), file("scan", "3.txt", "c")));
+        assertThat(seen).isEqualTo("1.txt|3.txt");
+
+        pages.send(upload("/several", file("scan", "1.txt", "a")));
+        assertThat(seen).isEqualTo("1.txt");
+
+        pages.send(upload("/several", text("note", "x")));
+        assertThat(seen).isEqualTo("none");
+    }
+
+    @Test
+    @DisplayName("should put texts and files into the form object")
+    void shouldFillForm_withFile() throws Exception {
+        pages.send(upload("/form", text("note", "x"), file("scan", "1.txt", "a")));
+        assertThat(seen).isEqualTo("x|1.txt");
+
+        pages.send(upload("/form", text("note", "x"), file("scan", "", "")));
+        assertThat(seen).as("no file chosen").isEqualTo("x|none");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/one", "/several", "/form"})
+    @DisplayName("should not run a handler that uses files when a part was refused")
+    void shouldAnswerBadRequest_whenPartWasRefused(String address) throws Exception {
+        MockHttpServletResponse response = pages.send(
+                upload(address, text("note", "x"), file("scan", "1.txt", "a"), file("other", "FAKE-empty.txt", "")));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(seen).isNull();
+    }
+
+    @Test
+    @DisplayName("should let the controller show why")
+    void shouldShowReason_onPageOfController() throws Exception {
+        MockHttpServletRequest request = upload("/explaining", text("note", "x"), file("scan", "FAKE-empty.txt", ""));
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/upload.jsp");
+        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("The file \"FAKE-empty.txt\" is empty."));
+        assertThat(seen).isNull();
+    }
+
+    @Test
+    @DisplayName("should run a handler that reads only the texts, whatever happened to the files")
+    void shouldIgnoreRefusal_forTexts() throws Exception {
+        pages.send(upload("/texts-only", text("note", "x"), file("scan", "FAKE-empty.txt", "")));
+
+        assertThat(seen).isEqualTo("x");
+    }
+
+    @Test
+    @DisplayName("should refuse a request that is no upload or lacks the needed file")
+    void shouldAnswerBadRequest_withoutFile() throws Exception {
+        assertThat(pages.send(pages.request("POST", "/one")).getStatus()).isEqualTo(400);
+        assertThat(pages.send(upload("/one", text("scan", "a text"))).getStatus()).isEqualTo(400);
+        assertThat(seen).isNull();
+    }
+}

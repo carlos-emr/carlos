@@ -1,0 +1,22 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/**
+ * Who may use an address. Every handler of a page controller has exactly one of these marks, on the
+ * method or on its class; the application does not start with a handler that has none.
+ *
+ * <ul>
+ *   <li>{@link io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege}: a right that an
+ *       administrator grants</li>
+ *   <li>{@link io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn}: any signed-in user, with
+ *       the reason</li>
+ *   <li>{@link io.github.carlos_emr.carlos.app.mvc.access.PublicPage}: everybody</li>
+ * </ul>
+ *
+ * <p>They are Spring Security's {@code @PreAuthorize} under a readable name.
+ * {@link io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor} has Spring Security evaluate
+ * them before a form is read or an upload is stored, which a proxy around the controller could not
+ * do.</p>
+ */
+package io.github.carlos_emr.carlos.app.mvc.access;

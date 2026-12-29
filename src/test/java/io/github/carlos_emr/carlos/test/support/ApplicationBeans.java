@@ -5,19 +5,26 @@
 package io.github.carlos_emr.carlos.test.support;
 
 import java.io.IOException;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Executable;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.DependencyDescriptor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.annotation.ConfigurationClassPostProcessor;
 import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.core.MethodParameter;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
@@ -52,12 +59,58 @@ public final class ApplicationBeans {
         return definitions;
     }
 
+    /** Says why Spring cannot build an object of this class; empty if it can. */
+    public List<String> problems(Class<?> built) {
+        String name = built.getSimpleName();
+        if (constructor(built).isEmpty()) {
+            return List.of(name + " has no constructor that Spring would choose");
+        }
+        return given(built).stream().flatMap(wanted -> problem(name, wanted).stream()).toList();
+    }
+
+    /** What Spring gives to a new object: the arguments of its constructor and of the marked methods, the marked fields. */
+    public static List<DependencyDescriptor> given(Class<?> built) {
+        List<DependencyDescriptor> given = new ArrayList<>();
+        constructor(built).ifPresent(chosen -> given.addAll(arguments(chosen)));
+        for (Class<?> type = built; type != Object.class; type = type.getSuperclass()) {
+            for (Method method : type.getDeclaredMethods()) {
+                if (method.isAnnotationPresent(Autowired.class)) {
+                    given.addAll(arguments(method));
+                }
+            }
+            for (Field field : type.getDeclaredFields()) {
+                if (field.isAnnotationPresent(Autowired.class)) {
+                    given.add(new DependencyDescriptor(field, true));
+                }
+            }
+        }
+        return given;
+    }
+
+    private static List<DependencyDescriptor> arguments(Executable called) {
+        List<DependencyDescriptor> arguments = new ArrayList<>();
+        for (int index = 0; index < called.getParameterCount(); index++) {
+            arguments.add(new DependencyDescriptor(MethodParameter.forExecutable(called, index), true));
+        }
+        return arguments;
+    }
+
+    /** The one that Spring takes: the marked one, else the only one, else the one without arguments. */
+    private static Optional<Constructor<?>> constructor(Class<?> built) {
+        List<Constructor<?>> all = List.of(built.getDeclaredConstructors());
+        List<Constructor<?>> marked = all.stream().filter(one -> one.isAnnotationPresent(Autowired.class)).toList();
+        if (!marked.isEmpty() || all.size() == 1) {
+            return Stream.concat(marked.stream(), all.stream()).findFirst().filter(_ -> marked.size() < 2);
+        }
+        return all.stream().filter(one -> one.getParameterCount() == 0).findFirst();
+    }
+
     /**
      * Says why Spring cannot choose the bean for an argument or a field; empty if it can.
      *
      * @param user what the argument belongs to, for the message
      */
-    public Optional<String> problem(String user, DependencyDescriptor wanted) {
+    private Optional<String> problem(String user, DependencyDescriptor wanted) {
         wanted.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
         if (definitions.getAutowireCandidateResolver().getSuggestedValue(wanted) != null) return Optional.empty();
         Class<?> type = wanted.getDependencyType();

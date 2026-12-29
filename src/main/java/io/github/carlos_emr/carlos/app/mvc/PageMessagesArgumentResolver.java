@@ -1,0 +1,40 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc;
+
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.core.MethodParameter;
+import org.springframework.web.bind.support.WebDataBinderFactory;
+import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
+
+/**
+ * Gives a handler new {@link PageMessages}, which its page will show.
+ *
+ * @since 2026-12-29
+ */
+final class PageMessagesArgumentResolver implements HandlerMethodArgumentResolver {
+
+    private final MessageSource texts;
+
+    PageMessagesArgumentResolver(MessageSource texts) {
+        this.texts = texts;
+    }
+
+    @Override
+    public boolean supportsParameter(MethodParameter parameter) {
+        return parameter.getParameterType() == PageMessages.class;
+    }
+
+    @Override
+    public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
+                                  NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
+        PageMessages messages = new PageMessages(texts, LocaleContextHolder.getLocale());
+        messages.publish(container.getModel());
+        return messages;
+    }
+}

@@ -5,10 +5,7 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import java.io.IOException;
-import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -23,9 +20,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.http.server.RequestPath;
+import org.springframework.stereotype.Controller;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -35,18 +35,20 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMappi
 import org.springframework.web.util.ServletRequestPathUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 
 /**
  * Finds the one handler method that declares an address.
  *
  * <p>An address belongs to the method it is written on and to nothing else: not to the class, not
  * to a subclass that inherits the method. A request is told apart by its address and HTTP method
- * only. Spring can also choose by parameter, header or media type, but a refusal of that kind puts
- * every parameter of the request into the log, so a declaration that uses them is not accepted.</p>
+ * only; {@link PageDeclaration} has the rules.</p>
  *
  * @since 2026-12-28
  */
 final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
+
+    private static final Logger LOGGER = LogManager.getLogger(PageHandlerMapping.class);
 
     /** Every method an address without a declared method accepts. TRACE never reaches a page. */
     private static final Set<RequestMethod> ANY_METHOD =
@@ -54,7 +56,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
 
     private final RequestMappingInfo.BuilderConfiguration options = new RequestMappingInfo.BuilderConfiguration();
     private final Map<Method, PageRoute> routes =
-            new ConcurrentHashMap<>(Map.of(MethodRefusal.HANDLER, PageRoute.of(MethodRefusal.HANDLER)));
+            new ConcurrentHashMap<>(Map.of(Refusal.HANDLER, PageRoute.of(Refusal.HANDLER)));
     private Set<String> exactAddresses = Set.of();
 
     @Override
@@ -93,7 +95,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
 
     @Override
     protected boolean isHandler(Class<?> beanType) {
-        return beanType.isAnnotationPresent(PageController.class);
+        return beanType.isAnnotationPresent(Controller.class) || beanType.isAnnotationPresent(PageController.class);
     }
 
     @Override
@@ -105,9 +107,10 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             return null;
         }
         RequestMapping declared = annotation.synthesize();
-        check(method, handlerType, declared);
+        PageDeclaration.check(method, handlerType, declared);
         routes.put(method, PageRoute.of(method));
-        return RequestMappingInfo.paths(declared.path()).methods(declared.method()).options(options).build();
+        return RequestMappingInfo.paths(declared.path()).methods(declared.method()).params(declared.params())
+                .options(options).build();
     }
 
     @Override
@@ -154,23 +157,32 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
     }
 
     /**
-     * An address that exists but does not accept the method still gets a handler, so that every
-     * interceptor has its say before the answer is a 405.
+     * An address that exists but does not accept the request still gets a handler, so that every
+     * interceptor has its say before the refusal.
      */
     @Override
     protected HandlerMethod handleNoMatch(Set<RequestMappingInfo> infos, String lookupPath, HttpServletRequest request) {
-        return allowedMethods(request).isEmpty() ? null : new HandlerMethod(new MethodRefusal(), MethodRefusal.HANDLER);
+        return allowedMethods(request).isEmpty() ? null : new HandlerMethod(new Refusal(), Refusal.HANDLER);
     }
 
-    /** Answers a request whose method the address does not accept. */
-    private final class MethodRefusal {
+    /** Answers a request that the address does not accept. */
+    private final class Refusal {
 
         private static final Method HANDLER =
-                ReflectionUtils.findMethod(MethodRefusal.class, "refuse", HttpServletRequest.class, HttpServletResponse.class);
+                ReflectionUtils.findMethod(Refusal.class, "refuse", HttpServletRequest.class, HttpServletResponse.class);
 
         public void refuse(HttpServletRequest request, HttpServletResponse response) throws IOException {
-            response.setHeader("Allow", String.join(", ", allowedMethods(request)));
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            Set<String> allowed = allowedMethods(request);
+            if (allowed.contains(request.getMethod())) {
+                // Address and method are right, so the request has a parameter that is declared as
+                // retired. Going on without it would do something else than the caller meant.
+                LOGGER.warn("Refused a request to {} with a parameter the address no longer takes",
+                        LogSafe.sanitize(PagePath.of(request)));
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            } else {
+                response.setHeader("Allow", String.join(", ", allowed));
+                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            }
         }
     }
 
@@ -199,60 +211,5 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             methods.add(RequestMethod.HEAD);
         }
         return methods;
-    }
-
-    private static void check(Method method, Class<?> handlerType, RequestMapping declared) {
-        List<String> mistakes = new ArrayList<>();
-        if (MergedAnnotations.from(handlerType).isPresent(RequestMapping.class)) {
-            mistakes.add("write the whole address on the method, not a part of it on the class");
-        }
-        if (declared.path().length == 0) {
-            mistakes.add("no address");
-        }
-        for (String address : declared.path()) {
-            if (!address.startsWith("/") || address.startsWith("//")) {
-                mistakes.add("the address \"" + address + "\" must start with one slash");
-            }
-        }
-        if (declared.params().length + declared.headers().length + declared.consumes().length
-                + declared.produces().length > 0 || !declared.version().isEmpty()) {
-            mistakes.add("a page is chosen by address and HTTP method only");
-        }
-        if (Set.of(declared.method()).contains(RequestMethod.OPTIONS)) {
-            mistakes.add("OPTIONS is answered for every address by the page servlet");
-        }
-        if (!Modifier.isPublic(method.getModifiers()) || Modifier.isStatic(method.getModifiers())) {
-            mistakes.add("a handler is a public instance method");
-        }
-        if (method.getReturnType() != String.class && method.getReturnType() != void.class) {
-            mistakes.add("a handler returns the name of an outcome, or nothing");
-        }
-        for (Annotation annotation : method.getAnnotations()) {
-            if (!isUnderstood(annotation.annotationType())) {
-                mistakes.add("nothing acts on @" + annotation.annotationType().getSimpleName() + " on a page handler");
-            }
-        }
-        for (Annotation annotation : handlerType.getAnnotations()) {
-            if (annotation.annotationType() != PageController.class && annotation.annotationType() != Deprecated.class) {
-                mistakes.add("nothing acts on @" + annotation.annotationType().getSimpleName() + " on a page controller");
-            }
-        }
-        for (Class<?> parameter : method.getParameterTypes()) {
-            if (parameter != HttpServletRequest.class && parameter != HttpServletResponse.class) {
-                mistakes.add("a handler takes the request and the response, not a " + parameter.getSimpleName());
-            }
-        }
-        if (!mistakes.isEmpty()) {
-            throw new InvalidPageException(handlerType.getName() + "." + method.getName(), String.join("; ", mistakes));
-        }
-    }
-
-    /**
-     * An annotation nobody reads is worse than none: {@code @PreAuthorize} or {@code @Transactional}
-     * would promise something here that does not happen.
-     */
-    private static boolean isUnderstood(Class<? extends Annotation> type) {
-        return type == RequestMapping.class || type.isAnnotationPresent(RequestMapping.class) || type == Outcome.class
-                || type == Outcomes.class || type == BarePage.class || type == Deprecated.class;
     }
 }

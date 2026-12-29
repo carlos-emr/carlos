@@ -17,8 +17,12 @@ import java.util.Set;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletRequestWrapper;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.support.AbstractMultipartHttpServletRequest;
 import org.springframework.web.util.WebUtils;
 
 /**
@@ -30,7 +34,7 @@ import org.springframework.web.util.WebUtils;
  *
  * @since 2026-12-28
  */
-public final class MultipartRequest extends HttpServletRequestWrapper implements AutoCloseable {
+public final class MultipartRequest extends AbstractMultipartHttpServletRequest implements AutoCloseable {
 
     private static final String FORM_WITH_FILES = "multipart/form-data";
 
@@ -76,6 +80,37 @@ public final class MultipartRequest extends HttpServletRequestWrapper implements
         int end = contentType.indexOf(';');
         String type = end < 0 ? contentType : contentType.substring(0, end);
         return FORM_WITH_FILES.equals(type.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Called by Spring when a handler asks for a file or has a form object. A part that was refused is
+     * reported here, where the handler is known, so that its controller can answer.
+     */
+    @Override
+    protected void initializeMultipart() {
+        if (!form.refusals().isEmpty()) {
+            throw new UploadRefusedException(form.refusals());
+        }
+        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+        form.files().forEach(file -> files.add(file.getName(), file));
+        setMultipartFiles(files);
+    }
+
+    @Override
+    public String getMultipartContentType(String field) {
+        MultipartFile file = getFile(field);
+        return file == null ? null : file.getContentType();
+    }
+
+    @Override
+    public HttpHeaders getMultipartHeaders(String field) {
+        String contentType = getMultipartContentType(field);
+        if (contentType == null) {
+            return null;
+        }
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.CONTENT_TYPE, contentType);
+        return headers;
     }
 
     /** The accepted files in the order they were sent. */

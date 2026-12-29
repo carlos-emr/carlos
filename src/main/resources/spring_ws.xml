@@ -10,7 +10,10 @@
          Spring owns the service instances and transactional proxies. REST/OAuth
          resources and the login session merger share this application context. -->
     <context:component-scan base-package="io.github.carlos_emr.carlos.webserv"/>
-    <context:component-scan base-package="io.github.carlos_emr.carlos.login"/>
+    <!-- The page controllers belong to the context of the page servlet. -->
+    <context:component-scan base-package="io.github.carlos_emr.carlos.login">
+        <context:exclude-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+    </context:component-scan>
     <bean id="oscarUsernameTokenValidator" class="io.github.carlos_emr.carlos.webserv.OscarUsernameTokenValidator"/>
     <alias name="oscarOAuthDataProvider" alias="oauthProvider"/>
 </beans>

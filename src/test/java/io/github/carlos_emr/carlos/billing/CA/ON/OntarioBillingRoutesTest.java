@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadExcepti
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.web.OnMohLReportController;
+import io.github.carlos_emr.carlos.billings.ca.on.web.OntarioBillingFailures;
 
 @DisplayName("Ontario billing routes")
 @Tag("unit")
@@ -70,7 +71,8 @@ class OntarioBillingRoutesTest {
         OnMohLReportController controller = mock(OnMohLReportController.class);
         when(controller.execute()).thenThrow(failure);
 
-        try (PageServletFixture pages = PageServletFixture.with(OnMohLReportController.class, () -> controller)) {
+        try (PageServletFixture pages = PageServletFixture.with(
+                OnMohLReportController.class, () -> controller, OntarioBillingFailures.class)) {
             MockHttpServletRequest request = pages.signedIn("GET", address);
             MockHttpServletResponse response = pages.send(request);
 

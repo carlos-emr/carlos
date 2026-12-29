@@ -29,7 +29,9 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.web.method.HandlerMethod;
 
+import io.github.carlos_emr.carlos.app.PublicExceptionDetails;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -71,13 +73,17 @@ public final class IncidentLog {
         return incident;
     }
 
-    /** A condition with its own page. One line ties the id to the type of the original exception. */
-    static String expected(Throwable failure, String controller, HttpServletRequest request) {
+    /**
+     * A condition with a page of its own, for an {@code @ExceptionHandler}. One line ties the id to the
+     * type of the exception. The page finds the id, and under {@code exception} what may be shown.
+     */
+    public static void expected(Exception failure, HandlerMethod handler, HttpServletRequest request) {
         String incident = newIncident();
         LOGGER.warn("Handled {} [incident {}] in action {} ({}) provider={}",
-                failure.getClass().getName(), incident, LogSafe.sanitize(controller),
+                failure.getClass().getName(), incident, LogSafe.sanitize(handler.getBeanType().getName()),
                 LogSafe.sanitize(request.getMethod()), LogSafe.sanitize(providerNo(request)));
-        return incident;
+        request.setAttribute(ATTRIBUTE, incident);
+        request.setAttribute("exception", PublicExceptionDetails.forView(failure));
     }
 
     /** Not a fault: others were using every report session, and the page asks the user to try again. */

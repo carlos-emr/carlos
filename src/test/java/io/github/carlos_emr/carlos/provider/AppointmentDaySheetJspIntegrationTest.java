@@ -548,8 +548,7 @@ class AppointmentDaySheetJspIntegrationTest {
         }
         AccountLivenessResolver accounts = mock(AccountLivenessResolver.class);
         when(accounts.isLoginLive(42)).thenReturn(true);
-        LoginFilter signIn = new LoginFilter();
-        ReflectionTestUtils.invokeMethod(signIn, "setAccountLivenessResolver", accounts);
+        LoginFilter signIn = new LoginFilter(accounts);
         MockHttpServletResponse response = new MockHttpServletResponse();
         signIn.doFilter(request, response, (next, answer) ->
                 new UserActivityFilter().doFilter(next, answer, new MockFilterChain()));

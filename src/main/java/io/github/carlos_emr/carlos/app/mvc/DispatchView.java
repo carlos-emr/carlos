@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import java.io.IOException;
+import java.util.Map;
 
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletException;
@@ -30,6 +31,15 @@ record DispatchView(String location) implements OutcomeView {
     @Override
     public boolean handsOver() {
         return true;
+    }
+
+    @Override
+    public void render(Map<String, ?> model, HttpServletRequest request, HttpServletResponse response)
+            throws ServletException, IOException {
+        if (model != null) {
+            model.forEach(request::setAttribute);
+        }
+        render(request, response);
     }
 
     @Override

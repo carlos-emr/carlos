@@ -1,0 +1,196 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc;
+
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Parameter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.Predicate;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ValueConstants;
+
+import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.app.mvc.form.FormClass;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * The rules for a handler method, checked when the application starts.
+ *
+ * <p>Spring accepts far more. What it accepts and then ignores, or does differently from what a
+ * reader expects, is refused here: a mistake then stops the start and names the method, instead of
+ * showing up as a wrong answer to somebody's request.</p>
+ *
+ * @since 2026-12-29
+ */
+final class PageDeclaration {
+
+    /** Spring's own words for a page controller and what goes with them. */
+    private static final Set<Class<?>> ON_CONTROLLER =
+            Set.of(Controller.class, RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
+    private static final Set<Class<?>> ON_HANDLER =
+            Set.of(BarePage.class, RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
+    /** The older form, with declared outcomes; the rest may be written as in the standard one already. */
+    private static final Set<Class<?>> ON_OUTCOME_CONTROLLER = Set.of(PageController.class,
+            RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
+    private static final Set<Class<?>> ON_OUTCOME_HANDLER = Set.of(BarePage.class, Outcome.class, Outcomes.class,
+            RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
+
+    private static final Set<Class<?>> PLAIN_ARGUMENTS = Set.of(HttpServletRequest.class, HttpServletResponse.class,
+            LoggedInInfo.class, Locale.class, Model.class, BindingResult.class, PageMessages.class);
+
+    private final Method method;
+    private final Class<?> controller;
+    private final RequestMapping declared;
+    private final boolean standard;
+    private final List<String> mistakes = new ArrayList<>();
+
+    private PageDeclaration(Method method, Class<?> controller, RequestMapping declared) {
+        this.method = method;
+        this.controller = controller;
+        this.declared = declared;
+        this.standard = controller.isAnnotationPresent(Controller.class);
+    }
+
+    /** @throws InvalidPageException with every mistake that was found */
+    static void check(Method method, Class<?> controller, RequestMapping declared) {
+        PageDeclaration declaration = new PageDeclaration(method, controller, declared);
+        declaration.checkAddress();
+        declaration.checkMethod();
+        declaration.checkAnnotations();
+        declaration.checkArguments();
+        if (declaration.standard) {
+            declaration.checkAccess();
+        }
+        if (!declaration.mistakes.isEmpty()) {
+            throw new InvalidPageException(controller.getName() + "." + method.getName(),
+                    String.join("; ", declaration.mistakes));
+        }
+    }
+
+    private void checkAddress() {
+        if (MergedAnnotations.from(controller).isPresent(RequestMapping.class)) {
+            mistakes.add("write the whole address on the method, not a part of it on the class");
+        }
+        if (declared.path().length == 0) {
+            mistakes.add("no address");
+        }
+        for (String address : declared.path()) {
+            if (!address.startsWith("/") || address.startsWith("//")) {
+                mistakes.add("the address \"" + address + "\" must start with one slash");
+            }
+        }
+        // Spring puts every parameter of the request into the log when it finds no match by one of these.
+        if (declared.headers().length + declared.consumes().length + declared.produces().length > 0
+                || !declared.version().isEmpty()) {
+            mistakes.add("a page is chosen by address and HTTP method only");
+        }
+        for (String parameter : declared.params()) {
+            if (!standard || !parameter.matches("![A-Za-z_]+")) {
+                mistakes.add("params can only refuse a parameter the address no longer takes, as in \"!method\"");
+            }
+        }
+        if (Set.of(declared.method()).contains(RequestMethod.OPTIONS)) {
+            mistakes.add("OPTIONS is answered for every address by the page servlet");
+        }
+    }
+
+    private void checkMethod() {
+        if (!Modifier.isPublic(method.getModifiers()) || Modifier.isStatic(method.getModifiers())) {
+            mistakes.add("a handler is a public instance method");
+        }
+        if (method.getReturnType() != String.class && method.getReturnType() != void.class) {
+            mistakes.add("a handler returns the name of its answer, or nothing");
+        }
+        if (standard && method.getReturnType() == void.class && !takes(HttpServletResponse.class::equals)) {
+            mistakes.add("a handler that returns nothing needs the response to write its answer to");
+        }
+    }
+
+    /**
+     * An annotation nobody reads is worse than none: {@code @Transactional} would promise something
+     * here that does not happen.
+     */
+    private void checkAnnotations() {
+        Set<Class<?>> onHandler = standard ? ON_HANDLER : ON_OUTCOME_HANDLER;
+        for (Annotation annotation : method.getAnnotations()) {
+            Class<? extends Annotation> type = annotation.annotationType();
+            if (type != RequestMapping.class && !type.isAnnotationPresent(RequestMapping.class)
+                    && !onHandler.contains(type)) {
+                mistakes.add("nothing acts on @" + type.getSimpleName() + " on a page handler");
+            }
+        }
+        for (Annotation annotation : controller.getAnnotations()) {
+            Class<? extends Annotation> type = annotation.annotationType();
+            if (!(standard ? ON_CONTROLLER : ON_OUTCOME_CONTROLLER).contains(type)) {
+                mistakes.add("nothing acts on @" + type.getSimpleName() + " on a page controller");
+            }
+        }
+    }
+
+    private void checkArguments() {
+        for (Parameter argument : method.getParameters()) {
+            Class<?> type = argument.getType();
+            if (argument.isAnnotationPresent(ModelAttribute.class)) {
+                try {
+                    FormClass.fields(type);
+                } catch (IllegalArgumentException noForm) {
+                    mistakes.add(noForm.getMessage());
+                }
+            } else if (argument.isAnnotationPresent(RequestParam.class)
+                    || argument.isAnnotationPresent(PathVariable.class)) {
+                checkValue(argument, type);
+            } else if (!PLAIN_ARGUMENTS.contains(type)) {
+                mistakes.add("nothing says where the argument " + type.getSimpleName() + " " + argument.getName()
+                        + " comes from");
+            }
+        }
+    }
+
+    private void checkValue(Parameter argument, Class<?> type) {
+        if (!FormClass.isReadable(type)) {
+            mistakes.add("the argument " + argument.getName() + " cannot be read from a request as "
+                    + type.getSimpleName());
+        }
+        RequestParam parameter = argument.getAnnotation(RequestParam.class);
+        if (parameter != null && !parameter.required() && type.isPrimitive() && type != boolean.class
+                && parameter.defaultValue().equals(ValueConstants.DEFAULT_NONE)) {
+            mistakes.add("the argument " + argument.getName() + " can be missing, and there is no "
+                    + type.getSimpleName() + " for that");
+        }
+    }
+
+    private boolean takes(Predicate<Class<?>> type) {
+        return List.of(method.getParameterTypes()).stream().anyMatch(type);
+    }
+
+    private void checkAccess() {
+        try {
+            if (AccessInterceptor.mark(method, controller).isEmpty()) {
+                mistakes.add("nothing says who may use it: @RequiresPrivilege, @RequiresSignIn or @PublicPage");
+            }
+        } catch (IllegalArgumentException contradiction) {
+            mistakes.add(contradiction.getMessage());
+        }
+    }
+}

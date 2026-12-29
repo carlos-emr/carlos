@@ -141,7 +141,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         assertThat(ContainerRequestPath.stripPathParameters("/a;x=1/b;y=2")).isEqualTo("/a/b");
 
         // Cover null FilterConfig branches on filters
-        new LoginFilter().init(null);
+        new LoginFilter(mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class)).init(null);
         new UserActivityFilter().init(null);
         new LogoutBroadcastFilter().init(null);
     }
@@ -166,11 +166,10 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.security.AccountLivenessResolver liveness =
                 mock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class);
         when(liveness.isLoginLive(42)).thenReturn(false);
-        registerMock(io.github.carlos_emr.carlos.security.AccountLivenessResolver.class, liveness);
 
         MockServletContext sc = new MockServletContext();
         sc.setContextPath("/carlos");
-        LoginFilter filter = new LoginFilter();
+        LoginFilter filter = new LoginFilter(liveness);
         filter.init(new MockFilterConfig(sc));
 
         MockHttpServletRequest request = new MockHttpServletRequest(sc, "GET", "/carlos/provider/providercontrol");

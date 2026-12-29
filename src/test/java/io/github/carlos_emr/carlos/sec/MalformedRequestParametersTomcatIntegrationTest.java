@@ -88,8 +88,7 @@ class MalformedRequestParametersTomcatIntegrationTest {
 
         AccountLivenessResolver liveness = mock(AccountLivenessResolver.class);
         when(liveness.isLoginLive(SECURITY_CODE)).thenReturn(true);
-        LoginFilter loginFilter = new LoginFilter();
-        loginFilter.setAccountLivenessResolver(liveness);
+        LoginFilter loginFilter = new LoginFilter(liveness);
 
         // The order of web.xml: CSRF validation, then the method guard, then the login filter.
         addFilter(context, "CSRFGuard", new CarlosCsrfGuardFilter());

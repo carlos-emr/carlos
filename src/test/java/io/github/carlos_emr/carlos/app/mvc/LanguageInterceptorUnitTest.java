@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -33,7 +34,7 @@ class LanguageInterceptorUnitTest {
     public static class Page {
         @RequestMapping("/page")
         public String show() {
-            seen = PageRequestContext.current().language();
+            seen = LocaleContextHolder.getLocale();
             return null;
         }
     }
@@ -111,6 +112,6 @@ class LanguageInterceptorUnitTest {
         request.addParameter("request_locale", name);
 
         assertThat(language(request)).isEqualTo(Locale.CANADA);
-        assertThat(request.getSession().getAttribute(LanguageInterceptor.SESSION_ATTRIBUTE)).isNull();
+        assertThat(request.getSession().getAttribute(PageLocaleResolver.CHOICE)).isNull();
     }
 }

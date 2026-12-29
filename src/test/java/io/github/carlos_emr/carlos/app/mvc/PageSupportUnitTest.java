@@ -9,13 +9,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.context.i18n.LocaleContextHolder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +25,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PageSupportUnitTest {
 
     private final PageSupport page = new PageSupport();
+
+    @AfterEach
+    void forgetLanguage() {
+        LocaleContextHolder.resetLocaleContext();
+    }
 
     @Test
     @DisplayName("should collect messages in their order")
@@ -56,17 +61,12 @@ class PageSupportUnitTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"en|The file \"FAKE.txt\" is empty.", "en-CA|The file \"FAKE.txt\" is empty.",
             "fr-CA|Le fichier \u00ab FAKE.txt \u00bb est vide.", "pt-BR|O arquivo \"FAKE.txt\" est\u00e1 vazio."})
-    @DisplayName("should use the language of the page request")
+    @DisplayName("should use the language of the request")
     void shouldTranslate_forLanguageOfRequest(String language, String expected) {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addPreferredLocale(Locale.forLanguageTag(language));
-        try (PageRequestContext context = PageRequestContext.open(request, new MockHttpServletResponse(), null)) {
-            assertThat(page.getText("upload.refused.emptyFile", List.of("FAKE.txt"))).isEqualTo(expected);
-            assertThat(page.getText("upload.refused.emptyFile", new String[] {"FAKE.txt"})).isEqualTo(expected);
+        LocaleContextHolder.setLocale(Locale.forLanguageTag(language));
 
-            context.language(Locale.FRENCH);
-            assertThat(page.getText("upload.refused.unreadable")).startsWith("Les fichiers n'ont pas");
-        }
+        assertThat(page.getText("upload.refused.emptyFile", List.of("FAKE.txt"))).isEqualTo(expected);
+        assertThat(page.getText("upload.refused.emptyFile", new String[] {"FAKE.txt"})).isEqualTo(expected);
     }
 
     @Test
@@ -80,13 +80,11 @@ class PageSupportUnitTest {
     @Test
     @DisplayName("should accept a missing argument")
     void shouldTranslate_withoutArgument() {
-        try (PageRequestContext context =
-                     PageRequestContext.open(new MockHttpServletRequest(), new MockHttpServletResponse(), null)) {
-            context.language(Locale.ENGLISH);
-            assertThat(page.getText("upload.refused.emptyFile")).isEqualTo("The file \"{0}\" is empty.");
-            assertThat(page.getText("upload.refused.emptyFile", Arrays.asList((Object) null)))
-                    .isEqualTo("The file \"null\" is empty.");
-        }
+        LocaleContextHolder.setLocale(Locale.ENGLISH);
+
+        assertThat(page.getText("upload.refused.emptyFile")).isEqualTo("The file \"{0}\" is empty.");
+        assertThat(page.getText("upload.refused.emptyFile", Arrays.asList((Object) null)))
+                .isEqualTo("The file \"null\" is empty.");
     }
 
     @Test

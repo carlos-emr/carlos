@@ -1,0 +1,245 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.app.mvc;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Holds the operations that a parameter chose until December 2026 and that have an address of their own now:
+ * {@code /admin/ManageClinic?method=update} is {@code /admin/ManageClinicUpdate}. A page, a script, a document or a rule
+ * of the firewall that still means the old form fails here and not at a clinic.
+ *
+ * <p>The columns of the table: the old address, the parameter with the value that chose the operation, the address of
+ * the operation, {@code kept} when the old form still answers (an installed eForm, another system or a stored address
+ * uses it) or {@code -}, and what the firewall needs: {@code -} when no rule names the old address, {@code same} when its
+ * rules name the new address as well, otherwise the reason why this operation needs none of them.</p>
+ *
+ * @since 2026-12-29
+ */
+@Tag("unit")
+@Tag("contract")
+@DisplayName("Operations with an address of their own")
+class MovedOperationsUnitTest {
+
+    private static final Path TABLE = Path.of("src/test/resources/mvc/moved-operations.tsv");
+    private static final String FORWARD = "forward:";
+
+    /** What can hold an address. */
+    private static final List<String> TEXTS = List.of("src/main/java", "src/main/resources", "src/main/webapp", "scripts",
+            "docs", "debian", ".devcontainer", "CLAUDE.md", "GEMINI.md", "README.md");
+    private static final Pattern TEXT_FILE = Pattern.compile(".*\\.(?:java|jsp|jspf|js|mjs|html|xml|properties|md|conf|py|sh|json|tsv|txt)");
+    /** The table of the move itself and texts that tell what was. */
+    private static final Pattern HISTORY = Pattern.compile("docs/(?:spring-mvc-migration\\.md|plans/|superpowers/|legal/|security/cleanroom/"
+            + "|ui-tests/deb-install-validation\\.md|testing/release-).*|scripts/(?:coverage|ci/cleanroom)/.*");
+
+    private static final Pattern LINK = Pattern.compile("([\\w./-]*+(?<=\\w))\\?((?:<%=.*?%>|\\$\\{[^}]*+}|[^\\s\"'`<>\\\\)$]++|\\$)*+)");
+    private static final Pattern LEFT_OUT = Pattern.compile("<%--.*?--%>|<!--.*?-->|<%=.*?%>|\\$\\{[^}]*}|<c:url[^>]*/>|<carlos:encode[^>]*/>", Pattern.DOTALL);
+    private static final Pattern FORM = Pattern.compile("<form\\b[^>]*?\\baction\\s*=\\s*([\"'])(.*?)\\1[^>]*>(.*?)</form>",
+            Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    /** How far an address and the parameter of the same call can lie apart in a script. */
+    private static final int CALL = 400;
+
+    private static final Path FIREWALL = Path.of("debian/assets/modsecurity");
+    private static final Pattern RULE = Pattern.compile("REQUEST_(?:URI|FILENAME) \"@(rx|streq|beginsWith) ");
+
+    private record Moved(String old, String parameter, String value, String address, boolean kept, String firewall) {
+
+        static Moved read(String line) {
+            String[] cell = line.split("\t", -1);
+            assertThat(cell).as(line).hasSize(5);
+            String[] chosen = cell[1].split("=", 2);
+            assertThat(chosen).as(line).hasSize(2);
+            assertThat(cell[3]).as(line).isIn("kept", "-");
+            assertThat(cell[4]).as(line).isNotBlank();
+            return new Moved(cell[0], chosen[0], chosen[1], cell[2], cell[3].equals("kept"), cell[4]);
+        }
+
+        /** Whether a written address can mean the old one; relative links leave out its beginning. */
+        boolean isMeantBy(String written) {
+            String path = written.replaceFirst("^(?:\\.{0,2}/)*(?:carlos/)?", "");
+            return !path.isEmpty() && ("/" + old.substring(1)).endsWith("/" + path);
+        }
+
+        boolean isChosenIn(String query) {
+            return Pattern.compile("(?:^|[&;?])" + Pattern.quote(parameter + "=" + value) + "(?![\\w-])").matcher(query).find();
+        }
+
+        @Override
+        public String toString() {
+            return old + "?" + parameter + "=" + value;
+        }
+    }
+
+    @Test
+    void shouldAnswer_atTheAddressOfTheOperation() throws IOException {
+        List<Moved> rows = table();
+
+        assertThat(rows).extracting(Moved::toString).doesNotHaveDuplicates().isSorted();
+        assertThat(rows).allSatisfy(row -> {
+            assertThat(PageRoutes.has(row.address())).as("a handler for %s", row.address()).isTrue();
+            assertThat(row.address()).isNotEqualTo(row.old());
+            assertThat(directory(row.address())).as("links in the pages are relative").isEqualTo(directory(row.old()));
+        });
+    }
+
+    @Test
+    void shouldRefuseTheParameter_atTheOldAddress() throws IOException {
+        assertThat(table().stream().filter(row -> !row.kept())).allSatisfy(row ->
+                assertThat(mappings(row.old())).as(row.toString()).allSatisfy(mapping ->
+                        assertThat(mapping.params()).contains("!" + row.parameter())));
+    }
+
+    @Test
+    void shouldPassOnToTheOperation_whereTheOldFormIsKept() throws IOException {
+        assertThat(table().stream().filter(Moved::kept)).allSatisfy(row ->
+                assertThat(PageRoutes.all().stream().filter(route -> route.address().equals(row.old()))
+                        .flatMap(route -> route.outcomes().values().stream())).as(row.toString()).contains(FORWARD + row.address()));
+    }
+
+    @Test
+    void shouldFindNoUse_ofTheOldForm() throws IOException {
+        List<Moved> rows = table();
+        Set<String> found = new TreeSet<>();
+        for (String root : TEXTS) {
+            try (Stream<Path> files = Files.walk(Path.of(root))) {
+                for (Path file : files.filter(Files::isRegularFile).toList()) {
+                    String name = file.toString().replace('\\', '/');
+                    if (TEXT_FILE.matcher(name).matches() && !HISTORY.matcher(name).matches() && !name.contains("/node_modules/")) {
+                        uses(rows, name, Files.readString(file, StandardCharsets.ISO_8859_1)).forEach(use -> found.add(name + ": " + use));
+                    }
+                }
+            }
+        }
+
+        assertThat(found).isEmpty();
+    }
+
+    @Test
+    void shouldNameTheOperation_inTheRulesOfTheFirewall() throws IOException {
+        List<Pattern> rules = new ArrayList<>();
+        try (Stream<Path> files = Files.list(FIREWALL)) {
+            for (Path file : files.filter(file -> file.toString().endsWith(".conf")).toList()) {
+                String text = Files.readString(file);
+                RULE.matcher(text).results().forEach(rule -> {
+                    String value = quoted(text, rule.end());
+                    rules.add(switch (rule.group(1)) {
+                        case "streq" -> Pattern.compile("^" + Pattern.quote(value) + "$");
+                        case "beginsWith" -> Pattern.compile("^" + Pattern.quote(value));
+                        default -> Pattern.compile(value);
+                    });
+                });
+            }
+        }
+
+        assertThat(rules).hasSizeGreaterThan(200);
+        assertThat(table()).allSatisfy(row -> {
+            List<Pattern> own = rules.stream().filter(rule -> rule.matcher("/carlos" + row.old()).find()
+                    && !rule.matcher("/carlos/any/address").find()).toList();
+            if (row.firewall().equals("-")) {
+                assertThat(own).as("rules that name %s", row.old()).isEmpty();
+            } else if (row.firewall().equals("same")) {
+                assertThat(own).as("rules for %s", row.address()).isNotEmpty()
+                        .allSatisfy(rule -> assertThat(rule.matcher("/carlos" + row.address()).find()).isTrue());
+            }
+        });
+    }
+
+    @Test
+    void shouldNoticeTheOldForm_inLinksFormsAndScripts() {
+        List<Moved> rows = List.of(Moved.read("/admin/ManageClinic\tmethod=update\t/admin/ManageClinicUpdate\t-\t-"));
+
+        assertThat(List.of(
+                "<a href=\"ManageClinic?method=update&id=1\">",
+                "<a href=\"${ctx}/admin/ManageClinic?id=<%= id %>&amp;method=update\">",
+                "location = '../admin/ManageClinic?x=${carlos:forUriComponent(\"a\")}&method=update';",
+                "<form method=\"post\" action=\"<%=request.getContextPath()%>/admin/ManageClinic\"><input name=\"method\"></form>",
+                "fetch(ctx + '/admin/ManageClinic', {body: new URLSearchParams({method: 'update'})})",
+                "var data = 'method=update&id=' + id;\n$.post(ctx + '/admin/ManageClinic', data);"))
+                .allSatisfy(text -> assertThat(uses(rows, "x.jsp", text)).as(text).isNotEmpty());
+        assertThat(List.of(
+                "<a href=\"ManageClinic?method=updateAll\">",
+                "<a href=\"ManageClinicUpdate?id=1\">",
+                "<a href=\"OtherManageClinic?method=update\">",
+                "<form action=\"/admin/ManageClinicUpdate\"><input name=\"method\"></form>",
+                "<form action=\"/admin/ManageClinic\"><input name=\"id\"></form>",
+                "fetch(ctx + '/admin/ManageClinicUpdate', {method: 'POST'})"))
+                .allSatisfy(text -> assertThat(uses(rows, "x.jsp", text)).as(text).isEmpty());
+    }
+
+    /** What still means an old form in a text. A kept one is for others: the pages of CARLOS use the new address. */
+    private static List<String> uses(List<Moved> rows, String name, String text) {
+        List<Moved> wanted = rows.stream().filter(row -> !row.kept() || name.contains("/webapp/"))
+                .filter(row -> text.contains(row.old().substring(row.old().lastIndexOf('/') + 1))).toList();
+        List<String> found = new ArrayList<>();
+        if (wanted.isEmpty()) {
+            return found;
+        }
+        LINK.matcher(text).results().forEach(link -> wanted.stream()
+                .filter(row -> row.isMeantBy(link.group(1)) && row.isChosenIn(link.group(2)))
+                .forEach(_ -> found.add("link " + link.group())));
+        if (name.matches(".*\\.(?:jsp|jspf|js|html)")) {
+            for (Moved row : wanted) {
+                scriptCalls(row, text).forEach(found::add);
+            }
+        }
+        if (name.matches(".*\\.(?:jsp|jspf|html)")) {
+            FORM.matcher(LEFT_OUT.matcher(text).replaceAll("")).results().forEach(form -> wanted.stream()
+                    .filter(row -> row.isMeantBy(form.group(2).replaceFirst("\\?.*", "")))
+                    .filter(row -> form.group(3).matches("(?s).*\\bname\\s*=\\s*[\"']" + Pattern.quote(row.parameter()) + "[\"'].*"))
+                    .forEach(row -> found.add("form with " + row.parameter() + " for " + form.group(2))));
+        }
+        return found;
+    }
+
+    /** An address without a query, and near it the parameter with its value. */
+    private static List<String> scriptCalls(Moved row, String text) {
+        Pattern address = Pattern.compile("([\\w./-]*\\b" + Pattern.quote(row.old().substring(row.old().lastIndexOf('/') + 1)) + ")[\"'`]");
+        Pattern chosen = Pattern.compile("(?:\\b" + Pattern.quote(row.parameter()) + "[\"']?\\s*[:,=]\\s*[\"']?)" + Pattern.quote(row.value()) + "(?![\\w-])");
+        return address.matcher(text).results().filter(call -> row.isMeantBy(call.group(1)))
+                .filter(call -> chosen.matcher(text.substring(Math.max(0, call.start() - CALL), Math.min(text.length(), call.end() + CALL))).find())
+                .map(call -> "call of " + call.group(1) + " with " + row.parameter() + "=" + row.value()).toList();
+    }
+
+    /** The text up to the closing quote; a backslash belongs to the character after it. */
+    private static String quoted(String text, int start) {
+        int end = start;
+        while (text.charAt(end) != '"') {
+            end += text.charAt(end) == '\\' ? 2 : 1;
+        }
+        return text.substring(start, end);
+    }
+
+    private static List<RequestMapping> mappings(String address) {
+        return PageRoutes.all().stream().filter(route -> route.address().equals(address))
+                .flatMap(route -> Stream.of(route.controllerType().getMethods()).filter(method -> method.getName().equals(route.handler())))
+                .map(method -> AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class))
+                .filter(mapping -> mapping != null && List.of(mapping.path()).contains(address)).toList();
+    }
+
+    private static String directory(String address) {
+        return address.substring(0, address.lastIndexOf('/'));
+    }
+
+    private static List<Moved> table() throws IOException {
+        return Files.readAllLines(TABLE).stream().skip(1).map(Moved::read).toList();
+    }
+}
