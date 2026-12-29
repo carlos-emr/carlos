@@ -13,9 +13,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +39,12 @@ class LanguageInterceptorUnitTest {
         public String show() {
             seen = LocaleContextHolder.getLocale();
             return null;
+        }
+
+        @BarePage
+        @GetMapping("/bare")
+        public void bare() {
+            seen = LocaleContextHolder.getLocale();
         }
     }
 
@@ -84,6 +93,24 @@ class LanguageInterceptorUnitTest {
 
         assertThat(pages.send(first).getHeader("Content-Language")).isEqualTo("fr-CA");
         assertThat(pages.send(later).getHeader("Content-Language")).isEqualTo("fr-CA");
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"GET, /bare, -, 200", "GET, /unknown, -, 404", "POST, /bare, -, 405",
+            "OPTIONS, /page, -, 200", "POST, /page, cross-site, 403"})
+    @DisplayName("should name the chosen language where the request is not read, and for an early refusal")
+    void shouldNameLanguage_beforeRequestIsRead(String method, String address, String site, int status) throws Exception {
+        MockHttpServletRequest request = pages.signedIn(method, address);
+        request.getSession().setAttribute(PageLocaleResolver.CHOICE, Locale.CANADA_FRENCH);
+        request.addPreferredLocale(Locale.CANADA);
+        if (site != null) {
+            request.addHeader("Sec-Fetch-Site", site);
+        }
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(response.getHeader("Content-Language")).isEqualTo("fr-CA");
     }
 
     @Test

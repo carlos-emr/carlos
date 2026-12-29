@@ -5,15 +5,19 @@
 package io.github.carlos_emr.carlos.app.mvc.access;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.core.annotation.MergedAnnotations.SearchStrategy;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.authorization.AuthorizationResult;
 import org.springframework.security.authorization.method.PreAuthorizeAuthorizationManager;
@@ -21,6 +25,8 @@ import org.springframework.security.core.annotation.AnnotationTemplateExpression
 import org.springframework.security.util.SimpleMethodInvocation;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
  * Has Spring Security check what an address declares about its users, before the handler is called and
@@ -32,6 +38,9 @@ public final class AccessInterceptor implements HandlerInterceptor {
 
     private static final List<Class<? extends Annotation>> MARKS =
             List.of(RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class);
+    private static final Pattern RIGHT = Pattern.compile("_[A-Za-z0-9_.]+");
+    private static final Set<String> LEVELS = Set.of(SecurityInfoManager.READ, SecurityInfoManager.WRITE,
+            SecurityInfoManager.UPDATE, SecurityInfoManager.DELETE);
 
     private final PreAuthorizeAuthorizationManager rules = new PreAuthorizeAuthorizationManager();
 
@@ -71,6 +80,44 @@ public final class AccessInterceptor implements HandlerInterceptor {
      */
     public static Optional<MergedAnnotation<?>> mark(Method method, Class<?> controller) {
         return only(MergedAnnotations.from(method)).or(() -> only(MergedAnnotations.from(controller)));
+    }
+
+    /**
+     * The same when the application starts, with a check that the declaration can work and that it is the
+     * one Spring Security goes by. That looks further up as well: for a method without a mark first at
+     * the methods it overrides, then at its class, and then at the classes and interfaces above.
+     *
+     * @throws IllegalArgumentException if a request could end otherwise than the declaration says
+     */
+    public static Optional<MergedAnnotation<?>> checkedMark(Method method, Class<?> controller) {
+        Optional<MergedAnnotation<?>> mark = mark(method, controller);
+        if (only(MergedAnnotations.from(method)).isEmpty()
+                && (isMarkedAbove(method) || mark.isEmpty() && isMarkedAbove(controller))) {
+            throw new IllegalArgumentException("a superclass or interface says who may use it, not the handler or its class");
+        }
+        mark.filter(declared -> declared.getType() == RequiresPrivilege.class).ifPresent(AccessInterceptor::checkRight);
+        return mark;
+    }
+
+    /** Whether there is a mark on what this method overrides, or on what this class extends or implements. */
+    private static boolean isMarkedAbove(AnnotatedElement unmarked) {
+        return MergedAnnotations.from(unmarked, SearchStrategy.TYPE_HIERARCHY).stream()
+                .anyMatch(annotation -> MARKS.contains(annotation.getType()));
+    }
+
+    private static void checkRight(MergedAnnotation<?> declared) {
+        String[] rights = declared.getStringArray("value");
+        if (rights.length == 0) {
+            throw new IllegalArgumentException("@RequiresPrivilege names no right");
+        }
+        for (String right : rights) {
+            if (!RIGHT.matcher(right).matches()) {
+                throw new IllegalArgumentException("\"" + right + "\" is not the name of a right");
+            }
+        }
+        if (!LEVELS.contains(declared.getString("level"))) {
+            throw new IllegalArgumentException("\"" + declared.getString("level") + "\" is not a level a right can have");
+        }
     }
 
     private static Optional<MergedAnnotation<?>> only(MergedAnnotations present) {

@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.app.mvc;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.MethodParameter;
+import org.springframework.util.Assert;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -35,6 +36,7 @@ final class PageMessagesArgumentResolver implements HandlerMethodArgumentResolve
     @Override
     public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
+        Assert.state(container != null, "PageMessages need the model of the page that shows them");
         PageMessages messages = new PageMessages(texts, LocaleContextHolder.getLocale());
         HttpServletRequest request = webRequest.getNativeRequest(HttpServletRequest.class);
         if (request != null && request.getDispatcherType() == DispatcherType.FORWARD) {

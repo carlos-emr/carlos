@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
@@ -92,24 +91,12 @@ public final class PageDispatcherServlet extends DispatcherServlet {
     @SuppressWarnings("java:S1989") // The container answers what the error pages of this servlet could not.
     protected void service(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        if ("OPTIONS".equals(request.getMethod())) {
-            answerOptions(request, response);
-        } else if (MultipartRequest.isNeededFor(request)) {
+        if (MultipartRequest.isNeededFor(request)) {
             try (MultipartRequest form = MultipartRequest.around(request)) {
                 processRequest(form, response);
             }
         } else {
             processRequest(request, response);
-        }
-    }
-
-    /** OPTIONS asks what an address accepts and never runs a controller. */
-    private void answerOptions(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Set<String> allowed = mapping.allowedMethods(request);
-        if (allowed.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-        } else {
-            response.setHeader("Allow", String.join(", ", allowed) + ", OPTIONS");
         }
     }
 
@@ -121,7 +108,8 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         }
         // Before the language: the container picks a character set for a language if none is set.
         response.setCharacterEncoding(utf8);
-        response.setLocale(request.getLocale());
+        // The user's own choice, if there is one; the request can still bring another.
+        response.setLocale(LocaleContextHolder.getLocale());
         boolean included = PagePath.isIncluded(request);
         Map<String, Object> outerValues = included ? PageAttributes.remember(request) : Map.of();
         try (PageRequestContext _ = PageRequestContext.open(request, response, getServletContext())) {

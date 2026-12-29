@@ -92,9 +92,7 @@ final class PageDeclaration {
         declaration.checkMethod();
         declaration.checkAnnotations();
         declaration.checkArguments();
-        if (declaration.standard) {
-            declaration.checkAccess();
-        }
+        declaration.checkAccess();
         if (!declaration.mistakes.isEmpty()) {
             throw new InvalidPageException(controller.getName() + "." + method.getName(),
                     String.join("; ", declaration.mistakes));
@@ -224,11 +222,12 @@ final class PageDeclaration {
 
     private void checkAccess() {
         try {
-            if (AccessInterceptor.mark(method, controller).isEmpty()) {
+            // A controller of the older form may ask by itself.
+            if (AccessInterceptor.checkedMark(method, controller).isEmpty() && standard) {
                 mistakes.add("nothing says who may use it: @RequiresPrivilege, @RequiresSignIn or @PublicPage");
             }
-        } catch (IllegalArgumentException contradiction) {
-            mistakes.add(contradiction.getMessage());
+        } catch (IllegalArgumentException mistake) {
+            mistakes.add(mistake.getMessage());
         }
     }
 }

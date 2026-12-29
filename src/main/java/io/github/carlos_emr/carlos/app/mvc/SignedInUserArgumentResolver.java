@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.app.mvc;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.MethodParameter;
+import org.springframework.util.Assert;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -28,6 +29,8 @@ final class SignedInUserArgumentResolver implements HandlerMethodArgumentResolve
     @Override
     public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
-        return LoggedInInfo.getLoggedInInfoFromSession(webRequest.getNativeRequest(HttpServletRequest.class));
+        HttpServletRequest request = webRequest.getNativeRequest(HttpServletRequest.class);
+        Assert.state(request != null, "LoggedInInfo is in the session of a servlet request");
+        return LoggedInInfo.getLoggedInInfoFromSession(request);
     }
 }

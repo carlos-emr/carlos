@@ -35,6 +35,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -94,6 +95,12 @@ class StandardControllerUnitTest {
         public String sendAway(@RequestParam("to") String address, Model model) {
             model.addAttribute("clinicName", "not for the address");
             return "redirect:" + address;
+        }
+
+        /** The mistake that the check of page names is there for. */
+        @GetMapping("/page-by-parameter")
+        public String pageByParameter(@RequestParam("page") String name) {
+            return name;
         }
 
         @GetMapping("/written")
@@ -158,6 +165,18 @@ class StandardControllerUnitTest {
             model.addAttribute("clinicName", "FAKE Clinic");
             return SUCCESS;
         }
+
+        @GetMapping("/half-way-fails")
+        public String fail() {
+            throw new IllegalStateException("not for the page");
+        }
+
+        /** Names its page as in the standard form: outcomes are declared for addresses only. */
+        @ExceptionHandler
+        public String failed(IllegalStateException failure, PageMessages messages) {
+            messages.addErrorText("It did not work.");
+            return "admin/clinicAdmin";
+        }
     }
 
     @BeforeEach
@@ -220,6 +239,19 @@ class StandardControllerUnitTest {
         MockHttpServletRequest request = pages.request("POST", "/send-away");
         request.addParameter("to", address);
         return pages.send(request);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"../web", "/admin/clinicAdmin", "forward:/WEB-INF/web.xml", "forward:/x/../META-INF/MANIFEST.MF"})
+    @DisplayName("should not show a file that is no page, even if a handler names it")
+    void shouldFail_forNameOfOtherFile(String name) throws Exception {
+        MockHttpServletRequest request = pages.request("GET", "/page-by-parameter");
+        request.addParameter("page", name);
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/errorpage.jsp");
     }
 
     @Test
@@ -293,6 +325,18 @@ class StandardControllerUnitTest {
             assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("An error for 999998"));
             assertThat(older.send(older.request("GET", "/half-way")).getForwardedUrl())
                     .isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
+        }
+    }
+
+    @Test
+    @DisplayName("should let a controller of the older form answer its own exceptions")
+    void shouldShowPage_ofExceptionHandlerInOlderForm() throws Exception {
+        try (PageServletFixture older = new PageServletFixture(
+                PageServletFixture.root(mock(SecurityInfoManager.class)), HalfWay.class)) {
+            MockHttpServletRequest request = older.signedIn("GET", "/half-way-fails");
+
+            assertThat(older.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/clinicAdmin.jsp");
+            assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("It did not work."));
         }
     }
 

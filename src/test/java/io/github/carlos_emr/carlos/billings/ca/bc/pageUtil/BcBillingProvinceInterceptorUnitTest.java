@@ -57,6 +57,22 @@ class BcBillingProvinceInterceptorUnitTest {
 
     @ParameterizedTest
     @MethodSource("bcRoutes")
+    void shouldDescribeBcRoute_onlyOnBritishColumbia(String address) throws Exception {
+        PageRoutes.Route route = PageRoutes.of(address);
+        Object controller = mock(route.controllerType());
+
+        MockHttpServletResponse elsewhere = send("OPTIONS", "ON", route.controllerType(), controller, address);
+        MockHttpServletResponse inBc = send("OPTIONS", "BC", route.controllerType(), controller, address);
+
+        assertThat(elsewhere.getStatus()).isEqualTo(404);
+        assertThat(elsewhere.getHeader("Allow")).isNull();
+        assertThat(inBc.getStatus()).isEqualTo(200);
+        assertThat(inBc.getHeader("Allow")).endsWith(", OPTIONS");
+        assertThat(mockingDetails(controller).getInvocations()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("bcRoutes")
     void shouldLetEveryBcRouteAnswer_onBritishColumbia(String address) throws Exception {
         PageRoutes.Route route = PageRoutes.of(address);
         Object controller = mock(route.controllerType());
@@ -80,12 +96,17 @@ class BcBillingProvinceInterceptorUnitTest {
 
     private static MockHttpServletResponse send(String province, Class<?> type, Object controller, String address)
             throws Exception {
+        return send("POST", province, type, controller, address);
+    }
+
+    private static MockHttpServletResponse send(String method, String province, Class<?> type, Object controller,
+                                                String address) throws Exception {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn(province);
         try (PageServletFixture pages = fixture(type, controller);
              MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
-            MockHttpServletRequest request = pages.signedIn("POST", address);
+            MockHttpServletRequest request = pages.signedIn(method, address);
             request.setParameter("demographicNo", "3459");
             return pages.send(request);
         }

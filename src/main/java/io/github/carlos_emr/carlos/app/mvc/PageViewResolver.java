@@ -16,7 +16,8 @@ import org.springframework.web.servlet.view.InternalResourceViewResolver;
  * and {@code "redirect:/address"} sends the browser to another address of this application.
  *
  * <p>Spring's own redirect would also lead to other sites, add the model to the address, and replace
- * whatever stands in braces.</p>
+ * whatever stands in braces. And it would open any file of the application that a name leads to;
+ * {@link PageTarget} has the rules for that.</p>
  *
  * @since 2026-12-29
  */
@@ -35,8 +36,18 @@ final class PageViewResolver extends InternalResourceViewResolver {
             return new LocalRedirectView(name.substring(REDIRECT_URL_PREFIX.length()));
         }
         if (name.startsWith(FORWARD_URL_PREFIX)) {
-            return new InternalResourceView(name.substring(FORWARD_URL_PREFIX.length()));
+            String target = name.substring(FORWARD_URL_PREFIX.length());
+            check(PageTarget.isAddress(target) || PageTarget.isPageFile(target));
+            return new InternalResourceView(target);
         }
+        check(PageTarget.isPageName(name));
         return super.resolveViewName(name, locale);
+    }
+
+    private static void check(boolean isKnownKind) {
+        if (!isKnownKind) {
+            // The name is left out: a wrong one has probably come from the request.
+            throw new IllegalArgumentException("A handler can only name a page or an address of this application");
+        }
     }
 }

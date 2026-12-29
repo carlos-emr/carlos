@@ -68,14 +68,18 @@ Two rules for a new filter:
 
 The page servlet goes through these steps for each request, and again for each forward or include to another address:
 
-1. It reads a posted form with files, once, and sets UTF-8. `OPTIONS` is answered here, with `Allow`, and runs no handler.
-2. It looks for the handler. An address of the BC billing pages is a 404 outside British Columbia.
-3. It chooses [the language](#language).
+1. It sets UTF-8 and the language of the user. A posted form with files gets a wrapper, but nothing of it is read yet.
+2. It looks for the handler. An address that no handler declares is a 404.
+3. An address of the BC billing pages is a 404 outside British Columbia.
 4. It refuses a request that another web site sent with 403, unless the user followed a plain link.
 5. It checks [the declared right](#who-may-use-a-page): 403.
-6. It prepares the arguments, form object and files included. What cannot be read is a 400.
-7. The handler runs.
-8. The JSP draws the page, or the browser is sent to another address.
+6. It changes [the language](#language) if a parameter asks for that.
+7. It prepares the arguments, form object and files included. What cannot be read is a 400.
+8. The handler runs.
+9. The JSP draws the page, or the browser is sent to another address.
+
+No handler runs for an HTTP method that the address does not accept, nor for `OPTIONS`, which asks what it accepts. After
+the steps 3 and 4 the answer is 405, or 200 for `OPTIONS`. Both name the accepted methods in the header `Allow`.
 
 ### Which address matches
 
@@ -279,7 +283,8 @@ A handler returns a `String`, or nothing if it writes the answer itself.
 | `null` | The handler has answered through its `HttpServletResponse` |
 
 A page name is always a constant of the program. Never build one from a value of the request: the sender would choose the
-page.
+page. The servlet also refuses every name and address that is not a plain path of letters, digits, `_`, `-`, `.` and `/`. A
+forward can have parameters after a `?`. Of what is below `/WEB-INF` it reaches only the pages in `/WEB-INF/jsp/`.
 
 A status goes to the response: `response.setStatus(400); return "admin/clinicNotices";` for a page of your own, or
 `response.sendError(404); return null;` for the general error page. A `void` handler needs the response as an argument.
@@ -499,6 +504,8 @@ io.github.carlos_emr.carlos.admin.web.ClinicNoticesController.save: nothing says
 |---|---|
 | `nothing says who may use it` | Add one of [the three marks](#who-may-use-a-page) |
 | `more than one mark says who may use it` | Leave one mark. Several objects for one right go into one `@RequiresPrivilege` |
+| `a superclass or interface says who may use it, not the handler or its class` | Repeat the mark on the handler or its class. A mark is not inherited |
+| `@RequiresPrivilege names no right`, `"x" is not the name of a right`, `"x" is not a level a right can have` | Name a security object such as `_admin`, and a level with a constant of `SecurityInfoManager` |
 | `answers GET /x, which already belongs to …` | Another handler has this address and method |
 | `write the whole address on the method, not a part of it on the class` | Remove the mapping from the class |
 | `the address "x" must start with one slash` | Write the address from the root of the application |

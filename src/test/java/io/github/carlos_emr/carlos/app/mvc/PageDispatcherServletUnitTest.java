@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.server.RequestPath;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,6 +38,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.ServletRequestPathUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -519,6 +521,35 @@ class PageDispatcherServletUnitTest {
         @DisplayName("should answer 404 to OPTIONS for an unknown address")
         void shouldAnswerNotFound_forUnknownOptions() throws Exception {
             assertThat(pages.send(pages.request("OPTIONS", "/unknown")).getStatus()).isEqualTo(404);
+        }
+
+        @Test
+        @DisplayName("should refuse OPTIONS from another web site like every other method")
+        void shouldRefuseOptions_fromOtherSite() throws Exception {
+            MockHttpServletRequest preFlight = pages.request("OPTIONS", "/method/write");
+            preFlight.addHeader("Origin", "https://evil.example");
+            preFlight.addHeader("Access-Control-Request-Method", "POST");
+            preFlight.addHeader("Sec-Fetch-Site", "cross-site");
+            preFlight.addHeader("Sec-Fetch-Mode", "cors");
+
+            MockHttpServletResponse response = pages.send(preFlight);
+
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getHeader("Allow")).isNull();
+            assertThat(RUNS).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"GET", "OPTIONS"})
+        @DisplayName("should leave the path of the page around it as it was")
+        void shouldRestorePath_ofOuterDispatch(String method) throws Exception {
+            MockHttpServletRequest nested = pages.request(method, "/method/read");
+            RequestPath outer = RequestPath.parse("/outer", null);
+            ServletRequestPathUtils.setParsedRequestPath(outer, nested);
+
+            assertThat(pages.send(nested).getStatus()).isEqualTo(200);
+
+            assertThat(ServletRequestPathUtils.getParsedRequestPath(nested)).isSameAs(outer);
         }
     }
 

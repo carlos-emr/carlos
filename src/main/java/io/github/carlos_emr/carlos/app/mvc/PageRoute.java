@@ -8,7 +8,7 @@ import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.regex.Pattern;
+import java.util.function.Predicate;
 
 /**
  * Everything the code declares about the answers of one handler method, checked when the
@@ -28,12 +28,6 @@ record PageRoute(String handler, boolean bare, Map<String, OutcomeView> outcomes
 
     /** Stands in front of an address computed by the handler; no name can start with it. */
     static final String REDIRECT = "redirect:";
-
-    /** A page is a file of this application: a JSP, or one of the few plain HTML files. */
-    private static final Pattern PAGE_FILE = Pattern.compile("/[^/\\\\?#][^\\\\?#]*\\.(?:jsp|jspf|html|htm)(?:\\?[^#]*)?");
-
-    /** An address starts with one slash and is never a file below WEB-INF. */
-    private static final Pattern ADDRESS = Pattern.compile("/(?!WEB-INF/)[^/\\\\?#][^\\\\?#]*(?:\\?[^#]*)?");
 
     /** Reads and checks the declarations of a handler method. */
     static PageRoute of(Method method) {
@@ -74,15 +68,15 @@ record PageRoute(String handler, boolean bare, Map<String, OutcomeView> outcomes
         int targets = 0;
         if (!declared.view().isEmpty()) {
             targets++;
-            view = new DispatchView(checked(handler, declared.view(), PAGE_FILE));
+            view = new DispatchView(checked(handler, declared.view(), PageTarget::isPageFile));
         }
         if (!declared.forward().isEmpty()) {
             targets++;
-            view = new DispatchView(checked(handler, declared.forward(), ADDRESS));
+            view = new DispatchView(checked(handler, declared.forward(), PageTarget::isAddress));
         }
         if (!declared.redirect().isEmpty()) {
             targets++;
-            view = new LocalRedirectView(checked(handler, declared.redirect(), ADDRESS));
+            view = new LocalRedirectView(checked(handler, declared.redirect(), PageTarget::isAddress));
         }
         if (declared.status() != 0) {
             targets++;
@@ -99,8 +93,8 @@ record PageRoute(String handler, boolean bare, Map<String, OutcomeView> outcomes
         return view;
     }
 
-    private static String checked(String handler, String location, Pattern form) {
-        if (!form.matcher(location).matches()) {
+    private static String checked(String handler, String location, Predicate<String> kind) {
+        if (!kind.test(location)) {
             throw new InvalidPageException(handler, "\"" + location + "\" is not a page or address of this application");
         }
         return location;

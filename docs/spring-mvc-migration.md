@@ -132,7 +132,7 @@ old version.
 | 18 | A download that the user cancelled left an error in the log | It leaves none |
 | 19 | An address with a space, an accent or another character that no address of CARLOS has showed the login page with status 200 | 404 |
 | 20 | `/administration/` was a 404 | It shows the administration page |
-| 21 | On about half of the addresses the HTTP method `OPTIONS` ran the page | The answer is the list of allowed methods. Nothing runs |
+| 21 | On about half of the addresses the HTTP method `OPTIONS` ran the page | The answer is the list of allowed methods. Nothing runs. As for every other method, a page of BC billing is a 404 outside British Columbia, and a request from another web site a 403 |
 | 22 | On some addresses `PUT`, `DELETE` and `PATCH` ran the page too | 405 on every page, with the general error page, also where JSON came before. The header `Allow` names the methods that the address accepts |
 | 23 | 31 addresses that accept GET refused HEAD with 405 | HEAD is accepted wherever GET is |
 | 24 | On the pages that need no session, a parameter that cannot be decoded, such as `x=%zz`, led to the error page with status 500 | 400, as on all other pages |

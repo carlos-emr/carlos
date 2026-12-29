@@ -23,11 +23,14 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
 import org.springframework.web.util.ServletRequestPathUtils;
@@ -54,7 +57,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
 
     private final RequestMappingInfo.BuilderConfiguration options = new RequestMappingInfo.BuilderConfiguration();
     private final Map<Method, PageRoute> routes =
-            new ConcurrentHashMap<>(Map.of(Refusal.HANDLER, PageRoute.of(Refusal.HANDLER)));
+            new ConcurrentHashMap<>(Map.of(AddressAnswer.HANDLER, PageRoute.of(AddressAnswer.HANDLER)));
     private Set<String> exactAddresses = Set.of();
 
     @Override
@@ -78,7 +81,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
      */
     boolean isFormRead(Object handler) {
         Method method = ((HandlerMethod) handler).getMethod();
-        return !method.equals(Refusal.HANDLER) && !route(method).bare();
+        return !method.equals(AddressAnswer.HANDLER) && !route(method).bare();
     }
 
     /**
@@ -166,23 +169,46 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
     }
 
     /**
-     * An address that exists but does not accept the request still gets a handler, so that every
-     * interceptor has its say before the refusal.
+     * OPTIONS asks what an address accepts, which needs no controller. Spring would create one for a
+     * browser that asks before it sends the request of another web site.
      */
     @Override
-    protected HandlerMethod handleNoMatch(Set<RequestMappingInfo> infos, String lookupPath, HttpServletRequest request) {
-        return allowedMethods(request).isEmpty() ? null : new HandlerMethod(new Refusal(), Refusal.HANDLER);
+    protected HandlerMethod getHandlerInternal(HttpServletRequest request) throws Exception {
+        return HttpMethod.OPTIONS.matches(request.getMethod())
+                ? withoutController(request) : super.getHandlerInternal(request);
     }
 
-    /** Answers a request that the address does not accept. */
-    private final class Refusal {
+    /** No page is open to the scripts of other web sites, so there is no such request to prepare. */
+    @Override
+    protected HandlerExecutionChain getCorsHandlerExecutionChain(HttpServletRequest request, HandlerExecutionChain chain,
+                                                                 CorsConfiguration config) {
+        return chain;
+    }
 
-        private static final Method HANDLER =
-                ReflectionUtils.findMethod(Refusal.class, "refuse", HttpServletRequest.class, HttpServletResponse.class);
+    @Override
+    protected HandlerMethod handleNoMatch(Set<RequestMappingInfo> infos, String lookupPath, HttpServletRequest request) {
+        return withoutController(request);
+    }
 
-        public void refuse(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    /**
+     * An address that exists gets a handler even if no controller will run, so that every interceptor
+     * has its say before the answer.
+     */
+    private HandlerMethod withoutController(HttpServletRequest request) {
+        return allowedMethods(request).isEmpty() ? null : new HandlerMethod(new AddressAnswer(), AddressAnswer.HANDLER);
+    }
+
+    /** Says what the address accepts, or refuses a request that it does not accept. */
+    private final class AddressAnswer {
+
+        private static final Method HANDLER = ReflectionUtils.findMethod(AddressAnswer.class, "answer",
+                HttpServletRequest.class, HttpServletResponse.class);
+
+        public void answer(HttpServletRequest request, HttpServletResponse response) throws IOException {
             Set<String> allowed = allowedMethods(request);
-            if (allowed.contains(request.getMethod())) {
+            if (HttpMethod.OPTIONS.matches(request.getMethod())) {
+                response.setHeader("Allow", String.join(", ", allowed) + ", OPTIONS");
+            } else if (allowed.contains(request.getMethod())) {
                 // Address and method are right, so the request has a parameter that is declared as
                 // retired. Going on without it would do something else than the caller meant.
                 LOGGER.warn("Refused a request to {} with a parameter the address no longer takes",
