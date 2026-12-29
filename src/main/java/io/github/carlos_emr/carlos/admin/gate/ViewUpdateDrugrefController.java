@@ -20,7 +20,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateDrugrefController;
+import io.github.carlos_emr.carlos.prescript.util.DrugRefUpdateAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -51,8 +51,7 @@ public final class ViewUpdateDrugrefController extends PageSupport {
         // button for a view-only administrator would produce a trigger that RxUpdateDrugrefController
         // then refuses with an HTML 500, which is exactly the broken state this page exists to
         // report on. Server-side, and advisory only -- the refusal in the action is the control.
-        request.setAttribute("canTriggerUpdate",
-                RxUpdateDrugrefController.canTriggerUpdate(securityInfoManager, loggedInInfo));
+        request.setAttribute("canTriggerUpdate", DrugRefUpdateAccess.canStart(securityInfoManager, loggedInInfo));
 
         return SUCCESS;
     }

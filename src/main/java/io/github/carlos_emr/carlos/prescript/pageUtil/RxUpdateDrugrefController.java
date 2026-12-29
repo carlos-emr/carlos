@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.prescript.util.DrugRefUpdateAccess;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -187,7 +188,7 @@ public class RxUpdateDrugrefController extends PageSupport {
         // all take "w" on _admin / _admin.misc. Accepting read here let a view-only
         // administrator trigger the rebuild. `status` stays at read: it only reports.
         if (mutating) {
-            if (!canTriggerUpdate(loggedInInfo)) {
+            if (!DrugRefUpdateAccess.canStart(securityInfoManager, loggedInInfo)) {
                 throw new SecurityException("missing required sec object (_admin or _admin.misc)");
             }
         } else if ("status".equals(method)) {
@@ -214,23 +215,6 @@ public class RxUpdateDrugrefController extends PageSupport {
     private boolean hasAdministrationRights(LoggedInInfo loggedInInfo) {
         return securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
                 || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null);
-    }
-
-    /**
-     * @return whether the caller may START a database rebuild, which needs write on either
-     *         administration object. Kept public and static-free so
-     *         {@link io.github.carlos_emr.carlos.admin.gate.ViewUpdateDrugrefController} can ask the
-     *         same question when deciding whether to render the trigger: a page that offers a
-     *         button this action then refuses is the failure this split exists to avoid.
-     */
-    public static boolean canTriggerUpdate(SecurityInfoManager securityInfoManager,
-            LoggedInInfo loggedInInfo) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null);
-    }
-
-    private boolean canTriggerUpdate(LoggedInInfo loggedInInfo) {
-        return canTriggerUpdate(securityInfoManager, loggedInInfo);
     }
 
     public String updateDB(HttpServletResponse response) throws IOException, ServletException {
