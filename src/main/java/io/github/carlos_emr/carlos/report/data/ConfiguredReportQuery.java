@@ -38,9 +38,10 @@ import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Detached, bounded results for server-configured report SQL. This compatibility exception retains
- * SELECT validation and the managed legacy datasource; it never executes SQL through the clinical
- * EntityManager or changes Query by Example's restricted reporting account.
+ * Detached, bounded results for server-configured report SQL. This compatibility exception validates
+ * each SELECT and runs it on a separate report session with the application's own database account; it
+ * never executes SQL through the clinical EntityManager or changes Query by Example's restricted
+ * reporting account.
  *
  * <p>The limits are {@code carlos.properties} settings ({@code configured_report.*}); the constants
  * here are their defaults and maximums. Each is read when a query runs (see {@link ReportLimitSetting}),
@@ -325,7 +326,7 @@ public final class ConfiguredReportQuery {
             try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(
                     LegacyJdbcQuery.trustedReportSelectSql(sql), 1, deadline, parameters)) {
                 List<String> names = readColumnNames(rows.getMetaData());
-                // Observe exhaustion so the streaming connection can return to its pool without aborting.
+                // Observe exhaustion, so that closing the streaming result does not abort its connection.
                 if (rows.next()) throw new SQLException("Metadata query must not return report rows");
                 return List.copyOf(names);
             }

@@ -180,7 +180,7 @@ public final class LegacyJdbcQuery {
      * @param maxRows positive JDBC row ceiling, including any caller-required overflow sentinel
      * @param deadlineNanos absolute deadline from {@link System#nanoTime()}
      * @param params JDBC-bound query values
-     * @return owned cursor that releases its statement and managed connection when closed
+     * @return owned cursor that releases its statement and report connection when closed
      * @throws SQLException if acquisition, setup, execution or the deadline fails
      */
     public static ResultSet getBoundedReportResultSet(TrustedSql sql, int maxRows, long deadlineNanos,
@@ -394,7 +394,7 @@ public final class LegacyJdbcQuery {
     /**
      * Bounded streaming compatibility path for server-configured reports.
      * Callers must close the result, detect the extra sentinel row, and enforce their output budget.
-     * This retains the managed legacy datasource; Query by Example uses its separate reporting account.
+     * This uses the application's own database account; Query by Example uses its separate reporting account.
      */
     public static ResultSet getBoundedReportResultSet(TrustedSql sql, int maximumRows, int timeoutSeconds,
             Object... params) throws SQLException {

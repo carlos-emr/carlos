@@ -1147,10 +1147,11 @@ db_report_max_active (default 4, from 1 to 64) is how many may run at once on
 each server. db_report_max_waiting (default 20, from 0 to 100) is how many new
 ones may wait in line. The next one, and one still in line after a minute, is
 answered with a request to try again. A report made of many queries keeps one
-connection, hands it over after a second when others are waiting, and is not
-refused once it has started. If users often see the message, or the log often
-says "all report sessions are in use", raise one of the settings. Any other
-value is ignored with a warning, and the default is used.
+connection and hands it over after a second when others are waiting. Once
+started, it can wait up to five minutes for its next turn, however long the
+line is. If users often see the message, or the log often says "all report
+sessions are in use", raise one of the settings. Any other value is ignored
+with a warning, and the default is used.
 
 With the packaged settings the web pool (32), these reports (4), the restricted
 reporting account (6) and DrugRef (32) can together use 74 of MariaDB's 100
