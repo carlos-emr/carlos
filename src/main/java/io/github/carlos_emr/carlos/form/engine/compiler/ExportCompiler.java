@@ -47,7 +47,8 @@ final class ExportCompiler {
                 boolean date = field.at("date").exists();
                 if (answer.exists() || whole || date) {
                     var question = scalar(questions, answer);
-                    if (whole && question.type() != Question.Type.DECIMAL || date && question.type() != Question.Type.DATE)
+                    var numeric = "wholeText".equals(field.at("number").text()) ? Question.Type.STRING : Question.Type.DECIMAL;
+                    if (whole && question.type() != numeric || date && question.type() != Question.Type.DATE)
                         throw field.error(Code.REFERENCE, "Conversion does not match the question type");
                 }
                 var ticks = new ArrayList<ExportFormat.Tick>();
@@ -57,7 +58,10 @@ final class ExportCompiler {
                         throw item.error(Code.REFERENCE, "Expected a boolean question");
                     ticks.add(new ExportFormat.Tick(item.text(), tick.at("code").text()));
                 }
-                fields.add(new ExportFormat.Field(name, answer.text(), field.at("patient").text(), whole, date, List.copyOf(ticks)));
+                var codes = new LinkedHashMap<String, String>();
+                for (var code : field.at("codes").entries()) codes.put(code.key(), code.text());
+                fields.add(new ExportFormat.Field(name, answer.text(), field.at("patient").text(), whole, date,
+                        List.copyOf(ticks), Map.copyOf(codes)));
             }
             result.put(format.key(), new ExportFormat(format.at("title").text(), format.at("element").text(),
                     format.at("namespace").text(), "latestOfEach".equals(format.at("records").text()), List.copyOf(fields)));

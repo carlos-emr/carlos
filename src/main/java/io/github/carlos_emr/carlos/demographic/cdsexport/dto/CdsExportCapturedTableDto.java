@@ -83,6 +83,7 @@ public record CdsExportCapturedTableDto(
         // Outside the spec identifier alphabet. The original six-field pin stays complete.
         public static final String ANSWERS = ":answers";
         public static final String DEFAULT = ":default";
+        public static final String DATA_ONLY = ":data-only";
 
         /**
          * Records exactly one outcome. An approved rendering has all six package and report fields and a
@@ -101,9 +102,9 @@ public record CdsExportCapturedTableDto(
         public ReportRendering {
             if (refusal == null) {
                 if (!identifier(form) || !identifier(edition) || digest == null || !SHA256.matcher(digest).matches()
-                        || !identifier(source) || !(identifier(report) || ANSWERS.equals(report))
+                        || !identifier(source) || !(identifier(report) || ANSWERS.equals(report) || DATA_ONLY.equals(report))
                         || !(identifier(selection) || DEFAULT.equals(selection))
-                        || ANSWERS.equals(report) && !DEFAULT.equals(selection)) {
+                        || (ANSWERS.equals(report) || DATA_ONLY.equals(report)) && !DEFAULT.equals(selection)) {
                     throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_RENDERING_INVALID");
                 }
             } else if (form != null || edition != null || digest != null || source != null || report != null

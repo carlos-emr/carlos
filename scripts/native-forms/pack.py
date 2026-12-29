@@ -374,7 +374,8 @@ def check_exports(resource, path, settings):
             seen.add(field['name'])
             if 'answer' in field:
                 kind = questions.get(field['answer'])
-                if not kind or 'date' in field and kind != 'date' or 'number' in field and kind not in ('decimal', 'integer'):
+                numeric = ('string',) if field.get('number') == 'wholeText' else ('decimal', 'integer')
+                if not kind or 'date' in field and kind != 'date' or 'number' in field and kind not in numeric:
                     raise Refused(path, pointer, 'unknown or incompatible question')
             for tick in field.get('firstTicked', []):
                 if questions.get(tick['answer']) != 'boolean':

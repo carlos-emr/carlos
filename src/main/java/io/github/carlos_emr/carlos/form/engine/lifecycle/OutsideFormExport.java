@@ -86,7 +86,13 @@ public final class OutsideFormExport {
 
     private static String value(ExportFormat.Field field, Map<String, Answer> answers, Map<String, String> patient,
                                 Set<String> used) throws FormRefusal {
-        if (field.patient() != null) return patient.get(field.patient());
+        if (field.patient() != null) {
+            String value = patient.get(field.patient());
+            if (value == null || field.codes().isEmpty()) return value;
+            String mapped = field.codes().get(value);
+            if (mapped == null) throw refused();
+            return mapped;
+        }
         if (field.answer() == null) {
             for (var tick : field.ticks()) {
                 var answer = answers.getOrDefault(tick.answer(), Answer.NULL);

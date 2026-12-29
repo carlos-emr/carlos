@@ -124,6 +124,20 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
+    void shouldStillAttachAnswers_whenThePackageHasNoUniquePrint() throws Exception {
+        var diary = org.mockito.Mockito.spy(SamplePackage.plan("first-form"));
+        org.mockito.Mockito.doReturn(Optional.empty()).when(diary).chartExport(null);
+        when(catalog.release(diary.manifest())).thenReturn(Optional.of(diary));
+        var revision = capture(new ReportRevision(27, CdsExportDataSummaryRegistry.ENGINE_REVISIONS, 12,
+                diary.id(), diary.edition(), diary.manifest()));
+        var snapshot = new CapturedRecord(revision.table(), revision.digest(), Map.of(), Map.of(), true);
+        var json = new byte[] {123, 125};
+        when(reports.answers(any(), any(), any(), any(), any())).thenReturn(json);
+        assertThat(composer.answers(reader, revision, snapshot, java.time.ZoneOffset.UTC)).isEqualTo(json);
+        assertThatThrownBy(() -> composer.print(() -> reader, revision, snapshot)).hasMessage("FORM_REPORT_REFUSED");
+    }
+
+    @Test
     void shouldKeepAnOlderCapturesNamedSelection_whenTheSamePackageRemainsApproved(@TempDir Path temp) throws Exception {
         SampleRourke.of("2017").edit("assets/registration.json", file -> file.remove("chartExport")).write(temp);
         var original = SamplePackage.compiler().compile(temp);

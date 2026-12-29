@@ -110,6 +110,7 @@ public class CdsExportEngineFormComposer {
             throw new PrintRefusal(CdsExportDataSummaryOccurrenceService.NOT_AUTHORIZED);
         }
         if (!presenter.rendering().equals(pin)) throw new PrintRefusal(RELEASE_UNAVAILABLE);
+        if (ReportRendering.DATA_ONLY.equals(pin.report())) throw new PrintRefusal(REPORT_REFUSED);
         var command = new ReportCommand(pin.form(), revision.patient(), Integer.toString(revision.record()), pin.source(),
                 null, null, ReportRendering.ANSWERS.equals(pin.report()) ? null : pin.report(),
                 ReportRendering.DEFAULT.equals(pin.selection()) ? null : pin.selection());
@@ -240,7 +241,11 @@ public class CdsExportEngineFormComposer {
             throw new PrintRefusal(MAPPING_MISMATCH);
         var pin = revision.rendering();
         String selection = pin == null || ReportRendering.DEFAULT.equals(pin.selection()) ? null : pin.selection();
-        var choice = shown.chartExport(selection).orElseThrow(() -> new PrintRefusal(REPORT_REFUSED));
+        // Multiple reports without an explicit selection leave the paper ambiguous. The
+        // approved reader is still unambiguous and can supply the version's FHIR response.
+        var choice = shown.chartExport(selection).orElse(null);
+        if (choice == null) return new Presenter(plan, new ReportRendering(plan.id(), shown.edition(),
+                plan.manifest(), source, ReportRendering.DATA_ONLY, ReportRendering.DEFAULT, null));
         return new Presenter(plan, new ReportRendering(plan.id(), shown.edition(), plan.manifest(), source,
                 Objects.requireNonNullElse(choice.report(), ReportRendering.ANSWERS),
                 Objects.requireNonNullElse(choice.selection(), ReportRendering.DEFAULT), null));

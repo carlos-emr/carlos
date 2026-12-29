@@ -29,13 +29,17 @@
       "type": "object", "required": ["name"], "additionalProperties": false,
       "properties": {
         "name": {"$ref": "#/$defs/name"}, "answer": {"$ref": "#/$defs/question"},
-        "number": {"const": "whole"}, "date": {"const": "iso"},
-        "patient": {"enum": ["name", "birthDate", "healthNumber", "sex", "postalPrefix"]},
+        "number": {"enum": ["whole", "wholeText"]}, "date": {"const": "iso"},
+        "patient": {"enum": ["name", "birthDate", "birthMonth", "healthNumber", "sex", "postalPrefix"]},
+        "codes": {"type": "object", "minProperties": 1, "maxProperties": 64,
+          "propertyNames": {"minLength": 1, "maxLength": 128},
+          "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 128}},
         "firstTicked": {"type": "array", "minItems": 1, "maxItems": 128, "items": {
           "type": "object", "required": ["answer", "code"], "additionalProperties": false,
           "properties": {"answer": {"$ref": "#/$defs/question"}, "code": {"type": "string", "minLength": 1, "maxLength": 128}}
         }}
       },
+      "dependentRequired": {"number": ["answer"], "date": ["answer"], "codes": ["patient"]},
       "oneOf": [{"required": ["answer"]}, {"required": ["patient"]}, {"required": ["firstTicked"]}]
     }
   }

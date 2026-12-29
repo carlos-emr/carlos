@@ -190,7 +190,10 @@ public class ExportForms2Action extends ActionSupport {
             String value = switch (fact) {
                 case "name" -> person.getFormattedName();
                 case "healthNumber" -> person.getHin();
-                case "birthDate" -> java.time.LocalDate.parse(person.getBirthDayAsString()).toString();
+                case "birthDate" -> java.time.LocalDate.of(Integer.parseInt(person.getYearOfBirth()),
+                        Integer.parseInt(person.getMonthOfBirth()), Integer.parseInt(person.getDateOfBirth())).toString();
+                case "birthMonth" -> java.time.YearMonth.of(Integer.parseInt(person.getYearOfBirth()),
+                        Integer.parseInt(person.getMonthOfBirth())).toString();
                 case "sex" -> person.getSex();
                 case "postalPrefix" -> person.getPostal() == null || person.getPostal().length() < 3
                         ? null : person.getPostal().substring(0, 3);

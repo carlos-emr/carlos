@@ -23,6 +23,6 @@ import java.util.List;
 
 /** Checked flat XML. The package cannot supply an expression, executable template or file path. */
 public record ExportFormat(String title, String element, String namespace, boolean latestOnly, List<Field> fields) {
-    public record Field(String name, String answer, String patient, boolean whole, boolean date, List<Tick> ticks) { }
+    public record Field(String name, String answer, String patient, boolean whole, boolean date, List<Tick> ticks, java.util.Map<String, String> codes) { }
     public record Tick(String answer, String code) { }
 }
