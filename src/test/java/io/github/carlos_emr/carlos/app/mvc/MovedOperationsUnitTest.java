@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -104,9 +105,12 @@ class MovedOperationsUnitTest {
         });
     }
 
+    /** An address that keeps some of its old forms for others reads the parameter itself; its own test holds what it refuses. */
     @Test
     void shouldRefuseTheParameter_atTheOldAddress() throws IOException {
-        assertThat(table().stream().filter(row -> !row.kept())).allSatisfy(row ->
+        Set<String> reading = table().stream().filter(Moved::kept).map(Moved::old).collect(Collectors.toSet());
+
+        assertThat(table().stream().filter(row -> !reading.contains(row.old()))).allSatisfy(row ->
                 assertThat(mappings(row.old())).as(row.toString()).allSatisfy(mapping ->
                         assertThat(mapping.params()).containsAnyOf("!" + row.parameter(), row.parameter() + "!=" + row.value())));
     }
@@ -153,12 +157,15 @@ class MovedOperationsUnitTest {
             }
         }
 
+        rules.removeIf(rule -> rule.matcher("/carlos/any/address").find());
+
         assertThat(rules).hasSizeGreaterThan(200);
         assertThat(table()).allSatisfy(row -> {
-            List<Pattern> own = rules.stream().filter(rule -> rule.matcher("/carlos" + row.old()).find()
-                    && !rule.matcher("/carlos/any/address").find()).toList();
+            // A rule does not name an address that nobody answers any more: there the new one is all that can be asked for.
+            String named = PageRoutes.has(row.old()) ? row.old() : row.address();
+            List<Pattern> own = rules.stream().filter(rule -> rule.matcher("/carlos" + named).find()).toList();
             if (row.firewall().equals("-")) {
-                assertThat(own).as("rules that name %s", row.old()).isEmpty();
+                assertThat(own).as("rules that name %s", named).isEmpty();
             } else if (row.firewall().equals("same")) {
                 assertThat(own).as("rules for %s", row.address()).isNotEmpty()
                         .allSatisfy(rule -> assertThat(rule.matcher("/carlos" + row.address()).find()).isTrue());

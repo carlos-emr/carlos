@@ -93,6 +93,7 @@ public class PageMonitoringController extends PageSupport {
     @PostMapping("/PageMonitoringService")
     @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception{
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if ("update".equals(request.getParameter("method"))) {
             return update(request, response, loggedInInfo);
         }
