@@ -52,6 +52,7 @@ function indexHtml(listView) {
         .replace(/<fmt:message\s+key=(["'])([^"']+)\1\s*\/>/g, (_, quote, key) => label(key))
         .replace(/<c:if test="\$\{initialListView\}">([^<]*)<\/c:if>/g, listView ? '$1' : '')
         .replace(/<c:if test="\$\{!initialListView\}">([^<]*)<\/c:if>/g, listView ? '' : '$1')
+        .replace(/<c:if test="\$\{!isBcInbox\}">([\s\S]*?)<\/c:if>/g, '$1')
         .replace(/<c:forEach[\s\S]*?<\/c:forEach>/g, '')
         .replace(/<oscar:oscarPropertiesCheck[\s\S]*?<\/oscar:oscarPropertiesCheck>/g, '')
         .replace(/<c:if [\s\S]*?<\/c:if>/g, '').replace(/<c:when [\s\S]*?<\/c:when>/g, '')
@@ -194,6 +195,62 @@ for (const listView of [true, false]) {
             assert.deepEqual(await shownItems(page), ['DOC:100', 'DOC:101', 'DOC:102', 'HL7:100', 'HL7:101']);
         }));
 }
+
+test('shouldOpenTheToolbarActions_forTheCurrentProvider', async () => withInbox({}, async page => {
+    await page.evaluate(() => {
+        window.openedUrls = [];
+        window.open = url => window.openedUrls.push(url);
+    });
+    const actions = {
+        'inboxmanager.document.incomingDocs': '/documentManager/ViewIncomingDocs',
+        'inboxmanager.document.pendingDocs': '/documentManager/inboxManage?method=getDocumentsInQueues',
+        'inboxmanager.document.uploadDoc': '/documentManager/ViewDocumentUploader',
+        'admin.admin.hl7LabUpload': '/lab/CA/ALL/ViewInsideLabUpload',
+        'global.createLab': '/oscarMDS/ViewCreateLab',
+        'inboxhub.topbar.forwardingRules': '/oscarMDS/ForwardingRules?providerNo=999998'
+    };
+    for (const key of Object.keys(actions)) {
+        await page.getByRole('button', {name: label(key), exact: true}).click();
+    }
+    assert.deepEqual(await page.evaluate(() => window.openedUrls), Object.values(actions));
+}));
+
+test('shouldLoadTheRemainingPagesOnce_whenLoadAllIsClicked', async () => withInbox(
+    {docs: items('DOC', 100, 45), height: 400}, async (page, state) => {
+        await settled(page);
+        assert.deepEqual(state.pages, [1]);
+        const loadAll = page.getByRole('button', {name: label('oscarMDS.index.btnLoadAll')});
+        await loadAll.click();
+        await endText(page).waitFor({state: 'attached'});
+        assert.equal(await loadAll.isDisabled(), true);
+        assert.deepEqual(state.pages, [1, 2, 3, 4]);
+        assert.deepEqual(await shownItems(page), state.docs.map(keyOf));
+        await page.locator('#carlos-cat-docs').click();
+        await settled(page);
+        assert.equal(await loadAll.isEnabled(), true);
+        assert.deepEqual(state.pages, [1, 2, 3, 4, 1], 'a new category returns to scrolling');
+    }));
+
+test('shouldRestoreTheSearch_whenReturningFromAPatientToAll', async () => withInbox({}, async (page, state) => {
+    await settled(page);
+    const search = {fname: 'FAKE Pat', lname: "FAKE-O'Name", hnum: '123'};
+    await page.evaluate(values => {
+        Object.assign(window.carlosInboxState, values);
+        document.getElementById('patient0all').dataset.inboxPatient = '42';
+    }, search);
+    const queries = [];
+    state.answer = ({query}) => { queries.push(query); };
+    await page.locator('#patient0all').click();
+    await settled(page);
+    await page.locator('#carlos-cat-all').click();
+    await settled(page);
+    assert.equal(queries[0].get('demographicNo'), '42');
+    assert.equal(queries[1].has('demographicNo'), false);
+    for (const [key, value] of Object.entries(search)) {
+        assert.equal(queries[0].has(key), false);
+        assert.equal(queries[1].get(key), value);
+    }
+}));
 
 test('shouldRefreshTheSidebarOnce_afterAnItemIsRemoved', async () => withInbox(
     {docs: items('DOC', 100, 2)}, async (page, state) => {

@@ -133,20 +133,48 @@
                 </button>
             </c:if>
         </oscar:oscarPropertiesCheck>
+        <button type="button" class="btn btn-sm btn-light"
+                onclick="popupStart(800, 1200, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/ViewIncomingDocs', 'incomingDocs');">
+            <fmt:message key="inboxmanager.document.incomingDocs"/>
+        </button>
+        <button type="button" class="btn btn-sm btn-light"
+                onclick="popupStart(800, 1000, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/inboxManage?method=getDocumentsInQueues', 'pendingDocs');">
+            <fmt:message key="inboxmanager.document.pendingDocs"/>
+        </button>
         <c:choose>
             <c:when test="${vm != null && vm.legacyDocumentUploadEnabled()}">
                 <button type="button" class="btn btn-sm btn-light"
                         onclick="popupStart(600, 900, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/ViewHtml5AddDocuments', 'docUpload'); return false;">
-                    <fmt:message key="dms.documentBrowser.title"/>
+                    <fmt:message key="inboxmanager.document.uploadDoc"/>
                 </button>
             </c:when>
             <c:otherwise>
                 <button type="button" class="btn btn-sm btn-light"
                         onclick="popupStart(600, 900, '${carlos:forJavaScriptAttribute(ctxPath)}/documentManager/ViewDocumentUploader', 'docUpload'); return false;">
-                    <fmt:message key="dms.documentBrowser.title"/>
+                    <fmt:message key="inboxmanager.document.uploadDoc"/>
                 </button>
             </c:otherwise>
         </c:choose>
+        <button type="button" class="btn btn-sm btn-light"
+                onclick="popupStart(800, 1000, '${carlos:forJavaScriptAttribute(ctxPath)}/lab/CA/ALL/ViewInsideLabUpload', 'labUpload');">
+            <fmt:message key="admin.admin.hl7LabUpload"/>
+        </button>
+        <oscar:oscarPropertiesCheck property="billregion" value="BC">
+            <c:set var="isBcInbox" value="true"/>
+        </oscar:oscarPropertiesCheck>
+        <c:if test="${!isBcInbox}">
+            <button type="button" class="btn btn-sm btn-light"
+                    onclick="popupStart(800, 1000, '${carlos:forJavaScriptAttribute(ctxPath)}/oscarMDS/ViewCreateLab', 'createLab');">
+                <fmt:message key="global.createLab"/>
+            </button>
+        </c:if>
+        <button type="button" class="btn btn-sm btn-light"
+                onclick="popupStart(800, 1000, '${carlos:forJavaScriptAttribute(ctxPath)}/oscarMDS/ForwardingRules?providerNo=${carlos:forUriComponent(vm.providerNo())}', 'forwardingRules');">
+            <fmt:message key="inboxhub.topbar.forwardingRules"/>
+        </button>
+        <button type="button" id="carlos-inbox-load-all" class="btn btn-sm btn-light">
+            <fmt:message key="oscarMDS.index.btnLoadAll"/>
+        </button>
         <button type="button" id="carlos-inbox-list-toggle" class="btn btn-sm btn-light"
                 <c:if test="${initialListView}">hidden</c:if>>
             <fmt:message key="oscarMDS.index.btnDefaultView"/>
@@ -371,6 +399,7 @@
             hnum: "${carlos:forJavaScriptBlock(vm != null ? vm.patientHealthNumber() : '')}",
             activeBoldId: categoryToBoldId[initialCategory] || "carlos-cat-all",
             loading: false,
+            loadAll: false,
             endReached: false,
             failed: false,
             listLoaded: false,
@@ -404,18 +433,6 @@
             }
         }
 
-        function clearStalePatientSearchParams() {
-            state.fname = "";
-            state.lname = "";
-            state.hnum = "";
-            ["fname", "lname", "hnum"].forEach(function (fieldName) {
-                var input = document.querySelector("#lab_form input[name='" + fieldName + "']");
-                if (input) {
-                    input.value = "";
-                }
-            });
-        }
-
         function buildContentQuery(pageOneBased) {
             var params = new URLSearchParams();
             params.set("method", "prepareForContentPage");
@@ -427,12 +444,13 @@
             params.set("isListView", state.viewMode === "list" ? "true" : "false");
             params.set("startDate", state.startDate);
             params.set("endDate", state.endDate);
-            params.set("fname", state.fname);
-            params.set("lname", state.lname);
-            params.set("hnum", state.hnum);
             params.set("view", state.categoryKind || "all");
             if (state.patientId !== "") {
                 params.set("demographicNo", state.patientId);
+            } else {
+                params.set("fname", state.fname);
+                params.set("lname", state.lname);
+                params.set("hnum", state.hnum);
             }
             return params;
         }
@@ -520,6 +538,7 @@
         }
 
         function setLoaderVisible(visible) {
+            document.getElementById("carlos-inbox-load-all").disabled = state.loadAll || state.endReached || state.failed;
             var loader = document.getElementById("loader");
             if (loader) {
                 loader.hidden = !visible;
@@ -539,6 +558,7 @@
                 state.page = 0;
                 state.endReached = false;
                 state.listLoaded = false;
+                state.loadAll = false;
                 oldestLab = "";
                 // The rows belong to the previous selection; under the new one they would mislead.
                 document.getElementById("docViews").textContent = "";
@@ -649,7 +669,7 @@
         // Without overflow the end of the list is always in view, so a short list loads on by itself.
         function loadNextPageNearEnd() {
             var docViews = document.getElementById("docViews");
-            if (docViews && docViews.scrollTop + docViews.clientHeight >= docViews.scrollHeight - 120) {
+            if (state.loadAll || (docViews && docViews.scrollTop + docViews.clientHeight >= docViews.scrollHeight - 120)) {
                 fetchPage(false);
             }
         }
@@ -668,9 +688,10 @@
             }
             state.activeRequestToken++;
             state.loading = false;
-            setLoaderVisible(false);
             state.page = 0;
             state.endReached = false;
+            state.loadAll = false;
+            setLoaderVisible(false);
             var endText = document.querySelector('#docViews [data-carlos-inbox-end="true"]');
             if (endText) {
                 endText.parentNode.removeChild(endText);
@@ -704,7 +725,6 @@
             state.category = isNaN(categoryNum) ? 1 : categoryNum;
             if (anchor.hasAttribute("data-inbox-patient")) {
                 state.patientId = anchor.getAttribute("data-inbox-patient") || "";
-                clearStalePatientSearchParams();
             } else {
                 state.patientId = "";
             }
@@ -802,6 +822,11 @@
                     fetchPage(true);
                 });
             }
+            document.getElementById("carlos-inbox-load-all").addEventListener("click", function () {
+                state.loadAll = true;
+                this.disabled = true;
+                fetchPage(false);
+            });
             document.getElementById("carlos-inbox-retry").addEventListener("click", function () {
                 setLoadFailed(false);
                 fetchPage(!state.listLoaded);

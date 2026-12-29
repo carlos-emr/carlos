@@ -148,6 +148,20 @@ test('updateGlobalDataAndSideNav trims doclabid, removes from unmatched bucket, 
     assert.equal(sb.updateGlobalDataAndSideNav('   ', '42'), false);
 });
 
+test('the paged reader refreshes the sidebar after saving or unlinking without legacy tables', () => {
+    let refreshed = 0;
+    const sb = loadScriptSandbox({
+        globals: { refreshCategoryList() { refreshed++; } }
+    });
+    delete sb.patientDocs;
+    assert.equal(sb.updateGlobalDataAndSideNav('77', '42'), false);
+    assert.equal(sb.checkType('77'), undefined);
+    sb.confirmedDocumentMetadata({ patientId: '42' }, '77', false);
+    assert.equal(refreshed, 1);
+    sb.updateDocLabData('77');
+    assert.equal(refreshed, 2);
+});
+
 test('addDocToList builds DOM nodes safely without innerHTML and wires removeProv(this)', () => {
     const providerList = createMockElement('div', 'providerList55');
     const sb = loadScriptSandbox({ elementsById: [['providerList55', providerList]] });

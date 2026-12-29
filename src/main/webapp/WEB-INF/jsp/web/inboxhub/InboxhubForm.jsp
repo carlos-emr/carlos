@@ -1576,7 +1576,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
                 const fillPreview = addDataInInboxhubViewTable(data);
                 page++;
                 settleInboxhubPageFetch(xhr, generation);
-                // An omitted page can leave the viewport too short for another scroll event.
+                // Access filtering can leave entire pages empty, with no way to scroll to the next one.
                 if (fillPreview && hasMoreData) { fetchInboxhubViewData(); }
 			},
             error: function(xhr, status, error) {
@@ -1679,7 +1679,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             jQuery("#inboxViewItems").append(data);
         }
         settlePendingPreviewAdvance();
-        return document.getElementById('inboxhubIncompleteNotice') && isInboxhubPreviewScrolledToEnd();
+        return isInboxhubPreviewScrolledToEnd();
     }
 
     function autoCompleteProvider() {
