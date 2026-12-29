@@ -924,7 +924,18 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         // clearedCount measures departures from New. The very same change
         // can add to Acknowledged or Filed, or leave All unchanged. Let the
         // caller reload those rows and totals together, including opener calls.
-        if (submitted.get('query.status') !== 'N') {
+        const status = submitted.get('query.status');
+        if (status !== 'N') {
+            if (rapidReviewState && (itemEl.length || isInboxhubItemHandled(segmentId, resolvedType))) {
+                // A popup can remove the row before its broadcast. Capture the
+                // neighbours if still visible, then carry them through this
+                // refresh only. In All the reviewed row itself stays in place.
+                removeInboxhubRow(segmentId, resolvedType);
+                if (status === '') {
+                    previousInboxhubItem = {segmentId: String(segmentId), labType: resolvedType};
+                }
+                armPendingRapidReview(inboxhubResultSetGeneration + 1);
+            }
             inboxhubTotalsDirty = true;
             globalThis.inboxhubPatients?.invalidate();
             return false;
@@ -1275,7 +1286,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
             return;
         }
         // With a user sort the newly arrived row can precede the old tail.
-        if (addedRows && addedRows.size) {
+        if (!nextInboxhubItem && addedRows && addedRows.size) {
             const firstAdded = Array.from(document.querySelectorAll('#inbox_table tbody tr'))
                 .find(row => addedRows.has(row.id));
             if (firstAdded) {
@@ -1334,7 +1345,14 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         var btnLab = document.getElementById('btnLab');
         var btnHRM = document.getElementById('btnHRM');
 
-        if (type === 'ALL' || activeTypeFilter === type) {
+        const showAll = type === 'ALL' || activeTypeFilter === type;
+        // The previous snapshot may have excluded a type that is about to
+        // become visible, including after a status change with one type active.
+        if (showAll || (type === 'DOC' && !btnDoc?.checked) || (type === 'HL7' && !btnLab?.checked)
+                || (type === 'HRM' && !btnHRM?.checked)) {
+            inboxhubTotalsDirty = true;
+        }
+        if (showAll) {
             // Reset to show all types
             if (btnDoc) btnDoc.checked = true;
             if (btnLab) btnLab.checked = true;

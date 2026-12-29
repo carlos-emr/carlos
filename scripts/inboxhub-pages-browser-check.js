@@ -28,7 +28,10 @@ async function check() {
         const tab = await browser.newPage();
         const errors = [];
         tab.on('pageerror', error => errors.push(error.message));
-        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" value="false"><input name="query.status" value="N"></form>
+        await tab.setContent(`<form id="inboxSearchForm"><input id="btnViewMode" value="false"><input name="query.status" value="N">
+            <input id="btnDoc" name="query.doc" type="checkbox" checked>
+            <input id="btnLab" name="query.lab" type="checkbox" checked>
+            <input id="btnHRM" name="query.hrm" type="checkbox" checked></form>
             <form id="lab"><input name="segmentID" value="202"><input name="labType" value="HL7"></form>
             <input id="totalDocsCount" value="45"><input id="totalLabsCount" value="205">
             <input id="totalHRMCount" value="45"><input id="totalResultsCount" value="295">
@@ -341,6 +344,49 @@ async function check() {
                 assert.deepEqual(restored, ['B', size, true, 0]);
             }
         }
+        // All statuses includes the just-reviewed row. Preserve the displayed
+        // successor across a full refresh, with and without opener removal.
+        for (const opener of [false, true]) {
+            const sequence = await tab.evaluate(opener => {
+                document.querySelector('[name="query.status"]').value = '';
+                fetchInboxhubData();
+                const labs = row('HL7', 1) + row('HL7', 2) + row('HL7', 3);
+                last().send(first(labs));
+                jQuery('#inbox_table').DataTable().order([1, 'asc']).draw(false);
+                toggleRapidReview(true);
+                const before = opened.length;
+                document.querySelector('#labdoc_HL7_1 a').click();
+                if (opener) removeInboxhubRow('1', 'HL7');
+                receive({data: {segmentID: '1', labType: 'HL7', clearedCount: 1,
+                    retainedVersionIds: [], affectedVersionIds: [1]}});
+                last().reply(first(labs) + '<template data-inbox-page="1" data-has-more="true" data-totals="0,3,0,3"></template>');
+                return opened.slice(before);
+            }, opener);
+            assert.deepEqual(sequence, ['HL7_1', 'HL7_2']);
+        }
+
+        // Toggling status while narrowed to Documents produces document-only
+        // totals. Widening back to All must restore counts for the other types.
+        assert.deepEqual(await tab.evaluate(() => {
+            toggleRapidReview(false);
+            document.querySelector('[name="query.status"]').value = 'N';
+            const docs = row('DOC', 1) + row('DOC', 2);
+            const labs = row('HL7', 1) + row('HL7', 2) + row('HL7', 3);
+            const reply = (rows, totals) => last().reply(first(rows)
+                + '<template data-inbox-page="1" data-has-more="true" data-totals="' + totals + '"></template>');
+            filterByType('DOC');
+            reply(docs, '2,0,0,2');
+            toggleAcknowledged(true);
+            reply(row('DOC', 3), '1,0,0,1');
+            toggleAcknowledged(false);
+            reply(docs, '2,0,0,2');
+            const before = totalLabsCount.value;
+            filterByType('ALL');
+            const refresh = last().totals;
+            reply(docs + labs, '2,3,0,5');
+            more();
+            return [before, refresh, totalDocsCount.value, totalLabsCount.value, totalResultsCount.value, last().totals];
+        }), ['0', 'true', '2', '3', '5', null]);
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
