@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.commn.dao.ProviderArchiveDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -69,10 +70,13 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
         history = createAndRegisterMock(ProviderArchiveDao.class);
         originals = createAndRegisterMock(PhoneOriginalDao.class);
         registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
-        existing.setProviderNo("007");
-        when(providers.getProvider("007")).thenReturn(existing);
+        var numbers = createAndRegisterMock(ProviderNumberValidator.class);
+        when(numbers.isValid("107")).thenReturn(true);
+        when(numbers.isValidExisting("107")).thenReturn(true);
+        existing.setProviderNo("107");
+        when(providers.getProvider("107")).thenReturn(existing);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        request.setParameter("provider_no", "007");
+        request.setParameter("provider_no", "107");
     }
 
     /** Real Struts entry point followed by the JSP's checked save. */
@@ -83,11 +87,22 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
             String route = action().execute();
             if (route.equals(ActionSupport.SUCCESS)) {
                 var form = ProviderRecordPhoneForm.check(request, creating());
-                if (creating()) form.provider().setProviderNo("007");
                 form.save();
             }
             return route;
         }
+    }
+
+    @Test
+    void shouldRejectAChangeToTheCheckedNumber_beforeSaving() {
+        var form = ProviderRecordPhoneForm.check(request, creating());
+        form.provider().setProviderNo("108");
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, form::save);
+
+        verifyNoInteractions(history, originals);
+        verify(providers, never()).saveProvider(any());
+        verify(providers, never()).updateProvider(any());
     }
 
     @ParameterizedTest
@@ -171,7 +186,7 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
             List<PhoneOriginalRow> rows = inv.getArgument(0);
             assertThat(rows).singleElement().satisfies(row -> {
                 assertThat(row.field()).isEqualTo("comments");
-                assertThat(row.rowKey()).isEqualTo("007");
+                assertThat(row.rowKey()).isEqualTo("107");
                 assertThat(row.before()).contains("<xml_p_fax>604=555-0123</xml_p_fax>",
                         "<xml_p_cell>604=555-0124</xml_p_cell>");
                 assertThat(row.after()).contains("<xml_p_fax>+16045550123</xml_p_fax>",
@@ -183,8 +198,8 @@ abstract class ProviderRecordPhoneFormTestSupport extends CarlosUnitTestBase {
                 assertThat(row.detailJson()).contains("xml_p_fax", "xml_p_cell");
             });
             return null;
-        }).when(originals).save(any(), eq("007"));
+        }).when(originals).save(any(), eq("107"));
         submit();
-        verify(originals).save(any(), eq("007"));
+        verify(originals).save(any(), eq("107"));
     }
 }

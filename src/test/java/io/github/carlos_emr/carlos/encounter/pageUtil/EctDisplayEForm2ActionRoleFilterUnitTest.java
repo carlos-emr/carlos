@@ -135,7 +135,7 @@ class EctDisplayEForm2ActionRoleFilterUnitTest extends CarlosUnitTestBase {
         var open = storedForm(201, "FAKE open form", null);
         var secret = storedForm(202, "FAKE secret form", "SECRET");
         try (var forms = mockStatic(EFormUtil.class)) {
-            forms.when(() -> EFormUtil.listEForms(eq(EFormUtil.DATE), eq(EFormUtil.CURRENT), anyString()))
+            forms.when(() -> EFormUtil.listEFormsForLogin(any(), eq(EFormUtil.DATE), eq(EFormUtil.CURRENT), isNull()))
                     .thenReturn(new ArrayList<>());
             forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100)).thenReturn(List.of(open, secret));
             var panel = new NavBarDisplayDAO();

@@ -140,6 +140,7 @@ class UserAdminTargetValidatorIntegrationTest extends CarlosTestBase {
 
         SecurityInfoManagerImpl securityImpl = new SecurityInfoManagerImpl();
         ReflectionTestUtils.setField(securityImpl, "secUserRoleDao", secuserroleDao);
+        ReflectionTestUtils.setField(securityImpl, "secRoleDao", secRoleDao);
         ReflectionTestUtils.setField(securityImpl, "secobjprivilegeDao", secobjprivilegeDao);
         realSecurityInfoManager = securityImpl;
 

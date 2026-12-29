@@ -38,6 +38,9 @@ class SecObjPrivilegeDaoIntegrationTest extends CarlosTestBase {
     private io.github.carlos_emr.carlos.daos.security.SecuserroleDao secuserroleDao;
 
     @Autowired
+    private SecRoleDao secRoleDao;
+
+    @Autowired
     private io.github.carlos_emr.carlos.daos.security.SecobjprivilegeDao secobjprivilegeDao;
 
     @PersistenceContext(unitName = "entityManagerFactory")
@@ -80,6 +83,8 @@ class SecObjPrivilegeDaoIntegrationTest extends CarlosTestBase {
                 new io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl();
         org.springframework.test.util.ReflectionTestUtils.setField(
                 realSecurityInfoManager, "secUserRoleDao", secuserroleDao);
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                realSecurityInfoManager, "secRoleDao", secRoleDao);
         org.springframework.test.util.ReflectionTestUtils.setField(
                 realSecurityInfoManager, "secobjprivilegeDao", secobjprivilegeDao);
 
