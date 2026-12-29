@@ -60,6 +60,11 @@ class ScannerFailureTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             scanner.collect({}, self.metadata, lambda *_: self.fail("unexpected API request"))
 
+    def test_report_upload_timeout_is_distinct_from_a_quality_gate_timeout(self):
+        self.assertEqual(["Connection failed or timed out"], scanner.signals([
+            "Caused by: java.net.http.HttpTimeoutException: request timed out"
+        ]))
+
     def test_failed_api_still_publishes_scanner_evidence_without_secrets(self):
         output = io.StringIO()
         env = {"RUNNER_TEMP": str(self.temp), "SONAR_TOKEN": "synthetic-secret", "SCANNER_EXIT_CODE": "23",

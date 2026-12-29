@@ -7,8 +7,9 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-import xml.etree.ElementTree as ET
 import zipfile
+
+from defusedxml import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 CLASSES = 'WEB-INF/classes/'
@@ -27,11 +28,12 @@ def check(path):
         config = war.read(CLASSES + 'spring_jpa.xml')
         if b'\x00' in config or b'<!DOCTYPE' in config or b'<!ENTITY' in config:
             raise ValueError('Unexpected NUL bytes or XML entities in spring_jpa.xml')
-        sources = ET.fromstring(config).findall(BEAN + "[@id='dataSource']")
+        sources = ET.fromstring(config, forbid_dtd=True).findall(BEAN + "[@id='dataSource']")
         if (len(sources) != 1 or sources[0].get('class') != UTILITY.replace('/', '.') + 'CarlosDataSource'
                 or sources[0].get('destroy-method') != 'close'):
             raise ValueError('spring_jpa.xml must bind dataSource to CarlosDataSource with close on shutdown')
-        expected = ET.parse(ROOT / 'src/main/resources/spring_jpa.xml').find(BEAN + "[@id='dataSource']")
+        reference = ET.parse(ROOT / 'src/main/resources/spring_jpa.xml', forbid_dtd=True)
+        expected = reference.find(BEAN + "[@id='dataSource']")
         if expected is None or bindings(sources[0]) != bindings(expected):
             raise ValueError('JDBC property bindings differ from the packaged Spring configuration')
         for name in ('CarlosDataSource', 'CarlosConnectionFactory', 'CarlosDriverConnectionFactory',
