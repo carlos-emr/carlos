@@ -15,8 +15,9 @@ The package sets up private storage under `/var/lib/carlos-emr/cds-export`, crea
 staging and delivery keys under `/etc/carlos-emr/cds-export-keys` and uses the clinic time zone.
 Back up the keys and configuration with the data. A lost key must be restored from backup.
 
-1. Sign in with administrator write access and demographic read access. Open **CDS Export**
-   and **Chart export settings**. Sites with existing file policies continue using the registered
+1. Sign in with administrator write access and demographic read access. Under **Administration**
+   → **Data Management**, open **CDS 5.2 export (runs in the background)** and then
+   **Chart export settings**. Sites with existing file policies continue using the registered
    recipient and audit IDs and do not have a browser settings page.
 2. Supply the stable sender ID, clinic name, contact, recipient and agreed instructions for audit
    access. Verify any public recipient certificate with the recipient independently. Paste only a
@@ -71,10 +72,16 @@ See the [Ontario and BC comparison](cds-chart-comparison.md) before changing cha
 
 ### Check chart access before retiring a legacy route
 
-The chart button opens CDS only when it is enabled and the operator has demographic
-read plus either administrator write or CDS export write. Otherwise the existing
-`_demographicExport` button check still applies. The legacy page also checks write
-access to `_demographic` and `_demographicExport`. A link alone does not confer access.
+Both Administration menus show **Data Management** with read access to `_admin` or
+`_admin.backup`. Its CDS link requires `_demographic` read and either `_admin` write
+or `_cds_export` write. It remains available while exports are disabled so an
+administrator can complete setup. The existing **Demographic Export** link remains separate.
+
+The chart button opens CDS only when exports are enabled and the operator has the
+same CDS rights. Otherwise the legacy button requires `_demographicExport` read.
+The legacy action checks read access to both `_demographic` and `_demographicExport`.
+Rendering the legacy page also requires write access to at least one of those two objects.
+Neither the legacy right nor backup access grants CDS export authority.
 
 Before retiring the old menu, compare each site's legacy operator roles with those
 holding `_cds_export` write. Verify chart and patient-set selection for each role,
@@ -82,6 +89,11 @@ including a denied patient and a form with a narrower read right. Review differe
 with the clinic administrator. A legacy single-patient permission cannot establish
 permission to disclose a roster. Keep the existing routes until the agreed rights,
 chart comparisons and XML release requirements are met.
+
+**Check the patient list before switching provider exports.** The legacy provider
+picker selects active patients (`AC`). A CDS primary-provider roster includes
+every status, including inactive charts. For an active-only disclosure, select
+a verified set or an explicit list of permitted patients.
 
 ## Prepare a deployment with file policies
 

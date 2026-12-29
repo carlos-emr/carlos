@@ -98,6 +98,24 @@ class AdministrationNavigationRegressionTest {
     }
 
     @Test
+    @DisplayName("Data Management should offer CDS to authorized operators and keep the legacy export separate")
+    void shouldGuardOnlyTheCdsLink_withTheCdsExportPageCheck() throws IOException {
+        String cds = "/form/cdsExport";
+        String legacy = "/demographic/DemographicExport";
+        for (Path navFile : ADMIN_NAV_FILES) {
+            String jsp = Files.readString(navFile);
+            assertThat(jsp).as(navFile.toString()).containsOnlyOnce(cds).containsOnlyOnce(legacy);
+            assertLinkGuardedBy(jsp, cds, "_admin,_admin.backup", "r");
+            assertLinkGuardedBy(jsp, legacy, "_admin,_admin.backup", "r");
+            int guard = jsp.indexOf("<% if (CdsExportWebService.mayOpen(");
+            assertThat(guard).as("The CDS link requires the same rights as its destination").isNotNegative();
+            int end = jsp.indexOf("<% } %>", guard);
+            assertThat(end).isGreaterThan(guard);
+            assertThat(jsp.substring(guard, end)).contains(cds).doesNotContain(legacy);
+        }
+    }
+
+    @Test
     @DisplayName("Group preference link should use mapped Struts route")
     void shouldUseMappedStrutsRoute_forGroupPreferenceLink() throws IOException {
         for (Path navFile : ADMIN_NAV_FILES) {

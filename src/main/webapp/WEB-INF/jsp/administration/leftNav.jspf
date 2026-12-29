@@ -30,6 +30,7 @@
 
 --%>
 
+<%@ page import="io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -890,6 +891,10 @@ Properties oscarVariables = CarlosProperties.getInstance();
 <%--						class="xlink" rel="${ctx}/admin/ViewAdminBackupDownload"><fmt:message--%>
 <%--						key="admin.admin.btnAdminBackupDownload" /></a></li>--%>
 						
+					<% if (CdsExportWebService.mayOpen(LoggedInInfo.getLoggedInInfoFromSession(request),
+					        SpringUtils.getBean(SecurityInfoManager.class))) { %>
+						<li><a href="javascript:void(0);" class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/form/cdsExport"><fmt:message key="demographic.demographicexport.cdsExportLink"/></a></li>
+					<% } %>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/demographic/DemographicExport"><fmt:message key="admin.admin.DemoExport"/></a></li>
 		                        <li><a href='javascript:void(0);'

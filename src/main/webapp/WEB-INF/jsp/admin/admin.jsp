@@ -47,6 +47,7 @@
 %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 
@@ -64,6 +65,7 @@
 
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN"
 "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<%@ page import="io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
@@ -827,6 +829,11 @@
                     <li><a href="#"
                            onclick='popupPage(500,600, "${pageContext.request.contextPath}/admin/ViewAdminBackupDownload"); return false;'><fmt:message key="admin.admin.btnAdminBackupDownload"/></a></li>
 
+                    <% if (CdsExportWebService.mayOpen(LoggedInInfo.getLoggedInInfoFromSession(request),
+                            SpringUtils.getBean(SecurityInfoManager.class))) { %>
+                        <li><a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/cdsExport"
+                               onclick="popupPage(800, 1000, this.href); return false;"><fmt:message key="demographic.demographicexport.cdsExportLink"/></a></li>
+                    <% } %>
                     <li><a href="#"
                            onclick='popupPage(550,800, "${pageContext.request.contextPath}/demographic/DemographicExport");return false;'><fmt:message key="admin.admin.DemoExport"/></a></li>
                     <li><a href="#"

@@ -141,6 +141,11 @@ class CdsExportWebActionsUnitTest {
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(actor, "_demographic", "r", (String) null)).thenReturn(true);
         assertThat(CdsExportWebService.mayOpen(actor, security)).isFalse();
+        when(security.hasPrivilege(actor, "_admin.backup", "r", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_demographicExport", "r", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_demographicExport", "w", (String) null)).thenReturn(true);
+        assertThat(CdsExportWebService.mayOpen(actor, security)).isFalse();
+        assertThat(CdsExportWebService.mayReplaceLegacy(actor, security, () -> true)).isFalse();
         when(security.hasPrivilege(actor, "_cds_export", "w", (String) null)).thenReturn(true);
         assertThat(CdsExportWebService.mayOpen(actor, security)).isTrue();
         assertThat(CdsExportWebService.mayReplaceLegacy(actor, security, () -> true)).isTrue();
