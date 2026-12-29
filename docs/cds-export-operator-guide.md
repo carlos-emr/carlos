@@ -61,7 +61,11 @@ number or one patient set. PDF takes the current record, FHIR R4 includes all ve
 XML follows the package. This standalone ZIP is unencrypted. Acknowledge the protection
 requirements and use secure storage and transfer. Check `result.txt` for the number of records
 and incomplete charts. Files ending in `-omitted.txt` list identifiers of answers an XML format
-cannot carry. This selection uses authorized saved records and does not submit a chart job.
+cannot carry. If the package requires every XML element, `record-N-missing.txt` lists any
+missing elements in order. That chart counts once as incomplete even if several elements
+are missing. Review both files with the source record before delivery. A zero count does
+not establish schema validity. This selection uses authorized saved records and does not
+submit a chart job.
 
 A generated XML file can still be incomplete for its recipient. An unclear measurement, a
 contradictory choice or an ambiguous list can leave required elements absent. Check the

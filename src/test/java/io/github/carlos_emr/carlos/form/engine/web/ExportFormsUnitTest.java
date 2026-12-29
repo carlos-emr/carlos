@@ -82,7 +82,8 @@ class ExportFormsUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"pdf,.pdf,%PDF", "fhir,.fhir.json,QuestionnaireResponse", "xml-trip,.xml,<distance>7</distance>"})
+    @CsvSource({"pdf,.pdf,%PDF", "fhir,.fhir.json,QuestionnaireResponse", "xml-trip,.xml,<distance>7</distance>",
+            "xml-required,.xml,<distance>7</distance>"})
     void exportsOneFictionalRecordAndAccountsForARefusal(String format, String suffix, String expected,
                                                         @TempDir Path folder) throws Exception {
         SamplePackage.of("first-form").attachment(SamplePackage.QUESTIONNAIRE, file ->
@@ -90,7 +91,10 @@ class ExportFormsUnitTest {
                         .put("path", "assets/exports.json").put("sha256", "0".repeat(64)))
                 .file("assets/exports.json", """
                         {"format":1,"exports":{"trip":{"title":"Trail","type":"xml","element":"trip",
-                        "records":"latestOfEach","fields":[{"name":"distance","answer":"weight","number":"whole"}]}}}
+                        "records":"latestOfEach","fields":[{"name":"distance","answer":"weight","number":"whole"}]},
+                        "required":{"title":"Required trail","type":"xml","element":"trip","allFieldsRequired":true,
+                        "records":"latestOfEach","fields":[{"name":"distance","answer":"weight","number":"whole"},
+                        {"name":"date","answer":"visitDate","date":"iso"},{"name":"place","answer":"painWhere"}]}}}
                         """.getBytes(StandardCharsets.UTF_8)).write(folder);
         var plan = SamplePackage.compiler().compile(folder);
         var ref = new RecordRef(plan.numbering(), 1);
@@ -117,8 +121,15 @@ class ExportFormsUnitTest {
             for (var entry = in.getNextEntry(); entry != null; entry = in.getNextEntry())
                 files.put(entry.getName(), new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }
-        assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\n");
         assertThat(files.get("record-1" + suffix)).contains(expected);
-        if (format.equals("xml-trip")) assertThat(files.get("record-1-omitted.txt")).isEqualTo("remarks");
+        if (format.startsWith("xml-")) assertThat(files.get("record-1-omitted.txt")).isEqualTo("remarks");
+        if (format.equals("xml-required")) {
+            assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=2\n");
+            assertThat(files.get("record-1.xml")).doesNotContain("FAKE");
+            assertThat(files.get("record-1-missing.txt")).isEqualTo("date\nplace");
+        } else {
+            assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\n");
+            assertThat(files).doesNotContainKey("record-1-missing.txt");
+        }
     }
 }

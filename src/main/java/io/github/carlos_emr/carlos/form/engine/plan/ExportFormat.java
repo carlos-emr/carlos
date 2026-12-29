@@ -22,7 +22,8 @@ package io.github.carlos_emr.carlos.form.engine.plan;
 import java.util.List;
 
 /** Checked flat XML. The package cannot supply an expression, executable template or file path. */
-public record ExportFormat(String title, String element, String namespace, boolean latestOnly, List<Field> fields) {
+public record ExportFormat(String title, String element, String namespace, boolean latestOnly,
+                           boolean allFieldsRequired, List<Field> fields) {
     /**
      * A single source, optionally split into adjacent XML elements.
      *

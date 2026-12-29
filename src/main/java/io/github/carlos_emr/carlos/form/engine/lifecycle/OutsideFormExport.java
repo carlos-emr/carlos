@@ -39,25 +39,32 @@ import javax.xml.stream.XMLStreamWriter;
 public final class OutsideFormExport {
     private OutsideFormExport() { }
 
-    /** Missing destinations are visible to the recipient in a separate reconciliation file. */
-    public record Document(byte[] content, List<String> omitted) {
+    /** Separate saved answers without a destination from required destinations without a value. */
+    public record Document(byte[] content, List<String> omitted, List<String> missing) {
+        public Document(byte[] content, List<String> omitted) {
+            this(content, omitted, List.of());
+        }
+
         public Document {
             content = content.clone();
             omitted = List.copyOf(omitted);
+            missing = List.copyOf(missing);
         }
 
         @Override public byte[] content() { return content.clone(); }
         @Override public boolean equals(Object other) {
-            return other instanceof Document that && Arrays.equals(content, that.content) && omitted.equals(that.omitted);
+            return other instanceof Document that && Arrays.equals(content, that.content)
+                    && omitted.equals(that.omitted) && missing.equals(that.missing);
         }
-        @Override public int hashCode() { return 31 * Arrays.hashCode(content) + omitted.hashCode(); }
+        @Override public int hashCode() { return 31 * (31 * Arrays.hashCode(content) + omitted.hashCode()) + missing.hashCode(); }
         @Override public String toString() { return "OutsideFormExport.Document[protected]"; }
     }
 
     /**
      * Convert a previously authorized record to UTF-8 XML in package field order. Latest-only
      * formats require the latest record. Whole numbers round half up. Reconciliation identifies
-     * recorded answers and undisplayed columns that had no destination.
+     * recorded answers and undisplayed columns that had no destination. When every element
+     * is required, report missing names in document order without manufacturing answers.
      *
      * @param form ExportedForm supplied by the authorized reader
      * @param name String key of the installed outside format
@@ -72,6 +79,7 @@ public final class OutsideFormExport {
         var bytes = new ByteArrayOutputStream();
         var answers = record.answers();
         var used = new HashSet<String>();
+        var missing = new ArrayList<String>();
         var conflicts = conflictingTicks(form, answers.values());
         try {
             var xml = XMLOutputFactory.newFactory().createXMLStreamWriter(bytes, "UTF-8");
@@ -80,11 +88,15 @@ public final class OutsideFormExport {
             if (spec.namespace() != null) xml.writeDefaultNamespace(spec.namespace());
             for (var field : spec.fields()) {
                 if (field.integerList() != null) {
-                    writeList(xml, field, answers.values(), used);
-                } else if (!field.ticks().isEmpty()) {
-                    writeElement(xml, field.name(), tickValue(field, answers.values(), used, conflicts));
+                    int written = writeList(xml, field, answers.values(), used);
+                    var names = field.integerList().names();
+                    if (spec.allFieldsRequired()) missing.addAll(names.subList(written, names.size()));
                 } else {
-                    writeElement(xml, field.name(), value(field, answers.values(), patient, used));
+                    String text = field.ticks().isEmpty()
+                            ? value(field, answers.values(), patient, used)
+                            : tickValue(field, answers.values(), used, conflicts);
+                    if (text != null) writeElement(xml, field.name(), text);
+                    else if (spec.allFieldsRequired()) missing.add(field.name());
                 }
             }
             xml.writeEndElement();
@@ -101,12 +113,11 @@ public final class OutsideFormExport {
                     .anyMatch(row -> row.values().getOrDefault(id, Answer.NULL).isRecorded())) omitted.add(id);
         });
         record.undisplayed().forEach(value -> omitted.add(value.column()));
-        return new Document(bytes.toByteArray(), List.copyOf(omitted));
+        return new Document(bytes.toByteArray(), omitted, missing);
     }
 
     private static void writeElement(XMLStreamWriter xml, String name, String value)
             throws XMLStreamException, FormRefusal {
-        if (value == null) return;
         if (!value.codePoints().allMatch(OutsideFormExport::xmlCharacter)) throw refused();
         xml.writeStartElement(name);
         xml.writeCharacters(value);
@@ -114,23 +125,24 @@ public final class OutsideFormExport {
     }
 
     /** Validate the complete list before emitting any slot. Leave ambiguous answers in reconciliation. */
-    private static void writeList(XMLStreamWriter xml, ExportFormat.Field field, Map<String, Answer> answers,
-                                  Set<String> used) throws XMLStreamException, FormRefusal {
+    private static int writeList(XMLStreamWriter xml, ExportFormat.Field field, Map<String, Answer> answers,
+                                 Set<String> used) throws XMLStreamException, FormRefusal {
         var answer = answers.getOrDefault(field.answer(), Answer.NULL);
-        if (!answer.isRecorded()) return;
+        if (!answer.isRecorded()) return 0;
         var slots = field.integerList();
         String input = answer.text().strip();
-        if (input.length() > 1024) return;
+        if (input.length() > 1024) return 0;
         String[] parts = input.replaceAll("\\s+", " ").replaceAll(" ?[,;] ?", " ").split(" ", -1);
-        if (parts.length > slots.names().size()) return;
+        if (parts.length > slots.names().size()) return 0;
         var seen = new HashSet<Integer>();
         for (String part : parts) {
-            if (!part.matches("0|[1-9][0-9]{0,5}")) return;
+            if (!part.matches("0|[1-9][0-9]{0,5}")) return 0;
             int item = Integer.parseInt(part);
-            if (item < slots.minimum() || item > slots.maximum() || !seen.add(item)) return;
+            if (item < slots.minimum() || item > slots.maximum() || !seen.add(item)) return 0;
         }
         for (int i = 0; i < parts.length; i++) writeElement(xml, slots.names().get(i), parts[i]);
         used.add(field.answer());
+        return parts.length;
     }
 
     private static boolean xmlCharacter(int ch) {

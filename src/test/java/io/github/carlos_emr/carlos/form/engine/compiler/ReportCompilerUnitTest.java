@@ -147,6 +147,37 @@ class ReportCompilerUnitTest {
         assertThat(new String(file.content(), StandardCharsets.UTF_8))
                 .contains("<start>4</start><middle>2</middle>").doesNotContain("<end>");
         assertThat(file.omitted()).isEmpty();
+        assertThat(file.missing()).isEmpty();
+    }
+
+    @Test
+    void shouldListOnlyMissingRequiredElements_inDestinationOrder() throws Exception {
+        var sample = numberedStops().set("exports", "/exports/trail/allFieldsRequired", "true")
+                .set("exports", EXTRA_FIELD, "{'name':'description','textLines':['painWhere']}")
+                .set("exports", EXTRA_FIELD, "{'name':'assessment','unassessed':'U'}")
+                .set("exports", EXTRA_FIELD, "{'name':'return','firstTicked':[{'answer':'hasPain','code':'yes'}]}");
+        var file = writeTrip(sample, Map.of("remarks", Answer.of("4 2")));
+        assertThat(file.missing()).containsExactly("who", "distance", "date", "end", "return");
+        assertThat(file.omitted()).isEmpty();
+        assertThat(new String(file.content(), StandardCharsets.UTF_8))
+                .contains("<rest>unknown</rest>", "<description>", "<assessment>U</assessment>")
+                .doesNotContain("<distance>", "<end>", "<return>");
+        assertThat(file).isNotEqualTo(new OutsideFormExport.Document(file.content(), file.omitted()));
+        assertThat(file.toString()).doesNotContain("return");
+    }
+
+    @Test
+    void shouldReportBothUnusableAnswersAndMissingElements_whenTheListIsAmbiguous() throws Exception {
+        var sample = numberedStops().set("exports", "/exports/trail/allFieldsRequired", "true");
+        var file = writeTrip(sample, Map.of("remarks", Answer.of("4-7"), "weight", Answer.of("6.5")));
+        assertThat(file.missing()).containsExactly("who", "date", "start", "middle", "end");
+        assertThat(file.omitted()).containsExactly("remarks");
+    }
+
+    @Test
+    void shouldRejectRequiredFlag_whenItIsNotABoolean() {
+        var sample = outside().set("exports", "/exports/trail/allFieldsRequired", "'yes'");
+        assertThat(refused(sample)).isNotNull();
     }
 
     @ParameterizedTest

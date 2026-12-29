@@ -69,7 +69,8 @@ final class ExportCompiler {
                                 scale.number("factor", 0), scale.number("below", 0)) : null));
             }
             result.put(format.key(), new ExportFormat(format.at("title").text(), format.at("element").text(),
-                    format.at("namespace").text(), "latestOfEach".equals(format.at("records").text()), List.copyOf(fields)));
+                    format.at("namespace").text(), "latestOfEach".equals(format.at("records").text()),
+                    format.flag("allFieldsRequired", false), List.copyOf(fields)));
         }
         return Collections.unmodifiableMap(result);
     }

@@ -17,6 +17,7 @@
           "element": {"$ref": "#/$defs/name"},
           "namespace": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9:/._-]{0,254}$"},
           "records": {"enum": ["latestOfEach", "all"]},
+          "allFieldsRequired": {"type": "boolean"},
           "fields": {"type": "array", "minItems": 1, "maxItems": 2048, "items": {"$ref": "#/$defs/field"}}
         }
       }

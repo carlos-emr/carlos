@@ -174,6 +174,7 @@ public class ExportForms2Action extends ActionSupport {
                         byte[] data;
                         String extension;
                         List<String> omitted = List.of();
+                        List<String> missing = List.of();
                         switch (format) {
                             case "pdf" -> {
                                 data = reports.paper(user, saved);
@@ -189,6 +190,7 @@ public class ExportForms2Action extends ActionSupport {
                                 var xml = OutsideFormExport.write(saved, key, facts(saved, key));
                                 data = xml.content();
                                 omitted = xml.omitted();
+                                missing = xml.missing();
                                 extension = ".xml";
                             }
                         }
@@ -196,6 +198,10 @@ public class ExportForms2Action extends ActionSupport {
                         audit.write(user, FormAudit.Event.EXPORTED, address, format);
                         add(zip, path + extension, data);
                         if (!omitted.isEmpty()) add(zip, path + "-omitted.txt", bytes(String.join("\n", omitted)));
+                        if (!missing.isEmpty()) {
+                            add(zip, path + "-missing.txt", bytes(String.join("\n", missing)));
+                            gap = true;
+                        }
                         written++;
                     }
                     if (gap) incomplete++;

@@ -455,6 +455,14 @@ they do the other companions. The format name is local to a package.
 
 Each saved record yields a UTF-8 document in field order. Use `namespace` for a default XML namespace.
 `latestOfEach` includes the current record of each history and `all` includes earlier records too.
+When the recipient requires every element, put `"allFieldsRequired":true` beside `records`.
+The default is false. With this flag, each absent element, including an unused numbered
+slot, appears in order in `record-N-missing.txt`. The XML still contains only the values the
+rules can supply. An emitted empty string counts as present. The ZIP counts a chart with
+one or more such gaps once in `incompleteCharts`. The separate `record-N-omitted.txt`
+identifies saved answers that could not be represented. A rejected answer may appear there
+while its destination appears in the missing list. These checks do not validate an XSD.
+
 An `answer` copies a scalar response. ISO dates require a date question and rounding to a whole
 number (nearest, ties away from zero) requires a decimal. For older measurements stored as
 a short string, declare `"number":"wholeText"`. The saved text must parse as a decimal.

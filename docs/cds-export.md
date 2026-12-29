@@ -3028,7 +3028,10 @@ one form can be told apart. A revision whose save time is absent or zero is labe
 **Retirement checks.** The [Ontario and BC comparison](cds-chart-comparison.md) records
 field and attachment differences for the same synthetic clinical records. Keep the legacy
 chart and 2009 XML routes available. A package can declare every XML destination and still
-lack required clinical data for an individual record. The [outside format rules](native-forms/spec/README.md)
+lack required clinical data for an individual record. When an outside format declares
+`allFieldsRequired`, the standalone ZIP lists missing elements in `record-N-missing.txt`
+and counts the chart as incomplete. Chart summaries and printing are independent of
+this check. The [outside format rules](native-forms/spec/README.md)
 describe reconciliation, including contradictory marks and ambiguous units.
 
 **Printed forms beside data summaries.** A `CdsExportDataSummaryOccurrenceService.Printer` adds the
