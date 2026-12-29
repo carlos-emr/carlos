@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 266,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "088d6f423c9826a8c75fda0b5f45ca093b17816d"
+    "executableLines": 23,
+    "sourceBlob": "eebbe60b726bedff36f4d1ba036d2acc4450be9b"
   },
-  "evidenceSha256": "0da9b417de8ce42c9ac7c59b02a317e0a29aacad8221e997a9e8d41a73008939"
+  "evidenceSha256": "ee6e4be7e30ec776acd8a50a327cae3ce69e2991d9cc580a61bc65fca529eabd"
 }
