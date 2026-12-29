@@ -29,13 +29,14 @@ public final class ReportSession implements AutoCloseable {
      * waits for its turn first.
      *
      * @param querySeconds String the seconds a template allows one query, with surrounding whitespace
-     *        allowed, or null when it sets none. A longer limit than the job's extends the job to it
+     *        allowed. Null or blank means that it sets none, as in Jasper. A longer limit than the job's
+     *        extends the job to it
      * @return ReportSession caller-owned session for try-with-resources
      * @throws NumberFormatException if a supplied setting is not a decimal integer
      * @throws SQLException if admission, login, session setup or the deadline fails
      */
     public static ReportSession open(String querySeconds) throws SQLException {
-        int seconds = querySeconds == null ? 0 : Integer.parseInt(querySeconds.trim());
+        int seconds = querySeconds == null || querySeconds.isBlank() ? 0 : Integer.parseInt(querySeconds.trim());
         LegacyJdbcQuery.awaitReportTurn();
         return start(ReportRun.FIRST_WAIT_SECONDS, Math.max(seconds, JOB_SECONDS));
     }

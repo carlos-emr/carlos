@@ -105,7 +105,7 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({",300", "' 15 ',300", "0,300", "-1,300", "600,600"})
+    @org.junit.jupiter.params.provider.CsvSource({",300", "'',300", "' ',300", "' 15 ',300", "0,300", "-1,300", "600,600"})
     void shouldGiveTheWholeJobFiveMinutes_unlessItsTemplateAllowsAQueryMore(String querySeconds, int jobSeconds)
             throws Exception {
         var waits = new ArrayList<Long>();
