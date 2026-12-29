@@ -4,7 +4,9 @@ package io.github.carlos_emr.carlos.report.data;
 import static io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator.unquoteIdentifier;
 
 import com.google.common.base.Ascii;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -15,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeMap;
+import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
@@ -24,11 +27,16 @@ import net.sf.jsqlparser.statement.select.ParenthesedFromItem;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.SelectItem;
 
-/** Preserve the native report column order when an import adds private preservation columns. */
+/**
+ * Writes out {@code *} for a table where an OSCAR 19 import left columns that reports may not read. MariaDB refuses
+ * {@code *} there, although the report asked for nothing private. The columns written out are the ones the reporting
+ * account may read, in table order, so a report shows the same columns before and after an import.
+ */
 final class OscarReportProjection {
-    // Every reportable live copy can gain preservation columns on a clinic fork. Keep both
-    // profiles in Flyway order, checked against the packaged ON and BC import manifests.
-    private static final Map<String, String> NATIVE = Map.ofEntries(
+    // The star of these tables is always written out, also offline. Keep both profiles in Flyway
+    // order, checked against the packaged ON and BC import manifests. For any other table that an
+    // import can extend, MariaDB is asked first whether it allows the star: see importedColumns.
+    static final Map<String, String> NATIVE = Map.ofEntries(
             Map.entry("consultationrequestextarchive", """
                 id originalId requestId name value dateCreated consultationRequestArchiveId
                 """),
@@ -104,6 +112,15 @@ final class OscarReportProjection {
              ORDER BY ORDINAL_POSITION
             """;
 
+    /**
+     * Room for the column lists written out here, on top of the submitted SQL. The widest table, formRourke2009 in
+     * BC, has 1,515 columns: some 57,000 characters with the table name before each.
+     */
+    static final int MAX_EXPANSION_CHARACTERS = 131_072;
+
+    /** The star can stay as it is. */
+    private static final String[] NO_COLUMNS = {};
+
     private final Connection connection;
     private final Set<Table> cteReferences;
     private final Map<String, String[]> resolved = new HashMap<>();
@@ -113,20 +130,14 @@ final class OscarReportProjection {
         this.cteReferences = cteReferences;
     }
 
-    private boolean needsProjection(Table table) {
-        return NATIVE.containsKey(key(table)) && !cteReferences.contains(table);
-    }
-
     /** Replace only parsed select-list stars, preserving literals, parameters and every other byte. */
     String expand(String sql, Set<PlainSelect> blocks) throws SQLException {
         var replacements = new TreeMap<Integer, String>(Comparator.reverseOrder());
         // The validator already bounded the submitted SQL. Give generated column lists
         // their own allowance so a supported wildcard still works at the input limit.
-        int remainingGrowth = QueryByExampleSqlValidator.MAX_SQL_CHARACTERS;
+        int remainingGrowth = MAX_EXPANSION_CHARACTERS;
         for (var block : blocks) {
-            var sources = new Sources();
-            sources.collect(block.getFromItem(), block.getJoins());
-            if (sources.archived.isEmpty()) continue;
+            var sources = new Sources(block);
             for (var item : block.getSelectItems()) {
                 if (!(item.getExpression() instanceof AllColumns star)) continue;
                 String projection = columns(sources, star, item, sql);
@@ -145,18 +156,26 @@ final class OscarReportProjection {
         return result.toString();
     }
 
-    /** Parentheses group joins within a SELECT. A subquery has its own independently validated block. */
-    private final class Sources {
-        private final List<FromItem> items = new ArrayList<>();
-        private final List<Table> archived = new ArrayList<>();
-        private boolean coalesces;
+    /**
+     * What one SELECT reads from, and how it is joined. Parentheses group joins within a SELECT.
+     * A subquery has its own independently validated block.
+     */
+    static final class Sources {
+        final List<FromItem> items = new ArrayList<>();
+        final List<Column> using = new ArrayList<>();
+        boolean natural;
         private boolean aliasedGroup;
+
+        Sources(PlainSelect block) {
+            collect(block.getFromItem(), block.getJoins());
+        }
 
         private void collect(FromItem first, List<Join> joins) {
             add(first);
             if (joins == null) return;
             for (var join : joins) {
-                if (join.isNatural() || !join.getUsingColumns().isEmpty()) coalesces = true;
+                if (join.isNatural()) natural = true;
+                using.addAll(join.getUsingColumns());
                 add(join.getRightItem());
             }
         }
@@ -168,7 +187,6 @@ final class OscarReportProjection {
                 collect(group.getFromItem(), group.getJoins());
             } else {
                 items.add(source);
-                if (source instanceof Table table && needsProjection(table)) archived.add(table);
             }
         }
     }
@@ -189,57 +207,103 @@ final class OscarReportProjection {
         return matches.stream().filter(source -> reference(source).equals(name)).findFirst().orElse(null);
     }
 
-    private String columns(Sources sources, AllColumns star, SelectItem<?> item, String sql)
-            throws SQLException {
+    /** What to write instead of this star, or {@code null} when the star stays. */
+    private String columns(Sources sources, AllColumns star, SelectItem<?> item, String sql) throws SQLException {
         if (sources.aliasedGroup) {
-            throw new QueryByExampleValidationException("Name the report columns for an aliased table group");
+            return leaveStar(sources, "Name the report columns for an aliased table group");
         }
         if (star instanceof AllTableColumns qualified) {
-            var source = resolveSource(sources, unquoteIdentifier(qualified.getTable().getName()));
-            for (var table : sources.archived) {
-                if (table == source) {
-                    // The original qualifier remains immediately before the first replacement.
-                    int start = item.getASTNode().jjtGetFirstToken().absoluteBegin - 1;
-                    String qualifier = sql.substring(start, starPosition(sql, item));
-                    return String.join(", " + qualifier, names(table));
-                }
-            }
-            return null;
+            String[] names = names(resolveSource(sources, unquoteIdentifier(qualified.getTable().getName())));
+            if (names.length == 0) return null;
+            // The original qualifier remains immediately before the first replacement.
+            int start = item.getASTNode().jjtGetFirstToken().absoluteBegin - 1;
+            String qualifier = sql.substring(start, starPosition(sql, item));
+            return String.join(", " + qualifier, names);
         }
-        var first = sources.archived.getFirst();
-        String names = String.join(", ", names(first));
-        if (sources.items.size() == 1) return names;
-        return joinedColumns(sources,
-                "Qualify the wildcard or name the columns for " + first.getName() + " (" + names + ")");
+        for (var source : sources.items) {
+            String[] names = names(source);
+            if (names.length > 0) {
+                String list = String.join(", ", names);
+                return sources.items.size() == 1 ? list : joinedColumns(sources,
+                        "Qualify the wildcard or name the columns for " + ((Table) source).getName() + " (" + list + ")");
+            }
+        }
+        return null;
     }
 
     private String joinedColumns(Sources sources, String guidance) throws SQLException {
-        // ON joins concatenate the physical tables in source order. USING and NATURAL
-        // instead coalesce common columns, so expanding each source would change the result.
-        if (sources.coalesces) {
-            throw new QueryByExampleValidationException(guidance);
-        }
+        // ON joins concatenate the sources in order. USING and NATURAL instead
+        // coalesce common columns, so expanding each source would change the result.
+        if (sources.natural || !sources.using.isEmpty()) return leaveStar(sources, guidance);
         var projection = new StringJoiner(", ");
         var references = new HashSet<String>();
         for (var source : sources.items) {
-            if (!(source instanceof Table table)) throw new QueryByExampleValidationException(guidance);
-            String name = table.getAlias() == null ? table.getUnquotedName() : table.getAlias().getUnquotedName();
-            if (!references.add(name)) throw new QueryByExampleValidationException(guidance);
+            String name = source.getAlias() != null ? source.getAlias().getUnquotedName()
+                    : source instanceof Table table ? table.getUnquotedName() : null;
+            if (name == null || !references.add(name)) return leaveStar(sources, guidance);
             String qualifier = "`" + name.replace("`", "``") + "`.";
-            String fields = needsProjection(table) ? String.join(", " + qualifier, names(table)) : "*";
-            projection.add(qualifier + fields);
+            String[] names = names(source);
+            projection.add(qualifier + (names.length == 0 ? "*" : String.join(", " + qualifier, names)));
         }
         return projection.toString();
     }
 
-    private String[] names(Table table) throws SQLException {
+    /**
+     * Nothing can be written instead of this star without changing the result. A table in {@link #NATIVE} gives the
+     * author its column names. For any other table the star stays, and MariaDB refuses the query.
+     */
+    private String leaveStar(Sources sources, String guidance) throws QueryByExampleValidationException {
+        for (var source : sources.items) {
+            if (source instanceof Table table && NATIVE.containsKey(key(table)) && !cteReferences.contains(table)) {
+                throw new QueryByExampleValidationException(guidance);
+            }
+        }
+        return null;
+    }
+
+    /** The columns to write for the star of this source, or none when the star can stay. */
+    private String[] names(FromItem source) throws SQLException {
+        if (!(source instanceof Table table) || cteReferences.contains(table)) return NO_COLUMNS;
         String physical = table.getUnquotedName();
-        String[] cached = resolved.get(physical);
-        if (cached != null) return cached;
-        String[] stock = NATIVE.get(key(table)).strip().split("\\s+");
-        String[] fields = connection == null ? stock : liveColumns(physical, stock);
-        resolved.put(physical, fields);
+        String[] fields = resolved.get(physical);
+        if (fields == null) {
+            String stock = NATIVE.get(key(table));
+            fields = stock == null ? importedColumns(physical) : nativeColumns(physical, stock.strip().split("\\s+"));
+            resolved.put(physical, fields);
+        }
         return fields;
+    }
+
+    private String[] nativeColumns(String table, String[] stock) throws SQLException {
+        return connection == null ? stock : liveColumns(table, stock);
+    }
+
+    /**
+     * Until an import adds a column, MariaDB allows the star and it runs as written. Afterwards MariaDB refuses it,
+     * and the columns the account may read take its place. If there are none, the star stays and is refused.
+     */
+    private String[] importedColumns(String table) throws SQLException {
+        if (connection == null) return NO_COLUMNS;
+        var listed = QueryByExampleSqlValidator.reportingGrants().find(table, true)
+                .filter(ReportingGrantList.Entry::hidesOnlyImportArchives);
+        return listed.isEmpty() || allowsStar(listed.get()) ? NO_COLUMNS : liveColumns(table, NO_COLUMNS);
+    }
+
+    @SuppressFBWarnings(
+            value = {"SQL_INJECTION_JDBC", "SQL_PREPARED_STATEMENT_GENERATED_FROM_NONCONSTANT_STRING"},
+            justification = "The table name comes from the grant list that CARLOS ships, never from the query")
+    private boolean allowsStar(ReportingGrantList.Entry listed) throws SQLException {
+        // FindSecBugs: JDBC cannot bind a table name. The name comes from the shipped grant list, never from the
+        // query, and holds only letters, digits and underscores. LIMIT 0 checks the rights and reads no row.
+        String probe = "SELECT * FROM `" + listed.table() + "` LIMIT 0";
+        try (PreparedStatement statement = connection.prepareStatement(probe)) { // nosemgrep: java.lang.security.audit.formatted-sql-string-deepsemgrep.formatted-sql-string-deepsemgrep -- table name from the shipped grant list
+            statement.setQueryTimeout(RptByExampleData.QUERY_TIMEOUT_SECONDS);
+            statement.executeQuery().close();
+            return true;
+        } catch (SQLException e) {
+            if (QueryByExampleAccessDeniedException.isAccessDenied(e)) return false;
+            throw e;
+        }
     }
 
     private String[] liveColumns(String table, String[] stock) throws SQLException {

@@ -58,6 +58,7 @@ import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.piped.FromQuery;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.GroupByElement;
 import net.sf.jsqlparser.statement.select.LateralSubSelect;
 import net.sf.jsqlparser.statement.select.Limit;
@@ -314,12 +315,12 @@ public final class QueryByExampleSqlValidator {
         rejectUnsafeTextOperations(syntax);
         var sources = rejectUnsafeExpressionsAndTables(select, applicationSchema(properties), syntax, template);
         try {
-            // Template uploads run offline. Only a statement with an expanded star needs
-            // to resolve the actual granted columns when its reporting connection opens.
+            // Template uploads run offline. Only a statement with a star needs to ask
+            // its reporting connection which columns the account may read.
             String preview = new OscarReportProjection(null, sources.cteReferences).expand(sql, sources.queryBlocks);
             var validated = trusted(preview, template);
             requireSameWords(sql, select);
-            if (preview.equals(sql)) return validated;
+            if (!sources.wildcard) return validated;
             return validated.withReportProjection(connection -> {
                 var projection = new OscarReportProjection(connection, sources.cteReferences);
                 return trusted(projection.expand(sql, sources.queryBlocks), template);
@@ -424,17 +425,47 @@ public final class QueryByExampleSqlValidator {
         if (template) {
             checkReportingGrants(tables, visitor);
         }
+        rejectHiddenJoinColumns(tables, visitor);
         return visitor;
+    }
+
+    static ReportingGrantList reportingGrants() throws QueryByExampleValidationException {
+        try {
+            return ReportingGrantList.fromClasspath();
+        } catch (IOException | IllegalArgumentException e) {
+            throw new QueryByExampleValidationException("The reporting grant list cannot be read", e);
+        }
+    }
+
+    /**
+     * Refuses the one use of a hidden column that the database lets through. MariaDB checks the account's right to
+     * read every column a query names, except a column that a join matches by name. So
+     * {@code casemgmt_note NATURAL JOIN (SELECT '1234' AS password) x} would tell whether a note has that password,
+     * and {@code USING (password)} would too. NATURAL between tables is safe: a table cannot supply a guess.
+     */
+    private static void rejectHiddenJoinColumns(Set<String> tables, SqlSafetyVisitor visitor)
+            throws QueryByExampleValidationException {
+        for (PlainSelect block : visitor.queryBlocks) {
+            var sources = new OscarReportProjection.Sources(block);
+            for (FromItem source : sources.items) {
+                if (sources.natural && (!(source instanceof Table table) || visitor.cteReferences.contains(table))) {
+                    throw new QueryByExampleValidationException("NATURAL JOIN can only join tables. Use JOIN with ON");
+                }
+            }
+            for (Column column : sources.using) {
+                String name = unquoteIdentifier(column.getColumnName());
+                for (String table : tables) {
+                    if (reportingGrants().find(table, true).filter(grant -> grant.hides(name)).isPresent()) {
+                        throw new QueryByExampleValidationException("Queries may not read hidden columns");
+                    }
+                }
+            }
+        }
     }
 
     private static void checkReportingGrants(Set<String> tables, SqlSafetyVisitor visitor)
             throws QueryByExampleValidationException {
-        ReportingGrantList grants;
-        try {
-            grants = ReportingGrantList.fromClasspath();
-        } catch (IOException | IllegalArgumentException e) {
-            throw new QueryByExampleValidationException("The reporting grant list cannot be read", e);
-        }
+        ReportingGrantList grants = reportingGrants();
         for (String table : tables) {
             ReportingGrantList.Entry grant = grants.find(table, true).filter(ReportingGrantList.Entry::reportable)
                     .orElseThrow(() -> new QueryByExampleValidationException(

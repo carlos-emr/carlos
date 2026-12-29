@@ -151,6 +151,9 @@ no-script policy and the HTML injection skip attribute. Both patient form render
   `restricted` and rebuilds the account's grants. A migration that creates a table must add its
   row there; `QueryByExampleReportingClassificationUnitTest` fails the build until it does, and
   when the restricted rows differ from `QueryByExampleSqlValidator.SECURITY_SENSITIVE_TABLES`.
+- A reportable table that an OSCAR 19 import copies or merges hides `import_archived_`, so no report
+  can read a column the import left behind (#7487); the same test prints the row to write. MariaDB
+  then refuses `*` after an import, so `OscarReportProjection` writes it out as the granted columns.
 - The application reads the same file from the WAR (`ReportingGrantList`) and refuses an account
   whose `SHOW GRANTS` reach past it, so keep its one-row-per-line format: a row the reader cannot
   parse makes the reporting account unavailable to both workflows.

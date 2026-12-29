@@ -92,7 +92,7 @@ class ReportTemplateQueryService {
             case ReportingAccountUnavailableException ignored -> "Report by Template is unavailable because the "
                     + "read-only reporting database account could not be used. Contact your administrator.";
             case QueryByExampleAccessDeniedException ignored -> "This report reads data that reports may not access. "
-                    + "An administrator must correct the template.";
+                    + "An administrator must correct the template. If it uses *, name the columns it needs instead.";
             case SQLTransientConnectionException e when e.getErrorCode() == 1040 ->
                     "The database is busy. Try again shortly.";
             case SQLTransientConnectionException e when isConnectionLimit(e) ->

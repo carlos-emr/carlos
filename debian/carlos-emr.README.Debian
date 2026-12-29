@@ -677,7 +677,8 @@ least-privilege accounts and no application ever connecting as root:
             the account Query by Example runs as: SELECT on the reportable
             tables of the EMR schema only, never on the tables holding
             passwords, PINs, tokens, keys, session identifiers or integration
-            settings, and never on a table no one has classified yet. At most
+            settings, never on a table no one has classified yet, and never on
+            a column an OSCAR 19 import left behind (import_archived_...). At most
             6 connections and 30 seconds per statement. Its grants come from
             the list this package ships
             (webapp/carlos/WEB-INF/classes/db/reporting/carlos_report_grants.sql)

@@ -5492,8 +5492,8 @@
       "env": [
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owned patient; one throwaway table named qbe_unclassified_<run> with a planted secret, dropped in cleanup; history rows carrying the marker or that table removed in cleanup.",
-      "notes": "Issue #3372. Needs the carlos_report account provisioned (carlos-ctl db-users on a packaged install, populate_db.sh or qbe-reporting-account in the devcontainer) and MYSQL_USER able to read the mysql schema (root in both documented environments). Reads the grant list from the source tree, or from the deployed webapp on a packaged install."
+      "fixtures": "Owned patient; one throwaway table named qbe_unclassified_<run> with a planted secret, and with CARLOS_DISPOSABLE_HOST=true one column import_archived_qbe_unclassified_<run> on clinic with the same secret, both dropped in cleanup; history rows carrying the marker or that table removed in cleanup.",
+      "notes": "Issues #3372 and #7487. Needs the carlos_report account provisioned (carlos-ctl db-users on a packaged install, populate_db.sh or qbe-reporting-account in the devcontainer) and MYSQL_USER able to read the mysql schema (root in both documented environments). Reads the grant list from the source tree, or from the deployed webapp on a packaged install."
     },
     {
       "name": "fax-queue-admin",
