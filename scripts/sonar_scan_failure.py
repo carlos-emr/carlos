@@ -21,7 +21,7 @@ SIGNALS = {
     "HTTP 429 rate limit": r"too many requests|(?:status(?: code)?|HTTP)\s*[:=]?\s*429\b",
     "Remote service returned a server error": r"(?:status(?: code)?|HTTP)\s*[:=]?\s*5\d\d\b",
     "Authentication or authorization failed": r"not authorized|unauthorized|(?:status(?: code)?|HTTP)\s*[:=]?\s*(?:401|403)\b",
-    "Connection failed or timed out": r"connect timed out|read timed out|connection (?:reset|refused)|UnknownHostException",
+    "Connection failed or timed out": r"(?:connect|read|request) timed out|HttpTimeoutException|connection (?:reset|refused)|UnknownHostException",
     "Scanner exhausted memory": r"OutOfMemoryError|Java heap space|GC overhead limit exceeded",
     "Sonar project or base branch could not be found": r"could not find (?:the |a )?(?:default branch|project)|project.{0,40}not found",
 }
