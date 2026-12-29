@@ -254,8 +254,21 @@ class CarlosSmtpTransportUnitTest {
             if (method.equals("NTLM")) {
                 sender.setUsername("CLINIC\\clinic");
             }
-            sender.testConnection();
+            sender.getJavaMailProperties().setProperty("mail." + sender.getProtocol() + ".from", "bounce@example.invalid");
+            OneIdCleanupScheduler.adaptJavaMailSender(sender).send(RECIPIENT, "LOGIN", "notice");
             assertThat(peer.commands).filteredOn(line -> line.startsWith("AUTH ")).containsExactly("AUTH " + method);
+            assertThat(peer.commands).contains("MAIL FROM:<bounce@example.invalid>");
+            assertThat(peer.messages.get()).isOne();
+        }
+    }
+
+    @Test
+    void shouldRequirePassword_whenRelayRequiresAuthentication() throws Exception {
+        try (Peer peer = new Peer(false, trusted)) {
+            var sender = peer.sender();
+            sender.setPassword(null);
+            assertThrows(AuthenticationFailedException.class, sender::testConnection);
+            assertThat(peer.commands).isEmpty();
         }
     }
 
