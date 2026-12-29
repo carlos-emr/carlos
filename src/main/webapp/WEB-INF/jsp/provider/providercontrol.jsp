@@ -203,8 +203,9 @@
     }
     request.getRequestDispatcher(includeTarget).include(request, response);
     // The included address is the whole answer, so its refusal or failure is the status of this page as well.
-    if (request.getAttribute(io.github.carlos_emr.carlos.app.mvc.IncidentLog.STATUS_ATTRIBUTE) instanceof Integer failed) {
-        response.setStatus(failed);
+    Object failed = request.getAttribute(io.github.carlos_emr.carlos.app.mvc.IncidentLog.STATUS_ATTRIBUTE);
+    if (failed instanceof Integer) {
+        response.setStatus((Integer) failed);
         return;
     }
     if (statusRequest) {
