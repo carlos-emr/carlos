@@ -29,7 +29,6 @@
 
 --%>
 <%@ page session="false" %>
-<%@ page import="java.util.List" %>
 <%--
     Answer 403, not 200. This page is the global result for SecurityException, so
     every authorization failure in the application renders it -- and it used to

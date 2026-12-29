@@ -49,7 +49,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<%@page import="java.util.List" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Institution" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.InstitutionDao" %>
