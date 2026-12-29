@@ -161,6 +161,9 @@ test('Tomcat reuses complete JSPs only after a clean stop of the same installati
   for (const dir of [generated, lib, path.dirname(stamp)]) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(stamp, 'build.number=1\n');
   fs.writeFileSync(path.join(root, 'usr/share/tomcat11/lib/jasper.jar'), '');
+  const webXml = path.join(root, 'etc/carlos-emr/tomcat/web.xml');
+  const settings = trim => `<init-param><param-name>trimSpaces</param-name><param-value>${trim}</param-value></init-param>`;
+  fs.writeFileSync(webXml, settings(false));
   assert.match(readRepo('debian/carlos-emr.carlos-emr.service'),
     /^ExecStopPost=-\/usr\/lib\/carlos-emr\/carlos-emr-tomcat jsp-cache-stop$/m);
 
@@ -211,6 +214,11 @@ test('Tomcat reuses complete JSPs only after a clean stop of the same installati
   start(true, 'normal SIGTERM');
   stop({ EXIT_STATUS: '0' });
   start(true, 'normal exit');
+  stop();
+  fs.writeFileSync(webXml, settings(true));
+  start(false, 'changed global JSP compiler settings');
+  stop();
+  start(true, 'unchanged global JSP compiler settings');
   start(false, 'power loss without a stop hook');
   stop({ SERVICE_RESULT: 'timeout' });
   start(false, 'stop timed out');

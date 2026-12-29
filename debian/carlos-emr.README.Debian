@@ -1053,8 +1053,9 @@ returns only after the application (and DrugRef, if installed) answers, so a
 
 An ordinary systemctl restart reuses compiled JSPs after a clean shutdown.
 The first start after installation, upgrade, downgrade or reinstallation
-clears generated JSP sources and classes. An unclean shutdown, unreadable
-cache marker or truncated class also forces recompilation on first access.
+clears generated JSP sources and classes. Changes to the global Jasper
+settings in /etc/carlos-emr/tomcat/web.xml, an unclean shutdown, an unreadable
+cache marker or a truncated class also force recompilation on first access.
 To force a cold start manually, stop carlos-emr, remove only
 /var/lib/carlos-emr/catalina/work/.jsp-cache-clean, then start carlos-emr.
 Leave the rest of the work directory in place, including saved sessions.
