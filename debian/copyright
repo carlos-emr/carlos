@@ -142,7 +142,6 @@ Files: .github/workflows/secret-scan.yml
        src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2ActionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
@@ -187,7 +186,6 @@ Files: src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmLabReqHistoryIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LabRequisitionPagesJspIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java
-       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletLabCoverageUnitTest.java
 Copyright: 2026 CARLOS Contributors
 License: GPL-3+
 

@@ -53,7 +53,6 @@ const REMAINING_FORM_PAGES = [
   'formBCAR2020pg4.jsp', 'formBCAR2020pg5.jsp', 'formcaregiver.jsp', 'formCESD.jsp', 'formchf.jsp', 'formcostquestionnaire.jsp',
   'formcounsellorassessment.jsp', 'formDischargeSummary.jsp', 'formDischargeSummaryPrint.jsp', 'formfalls.jsp',
   'formgripstrength.jsp', 'formhomefalls.jsp', 'formimmunallergy.jsp', 'formintakeinfo.jsp', 'formInternetAccess.jsp',
-  'formlabreqprint.jsp',
   'formlatelifeFDIdisability.jsp', 'formlatelifeFDIfunction.jsp', 'formmmse.jsp', 'formperimenopausal.jsp',
   'formPositionHazard.jsp', 'formreceptionassessment.jsp',
   'formSatisfactionScale.jsp', 'formselfadministered.jsp', 'formSelfAssessment.jsp', 'formselfefficacy.jsp',

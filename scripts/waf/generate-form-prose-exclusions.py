@@ -97,7 +97,6 @@ FORM_CLASS_ASSIGN_RE = re.compile(r'^\s*String\s+formClass\s*=\s*"([^"]+)"', re.
 NON_FORM_ROUTE_PAGES = {
     "addRhInjection.jsp": "posts reason/reasonOtherText to /prevention/AddPrevention, "
                           "covered by rule 1117 in REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
-    "formlabreqprint.jsp": "print view of the lab requisition; it has no form and posts nothing",
     "pharmaForms/formBPMH.jsp": "posts to /formBPMH. Rule 1146 covers its four fixed clinical text names on POST. "
                                 "Chart names are displayed from the reviewed record",
 }
