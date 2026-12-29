@@ -60,6 +60,19 @@ class DeclaredRightsUnitTest {
     }
 
     @Test
+    @DisplayName("should fail the test that names another right, another level or too few objects")
+    void shouldFail_whenAnotherRightIsNeeded() {
+        DeclaredRights.assertNeeds(new Pages(), "one", "r", "_admin", "_admin.misc");
+
+        assertThatThrownBy(() -> DeclaredRights.assertNeeds(new Pages(), "one", "r", "_admin"))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("without r on one of [_admin]");
+        assertThatThrownBy(() -> DeclaredRights.assertNeeds(new Pages(), "one", "w", "_admin", "_admin.misc"))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("without w");
+        assertThatThrownBy(() -> DeclaredRights.assertNeeds(new Pages(), "one", "r", "_admin", "_admin.misc", "_rx"))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("with r on _rx");
+    }
+
+    @Test
     @DisplayName("should fail the test for a handler that declares nothing")
     void shouldFail_withoutDeclaration() {
         assertThatThrownBy(() -> DeclaredRights.check(new Pages(), "two", rights, new MockHttpServletRequest()))

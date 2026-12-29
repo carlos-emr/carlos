@@ -41,6 +41,7 @@ import org.springframework.web.method.annotation.ModelFactory;
 import org.springframework.web.method.annotation.RequestParamMethodArgumentResolver;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * What a test of a page controller needs that calls it without the servlet: the arguments a handler takes besides
@@ -110,7 +111,8 @@ public final class PageRequests {
      *
      * @param handler the name of the method, usually {@code execute}
      * @param more    messages, a form and the like that the test fills or reads; the handler gets an empty one of
-     *                its own for what is not here, and single values from the parameters of the request
+     *                its own for what is not here, single values from the parameters of the request, and the user
+     *                of its session
      * @return the outcome
      */
     public static String call(Object controller, String handler, HttpServletRequest request,
@@ -125,7 +127,9 @@ public final class PageRequests {
             arguments[i] = type == HttpServletRequest.class ? request : type == HttpServletResponse.class ? response
                     : type == Model.class ? model
                     : isValue(taken, more) ? value(request, method, i)
-                    : Arrays.stream(more).filter(type::isInstance).findFirst().orElseGet(() -> empty(taken));
+                    : Arrays.stream(more).filter(type::isInstance).findFirst()
+                            .orElseGet(() -> type == LoggedInInfo.class ? LoggedInInfo.getLoggedInInfoFromSession(request)
+                                    : empty(taken));
             if (arguments[i] instanceof PageMessages messages) {
                 messages.publish(model);
             } else if (taken.isAnnotationPresent(ModelAttribute.class)) {
