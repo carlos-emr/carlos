@@ -35,6 +35,8 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import jakarta.persistence.Tuple;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -134,10 +136,19 @@ public class InboxCategoryDao {
      * @param endDate String optional inclusive end date
      * @param dateSearchType DateSearchType required date columns the bounds compare; callers resolve
      *                       the preference once per inbox load and reuse it for every category
+     * @param acknowledgedSince inclusive routing or HRM sign-off time for today's acknowledgements, null for all
      */
     public record Filter(String lastName, String firstName, String healthNumber, boolean patientSearch,
                          boolean providerSearch, String providerNo, String status, String abnormalStatus,
-                         String startDate, String endDate, DateSearchType dateSearchType) {
+                         String startDate, String endDate, DateSearchType dateSearchType, Instant acknowledgedSince) {
+        /** Search without a time limit on acknowledgements. */
+        public Filter(String lastName, String firstName, String healthNumber, boolean patientSearch,
+                      boolean providerSearch, String providerNo, String status, String abnormalStatus,
+                      String startDate, String endDate, DateSearchType dateSearchType) {
+            this(lastName, firstName, healthNumber, patientSearch, providerSearch, providerNo, status,
+                    abnormalStatus, startDate, endDate, dateSearchType, null);
+        }
+
         /**
          * Requires the date mode. There is deliberately no default: a filter built without the
          * configured mode would silently count by observation date while the result list, which
@@ -207,7 +218,7 @@ public class InboxCategoryDao {
                          boolean includePatients) throws SQLException {
         QueryState state = new QueryState(entityManager, filter.dateSearchType(), filter.lastName(), filter.firstName(),
                 filter.healthNumber(), filter.patientSearch(), filter.providerSearch(), filter.providerNo(),
-                filter.status(), filter.abnormalStatus(), filter.startDate(), filter.endDate());
+                filter.status(), filter.abnormalStatus(), filter.startDate(), filter.endDate(), filter.acknowledgedSince());
         state.includePatients = includePatients;
         int total = switch (operation) {
             case LAB_UNMATCHED -> state.getLabCountForUnmatched(visible);
@@ -260,8 +271,9 @@ public class InboxCategoryDao {
         private String hrmProviderSql = "";
         private String hrmSignedOff = "";
 
-        private final List<String> labDateParams = new ArrayList<>();
-        private final List<String> documentDateParams = new ArrayList<>();
+        private final Timestamp acknowledgedSince;
+        private final List<Object> labDateParams = new ArrayList<>();
+        private final List<Object> documentDateParams = new ArrayList<>();
         private final java.util.Map<String, Object> hrmParams = new java.util.LinkedHashMap<>();
 
         /**
@@ -279,12 +291,13 @@ public class InboxCategoryDao {
          * @param startDate optional inclusive start date
          * @param endDate optional inclusive end date
          * @param dateSearchType which date columns the bounds compare
+         * @param acknowledgedSince optional acknowledgement time bound independent of report dates
          */
         // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
         @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
         private QueryState(EntityManager entityManager, DateSearchType dateSearchType, String patientLastName, String patientFirstName, String patientHealthNumber, boolean patientSearch,
                             boolean providerSearch, String searchProviderNo, String status, String abnormalStatus,
-                            String startDate, String endDate) {
+                            String startDate, String endDate, Instant acknowledgedSince) {
 
             startDate = normalizeDate(startDate);
             endDate = normalizeDate(endDate);
@@ -334,6 +347,16 @@ public class InboxCategoryDao {
 
                 hrmDateSql += "AND " + hrmDateColumn + " <= :hrmEndDate ";
                 hrmParams.put("hrmEndDate", endDate + " 23:59:59");
+            }
+
+            this.acknowledgedSince = acknowledgedSince == null ? null : Timestamp.from(acknowledgedSince);
+            if (this.acknowledgedSince != null) {
+                labDateSql += " AND plr.timestamp >= ? ";
+                labDateParams.add(this.acknowledgedSince);
+                documentDateSql += " AND plr.timestamp >= ? ";
+                documentDateParams.add(this.acknowledgedSince);
+                hrmDateSql += " AND hp.signedOffTimestamp >= :signedOffSince ";
+                hrmParams.put("signedOffSince", this.acknowledgedSince);
             }
 
             if (abnormalStatus != null && !abnormalStatus.equals("all")) {
@@ -570,9 +593,6 @@ public class InboxCategoryDao {
                 sql.append(" AND plr.provider_no = ? ");
             }
 
-            // Qualified for the same reason as getLabCountForPatientSearch: cd and d both have demographic_no.
-            sql.append(" GROUP BY d.demographic_no, d.last_name, d.first_name ");
-
             List<Object> params = new ArrayList<>();
             params.add(demographicNo);
             if (bindsStatusParameter()) {
@@ -581,6 +601,13 @@ public class InboxCategoryDao {
             if (providerSearch) {
                 params.add(searchProviderNo);
             }
+
+            if (acknowledgedSince != null) {
+                sql.append(" AND plr.timestamp >= ? ");
+                params.add(acknowledgedSince);
+            }
+            // Qualified for the same reason as getLabCountForPatientSearch: cd and d both have demographic_no.
+            sql.append(" GROUP BY d.demographic_no, d.last_name, d.first_name ");
 
             return queryTrustedCount(sql.toString(), params);
         }

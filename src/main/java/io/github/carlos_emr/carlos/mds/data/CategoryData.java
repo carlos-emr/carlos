@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.persistence.PersistenceException;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -84,6 +85,7 @@ public class CategoryData {
     private final String startDate;
     private final String endDate;
 
+    private Instant acknowledgedSince;
     private InboxPatientFilter patientFilter;
     private IntPredicate hrmPatientReadable;
     private HrmVersionService hrmVersions;
@@ -178,6 +180,11 @@ public class CategoryData {
                 actor,
                 ids -> SpringUtils.getBean(PatientLabRoutingDao.class).findRoutesByLabNos(ids),
                 ids -> SpringUtils.getBean(DocumentDao.class).findInboxDocuments(ids));
+    }
+
+    /** Restrict all categories to acknowledgements at or after the toolbar's clinic-day boundary. */
+    public void setAcknowledgedSince(Instant acknowledgedSince) {
+        this.acknowledgedSince = acknowledgedSince;
     }
 
     /**
@@ -664,7 +671,8 @@ public class CategoryData {
                 abnormalStatus,
                 startDate,
                 endDate,
-                mode);
+                mode,
+                acknowledgedSince);
     }
 
     private InboxCategoryDao resolveCategoryDao() {

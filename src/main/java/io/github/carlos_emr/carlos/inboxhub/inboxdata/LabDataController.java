@@ -292,6 +292,10 @@ public class LabDataController {
         }
 
         CategoryData categoryData = new CategoryData(query.getPatientLastName(), query.getPatientFirstName(), query.getPatientHealthNumber(), patientSearch, providerSearch, query.getSearchProviderNo(), query.getStatusFilter().getValue(), query.getAbnormalFilter().getValue(), query.getStartDate(), query.getEndDate());
+        Date cutoff = acknowledgedSince(query);
+        if (cutoff != null) {
+            categoryData.setAcknowledgedSince(cutoff.toInstant());
+        }
         if (loggedInInfo != null) {
             categoryData.setPatientFilter(CategoryData.visibilityFor(
                     SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), loggedInInfo));

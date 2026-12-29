@@ -15,6 +15,8 @@ import jakarta.persistence.Tuple;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
@@ -127,6 +129,34 @@ class InboxCategoryDaoUnitTest extends CarlosUnitTestBase {
         var sql = ArgumentCaptor.forClass(String.class);
         verify(em).createNativeQuery(sql.capture(), eq(Tuple.class));
         return sql.getValue();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Operation.class)
+    void shouldApplyClinicDayCutoffToEveryCategory_whenListingTodaysAcknowledgements(Operation operation) throws Exception {
+        var cutoff = Instant.parse("2026-10-15T04:00:00Z");
+        var filter = new Filter("", "", "", false, true, "999998", "A", "all",
+                "2026-01-01", "", DateSearchType.SERVICE_OBSERVATION, cutoff);
+
+        dao().count(filter, operation, "42");
+
+        if (operation == Operation.HRM_PATIENT || operation == Operation.HRM_UNMATCHED) {
+            assertThat(onlyStatement()).contains("h.reportDate >= :hrmStartDate", "hp.signedOffTimestamp >= :signedOffSince");
+            verify(query).setParameter("signedOffSince", Timestamp.from(cutoff));
+        } else {
+            assertThat(onlyStatement()).contains("plr.timestamp >= ?");
+            // Status, provider and either a report-date bound or the chart number precede the cutoff.
+            verify(query).setParameter(4, Timestamp.from(cutoff));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Operation.class)
+    void shouldKeepOlderAcknowledgements_whenSearchingAllHistory(Operation operation) throws Exception {
+        var filter = new Filter("", "", "", false, true, "999998", "A", "all",
+                "", "", DateSearchType.SERVICE_OBSERVATION);
+        dao().count(filter, operation, "42");
+        assertThat(onlyStatement()).doesNotContain("plr.timestamp", "hp.signedOffTimestamp");
     }
 
     @ParameterizedTest

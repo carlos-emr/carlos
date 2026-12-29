@@ -152,7 +152,8 @@ public class LegacyLabInboxDao {
             throw new IllegalArgumentException("Invalid pagination parameters");
         }
         if (!hasTables(source)) return List.of();
-        var selection = new Selection(source, filter);
+        var selection = new Selection(source, filter,
+                acknowledgedSince == null ? filter.acknowledgedSince() : acknowledgedSince.toInstant());
         if (StringUtils.isNotBlank(demographicNo)) {
             int chart = NumberUtils.toInt(demographicNo.trim(), -1);
             if (chart < 0) return List.of();
@@ -163,9 +164,6 @@ public class LegacyLabInboxDao {
             }
         } else if (filter.patientSearch()) {
             selection.namedInChartOrReport();
-        }
-        if (acknowledgedSince != null) {
-            selection.where("plr.timestamp >= :acknowledgedSince", "acknowledgedSince", new Timestamp(acknowledgedSince.getTime()));
         }
         String date = "MAX(" + source.date(filter.dateSearchType()) + ")";
         List<Object[]> rows = selection
@@ -200,7 +198,7 @@ public class LegacyLabInboxDao {
     @SuppressWarnings("unchecked")
     private Counts count(Source source, Filter filter, Operation operation, ReportVisibility visible, boolean includePatients) {
         if (!hasTables(source)) return new Counts(0, List.of());
-        var selection = new Selection(source, filter);
+        var selection = new Selection(source, filter, filter.acknowledgedSince());
         boolean byChart = operation == Operation.LAB_PATIENT;
         switch (operation) {
             case LAB_UNMATCHED -> selection.withoutChart();
@@ -248,7 +246,7 @@ public class LegacyLabInboxDao {
         private final List<String> conditions = new ArrayList<>();
         private final Map<String, Object> values = new LinkedHashMap<>();
 
-        private Selection(Source source, Filter filter) {
+        private Selection(Source source, Filter filter, java.time.Instant acknowledgedSince) {
             this.source = source;
             this.filter = filter;
             where("plr.lab_type = :labType", "labType", source.labType);
@@ -256,6 +254,9 @@ public class LegacyLabInboxDao {
                 conditions.add("plr.status IS NOT NULL");
             } else {
                 where("plr.status = :status", "status", filter.status());
+            }
+            if (acknowledgedSince != null) {
+                where("plr.timestamp >= :acknowledgedSince", "acknowledgedSince", Timestamp.from(acknowledgedSince));
             }
             if (filter.providerSearch()) {
                 where("plr.provider_no = :providerNo", "providerNo", filter.providerNo());
