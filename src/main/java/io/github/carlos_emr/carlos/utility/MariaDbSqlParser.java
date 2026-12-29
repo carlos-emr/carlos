@@ -98,11 +98,9 @@ public final class MariaDbSqlParser {
      * @throws JSQLParserException when any part of the text cannot be read as MariaDB reads it
      */
     public static Statement parse(String sql) throws JSQLParserException {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        try {
+        // Closing waits for the thread to end. A parse that runs out of time is told to stop, and does.
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             return parseWhole(sql, parser -> CCJSqlParserUtil.parseStatement(parser, executor));
-        } finally {
-            executor.shutdown();
         }
     }
 
