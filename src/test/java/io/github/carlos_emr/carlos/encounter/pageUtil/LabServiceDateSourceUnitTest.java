@@ -28,6 +28,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("lab")
 class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase {
@@ -44,8 +46,8 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         when(handler.getServiceDate()).thenReturn("bad date", "bad date", "2026-08-04");
         try (var servlet = mockStatic(CurrentRequest.class);
              var factory = mockStatic(Factory.class)) {
-            var first = new EctDisplayLabAction2();
-            var second = new EctDisplayLabController();
+            var first = newController(EctDisplayLabAction2.class);
+            var second = newController(EctDisplayLabController.class);
             assertThat(first.getServiceDate(null, null)).isNull();
             assertThat(second.getServiceDate(null, null)).isNull();
             var snapshot = mock(Factory.MappingSnapshot.class);

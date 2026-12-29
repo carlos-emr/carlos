@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -66,9 +65,14 @@ public class DbManageBillingformServiceController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private BillingFormConfigurationService billingFormConfigurationService =
-            SpringUtils.getBean(BillingFormConfigurationService.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final BillingFormConfigurationService billingFormConfigurationService;
+
+    public DbManageBillingformServiceController(SecurityInfoManager securityInfoManager,
+            BillingFormConfigurationService billingFormConfigurationService) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingFormConfigurationService = billingFormConfigurationService;
+    }
 
     /**
      * Replaces all service codes for the given generic billing service type.

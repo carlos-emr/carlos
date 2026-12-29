@@ -7,8 +7,7 @@ import io.github.carlos_emr.carlos.form.Growth0To36FormService;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import java.util.function.Supplier;
+import org.springframework.stereotype.Component;
 
 /**
  * Refuses a typed form page's record before the page renders (issue #5693).
@@ -19,28 +18,21 @@ import java.util.function.Supplier;
  * it as SEVERE and, unless the gate catches it in time, answers 500. Asked here first, it is an
  * ordinary {@link SecurityException} that the form package maps to its 403 security page.</p>
  *
- * <p>Other pages are untouched, and the services are looked up only for a typed page. A
+ * <p>Other pages are untouched, and the services are asked only about a typed page. A
  * parameter the page itself cannot read is left to the page, which fails on it as before.</p>
  *
  * @since 2026-11-26
  */
+@Component
 public final class FormViewVersionValidator {
     static final String GROWTH_VIEW = "formGrowth0_36";
 
-    private final Supplier<RehabStudyFormService> rehabStudyForms;
-    private final Supplier<Growth0To36FormService> growthForms;
-    private final Supplier<ClinicalFormService> clinicalForms;
+    private final RehabStudyFormService rehabStudyForms;
+    private final Growth0To36FormService growthForms;
+    private final ClinicalFormService clinicalForms;
 
-    /** Resolves the Spring service proxies on first use. */
-    public FormViewVersionValidator() {
-        this(() -> SpringUtils.getBean(RehabStudyFormService.class),
-                () -> SpringUtils.getBean(Growth0To36FormService.class),
-                () -> SpringUtils.getBean(ClinicalFormService.class));
-    }
-
-    FormViewVersionValidator(Supplier<RehabStudyFormService> rehabStudyForms,
-            Supplier<Growth0To36FormService> growthForms,
-            Supplier<ClinicalFormService> clinicalForms) {
+    public FormViewVersionValidator(RehabStudyFormService rehabStudyForms, Growth0To36FormService growthForms,
+            ClinicalFormService clinicalForms) {
         this.rehabStudyForms = rehabStudyForms;
         this.growthForms = growthForms;
         this.clinicalForms = clinicalForms;
@@ -66,11 +58,11 @@ public final class FormViewVersionValidator {
             return;
         }
         if (rehabStudyForm.isPresent()) {
-            rehabStudyForms.get().requireReadable(actor, rehabStudyForm.get(), patientNo, id);
+            rehabStudyForms.requireReadable(actor, rehabStudyForm.get(), patientNo, id);
         } else if (clinicalForm.isPresent()) {
-            clinicalForms.get().requireReadable(actor, clinicalForm.get(), patientNo, id);
+            clinicalForms.requireReadable(actor, clinicalForm.get(), patientNo, id);
         } else {
-            growthForms.get().requireReadable(actor, patientNo, id);
+            growthForms.requireReadable(actor, patientNo, id);
         }
     }
 

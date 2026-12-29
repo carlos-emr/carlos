@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Freezes the XML text that {@link FlowsheetController} stores when a rule is saved into a clinic's
  * own flowsheet, and what the flowsheet loader makes of that text (#5482).
@@ -77,14 +79,14 @@ class FlowsheetControllerRuleSaveXmlIntegrationTest extends CarlosWebTestBase {
         addRequestParameters(Map.of("method", "saveFlowsheetItemWarning", "flowsheetId", "1",
                 "measurementType", "A1C", "strength", "warning", "condition", "monthrange",
                 "value", value, "message", "FAKE review A1C"));
-        assertThat(executeAction(new FlowsheetController())).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(newController(FlowsheetController.class))).isEqualTo(PageSupport.NONE);
     }
 
     private void saveTarget(String type, String value) throws Exception {
         mockResponse.reset();
         addRequestParameters(Map.of("method", "saveFlowsheetItemTarget", "flowsheetId", "1",
                 "measurementType", "BP", "indicator", "HIGH", "type", type, "value", value));
-        assertThat(executeAction(new FlowsheetController())).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(newController(FlowsheetController.class))).isEqualTo(PageSupport.NONE);
     }
 
     @Test

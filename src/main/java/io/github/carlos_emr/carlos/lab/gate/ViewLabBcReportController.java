@@ -19,10 +19,10 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -41,7 +41,13 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewLabBcReportController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final Hl7LinkDao hl7LinkDao;
+
+    public ViewLabBcReportController(SecurityInfoManager securityInfoManager, Hl7LinkDao hl7LinkDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.hl7LinkDao = hl7LinkDao;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/lab/CA/BC/ViewReport", method = {RequestMethod.GET, RequestMethod.POST})
@@ -79,8 +85,7 @@ public final class ViewLabBcReportController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        var link = SpringUtils.getBean(io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao.class)
-                .find(Integer.parseInt(pid));
+        var link = hl7LinkDao.find(Integer.parseInt(pid));
         if (link == null || link.getDemographicNo() < 0) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

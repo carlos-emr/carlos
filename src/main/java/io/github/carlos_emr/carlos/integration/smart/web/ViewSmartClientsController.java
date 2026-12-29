@@ -32,13 +32,13 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -54,17 +54,11 @@ public class ViewSmartClientsController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartAdminService adminService;
-
-    public ViewSmartClientsController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(SmartAdminService.class));
-    }
+    private final ObjectProvider<SmartAdminService> adminService;
 
     public ViewSmartClientsController(
             SecurityInfoManager securityInfoManager,
-            SmartAdminService adminService) {
+            ObjectProvider<SmartAdminService> adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
@@ -86,7 +80,7 @@ public class ViewSmartClientsController extends PageSupport {
         }
 
         try {
-            fillPage(request, adminService, loggedInInfo,
+            fillPage(request, adminService.getObject(), loggedInInfo,
                     securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null));
             setOutcome(request);
             return SUCCESS;

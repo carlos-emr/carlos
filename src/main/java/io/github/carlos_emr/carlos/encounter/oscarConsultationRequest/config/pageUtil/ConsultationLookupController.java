@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -81,11 +80,18 @@ public class ConsultationLookupController extends PageSupport {
     private HttpServletRequest request = CurrentRequest.getRequest();
     private HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private ConsultationServiceDao consultationServiceDao = SpringUtils.getBean(ConsultationServiceDao.class);
-    private ServiceSpecialistsDao serviceSpecialistsDao = SpringUtils.getBean(ServiceSpecialistsDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ConsultationServiceDao consultationServiceDao;
+    private final ServiceSpecialistsDao serviceSpecialistsDao;
 
     private ObjectMapper objectMapper = new ObjectMapper();
+
+    public ConsultationLookupController(SecurityInfoManager securityInfoManager,
+            ConsultationServiceDao consultationServiceDao, ServiceSpecialistsDao serviceSpecialistsDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.consultationServiceDao = consultationServiceDao;
+        this.serviceSpecialistsDao = serviceSpecialistsDao;
+    }
 
     /**
      * Main dispatcher that routes to appropriate method based on 'method' parameter.

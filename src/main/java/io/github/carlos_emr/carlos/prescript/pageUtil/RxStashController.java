@@ -47,7 +47,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -70,10 +69,14 @@ public final class RxStashController extends PageSupport {
     private static final String METHOD_DELETE_PRESCRIBE = "deletePrescribe";
     private static final String ACTION_DELETE = "delete";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
+
+    public RxStashController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = {"/carlosrx/stash", "/carlosrx/rxStashDelete"},
             method = {RequestMethod.GET, RequestMethod.POST})

@@ -27,6 +27,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Integration tests for the 6 tickler view-gate actions. Each gate must throw
  * {@link SecurityException} when its required {@code _tickler} privilege is
@@ -57,7 +59,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @Test
     @DisplayName("ViewIndex should deny when _tickler r missing")
     void shouldDenyViewIndex_whenReadMissing() {
-        assertThatThrownBy(() -> executeAction(new ViewIndexController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewIndexController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_tickler");
     }
@@ -66,14 +68,14 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewIndex should return success when _tickler r granted")
     void shouldAllowViewIndex_whenReadGranted() throws Exception {
         allowPrivilege("_tickler", "r");
-        assertThat(executeAction(new ViewIndexController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(ViewIndexController.class))).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "r");
     }
 
     @Test
     @DisplayName("ViewTicklerMain should deny when _tickler r missing")
     void shouldDenyViewTicklerMain_whenReadMissing() {
-        assertThatThrownBy(() -> executeAction(new ViewTicklerMainController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewTicklerMainController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_tickler");
     }
@@ -82,14 +84,14 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewTicklerMain should return success when _tickler r granted")
     void shouldAllowViewTicklerMain_whenReadGranted() throws Exception {
         allowPrivilege("_tickler", "r");
-        assertThat(executeAction(new ViewTicklerMainController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(ViewTicklerMainController.class))).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "r");
     }
 
     @Test
     @DisplayName("ViewTicklerDemoMain should deny when _tickler w missing")
     void shouldDenyViewTicklerDemoMain_whenWriteMissing() {
-        assertThatThrownBy(() -> executeAction(new ViewTicklerDemoMainController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewTicklerDemoMainController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_tickler");
     }
@@ -98,14 +100,14 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewTicklerDemoMain should return success when _tickler w granted")
     void shouldAllowViewTicklerDemoMain_whenWriteGranted() throws Exception {
         allowPrivilege("_tickler", "w");
-        assertThat(executeAction(new ViewTicklerDemoMainController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(ViewTicklerDemoMainController.class))).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "w");
     }
 
     @Test
     @DisplayName("ViewTicklerEdit should deny when _tickler w missing")
     void shouldDenyViewTicklerEdit_whenWriteMissing() {
-        assertThatThrownBy(() -> executeAction(new ViewTicklerEditController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewTicklerEditController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_tickler");
     }
@@ -122,15 +124,15 @@ class TicklerGateActionTest extends CarlosWebTestBase {
         when(manager.getTickler(mockLoggedInInfo, 19)).thenReturn(tickler);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true, false);
         addRequestParameter("tickler_no", "19");
-        assertThat(executeAction(new ViewTicklerEditController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(ViewTicklerEditController.class))).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("authorizedTickler")).isSameAs(tickler);
-        assertThatThrownBy(() -> executeAction(new ViewTicklerEditController())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> executeAction(newController(ViewTicklerEditController.class))).isInstanceOf(SecurityException.class);
     }
 
     @Test
     @DisplayName("ViewTicklerSuggestedText should deny when _tickler w missing")
     void shouldDenyViewTicklerSuggestedText_whenWriteMissing() {
-        assertThatThrownBy(() -> executeAction(new ViewTicklerSuggestedTextController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewTicklerSuggestedTextController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_tickler");
     }
@@ -139,14 +141,14 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewTicklerSuggestedText should return success when _tickler w granted")
     void shouldAllowViewTicklerSuggestedText_whenWriteGranted() throws Exception {
         allowPrivilege("_tickler", "w");
-        assertThat(executeAction(new ViewTicklerSuggestedTextController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(ViewTicklerSuggestedTextController.class))).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "w");
     }
 
     @Test
     @DisplayName("ViewAddTickler should deny when _tickler w missing")
     void shouldDenyViewAddTickler_whenWriteMissing() {
-        assertThatThrownBy(() -> executeAction(new ViewAddTicklerController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewAddTicklerController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_tickler");
     }
@@ -155,7 +157,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
     @DisplayName("ViewAddTickler should return success when _tickler w granted")
     void shouldAllowViewAddTickler_whenWriteGranted() throws Exception {
         allowPrivilege("_tickler", "w");
-        assertThat(executeAction(new ViewAddTicklerController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(ViewAddTicklerController.class))).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_tickler", "w");
     }
 
@@ -172,7 +174,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, null);
 
-        assertThatThrownBy(() -> executeAction(new ViewTicklerMainController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewTicklerMainController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_tickler");
     }
@@ -183,7 +185,7 @@ class TicklerGateActionTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, null);
 
-        assertThatThrownBy(() -> executeAction(new ViewAddTicklerController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewAddTicklerController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_tickler");
     }

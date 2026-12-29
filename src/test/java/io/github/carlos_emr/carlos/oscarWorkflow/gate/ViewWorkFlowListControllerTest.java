@@ -39,6 +39,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewWorkFlowListController Unit Tests")
 @Tag("unit")
 @Tag("gate")
@@ -67,7 +69,7 @@ class ViewWorkFlowListControllerTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull()))
                 .thenReturn(true);
-        action = new ViewWorkFlowListController();
+        action = newController(ViewWorkFlowListController.class);
     }
 
     @AfterEach

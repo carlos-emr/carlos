@@ -59,6 +59,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Who may read the audit of eReferral and SMART applications, and what the page is given.
  *
@@ -190,7 +192,7 @@ class ViewEReferralAuditLogControllerUnitTest {
     }
 
     private ViewEReferralAuditLogController action(String region) {
-        return new ViewEReferralAuditLogController(security, new SmartFeatureAvailability(() -> region), dao, providers);
+        return new ViewEReferralAuditLogController(security, new SmartFeatureAvailability(() -> region), providerOf(dao), providers);
     }
 
     private static SmartAuditLog row(long id, String providerNo, Integer demographicNo) {

@@ -48,6 +48,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The Satellite-sites Admin pages, as pages (issue #4700): the detail form's fields bind to the action's
  * site and are filled from it, and the list opens a site through a link the GET guard lets through. The
@@ -84,7 +86,7 @@ class SitesAdminJspRegressionTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/admin/ManageSites");
         fields.forEach(field -> request.setParameter("site." + field, "7"));
         PageRequests.open(request, new MockHttpServletResponse());
-        SitesManageController action = new SitesManageController();
+        SitesManageController action = newController(SitesManageController.class);
 
         assertThat(FormBinder.bind(action, request, Locale.CANADA)).as("fields without a readable value").isEmpty();
 

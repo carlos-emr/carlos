@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -96,8 +97,20 @@ class CpsoSearchControllerUnitTest {
         baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
+    /** The controller for this request, asking the test's own server instead of the CPSO's. */
+    private CpsoSearchController controller(MockHttpServletRequest request, MockHttpServletResponse response) {
+        PageRequests.open(request, response);
+        return new CpsoSearchController(securityInfoManager) {
+            @Override
+            String searchEndpointUrl() {
+                return baseUrl + "/search";
+            }
+        };
+    }
+
     @AfterEach
     void tearDown() {
+        PageRequests.clear();
         if (server != null) {
             server.stop(0);
         }
@@ -125,7 +138,7 @@ class CpsoSearchControllerUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         try (var logs = mockStatic(LogAction.class)) {
-            CpsoSearchController action = new CpsoSearchController(request, response, securityInfoManager, baseUrl + "/search");
+            CpsoSearchController action = controller(request, response);
             assertThat(action.execute()).isNull();
         }
 
@@ -140,7 +153,7 @@ class CpsoSearchControllerUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         try (var logs = mockStatic(LogAction.class)) {
-            CpsoSearchController action = new CpsoSearchController(request, response, securityInfoManager, baseUrl + "/search");
+            CpsoSearchController action = controller(request, response);
             assertThat(action.execute()).isNull();
         }
 
@@ -155,7 +168,7 @@ class CpsoSearchControllerUnitTest {
         MockHttpServletRequest request = authenticatedRequest("   ", "");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        CpsoSearchController action = new CpsoSearchController(request, response, securityInfoManager, baseUrl + "/search");
+        CpsoSearchController action = controller(request, response);
         assertThat(action.execute()).isNull();
         assertThat(response.getContentAsString()).isEqualTo("{\"totalcount\":0,\"results\":[]}");
     }
@@ -166,7 +179,7 @@ class CpsoSearchControllerUnitTest {
         MockHttpServletRequest request = authenticatedRequest("A".repeat(101), null);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        CpsoSearchController action = new CpsoSearchController(request, response, securityInfoManager, baseUrl + "/search");
+        CpsoSearchController action = controller(request, response);
         assertThat(action.execute()).isNull();
         assertThat(response.getContentAsString()).isEqualTo("{\"totalcount\":0,\"results\":[]}");
     }
@@ -179,7 +192,7 @@ class CpsoSearchControllerUnitTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         try (var logs = mockStatic(LogAction.class)) {
-            CpsoSearchController action = new CpsoSearchController(request, response, securityInfoManager, baseUrl + "/search");
+            CpsoSearchController action = controller(request, response);
             assertThat(action.execute()).isNull();
         }
 
@@ -193,7 +206,7 @@ class CpsoSearchControllerUnitTest {
         MockHttpServletRequest request = authenticatedRequest("Smith", null);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        CpsoSearchController action = new CpsoSearchController(request, response, securityInfoManager, baseUrl + "/search");
+        CpsoSearchController action = controller(request, response);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.consult");

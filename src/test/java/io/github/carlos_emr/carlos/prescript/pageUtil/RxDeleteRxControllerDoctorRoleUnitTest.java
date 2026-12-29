@@ -46,8 +46,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import java.util.Date;
 
@@ -62,6 +60,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Unit tests verifying {@link RxDeleteRxController} handles a renamed or removed {@code doctor} role gracefully.
@@ -90,7 +90,7 @@ class RxDeleteRxControllerDoctorRoleUnitTest extends CarlosUnitTestBase {
              var loggedIn = mockStatic(LoggedInInfo.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-            var action = new RxDeleteRxController();
+            var action = newController(RxDeleteRxController.class);
 
             assertThatThrownBy(action::Discontinue).isInstanceOf(SecurityException.class);
             verifyNoInteractions(drugs, security);
@@ -141,24 +141,20 @@ class RxDeleteRxControllerDoctorRoleUnitTest extends CarlosUnitTestBase {
         bean.setProviderNo("999998");
         RxSessionBeanResolver.register(request.getSession(), bean);
 
-        CaseManagementManager caseManagementManager = mock(CaseManagementManager.class);
+        CaseManagementManager caseManagementManager = createAndRegisterMock(CaseManagementManager.class);
         when(caseManagementManager.saveNoteSimpleReturnID(any(CaseManagementNote.class))).thenReturn(55L);
-        WebApplicationContext webCtx = mock(WebApplicationContext.class);
-        when(webCtx.getBean(CaseManagementManager.class)).thenReturn(caseManagementManager);
 
         try (var servlet = mockStatic(CurrentRequest.class);
              var loggedIn = mockStatic(LoggedInInfo.class);
-             var contexts = mockStatic(WebApplicationContextUtils.class);
              var programs = mockConstruction(EctProgram.class,
                      (program, ctx) -> when(program.getProgram("999998")).thenReturn("1"));
              var documents = mockStatic(EDocUtil.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-            contexts.when(() -> WebApplicationContextUtils.getRequiredWebApplicationContext(any())).thenReturn(webCtx);
             documents.when(EDocUtil::getDmsDateTimeAsDate).thenReturn(new Date());
 
-            new RxDeleteRxController().Discontinue();
+            newController(RxDeleteRxController.class).Discontinue();
 
             assertThat(response.getStatus()).isEqualTo(200);
             ArgumentCaptor<CaseManagementNote> savedNote = ArgumentCaptor.forClass(CaseManagementNote.class);

@@ -50,6 +50,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link SaveSignatureUploadController}.
  *
@@ -109,7 +111,7 @@ class SaveSignatureUploadControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_rx", "w", "42")).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
         signatureKey = DigitalSignatureUtils.issue(mockRequest.getSession(), "999998", ModuleType.CONSULTATION, 42);
-        action = new SaveSignatureUploadController();
+        action = newController(SaveSignatureUploadController.class);
     }
 
     private void assertNoStoredImage() throws java.io.IOException {

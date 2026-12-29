@@ -17,6 +17,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Verifies method refusal before forwarding the key-matching update to its mutating JSP. */
 @Tag("unit")
 @Tag("security")
@@ -50,7 +52,7 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "OPTIONS", "post", "PoSt"})
     void shouldRefuseUpdate_whenMethodIsNotPost(String method) throws Exception {
         request.setMethod(method);
-        assertThat(new ViewKeygenUpdateMatchingProfessionalSpecialistController().execute()).isEqualTo("none");
+        assertThat(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(security).hasPrivilege(user, "_admin", "w", null);
@@ -59,7 +61,7 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldForwardAuthorizedPost_toUpdateView() throws Exception {
         request.setMethod("POST");
-        assertThat(new ViewKeygenUpdateMatchingProfessionalSpecialistController().execute()).isEqualTo("success");
+        assertThat(newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute()).isEqualTo("success");
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -68,6 +70,6 @@ class KeygenUpdateMethodUnitTest extends CarlosUnitTestBase {
     void shouldKeepAdminWriteRequirement_forUpdate(String method) throws Exception {
         request.setMethod(method);
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> new ViewKeygenUpdateMatchingProfessionalSpecialistController().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewKeygenUpdateMatchingProfessionalSpecialistController.class).execute()).isInstanceOf(SecurityException.class);
     }
 }

@@ -59,6 +59,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /** Checks rejection and routing rollback at the signed-feed and manual-form entry points.
  * @since 2026-09-25
  */
@@ -376,13 +379,13 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
                 return saved.toString();
             });
             handlers.when(() -> HandlerClassFactory.getHandler("CML")).thenReturn(handler);
-            feed.when(() -> LabUploadController.getClientInfo("synthetic")).thenReturn(new ArrayList<>(List.of(key, "CML")));
-            feed.when(() -> LabUploadController.decryptMessage(any(InputStream.class), eq("test"), eq(key)))
-                    .thenAnswer(invocation -> invocation.getArgument(0));
             feed.when(() -> LabUploadController.validateSignature(key, "test", staged.toFile())).thenReturn(signatureValid);
             feed.when(() -> LabUploadController.validateSignature(key, "test", saved.toFile())).thenReturn(true);
             replay[0] = true;
-            LabUploadController action = new LabUploadController();
+            LabUploadController action = spy(newController(LabUploadController.class));
+            doReturn(new ArrayList<>(List.of(key, "CML"))).when(action).getClientInfo("synthetic");
+            doAnswer(invocation -> invocation.getArgument(0))
+                    .when(action).decryptMessage(any(InputStream.class), eq("test"), eq(key));
             action.setImportFile(uploaded.toFile());
             signedFeedResult = action.execute();
             paths.verify(() -> PathValidationUtils.openValidatedUploadInputStream(uploaded.toFile()));
@@ -440,7 +443,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
             paths.when(() -> PathValidationUtils.validateExistingPath(eq(file.toString()), any(File.class))).thenReturn(file.toFile());
             utilities.when(() -> Utilities.saveFile(any(InputStream.class), anyString())).thenReturn(file.toString());
             handlers.when(() -> HandlerClassFactory.getHandler("CML")).thenReturn(handler);
-            SubmitLabByFormController action = new SubmitLabByFormController() {
+            SubmitLabByFormController action = new SubmitLabByFormController(registered(SecurityInfoManager.class)) {
                 @Override public String getText(String key) { return key; }
             };
             assertThat(action.saveManage()).isEqualTo(expectedResult);

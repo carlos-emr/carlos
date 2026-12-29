@@ -28,6 +28,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** The window that sends measurements closes itself, unless something was refused. */
 @Tag("integration")
 @Tag("clinical")
@@ -45,7 +47,7 @@ class ProcessMeasurementsSubmissionJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(EctMeasurementsController.class, EctMeasurementsController::new)
+                .controller(EctMeasurementsController.class, () -> newController(EctMeasurementsController.class))
                 .grantRole("doctor", "x", security)
                 .start();
     }

@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 
@@ -60,7 +59,13 @@ public class FrmSetupSelectController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final EncounterFormDao encounterFormDao;
+
+    public FrmSetupSelectController(SecurityInfoManager securityInfoManager, EncounterFormDao encounterFormDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.encounterFormDao = encounterFormDao;
+    }
 
     @RequestMapping(path = "/form/setupSelect", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/form/formselect.jsp")
@@ -70,7 +75,6 @@ public class FrmSetupSelectController extends PageSupport {
             throw new SecurityException("missing required sec object (_form)");
         }
 
-        EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
         List<EncounterForm> forms = encounterFormDao.findAll();
 
         // Every shown form, by place and then name: keyed by place, forms sharing one replaced each other (issue #4945).

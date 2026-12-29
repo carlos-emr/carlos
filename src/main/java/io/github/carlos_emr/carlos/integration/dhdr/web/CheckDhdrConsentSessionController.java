@@ -42,6 +42,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -72,11 +73,11 @@ public class CheckDhdrConsentSessionController extends PageSupport {
     private static final Logger LOGGER = LogManager.getLogger(CheckDhdrConsentSessionController.class);
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrConsentStepValidator validator;
-    private final transient DhdrConsentOverrideService consentService;
-    private final transient DhdrSearchService searchService;
-    private final transient DhdrConsentStepViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrConsentStepValidator> validator;
+    private final ObjectProvider<DhdrConsentOverrideService> consentService;
+    private final ObjectProvider<DhdrSearchService> searchService;
+    private final ObjectProvider<DhdrConsentStepViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -87,11 +88,11 @@ public class CheckDhdrConsentSessionController extends PageSupport {
      * @param assembler            DhdrConsentStepViewModelAssembler builds the reply
      */
     public CheckDhdrConsentSessionController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrConsentStepValidator validator,
-            DhdrConsentOverrideService consentService,
-            DhdrSearchService searchService,
-            DhdrConsentStepViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrConsentStepValidator> validator,
+            ObjectProvider<DhdrConsentOverrideService> consentService,
+            ObjectProvider<DhdrSearchService> searchService,
+            ObjectProvider<DhdrConsentStepViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
@@ -111,7 +112,7 @@ public class CheckDhdrConsentSessionController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!availabilityResolver.resolve().isEnabled()) {
+        if (!availabilityResolver.getObject().resolve().isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
@@ -119,14 +120,14 @@ public class CheckDhdrConsentSessionController extends PageSupport {
         int demographicNo = RxSessionBeanResolver.requestedDemographicNo(request);
         ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, LocaleUtils.resolveBundleLocale(request));
         try {
-            Optional<DhdrConsentSessionCommand> posted = validator.session(demographicNo,
+            Optional<DhdrConsentSessionCommand> posted = validator.getObject().session(demographicNo,
                     request.getParameter("overrideRef"));
             if (posted.isEmpty()) {
                 DhdrConsentReplies.writeInvalid(response, bundle, List.of());
                 return NONE;
             }
-            DhdrConsentStep step = consentService.checkSession(loggedInInfo.getLoggedInProviderNo(), posted.get());
-            DhdrConsentReplies.writeStep(response, assembler, step, demographicNo, bundle, searchService.today());
+            DhdrConsentStep step = consentService.getObject().checkSession(loggedInInfo.getLoggedInProviderNo(), posted.get());
+            DhdrConsentReplies.writeStep(response, assembler.getObject(), step, demographicNo, bundle, searchService.getObject().today());
         } catch (SecurityException refused) {
             throw refused;
         } catch (RuntimeException unexpected) {

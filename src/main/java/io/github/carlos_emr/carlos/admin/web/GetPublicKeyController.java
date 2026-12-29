@@ -38,9 +38,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -63,27 +61,12 @@ public class GetPublicKeyController extends PageSupport {
     private final transient PublicKeyDao publicKeyDao;
 
     /**
-     * Creates the action for Struts-managed instantiation paths.
-     *
-     * <p>Delegates to the injected constructor after retrieving collaborators
-     * from the Spring context.</p>
-     *
-     * @throws org.springframework.beans.BeansException if a required Spring bean is unavailable
-     * @since 2026-05-19
-     */
-    public GetPublicKeyController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(PublicKeyDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for Spring injection and tests.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager authorization service used for admin privilege checks
      * @param publicKeyDao DAO used to load public key records
      * @since 2026-05-19
      */
-    @Autowired
     public GetPublicKeyController(SecurityInfoManager securityInfoManager, PublicKeyDao publicKeyDao) {
         this.securityInfoManager = securityInfoManager;
         this.publicKeyDao = publicKeyDao;

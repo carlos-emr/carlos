@@ -12,6 +12,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 class ViewFlowSheetPrintControllerIntegrationTest extends CarlosWebTestBase {
     @BeforeEach
     void denyByDefault() {
@@ -29,7 +31,7 @@ class ViewFlowSheetPrintControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setMethod(method);
         allowPrivilege("_eChart", "r");
         allowPrivilege("_flowsheet", "r");
-        assertThat(executeAction(new ViewFlowSheetPrintController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(ViewFlowSheetPrintController.class))).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_eChart", "r");
         verifySecurityCheck("_flowsheet", "r");
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), eq("123"));
@@ -40,21 +42,21 @@ class ViewFlowSheetPrintControllerIntegrationTest extends CarlosWebTestBase {
     @Test
     void shouldRefusePreview_whenChartReadIsMissing() {
         allowPrivilege("_flowsheet", "r");
-        assertThatThrownBy(() -> executeAction(new ViewFlowSheetPrintController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewFlowSheetPrintController.class)))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
     }
 
     @Test
     void shouldRefusePreview_whenFlowsheetReadIsMissing() {
         allowPrivilege("_eChart", "r");
-        assertThatThrownBy(() -> executeAction(new ViewFlowSheetPrintController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewFlowSheetPrintController.class)))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_flowsheet");
     }
 
     @Test
     void shouldRefusePreview_whenSessionIsAbsent() {
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", null);
-        assertThatThrownBy(() -> executeAction(new ViewFlowSheetPrintController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewFlowSheetPrintController.class)))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
     }
 
@@ -66,7 +68,7 @@ class ViewFlowSheetPrintControllerIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_flowsheet", "r");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123)))
                 .thenReturn(false);
-        assertThatThrownBy(() -> executeAction(new ViewFlowSheetPrintController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewFlowSheetPrintController.class)))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("patient record");
     }
 
@@ -77,7 +79,7 @@ class ViewFlowSheetPrintControllerIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_flowsheet", "r");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(object), eq("r"), eq("123")))
                 .thenReturn(false);
-        assertThatThrownBy(() -> executeAction(new ViewFlowSheetPrintController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewFlowSheetPrintController.class)))
                 .isInstanceOf(SecurityException.class);
     }
 
@@ -88,7 +90,7 @@ class ViewFlowSheetPrintControllerIntegrationTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         if (patient == null) mockRequest.removeParameter("demographic_no");
         else mockRequest.setParameter("demographic_no", patient);
-        assertThat(executeAction(new ViewFlowSheetPrintController())).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(newController(ViewFlowSheetPrintController.class))).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(any(), any());
     }
@@ -97,7 +99,7 @@ class ViewFlowSheetPrintControllerIntegrationTest extends CarlosWebTestBase {
     @ValueSource(strings = {"PUT", "DELETE", "PATCH"})
     void shouldRejectUnsupportedMethods_withoutRenderingTheJsp(String method) throws Exception {
         mockRequest.setMethod(method);
-        assertThat(executeAction(new ViewFlowSheetPrintController())).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(newController(ViewFlowSheetPrintController.class))).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
     }

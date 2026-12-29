@@ -29,6 +29,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * A draft page that was opened before its medications were sent as aligned lists names every value by the row it
@@ -72,7 +75,7 @@ class BpmhIndexedRowsUnitTest extends CarlosUnitTestBase {
     }
 
     private BpmhFormRetrieveController controller() {
-        return new BpmhFormRetrieveController() {
+        return new BpmhFormRetrieveController(registered(SecurityInfoManager.class), registered(PlatformTransactionManager.class)) {
             @Override
             <T> T inReviewTransaction(Supplier<T> work) {
                 return work.get();

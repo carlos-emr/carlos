@@ -32,10 +32,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewAppointmentAdminDayController extends BaseProviderViewGateController {
 
-    public ViewAppointmentAdminDayController() {
-        super();
-    }
-
     ViewAppointmentAdminDayController(SecurityInfoManager securityInfoManager) {
         super(securityInfoManager);
     }

@@ -13,6 +13,7 @@
 package io.github.carlos_emr.carlos.eform.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import java.io.IOException;
@@ -34,6 +35,10 @@ public class ViewEFormAddDataController extends BaseEFormViewController {
 
     private static final String INTERNAL_VIEW =
             "/WEB-INF/jsp/eform/efmformadd_data.jsp";
+
+    public ViewEFormAddDataController(SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+    }
 
     @Override
     protected String executeView(

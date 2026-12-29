@@ -39,6 +39,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewTabletSignatureController Unit Tests")
 @Tag("unit")
 @Tag("gate")
@@ -73,7 +75,7 @@ class ViewTabletSignatureControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "w", (String) null)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "w", "42")).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
-        action = new ViewTabletSignatureController();
+        action = newController(ViewTabletSignatureController.class);
     }
 
     @AfterEach

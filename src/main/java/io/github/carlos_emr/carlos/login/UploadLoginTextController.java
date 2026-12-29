@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -74,7 +73,13 @@ public class UploadLoginTextController extends PageSupport implements UploadRece
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger _logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PropertyDao propertyDao;
+
+    public UploadLoginTextController(SecurityInfoManager securityInfoManager, PropertyDao propertyDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.propertyDao = propertyDao;
+    }
 
     @RequestMapping(path = "/admin/uploadEntryText", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/admin/uploadEntryText.jsp")
@@ -130,7 +135,6 @@ public class UploadLoginTextController extends PageSupport implements UploadRece
 
     private void publishLoginText(Property prop) {
         boolean error = false;
-        PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
         PublishedLoginText published = null;
         boolean restored = false;
         try {

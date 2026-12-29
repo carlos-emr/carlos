@@ -13,7 +13,6 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.io.IOException;
 import java.util.Set;
@@ -30,6 +29,16 @@ public class FormExistsController extends PageSupport {
             "formGrowth0_36", "formGrowthChart", "formBCAR", "formBCAR2007", "formBCAR2012",
             "formBCAR2020", "formBCHP", "formBCClientChartChecklist", "formchf",
             "formPalliativeCare", "formPeriMenopausal", "formMentalHealth", "formImmunAllergy");
+    private final FormCatalog formCatalog;
+    private final SecurityInfoManager securityInfoManager;
+    private final FormHistory formHistory;
+
+    public FormExistsController(FormCatalog formCatalog, SecurityInfoManager securityInfoManager,
+            FormHistory formHistory) {
+        this.formCatalog = formCatalog;
+        this.securityInfoManager = securityInfoManager;
+        this.formHistory = formHistory;
+    }
 
     @RequestMapping(path = "/encounter/formExists", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
@@ -49,8 +58,8 @@ public class FormExistsController extends PageSupport {
             return NONE;
         }
         var loggedIn = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String right = SpringUtils.getBean(FormCatalog.class).byName(name).map(FormPlan::right).orElse(Registration.FORM);
-        if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(loggedIn, right, "r", patient)) {
+        String right = formCatalog.byName(name).map(FormPlan::right).orElse(Registration.FORM);
+        if (!securityInfoManager.hasPrivilege(loggedIn, right, "r", patient)) {
             throw new SecurityException("missing required sec object (" + right + ")");
         }
         ObjectMapper mapper = new ObjectMapper();
@@ -68,14 +77,14 @@ public class FormExistsController extends PageSupport {
     }
 
     /** Whether the menu item {@code name} starts a form that is continued rather than repeated and that this chart already has. */
-    private static ObjectNode findExisting(ObjectMapper mapper, LoggedInInfo user, String patient, String name,
+    private ObjectNode findExisting(ObjectMapper mapper, LoggedInInfo user, String patient, String name,
                                            String appointment, String contextPath) {
         ObjectNode result = mapper.createObjectNode().put("exists", false);
         int chart = Integer.parseInt(patient);
         // A history that cannot be read fails the check, so that nobody starts a second record without knowing it.
-        var newest = SpringUtils.getBean(FormHistory.class).records(user, chart, name).stream()
+        var newest = formHistory.records(user, chart, name).stream()
                 .filter(saved -> saved.demographicNo() == chart).findFirst();
-        if (newest.filter(FormExistsController::isLongitudinal).isPresent()) {
+        if (newest.filter(this::isLongitudinal).isPresent()) {
             var saved = newest.get();
             result.put("exists", true);
             result.put("windowName", NavBarDisplayDAO.popupWindowHash(saved.label() + patient + EctDisplayFormController.edited(saved)) + "started");
@@ -85,8 +94,8 @@ public class FormExistsController extends PageSupport {
         return result;
     }
 
-    private static boolean isLongitudinal(HistoryEntry saved) {
-        return SpringUtils.getBean(FormCatalog.class).active(saved.form()).map(plan -> plan.registration().longitudinal())
+    private boolean isLongitudinal(HistoryEntry saved) {
+        return formCatalog.active(saved.form()).map(plan -> plan.registration().longitudinal())
                 .orElseGet(() -> LONGITUDINAL.contains(saved.ref().source()));
     }
 }

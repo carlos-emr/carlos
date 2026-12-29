@@ -43,6 +43,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -66,30 +67,23 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
     private static final long serialVersionUID = 1L;
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdProfileRuntimeLoader profileLoader;
-    private final transient OneIdAuthorizationFlowService authFlowService;
-    private final transient OneIdAccountLinkService accountLinkService;
-    private final transient OneIdSecurityAuditService auditService;
+    private final SecurityInfoManager securityInfoManager;
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
+    private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
+    private final ObjectProvider<OneIdAccountLinkService> accountLinkService;
+    private final ObjectProvider<OneIdSecurityAuditService> auditService;
 
     @FormField
     private String decision;
 
-    /**
-     * Default Struts constructor using lazy Spring resolution.
-     */
-    public OneIdLinkConfirmController() {
-        this(null, null, null, null, null, null);
-    }
-
     OneIdLinkConfirmController(
             SecurityInfoManager securityInfoManager,
             OneIdFeatureAvailability availability,
-            OneIdProfileRuntimeLoader profileLoader,
-            OneIdAuthorizationFlowService authFlowService,
-            OneIdAccountLinkService accountLinkService,
-            OneIdSecurityAuditService auditService) {
+            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
+            ObjectProvider<OneIdAuthorizationFlowService> authFlowService,
+            ObjectProvider<OneIdAccountLinkService> accountLinkService,
+            ObjectProvider<OneIdSecurityAuditService> auditService) {
         this.securityInfoManager = securityInfoManager;
         this.availability = availability;
         this.profileLoader = profileLoader;
@@ -123,25 +117,23 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
     }
 
     private String handleGet(HttpServletRequest req, HttpServletResponse resp) {
-        SecurityInfoManager secMgr = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        LoggedInInfo loggedInInfo = requirePrivilege(secMgr, req, OneIdPrivileges.USE, "w");
+        LoggedInInfo loggedInInfo = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "w");
 
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
         applySensitiveHeaders(resp);
 
-        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
         if (loadedOpt.isEmpty()) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
         HttpSession session = req.getSession(false);
         Long attemptId = readStagedAttemptId(session);
         Security security = loggedInInfo.getLoggedInSecurity();
-        OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+        OneIdAuthorizationFlowService flow = authFlowService.getObject();
         Optional<OneIdAuthorizationFlowService.StagedLinkIdentity> stagedOpt =
                 (security != null)
                         ? flow.loadStagedLinkIdentity(attemptId, security.getSecurityNo(), loadedOpt.get().config())
@@ -151,7 +143,7 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
         }
 
         OneIdAuthorizationFlowService.StagedLinkIdentity staged = stagedOpt.get();
-        OneIdAccountLinkService linkSvc = resolveBean(accountLinkService, OneIdAccountLinkService.class);
+        OneIdAccountLinkService linkSvc = accountLinkService.getObject();
         boolean needsOperator = linkSvc
                 .findMissingVerification(confirmationRequest(req, loadedOpt.get(), security.getSecurityNo(), staged))
                 .isPresent();
@@ -173,25 +165,23 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
     }
 
     private String handlePost(HttpServletRequest req, HttpServletResponse resp) {
-        SecurityInfoManager secMgr = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        LoggedInInfo loggedInInfo = requirePrivilege(secMgr, req, OneIdPrivileges.USE, "w");
+        LoggedInInfo loggedInInfo = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "w");
 
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
         applySensitiveHeaders(resp);
 
-        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
         if (loadedOpt.isEmpty()) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
         HttpSession session = req.getSession(false);
         Long attemptId = readStagedAttemptId(session);
         Security security = loggedInInfo.getLoggedInSecurity();
-        OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+        OneIdAuthorizationFlowService flow = authFlowService.getObject();
         Optional<OneIdAuthorizationFlowService.StagedLinkIdentity> stagedOpt =
                 (security != null)
                         ? flow.loadStagedLinkIdentity(attemptId, security.getSecurityNo(), loadedOpt.get().config())
@@ -230,7 +220,7 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
             return redirectSeeOther(resp, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath(req.getContextPath()));
         }
 
-        OneIdAccountLinkService linkSvc = resolveBean(accountLinkService, OneIdAccountLinkService.class);
+        OneIdAccountLinkService linkSvc = accountLinkService.getObject();
         try (FormSubmissionGuard.Claim claim = guardAttempt.claim()) {
             linkSvc.confirmAndCreateLink(confirmationRequest(req, loadedOpt.get(), security.getSecurityNo(), staged));
             flow.eraseStagedLinkAttempt(staged.attemptId(), true);
@@ -258,7 +248,7 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
     private String recordRefusal(
             HttpServletRequest req, String deploymentId, Integer securityNo, OneIdAccountLinkException refusal) {
         try {
-            return resolveBean(auditService, OneIdSecurityAuditService.class).record(
+            return auditService.getObject().record(
                     deploymentId, "ACCOUNT_LINK_REFUSED", "DENIED", refusal.getReason().name(),
                     securityNo, securityNo, null, resolveClientIp(req), null,
                     "The user confirmed the link, and it was refused");

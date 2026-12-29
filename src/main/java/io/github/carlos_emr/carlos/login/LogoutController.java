@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
@@ -50,6 +51,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -108,6 +110,11 @@ public class LogoutController extends PageSupport {
 
     /** Servlet response from Struts2 context */
     HttpServletResponse response = CurrentRequest.getResponse();
+    private final ObjectProvider<OneIdLogoutService> oneIdLogoutService;
+
+    public LogoutController(ObjectProvider<OneIdLogoutService> oneIdLogoutService) {
+        this.oneIdLogoutService = oneIdLogoutService;
+    }
 
     /**
      * Main execution method that routes to specific logout handler based on method parameter.
@@ -314,8 +321,7 @@ public class LogoutController extends PageSupport {
         if (oneIdHandleSnapshot != null) {
             try {
                 io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService oneIdLogoutService =
-                        io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                                io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.class);
+                        this.oneIdLogoutService.getObject();
                 io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.FullLogoutOutcome outcome =
                         oneIdLogoutService.handleFullCarlosLogout(
                                 oneIdHandleSnapshot, oneIdAdditionalHandleSnapshot, actorSecurityNo,

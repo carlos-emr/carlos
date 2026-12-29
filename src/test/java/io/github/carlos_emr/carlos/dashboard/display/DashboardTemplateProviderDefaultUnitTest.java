@@ -39,6 +39,8 @@ import org.xml.sax.InputSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
     private static final String ACTOR = "991101";
@@ -97,7 +99,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         when(providers.getProvider(actor, selection)).thenReturn(heading);
         when(dashboard.getDashboard(actor, 0)).thenReturn(new DashboardBean());
         DisplayDashboardController action;
-        try (var servlet = mockStatic(CurrentRequest.class)) { action = new DisplayDashboardController(); }
+        try (var servlet = mockStatic(CurrentRequest.class)) { action = newController(DisplayDashboardController.class); }
         action.request = request;
         assertEquals("success", action.execute());
         assertTemplateScope(alias, selection);
@@ -109,7 +111,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         when(dashboard.getDrilldownData(actor, 0, "null")).thenReturn(new DrilldownBean());
         when(dashboard.getDrilldownData(actor, 0, selection, "null")).thenReturn(new DrilldownBean());
         DisplayDrilldownController action;
-        try (var servlet = mockStatic(CurrentRequest.class)) { action = new DisplayDrilldownController(); }
+        try (var servlet = mockStatic(CurrentRequest.class)) { action = newController(DisplayDrilldownController.class); }
         action.request = request;
         assertEquals("success", action.execute());
         assertTemplateScope(alias, selection);
@@ -125,7 +127,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
                 new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.ROWS, 10_000)));
         var response = new MockHttpServletResponse();
         DisplayDrilldownController action;
-        try (var servlet = mockStatic(CurrentRequest.class)) { action = new DisplayDrilldownController(); }
+        try (var servlet = mockStatic(CurrentRequest.class)) { action = newController(DisplayDrilldownController.class); }
         action.request = request;
         action.response = response;
 
@@ -145,7 +147,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         when(dashboard.getDrilldownData(actor, 0, "null")).thenThrow(new IllegalStateException("FAKE-broken"));
         var response = new MockHttpServletResponse();
         DisplayDrilldownController action;
-        try (var servlet = mockStatic(CurrentRequest.class)) { action = new DisplayDrilldownController(); }
+        try (var servlet = mockStatic(CurrentRequest.class)) { action = newController(DisplayDrilldownController.class); }
         action.request = request;
         action.response = response;
 
@@ -162,7 +164,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         var response = mock(jakarta.servlet.http.HttpServletResponse.class);
         doThrow(new java.io.IOException("FAKE-connection-closed")).when(response).sendError(anyInt(), anyString());
         DisplayDrilldownController action;
-        try (var servlet = mockStatic(CurrentRequest.class)) { action = new DisplayDrilldownController(); }
+        try (var servlet = mockStatic(CurrentRequest.class)) { action = newController(DisplayDrilldownController.class); }
         action.request = request;
         action.response = response;
 
@@ -184,7 +186,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
                 new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.ROWS, 10_000)))
                 .when(manager).getDrilldownData(actor, 19, SELECTED, "null");
 
-        assertEquals("none", new DisplayDrilldownController().execute());
+        assertEquals("none", newController(DisplayDrilldownController.class).execute());
         assertEquals(500, response.getStatus());
         assertEquals("configured_report.max_rows", request.getAttribute(ReportLimitNotice.SETTING_ATTRIBUTE));
         assertEquals(10_000, request.getAttribute(ReportLimitNotice.VALUE_ATTRIBUTE));
@@ -224,7 +226,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         String csv = "Patient Id\n123\n";
         doReturn(csv).when(manager).exportDrilldownQueryResultsToCSV(actor, selectedProvider, 19);
 
-        assertEquals("success", new DisplayDrilldownController().execute());
+        assertEquals("success", newController(DisplayDrilldownController.class).execute());
         assertEquals(selectedProvider, request.getAttribute("dashboardProviderNo"));
         verify(manager).getDrilldownData(actor, 19, selectedProvider, "null");
 
@@ -234,7 +236,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         export.setParameter("dashboardProviderNo", (String) request.getAttribute("dashboardProviderNo"));
         var response = new MockHttpServletResponse();
         PageRequests.open(export, response);
-        assertEquals("none", new ExportResultsController().execute());
+        assertEquals("none", newController(ExportResultsController.class).execute());
         assertEquals(csv, response.getContentAsString());
         verify(manager).exportDrilldownQueryResultsToCSV(actor, selectedProvider, 19);
         verify(manager, never()).exportDrilldownQueryResultsToCSV(actor, 19);
@@ -245,7 +247,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         var manager = prepareSharedDrilldown(OTHER_PROVIDER, true);
         when(security.hasPrivilege(actor, "_dashboardChgUser", SecurityInfoManager.READ, null)).thenReturn(false);
 
-        assertThrows(SecurityException.class, () -> new DisplayDrilldownController().execute());
+        assertThrows(SecurityException.class, () -> newController(DisplayDrilldownController.class).execute());
         verify(manager, never()).getIndicatorLibrary(any(), anyBoolean());
         assertNull(request.getAttribute("dashboardProviderNo"));
     }
@@ -256,7 +258,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
     void shouldRejectSharedDrilldown_whenProviderIsMissingOrUnknown(String provider) {
         var manager = prepareSharedDrilldown(provider, false);
 
-        assertEquals("error", new DisplayDrilldownController().execute());
+        assertEquals("error", newController(DisplayDrilldownController.class).execute());
         verify(manager, never()).getIndicatorLibrary(any(), anyBoolean());
         assertNull(request.getAttribute("dashboardProviderNo"));
     }

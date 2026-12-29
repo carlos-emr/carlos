@@ -87,6 +87,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Prescribing-card input and correction handling in {@link RxWriteScriptController}:
  * <ul>
@@ -187,7 +189,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         bean.setStashIndex(0);
         RxSessionBeanResolver.register(request.getSession(), bean);
 
-        action = new RxWriteScriptController(mockSignatureStampService);
+        action = newController(RxWriteScriptController.class, mockSignatureStampService);
         request.setParameter("draftRevision", card.getDraftRevision());
         request.setParameter("calculationAck", "0");
     }
@@ -422,7 +424,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationSequence", Integer.toString(card.getCalculationSequence() + 1));
         request.setParameter("calculationAck", Integer.toString(card.getCalculationSequence()));
 
-        new RxWriteScriptController(mockSignatureStampService).updateDrug();
+        newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug();
 
         assertThat(response.getStatus()).isEqualTo(200);
         return new ObjectMapper().readTree(response.getContentAsString());
@@ -1149,7 +1151,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             for (String key : Arrays.asList(null, "", "bad", "-1", "9999999999", "0", "99")) {
                 response = new MockHttpServletResponse();
                 servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-                action = new RxWriteScriptController(mockSignatureStampService);
+                action = newController(RxWriteScriptController.class, mockSignatureStampService);
                 if (key == null) request.removeParameter("randomId");
                 else request.setParameter("randomId", key);
                 try (LogCapture capture = LogCapture.forLogger(RxWriteScriptController.class)) {
@@ -1287,7 +1289,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
 
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        RxWriteScriptController retryAction = new RxWriteScriptController(mockSignatureStampService);
+        RxWriteScriptController retryAction = newController(RxWriteScriptController.class, mockSignatureStampService);
         assertThat(retryAction.updateDrug()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         var retryJson = new ObjectMapper().readTree(response.getContentAsString());
@@ -1460,7 +1462,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "1");
         request.setParameter("customName", name);
         request.setParameter("calculationAck", Integer.toString(card.getCalculationSequence()));
-        new RxWriteScriptController(mockSignatureStampService).saveCustomName();
+        newController(RxWriteScriptController.class, mockSignatureStampService).saveCustomName();
         assertThat(response.getStatus()).isEqualTo(200);
         return new ObjectMapper().readTree(response.getContentAsString());
     }
@@ -1512,7 +1514,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(card.getTakeMax()).isEqualTo(1f);
         assertThat(card.getFrequencyCode()).isEqualTo("BID");
         assertThat(card.getDispenseQuantityText()).isEqualTo("21");
-        action = new RxWriteScriptController(mockSignatureStampService);
+        action = newController(RxWriteScriptController.class, mockSignatureStampService);
         request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
         saveStagedQuantity("21");
         assertThat(card.getSpecial()).containsOnlyOnce(MASS_DIRECTIONS).contains("Qty:21").doesNotContain("Qty:28");
@@ -1559,7 +1561,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("calculationAck_1", "1");
-        action = new RxWriteScriptController(mockSignatureStampService);
+        action = newController(RxWriteScriptController.class, mockSignatureStampService);
         action.setAction("update");
         action.setGCN_SEQNO("0");
         action.setCustomName("Metformin 1000 mg");
@@ -1630,7 +1632,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("elementId", field + "_1");
         request.setParameter("propertyValue", typed);
         request.setParameter("calculationAck", "1");
-        new RxWriteScriptController(mockSignatureStampService).updateProperty();
+        newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty();
         assertThat(response.getStatus()).isEqualTo(200);
 
         var renamed = renameCustom("Metformin 1000 mg");
@@ -1714,7 +1716,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("instructions_1", directions);
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
-        action = spy(new RxWriteScriptController(mockSignatureStampService));
+        action = spy(newController(RxWriteScriptController.class, mockSignatureStampService));
 
         assertThat(action.updateSaveAllDrugs()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -1737,7 +1739,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("customName", "Stale name");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).saveCustomName()).isEqualTo("none");
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).saveCustomName()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getCustomName()).isEqualTo("New name");
         assertThat(card.getCalculationSequence()).isEqualTo(1);
@@ -1844,7 +1846,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", card.getDraftRevision());
         request.setParameter("quantity", "60");
         request.setParameter("calculationSequence", "1");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         assertThat(card.getQuantity()).isEqualTo("60");
         assertThat(card.getCalculationSequence()).isEqualTo(1);
 
@@ -1854,7 +1856,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("quantity", "30");
         request.setParameter("calculationAck", "1");
         request.setParameter("calculationSequence", "1");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         var conflictJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(conflictJson.path("error").asText()).isEqualTo("STALE_RX_STASH");
@@ -1871,7 +1873,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("quantity", "9");
         request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
         request.setParameter("calculationSequence", "2");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         var boundaryJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(boundaryJson.path("duration").asText()).isEqualTo("90");
     }
@@ -1896,7 +1898,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("quantity", "5");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
         assertThat(card.getQuantity()).isEqualTo("20");
@@ -1917,7 +1919,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("quantity", "90");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
         assertThat(card.getQuantity()).isEqualTo("60");
@@ -1940,14 +1942,14 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationWindow", secondWindow);
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getQuantity()).isEqualTo("60");
 
         request.setParameter("calculationWindow", firstWindow);
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         assertThat(card.getQuantity()).isEqualTo("90");
         assertThat(card.getCalculationSequence()).isEqualTo(2);
 
@@ -1956,14 +1958,14 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck", "2");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
         assertThat(card.getCalculationSequence()).isEqualTo(3);
 
         request.setParameter("calculationSequence", "4");
         request.setParameter("quantity", "120");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
         assertThat(card.getQuantity()).isEqualTo("90");
@@ -1972,7 +1974,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck", "3");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         assertThat(card.getQuantity()).isEqualTo("120");
         assertThat(card.getRepeat()).isZero();
 
@@ -1980,7 +1982,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationSequence", "5");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getCalculationSequence()).isEqualTo(4);
 
@@ -1988,7 +1990,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationSequence", "6");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getCalculationSequence()).isEqualTo(4);
     }
@@ -2024,7 +2026,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         if (acknowledged != null) request.setParameter("calculationAck_1", acknowledged.split(","));
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        action = spy(new RxWriteScriptController(mockSignatureStampService));
+        action = spy(newController(RxWriteScriptController.class, mockSignatureStampService));
         action.setAction("updateAndPrint");
         action.setRepeat(2);
 
@@ -2578,7 +2580,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("quantity_1", "21");
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            action = spy(new RxWriteScriptController(mockSignatureStampService));
+            action = spy(newController(RxWriteScriptController.class, mockSignatureStampService));
 
             assertThat(action.updateSaveAllDrugs()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -2589,7 +2591,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
 
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            action = new RxWriteScriptController(mockSignatureStampService);
+            action = newController(RxWriteScriptController.class, mockSignatureStampService);
             request.setParameter("instructions_1", "Take 1 tablet daily for 7 days");
             saveStagedQuantity("21");
             assertThat(card.getSpecial()).contains("Take 1 tablet daily for 7 days");
@@ -2761,7 +2763,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("propertyValue", "2");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
         assertThat(card.getTakeMax()).isEqualTo(2);
         assertThat(card.getCalculationSequence()).isEqualTo(1);
     }
@@ -2814,7 +2816,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         var failingResponse = spy(response);
         doThrow(new java.io.IOException("Synthetic response failure")).when(failingResponse).getOutputStream();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
-        var failingAction = new RxWriteScriptController(mockSignatureStampService);
+        var failingAction = newController(RxWriteScriptController.class, mockSignatureStampService);
         assertThatThrownBy(failingAction::updateProperty).isInstanceOf(java.io.IOException.class);
         assertThat(card.getTakeMax()).isEqualTo(1f);
         assertThat(card.getCalculationSequence()).isZero();
@@ -2838,7 +2840,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("quantity", "30");
         request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
         request.setParameter("calculationSequence", "2");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("duration").asText()).isEqualTo(days);
         assertThat(card.getDuration()).isEqualTo(days);
 
@@ -2871,7 +2873,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
         assertThat(card.getTakeMaxNumerator()).isNotNull();
 
         request = new MockHttpServletRequest();
@@ -2887,7 +2889,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         assertThat(card.getDuration()).isEqualTo("90");
 
         // Changing maximum_ to 0.5 replaces the stored fraction and updates duration to 60 days.
@@ -2902,7 +2904,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
         assertThat(card.getTakeMaxNumerator()).isNull();
 
         request = new MockHttpServletRequest();
@@ -2918,7 +2920,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         assertThat(card.getDuration()).isEqualTo("60");
     }
 
@@ -2988,7 +2990,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("drugName_1", card.getBrandName());
         request.setParameter("instructions_1", "1 tab PO OD");
 
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateSaveAllDrugs()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateSaveAllDrugs()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("STALE_RX_STASH");
 
@@ -2996,7 +2998,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("calculationAck_1", "2");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).validateRenderedStash(bean)).isTrue();
+        assertThat(newController(RxStashSaveService.class).validateRenderedStash(request, response, bean, false)).isTrue();
     }
 
     @Test
@@ -3039,7 +3041,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         card.setUnitName("mL");
         request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
         request.setParameter("calculationSequence", "2");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         var unitJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(unitJson.path("duration").isNull()).isTrue();
         assertThat(card.getDuration()).isNull();
@@ -3050,7 +3052,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         card.setUnitName("weeks");
         request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
         request.setParameter("calculationSequence", "3");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         var mitteJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(mitteJson.path("duration").asText()).isEqualTo("2");
         assertThat(mitteJson.path("durationUnit").asText()).isEqualTo("W");
@@ -3102,7 +3104,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             for (String value : List.of("one", "1 tab", "-1", "1e3", "NaN", "Infinity", "1/2")) {
                 response = new MockHttpServletResponse();
                 servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-                action = new RxWriteScriptController(mockSignatureStampService);
+                action = newController(RxWriteScriptController.class, mockSignatureStampService);
                 request.setParameter("elementId", field);
                 request.setParameter("propertyValue", value);
 
@@ -3141,7 +3143,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             }) {
                 response = new MockHttpServletResponse();
                 servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-                action = new RxWriteScriptController(mockSignatureStampService);
+                action = newController(RxWriteScriptController.class, mockSignatureStampService);
                 request.setParameter("elementId", edit[0]);
                 request.setParameter("propertyValue", edit[1]);
                 request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
@@ -3166,7 +3168,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             // Refill changes advance calculationSequence and return the new sequence JSON to the editing window.
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            action = new RxWriteScriptController(mockSignatureStampService);
+            action = newController(RxWriteScriptController.class, mockSignatureStampService);
             request.setParameter("elementId", "repeats_1");
             request.setParameter("propertyValue", "3");
             request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
@@ -3180,7 +3182,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             // Unchanged repeats_ blur preserves calculationSequence without an extra sequence bump.
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            action = new RxWriteScriptController(mockSignatureStampService);
+            action = newController(RxWriteScriptController.class, mockSignatureStampService);
             request.setParameter("elementId", "repeats_1");
             request.setParameter("propertyValue", "3");
             request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
@@ -3220,7 +3222,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(staleSaveRequest);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(staleSaveResponse);
 
-            assertThat(new RxWriteScriptController(mockSignatureStampService).updateSaveAllDrugs())
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateSaveAllDrugs())
                     .isEqualTo(RxWriteScriptController.NONE);
             assertThat(staleSaveResponse.getStatus()).isEqualTo(409);
             assertThat(staleSaveResponse.getContentAsString()).contains("STALE_RX_STASH");
@@ -3292,7 +3294,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
             assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("restoredValue").asText())
                     .isEmpty();
 
@@ -3309,7 +3311,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
             assertThat(card.getRecordedRepeat()).isEqualTo(3);
             assertThat(card.getDraftRevision()).isEqualTo(revisionBeforeBlankRepeat);
             int sequenceAfterBlankRepeat = card.getCalculationSequence();
@@ -3330,7 +3332,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
             assertThat(card.isDurationSpecifiedByUser()).isFalse();
             assertThat(card.getCalculationSequence()).isEqualTo(sequenceAfterBlankRepeat);
 
@@ -3344,7 +3346,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty())
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty())
                     .isEqualTo(RxWriteScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).contains("INVALID_RX_DURATION");
@@ -3365,7 +3367,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
             assertThat(card.getTakeMin()).isEqualTo(2f);
             assertThat(card.getTakeMax()).isEqualTo(2f);
             assertThat(card.getTakeMaxNumerator()).isNull();
@@ -3389,7 +3391,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
             assertThat(card.getTakeMin()).isEqualTo(2f);
             assertThat(card.getTakeMax()).isEqualTo(3f);
             var unclampedJson = new ObjectMapper().readTree(response.getContentAsString());
@@ -3950,7 +3952,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            action = new RxWriteScriptController(mockSignatureStampService);
+            action = newController(RxWriteScriptController.class, mockSignatureStampService);
             assertThat(action.updateDrug()).isNull();
             assertThat(card.getDuration()).isEqualTo("7");
             assertThat(card.isDurationSpecifiedByUser()).isTrue();
@@ -4252,7 +4254,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
                 request.setParameter("instructions_1", "Take 1 tab QD x 7 days");
                 request.setParameter("quantity_1", "7");
                 request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
-                action = spy(new RxWriteScriptController(mockSignatureStampService));
+                action = spy(newController(RxWriteScriptController.class, mockSignatureStampService));
 
                 assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScriptController.NONE);
                 assertThat(response.getStatus()).isEqualTo(400);
@@ -4330,7 +4332,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            action = new RxWriteScriptController(mockSignatureStampService);
+            action = newController(RxWriteScriptController.class, mockSignatureStampService);
             request.setParameter("drugName_1", product);
             if (directions != null) request.setParameter("instructions_1", directions);
             request.setParameter("quantity_1", quantity);
@@ -4386,7 +4388,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
 
             try (var _ = mockConstruction(io.github.carlos_emr.carlos.managers.CodingSystemManager.class,
                     (mock, context) -> when(mock.isCodeAvailable(anyString(), anyString())).thenReturn(true))) {
-                assertThatThrownBy(this::save).isInstanceOf(RxWriteScriptController.PrescriptionSaveException.class);
+                assertThatThrownBy(this::save).isInstanceOf(RxStashSaveService.PrescriptionSaveException.class);
             }
 
             assertThat(card.getDrugId()).isZero();
@@ -4526,7 +4528,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
                 }
             });
 
-            assertThatThrownBy(this::save).isInstanceOf(RxWriteScriptController.PrescriptionSaveException.class);
+            assertThatThrownBy(this::save).isInstanceOf(RxStashSaveService.PrescriptionSaveException.class);
 
             assertThat(card.getDrugId()).isEqualTo(501);
             assertThat(card.getDraftRevision()).isNotEqualTo(revision);
@@ -4597,7 +4599,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             card.setDrugReasonCode("401");
             try (var _ = mockConstruction(io.github.carlos_emr.carlos.managers.CodingSystemManager.class,
                     (mock, context) -> when(mock.isCodeAvailable(anyString(), anyString())).thenReturn(true))) {
-                assertThatThrownBy(this::save).isInstanceOf(RxWriteScriptController.PrescriptionSaveException.class);
+                assertThatThrownBy(this::save).isInstanceOf(RxStashSaveService.PrescriptionSaveException.class);
             }
             assertThat(card.getDrugId()).isEqualTo(501);
             assertThat(card.getScript_no()).isEqualTo("77");
@@ -4618,7 +4620,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
                 }
             });
 
-            assertThatThrownBy(this::save).isInstanceOf(RxWriteScriptController.PrescriptionSaveException.class);
+            assertThatThrownBy(this::save).isInstanceOf(RxStashSaveService.PrescriptionSaveException.class);
 
             assertThat(card.getDrugId()).isEqualTo(502);
             assertThat(card.getDraftRevision()).isNotEqualTo(revision);
@@ -4635,7 +4637,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             when(mockDrugDao.find(501)).thenReturn(row(501, false));
             when(mockRxManager.archiveDrug(any(), eq(501), anyInt(), anyString(), any())).thenReturn(false);
 
-            assertThatThrownBy(this::save).isInstanceOf(RxWriteScriptController.PrescriptionSaveException.class);
+            assertThatThrownBy(this::save).isInstanceOf(RxStashSaveService.PrescriptionSaveException.class);
             assertThat(card.getDrugId()).isEqualTo(501);
             assertThat(card.getScript_no()).isEqualTo("77");
             assertThat(card.getDraftRevision()).isEqualTo(revision);
@@ -4657,11 +4659,12 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             when(mockRxManager.archiveDrug(eq(mockLoggedInInfo), eq(701), eq(DEMOGRAPHIC_NO), eq(Drug.REPRESCRIBED), any())).thenReturn(false);
             when(mockDrugDao.find(701)).thenReturn(archivedOwn);
 
+            RxStashSaveService saves = newController(RxStashSaveService.class);
             RxSessionBean reRxBean = new RxSessionBean();
             reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
             reRxBean.addReRxDrugIdList("701");
             logActionMock.reset();
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(701), java.util.Map.of(), "127.0.0.1", "audit"))
+            assertThat(saves.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(701), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isTrue();
             logActionMock.verify(() -> LogAction.addLogStrict(eq("999998"), eq(LogConst.REPRESCRIBE),
                     eq(LogConst.CON_MEDICATION), eq("drugid=701"), eq("127.0.0.1"),
@@ -4677,7 +4680,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             reRxBean = new RxSessionBean();
             reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
             reRxBean.addReRxDrugIdList("702");
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(702), java.util.Map.of(), "127.0.0.1", "audit"))
+            assertThat(saves.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(702), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isFalse();
 
             // Active source whose archival returned false must still be refused.
@@ -4688,7 +4691,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             reRxBean = new RxSessionBean();
             reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
             reRxBean.addReRxDrugIdList("703");
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(703), java.util.Map.of(), "127.0.0.1", "audit"))
+            assertThat(saves.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(703), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isFalse();
 
             // Missing source must still be refused.
@@ -4697,7 +4700,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             reRxBean = new RxSessionBean();
             reRxBean.setDemographicNo(DEMOGRAPHIC_NO);
             reRxBean.addReRxDrugIdList("704");
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(704), java.util.Map.of(), "127.0.0.1", "audit"))
+            assertThat(saves.archiveReRxDrugs(mockLoggedInInfo, reRxBean, java.util.Set.of(704), java.util.Map.of(), "127.0.0.1", "audit"))
                     .isFalse();
         }
     }
@@ -4759,7 +4762,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("durationUnit", "W");
         request.setParameter("doseUnit", "Drops");
         request.setParameter("sites", "2");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
         var dropsJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(dropsJson.path("available").asBoolean()).isTrue();
         assertThat(dropsJson.path("suggestedMin").asLong()).isEqualTo(16L);
@@ -4772,7 +4775,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("sites", "2");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
         var taperJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(taperJson.path("available").asBoolean()).isFalse();
         assertThat(taperJson.path("canRedrawFromFields").asBoolean()).isFalse();
@@ -4801,7 +4804,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("doseUnit", "Tabs");
             request.setParameter("sites", siteValue);
             request.setParameter("calendarDependent", siteValue.isEmpty() ? "" : "false");
-            assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
             var siteJson = new ObjectMapper().readTree(response.getContentAsString());
             assertThat(siteJson.path("available").asBoolean()).isEqualTo(siteValue.isEmpty());
         }
@@ -4823,7 +4826,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("autoQty", "false");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
         var mismatchJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(mismatchJson.path("suggestedMax").asLong()).isEqualTo(20L);
         assertThat(mismatchJson.path("quantityNotice").asText()).contains("20");
@@ -4831,7 +4834,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("autoQty", "true");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
         var autoJson = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(autoJson.path("suggestedMax").asLong()).isEqualTo(20L);
         assertThat(autoJson.path("quantityNotice").asText()).isEmpty();
@@ -4840,13 +4843,13 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("draftRevision", "stale-revision");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
 
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("randomId", "999999");
-        assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
     }
 
@@ -4870,14 +4873,14 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.removeParameter("draftRevision");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
 
         // Whitespace-only draftRevision must likewise fail closed with HTTP 409.
         request.setParameter("draftRevision", "   ");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
     }
 
@@ -4893,7 +4896,8 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("calculationAck_1", "0");
 
-        assertThat(action.validateStashForDirectPersist(bean)).isFalse();
+        assertThat(
+                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean, false, false)).isFalse();
         assertThat(response.getStatus()).isEqualTo(409);
 
         // Structured reversed dose range must return 400 InvalidDoseRange before saveBlockerMessage.
@@ -4905,7 +4909,8 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new RxWriteScriptController(mockSignatureStampService).validateStashForDirectPersist(bean)).isFalse();
+        assertThat(
+                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean, false, false)).isFalse();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).doesNotContain("AMBIGUOUS_RX_DIRECTIONS");
 
@@ -4918,7 +4923,8 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new RxWriteScriptController(mockSignatureStampService).validateStashForDirectPersist(bean)).isFalse();
+        assertThat(
+                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean, false, false)).isFalse();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
 
@@ -4931,7 +4937,8 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new RxWriteScriptController(mockSignatureStampService).validateStashForDirectPersist(bean)).isFalse();
+        assertThat(
+                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean, false, false)).isFalse();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS");
     }
@@ -4961,7 +4968,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(card.getDispenseQuantityText()).isEmpty();
         assertThat(card.isQuantityBlank()).isTrue();
@@ -4995,7 +5002,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         var editedBody = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
         assertThat(editedBody.path("policyViolations")).isNotEmpty();
@@ -5067,7 +5074,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
             request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
             response = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            RxWriteScriptController badAction = new RxWriteScriptController(mockSignatureStampService);
+            RxWriteScriptController badAction = newController(RxWriteScriptController.class, mockSignatureStampService);
             badAction.setAction("update");
             badAction.setGCN_SEQNO("123");
             badAction.setBrandName("TIMOLOL");
@@ -5091,7 +5098,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        RxWriteScriptController renameAction = new RxWriteScriptController(mockSignatureStampService);
+        RxWriteScriptController renameAction = newController(RxWriteScriptController.class, mockSignatureStampService);
         renameAction.setAction("update");
         renameAction.setGCN_SEQNO("0");
         renameAction.setBrandName("");
@@ -5150,7 +5157,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("propertyValue", "YEARS");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Valid lowercase durationUnit normalizes to uppercase ("w" -> "W") on both duration_ and durationUnit_.
@@ -5159,7 +5166,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("durationUnit", "w");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(card.getDuration()).isEqualTo("2");
         assertThat(card.getDurationUnit()).isEqualTo("W");
@@ -5169,7 +5176,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(card.getDurationUnit()).isEqualTo("M");
         var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
@@ -5182,7 +5189,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck", String.valueOf(card.getCalculationSequence()));
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateProperty()).isNull();
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateProperty()).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(card.isDurationSpecifiedByUser()).isFalse();
     }
@@ -5202,7 +5209,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision", "wrong-revision");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
 
         // Missing card returns 409 even when draftRevision is omitted.
@@ -5210,7 +5217,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.removeParameter("draftRevision");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateDrug()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
 
         // Tier B #10: saveCustomNameLocked refuses duplicate custom name already in stash with 409.
@@ -5229,7 +5236,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("customName", "Duplicate Compound");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).saveCustomName()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).saveCustomName()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getCustomName()).isEqualTo("Initial Compound");
 
@@ -5245,14 +5252,13 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("customDrugName", "Unique Custom Name");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).normalDrugSetCustom()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).normalDrugSetCustom()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getBrandName()).isEqualTo("SYNTHETIC DRUG");
 
-        // Tier B #9: no mutable static userPropertyDAO field remains on RxWriteScriptController.
-        assertThat(java.util.Arrays.stream(RxWriteScriptController.class.getDeclaredFields())
-                .map(java.lang.reflect.Field::getName))
-                .doesNotContain("userPropertyDAO");
+        // Tier B #9: the userPropertyDAO field of RxWriteScriptController is neither static nor mutable.
+        assertThat(RxWriteScriptController.class.getDeclaredField("userPropertyDAO").getModifiers())
+                .isEqualTo(java.lang.reflect.Modifier.PRIVATE | java.lang.reflect.Modifier.FINAL);
     }
 
     @Test
@@ -5264,7 +5270,8 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.addPreferredLocale(java.util.Locale.FRENCH);
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("calculationAck_1", "0");
-        assertThat(action.validateStashForDirectPersist(bean)).isFalse();
+        assertThat(
+                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean, false, false)).isFalse();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
         var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
@@ -5279,7 +5286,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         try (var previewMock = org.mockito.Mockito.mockStatic(LegacySigPreviewService.class)) {
             previewMock.when(() -> LegacySigPreviewService.previewLegacyQuantity(any(), any(), any(jakarta.servlet.ServletRequest.class)))
                     .thenThrow(new IllegalStateException("simulated"));
-            assertThat(new RxWriteScriptController(mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString())
                     .path("available").asBoolean()).isFalse();
@@ -5295,7 +5302,7 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("calculationAck_1", String.valueOf(card.getCalculationSequence()));
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).updateSaveAllDrugs()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).updateSaveAllDrugs()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Shared OBJECT_MAPPER endpoints (getInstructionsAutocomplete & checkNoStashItem) emit valid JSON.
@@ -5304,19 +5311,19 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("query", "take");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).getInstructionsAutocomplete()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).getInstructionsAutocomplete()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getContentAsString()).contains("\"results\":");
 
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).checkNoStashItem()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).checkNoStashItem()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getContentAsString()).contains("\"NoStashItem\":1");
 
         // Tier C #14: createNewRx does not pre-set application/json content type.
         request.setParameter("demographicNo", "9999");
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new RxWriteScriptController(mockSignatureStampService).createNewRx()).isEqualTo(RxWriteScriptController.NONE);
+        assertThat(newController(RxWriteScriptController.class, mockSignatureStampService).createNewRx()).isEqualTo(RxWriteScriptController.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentType()).isNull();
     }
@@ -5333,7 +5340,8 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("calculationAck_1", "0");
 
-        assertThat(action.validateStashForDirectPersist(bean, true)).isFalse();
+        assertThat(
+                newController(RxStashSaveService.class).validateStashForDirectPersist(request, response, bean, false, true)).isFalse();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/html;charset=UTF-8");
         assertThat(response.getContentAsString())

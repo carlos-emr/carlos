@@ -34,6 +34,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Actual queue filing action, real database rollback and contention between independent sessions. */
 @Tag("integration") @Tag("document")
 @Isolated("Per-thread static HTTP/security bindings around real JPA transactions")
@@ -94,7 +96,7 @@ class DmsQueueFilingPersistenceIntegrationTest extends CarlosTestBase {
                 return applicationContext.getBean(type);
             });
             servlet.when(CurrentRequest::getRequest).thenReturn(request); servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            new DmsInboxManageController().updateDocStatusInQueue(); return response;
+            newController(DmsInboxManageController.class).updateDocStatusInQueue(); return response;
         }
     }
 

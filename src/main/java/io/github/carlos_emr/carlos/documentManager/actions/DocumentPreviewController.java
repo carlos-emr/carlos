@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.EformContentUnavailableException;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.StringUtils;
 
@@ -155,20 +154,6 @@ public class DocumentPreviewController extends PageSupport {
     private final transient PatientLabRoutingDao patientLabRoutingDao;
     private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
     private final ObjectMapper objectMapper = new ObjectMapper();
-
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public DocumentPreviewController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(DocumentAttachmentManager.class),
-                SpringUtils.getBean(EFormRenderApprovalService.class),
-                SpringUtils.getBean(PdfPreviewCapabilityService.class),
-                SpringUtils.getBean(FormsManager.class),
-                SpringUtils.getBean(EFormDataDao.class),
-                SpringUtils.getBean(PatientLabRoutingDao.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class));
-    }
 
     /**
      * Creates the action with explicit collaborators for dependency injection and testing.

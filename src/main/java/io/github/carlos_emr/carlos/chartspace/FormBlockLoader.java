@@ -31,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayFormController;
+import io.github.carlos_emr.carlos.encounter.pageUtil.StartedFormMarkResolver;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
@@ -63,8 +64,8 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
     private final Marks marks;
 
     @Autowired
-    public FormBlockLoader(SecurityInfoManager securityInfoManager, FormHistory history) {
-        this(securityInfoManager, history, EctDisplayFormController::mark);
+    public FormBlockLoader(SecurityInfoManager securityInfoManager, FormHistory history, StartedFormMarkResolver marks) {
+        this(securityInfoManager, history, marks::mark);
     }
 
     /** Test seam: {@code marks} replaces the lookup of linked reports. */

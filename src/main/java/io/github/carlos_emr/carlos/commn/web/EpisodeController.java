@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.commn.model.Episode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -67,8 +66,13 @@ public class EpisodeController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private EpisodeDao episodeDao = SpringUtils.getBean(EpisodeDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final EpisodeDao episodeDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EpisodeController(EpisodeDao episodeDao, SecurityInfoManager securityInfoManager) {
+        this.episodeDao = episodeDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /** Dispatches the requested episode operation, defaulting to the patient list. */
     @RequestMapping(path = "/Episode", method = {RequestMethod.GET, RequestMethod.POST})

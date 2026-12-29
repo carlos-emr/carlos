@@ -63,6 +63,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link DisplayImageController}.
  *
@@ -118,7 +120,7 @@ class DisplayImageControllerUnitTest extends CarlosUnitTestBase {
         tempDir = Files.createTempDirectory("display-image-test-");
         when(mockProperties.getEformImageDirectory()).thenReturn(tempDir.toString());
 
-        action = new DisplayImageController();
+        action = newController(DisplayImageController.class);
     }
 
     @AfterEach
@@ -282,7 +284,7 @@ class DisplayImageControllerUnitTest extends CarlosUnitTestBase {
             Files.writeString(tempDir.resolve("custom.html"), "<html><body>form</body></html>", StandardCharsets.UTF_8);
             MockHttpServletResponse trackingResponse = spy(new MockHttpServletResponse());
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(trackingResponse);
-            action = new DisplayImageController();
+            action = newController(DisplayImageController.class);
 
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                     .thenReturn(true);
@@ -304,7 +306,7 @@ class DisplayImageControllerUnitTest extends CarlosUnitTestBase {
             Files.writeString(tempDir.resolve("custom.json"), "{\"ok\":true}", StandardCharsets.UTF_8);
             MockHttpServletResponse trackingResponse = spy(new MockHttpServletResponse());
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(trackingResponse);
-            action = new DisplayImageController();
+            action = newController(DisplayImageController.class);
 
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                     .thenReturn(true);
@@ -323,7 +325,7 @@ class DisplayImageControllerUnitTest extends CarlosUnitTestBase {
             Files.writeString(tempDir.resolve("custom.html"), "<html><body>form</body></html>", StandardCharsets.UTF_8);
             MockHttpServletResponse trackingResponse = spy(new MockHttpServletResponse());
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(trackingResponse);
-            action = new DisplayImageController();
+            action = newController(DisplayImageController.class);
 
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_eform"), eq("r"), isNull()))
                     .thenReturn(true);
@@ -390,7 +392,7 @@ class DisplayImageControllerUnitTest extends CarlosUnitTestBase {
             mockRequest = new MockHttpServletRequest(new MockServletContext("file:" + warRoot));
             mockRequest.setParameter("imagefile", "vaccine-brands.json");
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-            action = new DisplayImageController();
+            action = newController(DisplayImageController.class);
             when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo), eq("_prevention"), eq("r"), isNull()))
                     .thenReturn(true);
         }
@@ -449,7 +451,7 @@ class DisplayImageControllerUnitTest extends CarlosUnitTestBase {
             requestWithWar.setParameter("imagefile", fileName);
             mockRequest = requestWithWar;
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-            action = new DisplayImageController();
+            action = newController(DisplayImageController.class);
         }
 
         @Test

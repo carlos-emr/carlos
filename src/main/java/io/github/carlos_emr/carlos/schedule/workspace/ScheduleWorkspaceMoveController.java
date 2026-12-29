@@ -7,7 +7,6 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 import java.io.IOException;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -57,7 +56,6 @@ public class ScheduleWorkspaceMoveController extends PageSupport {
      * @param movePersister       the locked overlap check and versioned edit
      * @param viewContextLoader   the session's site and schedule view, read as one snapshot
      */
-    @Autowired
     public ScheduleWorkspaceMoveController(SecurityInfoManager securityInfoManager, ScheduleMoveValidator moveValidator,
                                        ScheduleMovePersister movePersister, ScheduleViewContextLoader viewContextLoader) {
         this.securityInfoManager = securityInfoManager;

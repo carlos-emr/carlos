@@ -30,6 +30,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Administration, Select Forms. A script loads the panel into {@code #dynamic-content}, so the answer to one of its
  * buttons (a POST to {@code /form/select}) must itself carry the panel as it looks after the change: that page hands
@@ -58,8 +60,8 @@ class SelectFormsPanelIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .bean(EncounterFormDao.class, dao)
                 .bean(SecurityInfoManager.class, security)
-                .controller(FrmSelectController.class, FrmSelectController::new)
-                .controller(FrmSetupSelectController.class, FrmSetupSelectController::new)
+                .controller(FrmSelectController.class, () -> newController(FrmSelectController.class))
+                .controller(FrmSetupSelectController.class, () -> newController(FrmSetupSelectController.class))
                 .start();
     }
 

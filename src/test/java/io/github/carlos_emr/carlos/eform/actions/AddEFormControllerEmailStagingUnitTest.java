@@ -45,6 +45,8 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("security")
 class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
@@ -60,7 +62,7 @@ class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, mock(DocumentAttachmentManager.class));
         registerMock(EmailManager.class, mock(EmailManager.class));
         try (var servlet = org.mockito.Mockito.mockStatic(CurrentRequest.class)) {
-            return new AddEFormController();
+            return newController(AddEFormController.class);
         }
     }
 

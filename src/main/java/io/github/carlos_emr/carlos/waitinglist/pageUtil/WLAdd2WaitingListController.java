@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -58,8 +57,14 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public final class WLAdd2WaitingListController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final WaitingListAvailabilityService waitingListAvailabilityService;
+
+    public WLAdd2WaitingListController(SecurityInfoManager securityInfoManager,
+            WaitingListAvailabilityService waitingListAvailabilityService) {
+        this.securityInfoManager = securityInfoManager;
+        this.waitingListAvailabilityService = waitingListAvailabilityService;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
@@ -110,7 +115,7 @@ public final class WLAdd2WaitingListController extends PageSupport {
             return NONE;
         }
 
-        if (!SpringUtils.getBean(WaitingListAvailabilityService.class).mutateIfSelectable(
+        if (!waitingListAvailabilityService.mutateIfSelectable(
                 providerPreference, Integer.parseInt(listId),
                 () -> WLWaitingListUtil.add2WaitingList(listId, waitingListNote, demographicNo, onListSince))) {
             response.sendError(HttpServletResponse.SC_CONFLICT,

@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests for {@link DocumentDeleteController}.
  *
@@ -46,6 +48,10 @@ class DocumentDeleteControllerTest extends CarlosUnitTestBase {
     private TestDocumentDeleteController action;
 
     static class TestDocumentDeleteController extends DocumentDeleteController {
+        TestDocumentDeleteController() {
+            super(registered(SecurityInfoManager.class));
+        }
+
         final List<String> deleted = new ArrayList<>();
         final List<String> operations = new ArrayList<>();
         boolean denyDocumentAccess;

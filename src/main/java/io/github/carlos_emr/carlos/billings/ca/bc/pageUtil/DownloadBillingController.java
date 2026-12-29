@@ -49,7 +49,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -88,7 +87,6 @@ public final class DownloadBillingController extends PageSupport {
      * @param siteDao SiteDao enforces active-site filtering when site privacy is active
      * @param providerDao ProviderDao checks whether a practitioner number is shared outside scope
      */
-    @Autowired
     public DownloadBillingController(SecurityInfoManager securityInfoManager, BillActivityDao billActivityDao,
                                   ProviderDataDao providerDataDao, SiteDao siteDao, ProviderDao providerDao) {
         this.securityInfoManager = securityInfoManager;
@@ -96,18 +94,6 @@ public final class DownloadBillingController extends PageSupport {
         this.providerDataDao = providerDataDao;
         this.siteDao = siteDao;
         this.providerDao = providerDao;
-    }
-
-    /**
-     * Compatibility constructor for tests providing only core collaborators.
-     *
-     * @param securityInfoManager SecurityInfoManager checks billing read and site/team scope privileges
-     * @param billActivityDao BillActivityDao names the Teleplan batch files the route may serve
-     * @param providerDataDao ProviderDataDao resolves provider/site membership for scoped callers
-     */
-    public DownloadBillingController(SecurityInfoManager securityInfoManager, BillActivityDao billActivityDao,
-                                  ProviderDataDao providerDataDao) {
-        this(securityInfoManager, billActivityDao, providerDataDao, null, null);
     }
 
     /**

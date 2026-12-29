@@ -28,6 +28,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Verifies that {@link FrmController} blocks conflicting LabReq07/10 payment choices outright with
  * HTTP 422 on every submission path—including unrelated edits—until resolved to at most one option.
@@ -66,7 +68,7 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new FrmController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         verifyNoInteractions(formRecord);
@@ -103,7 +105,7 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new FrmController().execute()).isEqualTo("exit");
+            assertThat(newController(FrmController.class).execute()).isEqualTo("exit");
             assertThat(factory.constructed()).hasSize(1);
         }
         verify(formRecord).saveFormRecord(eq(actor), any(Properties.class));
@@ -135,7 +137,7 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new FrmController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         assertThat(response.getStatus()).isEqualTo(422);
@@ -172,13 +174,13 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(zeroSaveReq);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(zeroSaveReq)).thenReturn(actor);
-            assertThat(new FrmController().execute()).isEqualTo("failure");
+            assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
             assertThat(zeroSaveReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
 
             servlet.when(CurrentRequest::getRequest).thenReturn(letterReq);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(letterReq)).thenReturn(actor);
-            assertThat(new FrmController().execute()).isEqualTo("failure");
+            assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
             assertThat(letterReq.getAttribute("saveSuccess")).isEqualTo(Boolean.FALSE);
             assertThat(factory.constructed()).hasSize(2);
         }
@@ -210,7 +212,7 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new FrmController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         verify(formRecord, org.mockito.Mockito.never()).saveFormRecord(any(), any(Properties.class));
@@ -241,7 +243,7 @@ class FrmControllerLabCoverageUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            assertThat(new FrmController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(factory.constructed()).hasSize(1);
         }
         verifyNoInteractions(formRecord);

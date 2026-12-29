@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -55,30 +56,16 @@ public final class OneIdJwksController extends OneIdControllerSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdProfileRuntimeLoader profileLoader;
-    private final transient OneIdKeystoreAccess keystoreAccess;
-    private final transient OneIdRateLimiter rateLimiter;
-
-    /**
-     * Default Struts constructor using lazy Spring resolution.
-     */
-    public OneIdJwksController() {
-        this(null, null, null, null);
-    }
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
+    private final ObjectProvider<OneIdKeystoreAccess> keystoreAccess;
+    private final ObjectProvider<OneIdRateLimiter> rateLimiter;
 
     OneIdJwksController(
             OneIdFeatureAvailability availability,
-            OneIdProfileRuntimeLoader profileLoader,
-            OneIdKeystoreAccess keystoreAccess) {
-        this(availability, profileLoader, keystoreAccess, new OneIdRateLimiter());
-    }
-
-    OneIdJwksController(
-            OneIdFeatureAvailability availability,
-            OneIdProfileRuntimeLoader profileLoader,
-            OneIdKeystoreAccess keystoreAccess,
-            OneIdRateLimiter rateLimiter) {
+            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
+            ObjectProvider<OneIdKeystoreAccess> keystoreAccess,
+            ObjectProvider<OneIdRateLimiter> rateLimiter) {
         this.availability = availability;
         this.profileLoader = profileLoader;
         this.keystoreAccess = keystoreAccess;
@@ -98,26 +85,25 @@ public final class OneIdJwksController extends OneIdControllerSupport {
             return rejectMethod(resp, "GET, HEAD");
         }
 
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
 
-        OneIdRateLimiter limiter = resolveBean(rateLimiter, OneIdRateLimiter.class);
+        OneIdRateLimiter limiter = rateLimiter.getIfAvailable();
         if (limiter != null && !limiter.tryAcquirePerMinute(
                 "jwks", OneIdRateLimiter.hashRateLimitIp(resolveClientIp(req)), OneIdRateLimiter.JWKS_PER_IP_PER_MINUTE)) {
             return sendTooManyRequests(resp);
         }
 
-        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
-        OneIdKeystoreAccess ksAccess = resolveBean(keystoreAccess, OneIdKeystoreAccess.class);
+        OneIdProfileRuntimeLoader loader = profileLoader.getIfAvailable();
+        OneIdKeystoreAccess ksAccess = keystoreAccess.getIfAvailable();
         if (loader == null || ksAccess == null) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
         Optional<String> bodyOpt = ksAccess.getOrLoadPublishedJwksJson(loader);
         if (bodyOpt.isEmpty()) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
         String body = bodyOpt.get();

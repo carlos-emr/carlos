@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -73,7 +72,38 @@ public class DemographicAddController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final MasterRecordCountries masterRecordCountries;
+    private final UserPropertyDAO userPropertyDAO;
+    private final ProviderDao providerDao;
+    private final PatientConsentManager patientConsentManager;
+    private final DemographicDao demographicDao;
+    private final WaitingListNameDao waitingListNameDao;
+    private final EFormDao eFormDao;
+    private final ProgramDao programDao;
+    private final ProgramManager programManager;
+    private final ProgramManager2 programManager2;
+    private final ProfessionalSpecialistDao professionalSpecialistDao;
+
+    public DemographicAddController(SecurityInfoManager securityInfoManager,
+            MasterRecordCountries masterRecordCountries, UserPropertyDAO userPropertyDAO, ProviderDao providerDao,
+            PatientConsentManager patientConsentManager, DemographicDao demographicDao,
+            WaitingListNameDao waitingListNameDao, EFormDao eFormDao, ProgramDao programDao,
+            ProgramManager programManager, ProgramManager2 programManager2,
+            ProfessionalSpecialistDao professionalSpecialistDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.masterRecordCountries = masterRecordCountries;
+        this.userPropertyDAO = userPropertyDAO;
+        this.providerDao = providerDao;
+        this.patientConsentManager = patientConsentManager;
+        this.demographicDao = demographicDao;
+        this.waitingListNameDao = waitingListNameDao;
+        this.eFormDao = eFormDao;
+        this.programDao = programDao;
+        this.programManager = programManager;
+        this.programManager2 = programManager2;
+        this.professionalSpecialistDao = professionalSpecialistDao;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/demographic/DemographicAdd", method = {RequestMethod.GET, RequestMethod.POST})
@@ -115,10 +145,9 @@ public class DemographicAddController extends PageSupport {
         String defaultCity = "ON".equals(prov) && "N".equals(billingCentre) ? "Toronto" : "";
 
         // --- Country codes ---
-        List<MasterRecordCountries.Option> countryList = SpringUtils.getBean(MasterRecordCountries.class).options();
+        List<MasterRecordCountries.Option> countryList = masterRecordCountries.options();
 
         // --- HC Type ---
-        UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
         String clinicHcType = StringUtils.defaultIfEmpty(oscarProps.getProperty("hctype", ""),
                 oscarProps.getProperty("billregion", ""));
         String HCType = chosenPreference(userPropertyDAO, curUser_no, UserProperty.HC_TYPE, clinicHcType);
@@ -130,7 +159,6 @@ public class DemographicAddController extends PageSupport {
         ProvinceNames pNames = ProvinceNames.getInstance();
 
         // --- Provider lists ---
-        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
         List<Provider> doctors = providerDao.getActiveProvidersByRole("doctor");
         List<Provider> nurses = providerDao.getActiveProvidersByRole("nurse");
         List<Provider> midwifes = providerDao.getActiveProvidersByRole("midwife");
@@ -141,7 +169,6 @@ public class DemographicAddController extends PageSupport {
 
         // --- Patient consent module ---
         if (oscarProps.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
-            PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
             var consentTypes = patientConsentManager.getActiveConsentTypes();
             request.setAttribute("consentTypes", consentTypes == null ? java.util.List.of()
                     : consentTypes.stream().filter(type -> !type.isRetiredProviderFilter()).toList());
@@ -174,13 +201,13 @@ public class DemographicAddController extends PageSupport {
 
         // DAOs/managers needed by JSP fragments
         request.setAttribute("providerDao", providerDao);
-        request.setAttribute("demographicDao", SpringUtils.getBean(DemographicDao.class));
-        request.setAttribute("waitingListNameDao", SpringUtils.getBean(WaitingListNameDao.class));
-        request.setAttribute("eformDao", SpringUtils.getBean(EFormDao.class));
-        request.setAttribute("programDao", SpringUtils.getBean(ProgramDao.class));
-        request.setAttribute("programManager", SpringUtils.getBean(ProgramManager.class));
-        request.setAttribute("programManager2", SpringUtils.getBean(ProgramManager2.class));
-        request.setAttribute("professionalSpecialistDao", SpringUtils.getBean(ProfessionalSpecialistDao.class));
+        request.setAttribute("demographicDao", demographicDao);
+        request.setAttribute("waitingListNameDao", waitingListNameDao);
+        request.setAttribute("eformDao", eFormDao);
+        request.setAttribute("programDao", programDao);
+        request.setAttribute("programManager", programManager);
+        request.setAttribute("programManager2", programManager2);
+        request.setAttribute("professionalSpecialistDao", professionalSpecialistDao);
 
         // Pass through appointment context parameters
         request.setAttribute("fromAppt", request.getParameter("fromAppt"));

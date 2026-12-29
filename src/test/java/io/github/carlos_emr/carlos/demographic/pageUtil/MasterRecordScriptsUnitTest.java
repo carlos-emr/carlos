@@ -34,6 +34,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
     private final CarlosProperties settings = mock(CarlosProperties.class);
@@ -70,7 +72,7 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
         allowPrivilege("_demographic", "w");
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            assertThat(new ViewDemographicEditDemographicJsController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ViewDemographicEditDemographicJsController.class).execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(bytes);
         assertThat(mockResponse.getContentType()).startsWith("application/javascript");
@@ -79,7 +81,7 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
 
     @Test
     void legacyRouteRetainsItsReadCheckAndResult() throws Exception {
-        var action = new ViewDemographicEditDemographicJsController();
+        var action = newController(ViewDemographicEditDemographicJsController.class);
         allowPrivilege("_demographic", "r");
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         denyPrivilege("_demographic", "r");

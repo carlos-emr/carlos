@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.commn.model.Drug;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -39,21 +38,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class ViewDisplayRxRecordController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final DrugDao drugDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ViewDisplayRxRecordController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public ViewDisplayRxRecordController(SecurityInfoManager securityInfoManager) {
+    public ViewDisplayRxRecordController(SecurityInfoManager securityInfoManager, DrugDao drugDao) {
         this.securityInfoManager = securityInfoManager;
+        this.drugDao = drugDao;
     }
 
     @RequestMapping(path = "/carlosrx/ViewDisplayRxRecord", method = {RequestMethod.GET, RequestMethod.POST})
@@ -84,7 +73,7 @@ public final class ViewDisplayRxRecordController extends PageSupport {
             CurrentRequest.getResponse().sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Drug drug = SpringUtils.getBean(DrugDao.class).find((int) id);
+        Drug drug = drugDao.find((int) id);
         if (drug == null || drug.getDemographicId() == null) {
             CurrentRequest.getResponse().sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

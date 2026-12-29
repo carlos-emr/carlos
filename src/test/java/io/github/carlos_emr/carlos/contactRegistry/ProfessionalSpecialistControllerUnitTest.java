@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** The specialist details behind the consultation request form. FAKE people only. */
 @DisplayName("Specialist details for the consultation form")
 @Tag("unit")
@@ -114,7 +116,7 @@ class ProfessionalSpecialistControllerUnitTest extends CarlosUnitTestBase {
         try (var context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            method.accept(new ProfessionalSpecialistController());
+            method.accept(newController(ProfessionalSpecialistController.class));
         }
     }
 }

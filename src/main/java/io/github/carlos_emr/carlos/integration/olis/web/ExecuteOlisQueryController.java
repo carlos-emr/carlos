@@ -88,6 +88,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.r4.model.Bundle;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -109,14 +110,14 @@ public class ExecuteOlisQueryController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
+    private final ObjectProvider<OlisConfigDao> configDao;
     private final transient DemographicDao demographicDao;
-    private final transient OlisQueryGateway queryGateway;
-    private final transient OlisFhirBundleParser fhirBundleParser;
-    private final transient OlisConsentOverrideCoordinator consentCoordinator;
-    private final transient OlisNomenclatureLoaderService nomenclatureService;
-    private final transient OlisInboxIngestionService ingestionService;
-    private final transient OlisPatientResolver patientResolver;
+    private final ObjectProvider<OlisQueryGateway> queryGateway;
+    private final ObjectProvider<OlisFhirBundleParser> fhirBundleParser;
+    private final ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator;
+    private final ObjectProvider<OlisNomenclatureLoaderService> nomenclatureService;
+    private final ObjectProvider<OlisInboxIngestionService> ingestionService;
+    private final ObjectProvider<OlisPatientResolver> patientResolver;
 
     /**
      * Constructs the OLIS query execution action.
@@ -135,14 +136,14 @@ public class ExecuteOlisQueryController extends PageSupport {
     public ExecuteOlisQueryController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao,
+            ObjectProvider<OlisConfigDao> configDao,
             DemographicDao demographicDao,
-            OlisQueryGateway queryGateway,
-            OlisFhirBundleParser fhirBundleParser,
-            OlisConsentOverrideCoordinator consentCoordinator,
-            OlisNomenclatureLoaderService nomenclatureService,
-            OlisInboxIngestionService ingestionService,
-            OlisPatientResolver patientResolver) {
+            ObjectProvider<OlisQueryGateway> queryGateway,
+            ObjectProvider<OlisFhirBundleParser> fhirBundleParser,
+            ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator,
+            ObjectProvider<OlisNomenclatureLoaderService> nomenclatureService,
+            ObjectProvider<OlisInboxIngestionService> ingestionService,
+            ObjectProvider<OlisPatientResolver> patientResolver) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -178,7 +179,7 @@ public class ExecuteOlisQueryController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        OlisConfig config = configDao.findSingleton().orElse(null);
+        OlisConfig config = configDao.getObject().findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -234,7 +235,7 @@ public class ExecuteOlisQueryController extends PageSupport {
         LocalDate dob = resolveVerifiedBirthDate(request, patient);
         boolean requestedOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
 
-        if (requestedOverride && !consentCoordinator.hasVerifiedActiveOverride(
+        if (requestedOverride && !consentCoordinator.getObject().hasVerifiedActiveOverride(
                 loggedInInfo.getLoggedInProviderNo(), demographicNo, OlisTransactionLog.Transport.FHIR_R4)) {
             Map<String, Object> denied = new LinkedHashMap<>();
             denied.put("ok", false);
@@ -282,13 +283,13 @@ public class ExecuteOlisQueryController extends PageSupport {
             builder.abnormalFlag(abnormal.trim());
         }
 
-        OlisFhirQueryResult result = queryGateway.executeFhirPatientQuery(
+        OlisFhirQueryResult result = queryGateway.getObject().executeFhirPatientQuery(
                 request, loggedInInfo, builder.build(), null);
 
         List<OlisNormalizedReport> reports = new ArrayList<>();
         Set<String> seenFingerprints = new LinkedHashSet<>();
         for (Bundle bundle : result.bundles()) {
-            for (OlisNormalizedReport parsed : fhirBundleParser.normalizeBundle(bundle, requestedOverride).reports()) {
+            for (OlisNormalizedReport parsed : fhirBundleParser.getObject().normalizeBundle(bundle, requestedOverride).reports()) {
                 OlisNormalizedReport effective = requestedOverride
                         ? parsed.withOverrideApplied(true)
                         : parsed.withOverrideApplied(false);
@@ -324,7 +325,7 @@ public class ExecuteOlisQueryController extends PageSupport {
         body.put("blocked920", result.consentDetection().blocked920());
         body.put("consentNotices", result.consentDetection().notices());
         body.put("warningCodes", result.consentDetection().warningCodes());
-        body.put("pcoiFrameOrigins", consentCoordinator.allowedFrameOrigins());
+        body.put("pcoiFrameOrigins", consentCoordinator.getObject().allowedFrameOrigins());
         body.put("supportRef", result.supportRef());
         body.put("truncated", result.isTruncated());
         // The page shows the reports that arrived in every case, so the message has to say when they are not all.
@@ -355,8 +356,8 @@ public class ExecuteOlisQueryController extends PageSupport {
             query = hl7QueryOf(request, loggedInInfo, demographicNo, patient, profile, overrideBasis);
         } catch (OlisValidationException incomplete) {
             if (overrideBasis != null && demographicNo != null) {
-                consentCoordinator.recordHl7Result(
-                        consentCoordinator.recordHl7InlineOverride(loggedInInfo.getLoggedInProviderNo(), demographicNo,
+                consentCoordinator.getObject().recordHl7Result(
+                        consentCoordinator.getObject().recordHl7InlineOverride(loggedInInfo.getLoggedInProviderNo(), demographicNo,
                                 overrideBasis, request.getParameter("consentReason")),
                         OlisConsentOverrideLog.Hl7Result.HL7_NOT_SENT, null);
             }
@@ -365,7 +366,7 @@ public class ExecuteOlisQueryController extends PageSupport {
 
         OlisHl7SearchResult result;
         try {
-            result = queryGateway.executeHl7ClinicianQuery(loggedInInfo, query);
+            result = queryGateway.getObject().executeHl7ClinicianQuery(loggedInInfo, query);
         } catch (OlisTransportException failed) {
             LOGGER.warn("OLIS query transport error: category={}", failed.getErrorCategory());
             Map<String, Object> error = new LinkedHashMap<>();
@@ -559,10 +560,10 @@ public class ExecuteOlisQueryController extends PageSupport {
     private Set<PatientSnapshot> matchedPatients(List<OlisNormalizedReport> reports, Demographic chart) {
         if (chart == null || reports.isEmpty()) return Set.of();
         int open = chart.getDemographicNo();
-        int remaining = patientResolver.remainingChart(open);
+        int remaining = patientResolver.getObject().remainingChart(open);
         Demographic destination = remaining == open ? chart : demographicDao.getDemographicById(remaining);
         if (destination == null) return Set.of();
-        Predicate<PatientSnapshot> conflicts = patientResolver.conflictsWithCardHistory(open);
+        Predicate<PatientSnapshot> conflicts = patientResolver.getObject().conflictsWithCardHistory(open);
         return reports.stream().map(OlisNormalizedReport::patient)
                 .filter(patient -> OlisPatientIdentity.compare(chart, patient).matched())
                 .filter(patient -> remaining == open
@@ -576,7 +577,7 @@ public class ExecuteOlisQueryController extends PageSupport {
         List<OlisNormalizedReport> ofThisPatient = reports.stream()
                 .filter(report -> matched.contains(report.patient())).toList();
         List<OlisNormalizedReport> fromLaboratory = ofThisPatient.isEmpty() ? List.of()
-                : ingestionService.findReceivedFromLaboratory(ofThisPatient, chart.getDemographicNo());
+                : ingestionService.getObject().findReceivedFromLaboratory(ofThisPatient, chart.getDemographicNo());
         for (OlisNormalizedReport r : reports) {
             Map<String, Object> dto = new LinkedHashMap<>();
             dto.put("receivedFromLaboratory", fromLaboratory.stream().anyMatch(known -> known == r));
@@ -613,7 +614,7 @@ public class ExecuteOlisQueryController extends PageSupport {
                 reqDto.put("specimenType", req.specimenType());
                 reqDto.put("resultStatus", req.resultStatus());
                 // OLIS does not send the discipline; its code list, which the clinic uploads, has one for each request.
-                reqDto.put("discipline", nomenclatureService.findRequestCategoryByCode(req.requestCode())
+                reqDto.put("discipline", nomenclatureService.getObject().findRequestCategoryByCode(req.requestCode())
                         .orElse(r.discipline()));
                 reqDto.put("testRequestBlocked", req.testRequestBlocked());
                 reqDto.put("requestNotes", (parentBlocked && !r.overrideApplied()) ? List.of() : req.displayNotes());

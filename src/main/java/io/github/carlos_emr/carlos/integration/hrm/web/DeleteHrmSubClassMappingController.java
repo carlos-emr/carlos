@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -54,25 +53,12 @@ public class DeleteHrmSubClassMappingController extends PageSupport {
     private final transient HrmFeatureAvailability featureAvailability;
     private final transient HrmFacilitySubClassRuleRepository subClassRuleRepository;
 
-    /**
-     * Public no-argument constructor resolving Spring-managed collaborators lazily.
-     */
-    public DeleteHrmSubClassMappingController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                HrmAdminSupport.optionalBean(HrmFeatureAvailability.class),
-                HrmAdminSupport.optionalBean(HrmFacilitySubClassRuleRepository.class));
-    }
-
-    /**
-     * Explicit constructor for dependency injection and unit testing.
-     */
     public DeleteHrmSubClassMappingController(
             SecurityInfoManager securityInfoManager,
             HrmFeatureAvailability featureAvailability,
             HrmFacilitySubClassRuleRepository subClassRuleRepository) {
         this.securityInfoManager = securityInfoManager;
-        this.featureAvailability = featureAvailability != null ? featureAvailability : new HrmFeatureAvailability();
+        this.featureAvailability = featureAvailability;
         this.subClassRuleRepository = subClassRuleRepository;
     }
 
@@ -88,10 +74,6 @@ public class DeleteHrmSubClassMappingController extends PageSupport {
                 securityInfoManager, request, SecurityInfoManager.WRITE);
         if (!featureAvailability.isOntarioDeployment()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-        if (subClassRuleRepository == null) {
-            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return NONE;
         }
 

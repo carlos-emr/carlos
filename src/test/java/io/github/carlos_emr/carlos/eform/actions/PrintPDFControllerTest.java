@@ -47,6 +47,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mockStatic;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Integration tests for {@link PrintPDFController}.
  *
@@ -74,7 +76,7 @@ class PrintPDFControllerTest extends CarlosWebTestBase {
                 .thenReturn(true);
         mockRequest.setMethod("POST");
         mockRequest.setRequestURI("/eform/efmPrintPDF");
-        action = new PrintPDFController();
+        action = newController(PrintPDFController.class);
     }
 
     @Test

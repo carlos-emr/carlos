@@ -59,7 +59,6 @@ import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingPaymentLedger;
@@ -99,40 +98,25 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class BillingOnPaymentsController extends PageSupport {
-    private SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private BillingONItemDao billingONItemDao;
-    private BillingONPaymentDao billingONPaymentDao;
-    private BillingPaymentTypeDao billingPaymentTypeDao;
-    private BillingONCHeader1Dao billingClaimDAO;
-    private BillingONExtDao billingONExtDao;
-    private BillingOnItemPaymentDao billingOnItemPaymentDao;
-    private BillingOnTransactionDao billingOnTransactionDao;
-    private BillingPaymentSaveService billingPaymentSaveService;
-    private BillingPaymentDeletionService billingPaymentDeletionService;
+    private final BillingONItemDao billingONItemDao;
+    private final BillingONPaymentDao billingONPaymentDao;
+    private final BillingPaymentTypeDao billingPaymentTypeDao;
+    private final BillingONCHeader1Dao billingClaimDAO;
+    private final BillingONExtDao billingONExtDao;
+    private final BillingOnItemPaymentDao billingOnItemPaymentDao;
+    private final BillingOnTransactionDao billingOnTransactionDao;
+    private final BillingPaymentSaveService billingPaymentSaveService;
+    private final BillingPaymentDeletionService billingPaymentDeletionService;
     private final transient PlatformTransactionManager transactionManager;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
-
-    public BillingOnPaymentsController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(BillingONItemDao.class),
-                SpringUtils.getBean(BillingONPaymentDao.class),
-                SpringUtils.getBean(BillingPaymentTypeDao.class),
-                SpringUtils.getBean(BillingONCHeader1Dao.class),
-                SpringUtils.getBean(BillingONExtDao.class),
-                SpringUtils.getBean(BillingOnItemPaymentDao.class),
-                SpringUtils.getBean(BillingOnTransactionDao.class),
-                SpringUtils.getBean(BillingPaymentSaveService.class),
-                SpringUtils.getBean(BillingPaymentDeletionService.class),
-                SpringUtils.getBean(PlatformTransactionManager.class));
-    }
 
     BillingOnPaymentsController(SecurityInfoManager securityInfoManager,
                              BillingONItemDao billingONItemDao,
@@ -936,35 +920,6 @@ public class BillingOnPaymentsController extends PageSupport {
         request.setAttribute("itemDataList", itemDataList);
 
         return "viewPayment";
-    }
-
-    public void setBillingONPaymentDao(BillingONPaymentDao paymentDao) {
-        this.billingONPaymentDao = paymentDao;
-    }
-
-    public void setBillingPaymentTypeDao(BillingPaymentTypeDao paymentTypeDao) {
-        this.billingPaymentTypeDao = paymentTypeDao;
-    }
-
-    public void setBillingONCHeader1Dao(BillingONCHeader1Dao billingDao) {
-        this.billingClaimDAO = billingDao;
-    }
-
-    public void setBillingONExtDao(BillingONExtDao billingExtDao) {
-        this.billingONExtDao = billingExtDao;
-    }
-
-    public void setBillingONItemDao(BillingONItemDao billingOnItemDao) {
-        this.billingONItemDao = billingOnItemDao;
-    }
-
-    public void setBillingOnItemPaymentDao(BillingOnItemPaymentDao billingOnItemPaymentDao) {
-        this.billingOnItemPaymentDao = billingOnItemPaymentDao;
-    }
-
-    public void setBillingOnTransactionDao(
-            BillingOnTransactionDao billingOnTransactionDao) {
-        this.billingOnTransactionDao = billingOnTransactionDao;
     }
 
     /**

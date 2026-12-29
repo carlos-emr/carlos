@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -96,6 +97,13 @@ class MasterRecordViewModelAssemblerUnitTest extends CarlosUnitTestBase {
             beans.registerBean(UserPropertyDAO.class, () -> properties);
             beans.registerBean(DemographicMergedDao.class, () -> merges);
             beans.register(DemographicMergeResolver.class, MasterRecordViewModelAssembler.class, DemographicEditController.class);
+            Set<Class<?>> present = Set.of(SecurityInfoManager.class, ProgramManager2.class, UserPropertyDAO.class,
+                    MasterRecordViewModelAssembler.class);
+            for (Class<?> collaborator : DemographicEditController.class.getConstructors()[0].getParameterTypes()) {
+                if (!present.contains(collaborator)) {
+                    beans.getBeanFactory().registerSingleton(collaborator.getName(), mock(collaborator));
+                }
+            }
             beans.refresh();
             assertThat(beans.getBean(DemographicEditController.class))
                     .isInstanceOf(DemographicEditController.class).isNotSameAs(beans.getBean(DemographicEditController.class));

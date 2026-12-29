@@ -52,7 +52,6 @@ import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -80,16 +79,8 @@ public final class AppointmentUpdateRecordController extends PageSupport {
     private final transient EventService eventService;
     private final transient ScheduleManager scheduleManager;
 
-    /** Struts creates this action through its no-argument constructor. */
-    public AppointmentUpdateRecordController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(OscarAppointmentDao.class),
-                SpringUtils.getBean(EventService.class),
-                SpringUtils.getBean(ScheduleManager.class));
-    }
-
     /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager authorization manager
      * @param appointmentDao OscarAppointmentDao appointment DAO

@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
 
@@ -53,7 +52,11 @@ public final class EctSetupDisplayMeasurementTypesController extends PageSupport
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctSetupDisplayMeasurementTypesController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupDisplayMeasurementTypes",
             method = {RequestMethod.GET, RequestMethod.POST})

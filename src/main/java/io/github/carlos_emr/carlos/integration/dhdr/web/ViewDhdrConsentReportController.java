@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -75,10 +76,10 @@ public class ViewDhdrConsentReportController extends PageSupport {
     private static final Logger LOG = LogManager.getLogger(ViewDhdrConsentReportController.class);
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrAuditFilterValidator validator;
-    private final transient DhdrConsentReportLoader loader;
-    private final transient DhdrConsentReportViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrAuditFilterValidator> validator;
+    private final ObjectProvider<DhdrConsentReportLoader> loader;
+    private final ObjectProvider<DhdrConsentReportViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privilege
@@ -89,10 +90,10 @@ public class ViewDhdrConsentReportController extends PageSupport {
      * @param assembler            DhdrConsentReportViewModelAssembler builds the page's model
      */
     public ViewDhdrConsentReportController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrAuditFilterValidator validator,
-            DhdrConsentReportLoader loader,
-            DhdrConsentReportViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrAuditFilterValidator> validator,
+            ObjectProvider<DhdrConsentReportLoader> loader,
+            ObjectProvider<DhdrConsentReportViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
@@ -116,7 +117,7 @@ public class ViewDhdrConsentReportController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isOntario()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -133,28 +134,28 @@ public class ViewDhdrConsentReportController extends PageSupport {
 
         DhdrWebReplies.applySensitiveHeaders(response);
         if (availability.state() == DhdrAvailability.State.SCHEMA_NOT_READY) {
-            request.setAttribute("model", assembler.assemble(filters, List.of(), null, Problem.UNREADABLE, bundle));
+            request.setAttribute("model", assembler.getObject().assemble(filters, List.of(), null, Problem.UNREADABLE, bundle));
             return SUCCESS;
         }
-        DhdrAuditFilterValidator.Result<DhdrConsentReportCommand> result = validator.consentReport(filters);
+        DhdrAuditFilterValidator.Result<DhdrConsentReportCommand> result = validator.getObject().consentReport(filters);
         if (!result.isValid()) {
-            request.setAttribute("model", assembler.assemble(filters, result.errors(), null, null, bundle));
+            request.setAttribute("model", assembler.getObject().assemble(filters, result.errors(), null, null, bundle));
             return SUCCESS;
         }
         DhdrConsentReport report;
         try {
-            report = loader.load(result.command());
+            report = loader.getObject().load(result.command());
         } catch (SecurityException denied) {
             throw denied;
         } catch (RuntimeException unreadable) {
             LOG.error("The DHDR consent report could not be read: {}", unreadable.getClass().getName());
-            request.setAttribute("model", assembler.assemble(filters, List.of(), null, Problem.FAILED, bundle));
+            request.setAttribute("model", assembler.getObject().assemble(filters, List.of(), null, Problem.FAILED, bundle));
             return SUCCESS;
         }
         // The audit row says that the report was read, and which page; never the filters.
         LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_DHDR, "consentReport", null,
                 "consentReport page=" + report.page().page() + (result.command().isFiltered() ? " filtered" : ""));
-        request.setAttribute("model", assembler.assemble(filters, List.of(), report, null, bundle));
+        request.setAttribute("model", assembler.getObject().assemble(filters, List.of(), report, null, bundle));
         return SUCCESS;
     }
 }

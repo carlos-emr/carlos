@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -52,10 +51,15 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ProEditPrinterController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     private HttpServletRequest request = CurrentRequest.getRequest();
-    private UserPropertyDAO propertyDao = SpringUtils.getBean(UserPropertyDAO.class);
+    private final UserPropertyDAO propertyDao;
+
+    public ProEditPrinterController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.propertyDao = propertyDao;
+    }
 
     /**
      * Displays preferences on GET or saves them on POST after checking permission.

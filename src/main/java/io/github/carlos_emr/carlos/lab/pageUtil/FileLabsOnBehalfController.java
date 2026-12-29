@@ -11,7 +11,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.lab.service.LabFilingService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -19,6 +18,12 @@ import org.springframework.web.bind.annotation.RequestMethod;
 /** Atomic, POST-only on-behalf filing; identity and consent are resolved by the service. */
 @PageController
 public class FileLabsOnBehalfController extends PageSupport {
+
+    private final LabFilingService labFilingService;
+    public FileLabsOnBehalfController(LabFilingService labFilingService) {
+        this.labFilingService = labFilingService;
+    }
+
     @RequestMapping(path = "/oscarMDS/FileLabsOnBehalf", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
         var request = CurrentRequest.getRequest();
@@ -42,7 +47,7 @@ public class FileLabsOnBehalfController extends PageSupport {
                         || (comments != null && comments.length != 1)) {
                     throw new IllegalArgumentException("Invalid filing selection");
                 }
-                int changed = SpringUtils.getBean(LabFilingService.class).fileForProviders(
+                int changed = labFilingService.fileForProviders(
                         LoggedInInfo.getLoggedInInfoFromSession(request), Integer.parseInt(labs[0]), types[0],
                         Arrays.asList(providers), comments == null ? null : comments[0], true);
                 result = Map.of("success", true, "filed", changed);

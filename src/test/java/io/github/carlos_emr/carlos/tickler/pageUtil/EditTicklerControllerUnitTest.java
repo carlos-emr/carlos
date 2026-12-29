@@ -45,6 +45,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -70,6 +71,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Unit tests for {@link EditTicklerController}: the verb gate that precedes every side effect, and
@@ -139,6 +143,10 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
 
     /** PageSupport.getText needs a Struts container; the message text is irrelevant here. */
     private static final class TestableEditTicklerController extends EditTicklerController {
+        TestableEditTicklerController() {
+            super(registered(TicklerManager.class), registered(SecurityInfoManager.class), registered(TicklerAttachmentService.class), registered(PlatformTransactionManager.class), registered(TicklerTextSuggestDao.class));
+        }
+
         @Override
         public String getText(String key) {
             return key;
@@ -455,7 +463,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectTicklerOperation_onSuggestedTextRoute() {
         request.setParameter("method", "editTickler");
-        assertThat(new EditTicklerTextSuggestController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(EditTicklerTextSuggestController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(ticklerManager, ticklerAttachmentService);
     }
@@ -463,7 +471,7 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnBadRequest_forMissingSuggestedTextLists() {
         request.setParameter("method", "updateTextSuggest");
-        assertThat(new EditTicklerTextSuggestController() {
+        assertThat(new EditTicklerTextSuggestController(registered(TicklerManager.class), registered(SecurityInfoManager.class), registered(TicklerAttachmentService.class), registered(PlatformTransactionManager.class), registered(TicklerTextSuggestDao.class)) {
             @Override public String getText(String key) { return key; }
         }.execute()).isEqualTo("failure");
         assertThat(response.getStatus()).isEqualTo(400);

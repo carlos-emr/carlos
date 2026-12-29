@@ -39,6 +39,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mockStatic;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewDocumentReportReadController Tests")
 @Tag("unit")
 @Tag("documentManager")
@@ -75,7 +77,7 @@ class ViewDocumentReportReadControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_edoc"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action = new ViewDocumentReportReadController();
+        action = newController(ViewDocumentReportReadController.class);
     }
 
     @AfterEach

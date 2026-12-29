@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
@@ -38,6 +39,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -54,6 +56,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,7 +65,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -93,15 +95,12 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
-        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         session = new MockHttpSession();
         request = new DispatcherMockRequest();
         request.setMethod("POST");
         request.setContextPath("/carlos");
         request.setSession(session);
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
 
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", "4249");
@@ -110,7 +109,6 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, user);
 
         manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         when(manager.filterNotes(any(), anyString(), anyCollection(), anyString()))
                 .thenAnswer(inv -> new ArrayList<>(inv.getArgument(2)));
@@ -122,11 +120,17 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
         Secuserrole doctorRole = new Secuserrole();
         doctorRole.setRoleName("doctor");
         when(security.getRoles(user)).thenReturn(List.of(doctorRole));
-        action.securityInfoManager = security;
 
         io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao secObjPrivilegeDao =
                 createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao.class);
         when(secObjPrivilegeDao.findByObjectNames(any())).thenReturn(List.of());
+        PageRequests.open(request, response);
+        action = newController(CaseManagementViewController.class, manager, security);
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @Test

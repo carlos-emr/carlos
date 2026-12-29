@@ -38,6 +38,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Real commit/rollback checks, including a failure after generated log and status writes. */
 @Tag("integration")
 @Tag("dao")
@@ -160,7 +162,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-            var action = new BillingReProcessBillController();
+            var action = newController(BillingReProcessBillController.class);
             ReflectionTestUtils.setField(action, "securityInfoManager", access);
             action.setBillingmasterNo(line);
             action.setLocationVisit("00");

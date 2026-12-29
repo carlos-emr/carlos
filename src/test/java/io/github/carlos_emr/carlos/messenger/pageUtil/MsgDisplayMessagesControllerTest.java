@@ -39,6 +39,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Integration tests for {@link MsgDisplayMessagesController}.
  *
@@ -84,9 +86,7 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         when(mockProviderManager.getProvider(any(LoggedInInfo.class), eq(TEST_PROVIDER)))
                 .thenReturn(testProvider);
 
-        action = new MsgDisplayMessagesController();
-
-        injectField("securityInfoManager", mockSecurityInfoManager);
+        action = newController(MsgDisplayMessagesController.class, mockSecurityInfoManager);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -100,16 +100,6 @@ class MsgDisplayMessagesControllerTest extends CarlosWebTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         org.mockito.Mockito.verifyNoInteractions(mockMessageListDao);
-    }
-
-    private void injectField(String fieldName, Object value) {
-        try {
-            java.lang.reflect.Field f = MsgDisplayMessagesController.class.getDeclaredField(fieldName);
-            f.setAccessible(true);
-            f.set(action, value);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to inject " + fieldName, e);
-        }
     }
 
     @Test

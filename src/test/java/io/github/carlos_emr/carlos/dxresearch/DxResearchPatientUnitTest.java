@@ -22,6 +22,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class DxResearchPatientUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
@@ -53,7 +55,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         var dao = createAndRegisterMock(DxresearchDAO.class);
         when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
         request.setParameter("demographicNo", patient);
-        assertEquals("none", new DxResearchUpdateController().execute());
+        assertEquals("none", newController(DxResearchUpdateController.class).execute());
         assertEquals(400, response.getStatus());
         verifyNoInteractions(dao);
     }
@@ -62,7 +64,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
     void shouldCheckCodeListPatientBeforeRendering() throws Exception {
         when(security.hasPrivilege(actor, "_dxresearch", "r", null)).thenReturn(true);
         when(security.hasPrivilege(actor, "_dxresearch", "r", "42")).thenReturn(true);
-        var action = new ViewDxResearchController();
+        var action = newController(ViewDxResearchController.class);
         assertThrows(SecurityException.class, action::execute);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
         assertEquals("success", action.execute());
@@ -80,7 +82,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         when(row.getDemographicNo()).thenReturn(43);
         when(dao.find(Integer.valueOf(11))).thenReturn(row);
         when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
-        var action = new DxResearchUpdateController();
+        var action = newController(DxResearchUpdateController.class);
         when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
         assertThrows(SecurityException.class, action::execute);
         verifyNoInteractions(dao);
@@ -109,7 +111,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         request.setParameter("status", status);
         request.setParameter("startdate", "");
 
-        assertEquals("none", new DxResearchUpdateController().execute());
+        assertEquals("none", newController(DxResearchUpdateController.class).execute());
 
         verify(dao).merge(row);
         logActionMock.verify(() -> LogAction.addLog("900", LogConst.UPDATE, "DX", "11", request.getRemoteAddr(), "42"));

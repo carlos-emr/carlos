@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.Measureme
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 
@@ -66,7 +65,11 @@ public class EctSetupAddMeasurementGroupController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctSetupAddMeasurementGroupController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupAddMeasurementGroup",
             method = {RequestMethod.GET, RequestMethod.POST})

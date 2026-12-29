@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -66,25 +65,17 @@ public class CpsoSearchController extends PageSupport {
     private static final String EMPTY_RESPONSE = "{\"totalcount\":0,\"results\":[]}";
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    private final HttpServletRequest request;
-    private final HttpServletResponse response;
+    private final HttpServletRequest request = CurrentRequest.getRequest();
+    private final HttpServletResponse response = CurrentRequest.getResponse();
     private final SecurityInfoManager securityInfoManager;
-    private final String searchEndpointUrl;
 
-    /**
-     * Creates a new CPSO search action wired to the current Struts request context.
-     */
-    public CpsoSearchController() {
-        this(CurrentRequest.getRequest(), CurrentRequest.getResponse(),
-                SpringUtils.getBean(SecurityInfoManager.class), CPSO_SEARCH_URL);
+    public CpsoSearchController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
-    CpsoSearchController(HttpServletRequest request, HttpServletResponse response,
-            SecurityInfoManager securityInfoManager, String searchEndpointUrl) {
-        this.request = request;
-        this.response = response;
-        this.securityInfoManager = securityInfoManager;
-        this.searchEndpointUrl = searchEndpointUrl;
+    /** The College's public search; a method of its own so that a unit test can name a server of its own. */
+    String searchEndpointUrl() {
+        return CPSO_SEARCH_URL;
     }
 
     /**
@@ -163,7 +154,7 @@ public class CpsoSearchController extends PageSupport {
             postData.append("&firstName=").append(URLEncoder.encode(firstName.trim(), StandardCharsets.UTF_8.name()));
         }
 
-        HttpURLConnection conn = (HttpURLConnection) URI.create(searchEndpointUrl).toURL().openConnection();
+        HttpURLConnection conn = (HttpURLConnection) URI.create(searchEndpointUrl()).toURL().openConnection();
         try {
             conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("POST");

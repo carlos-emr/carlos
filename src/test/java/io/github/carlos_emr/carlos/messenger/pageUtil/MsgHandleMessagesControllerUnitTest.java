@@ -56,6 +56,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Reply, Reply All and Forward on a message view open the compose page with a key of its own
  * that starts with the chart items saved from the message's Attachment window, so they go out
@@ -234,7 +236,7 @@ class MsgHandleMessagesControllerUnitTest extends CarlosUnitTestBase {
     private String execute() throws Exception {
         // Constructed after the static mocks: the action captures the request and its managers in
         // field initializers.
-        MsgHandleMessagesController action = new MsgHandleMessagesController();
+        MsgHandleMessagesController action = newController(MsgHandleMessagesController.class);
         action.setMessageNo(String.valueOf(MESSAGE_ID));
         return action.execute();
     }

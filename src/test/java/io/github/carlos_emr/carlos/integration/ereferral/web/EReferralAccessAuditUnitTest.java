@@ -37,6 +37,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -66,6 +67,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * What the clinic's log says about who opened, printed or answered an eReferral, and who was refused.
@@ -110,9 +114,12 @@ class EReferralAccessAuditUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(referral, referral(2L, "FAKE-sr-2", 2002)));
         communicationDao = createAndRegisterMock(EReferralCommunicationDao.class);
         for (Class<?> unused : List.of(EReferralQuestionnaireResponseDao.class, EReferralMessageLogDao.class,
-                DemographicDao.class, ConsultationRequestDao.class, EReferralConfigDao.class)) {
+                DemographicDao.class, ConsultationRequestDao.class, EReferralConfigDao.class,
+                PlatformTransactionManager.class)) {
             createAndRegisterMock(unused);
         }
+        CaseManagementManager programs = createAndRegisterMock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         registerMock(SdcQuestionnaireService.class, new SdcQuestionnaireService());
         registerMock(EReferralPdfComposer.class, new EReferralPdfComposer());
         clinician.setLoggedInProvider(new Provider("999998"));
@@ -267,27 +274,27 @@ class EReferralAccessAuditUnitTest extends CarlosUnitTestBase {
         PageRequests.response(response);
         switch (page) {
             case WORKQUEUE -> {
-                var action = new ViewEReferralWorkqueueController();
+                var action = newController(ViewEReferralWorkqueueController.class);
                 action.setDemographicNo(patient);
                 action.execute();
             }
             case DETAILS -> {
-                var action = new ViewEReferralDetailController();
+                var action = newController(ViewEReferralDetailController.class);
                 action.setServiceRequestId(serviceRequestId);
                 action.execute();
             }
             case PACKET -> {
-                var action = new PrintEReferralPacketController();
+                var action = newController(PrintEReferralPacketController.class);
                 action.setServiceRequestId(serviceRequestId);
                 action.execute();
             }
             case SUMMARY -> {
-                var action = new EReferralPdfDownloadController();
+                var action = newController(EReferralPdfDownloadController.class);
                 action.setServiceRequestId(serviceRequestId);
                 action.execute();
             }
             case MESSAGE -> {
-                var action = new SendEReferralMessageController(security, mockOf(SmartFeatureAvailability.class),
+                var action = newController(SendEReferralMessageController.class, security, mockOf(SmartFeatureAvailability.class),
                         mockOf(EReferralConfigDao.class), requestDao, communicationDao,
                         mockOf(EReferralMessageLogDao.class), Clock.systemUTC());
                 action.setServiceRequestId(serviceRequestId);

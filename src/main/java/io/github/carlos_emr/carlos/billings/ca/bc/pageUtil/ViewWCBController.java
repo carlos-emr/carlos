@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
@@ -63,6 +62,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
  * @author Joel Legris
  * @version 1.0
  */
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -75,8 +75,18 @@ public class ViewWCBController extends PageSupport {
 
 
 
-    DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final DemographicManager demographicManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final ProviderDao providerDao;
+    private final BillingmasterDAO billingmasterDAO;
+
+    public ViewWCBController(DemographicManager demographicManager, SecurityInfoManager securityInfoManager,
+            ProviderDao providerDao, @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
+        this.demographicManager = demographicManager;
+        this.securityInfoManager = securityInfoManager;
+        this.providerDao = providerDao;
+        this.billingmasterDAO = billingmasterDAO;
+    }
 
     @RequestMapping(path = "/billing/CA/BC/viewformwcb", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/formwcb.jsp")
@@ -138,7 +148,7 @@ public class ViewWCBController extends PageSupport {
 
                 //Retrieve provider ohip number and payee number
                 try {
-                    var provider = SpringUtils.getBean(ProviderDao.class).getProvider(providerNo);
+                    var provider = providerDao.getProvider(providerNo);
                     if (provider != null) {
                         form.setW_pracno(provider.getOhipNo());
                         form.setW_payeeno(provider.getBillingNo());
@@ -160,11 +170,6 @@ public class ViewWCBController extends PageSupport {
         //for readonly viewing on the WCB Form Screen
         else {
             request.setAttribute("readonly", "true");
-            // The web context holds two beans of this type (the scanned billingmasterDAO and
-            // applicationContext.xml's), so a lookup by type there fails; SpringUtils resolves the one the
-            // rest of BC billing uses.
-            BillingmasterDAO billingmasterDAO = SpringUtils.getBean(BillingmasterDAO.class);
-
             var saved = BillingCreateBillingController.patientsWcbForm(billingmasterDAO, formId, patient);
             if (saved == null) throw new SecurityException("WCB report unavailable for this patient");
             form.setWCBForms(saved);

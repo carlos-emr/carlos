@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -54,8 +53,13 @@ public class ExportResultsController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DashboardManager dashboardManager;
+
+    public ExportResultsController(SecurityInfoManager securityInfoManager, DashboardManager dashboardManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.dashboardManager = dashboardManager;
+    }
 
     @RequestMapping(path = "/web/dashboard/display/ExportResults", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")

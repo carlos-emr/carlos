@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -118,21 +117,11 @@ public class MsgDisplayMessagesController extends PageSupport {
      * Security manager for enforcing access control on messaging operations.
      */
     private final transient SecurityInfoManager securityInfoManager;
+    private final ProviderManager2 providerManager2;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MsgDisplayMessagesController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public MsgDisplayMessagesController(SecurityInfoManager securityInfoManager) {
+    public MsgDisplayMessagesController(SecurityInfoManager securityInfoManager, ProviderManager2 providerManager2) {
         this.securityInfoManager = securityInfoManager;
+        this.providerManager2 = providerManager2;
     }
 
     /**
@@ -209,8 +198,7 @@ public class MsgDisplayMessagesController extends PageSupport {
         // Reuse existing session bean if it belongs to the logged-in user; otherwise create new.
         bean = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");
         if (bean == null || !loggedInProviderNo.equals(bean.getProviderNo())) {
-            ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
-            Provider p = providerManager.getProvider(loggedInInfo, loggedInProviderNo);
+            Provider p = providerManager2.getProvider(loggedInInfo, loggedInProviderNo);
             if (p == null) {
                 MiscUtils.getLogger().error("Provider record not found for logged-in provider");
                 throw new SecurityException("Unable to initialize messaging session: provider record not found");

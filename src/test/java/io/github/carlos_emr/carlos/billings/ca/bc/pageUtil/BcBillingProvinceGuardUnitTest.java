@@ -51,6 +51,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** The BC-only routes in #5530 must never reach BC tables or views on an Ontario install. */
 @Tag("unit")
 @Tag("billing")
@@ -59,9 +61,9 @@ import static org.mockito.Mockito.when;
 class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
 
     enum Route {
-        REPROCESS(BillingReProcessBillController::new, "list", "w"),
-        WCB_FORMS(ViewWcbFormsController::new, PageSupport.SUCCESS, "r"),
-        PRIVATE_STATEMENT(ViewPrivateBillingStatementController::new, PageSupport.SUCCESS, "r");
+        REPROCESS(() -> newController(BillingReProcessBillController.class), "list", "w"),
+        WCB_FORMS(() -> newController(ViewWcbFormsController.class), PageSupport.SUCCESS, "r"),
+        PRIVATE_STATEMENT(() -> newController(ViewPrivateBillingStatementController.class), PageSupport.SUCCESS, "r");
 
         final Supplier<PageSupport> action;
         final String result;

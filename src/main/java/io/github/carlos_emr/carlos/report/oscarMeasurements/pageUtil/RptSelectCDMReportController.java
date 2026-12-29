@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 
@@ -57,7 +56,11 @@ public final class RptSelectCDMReportController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+
+    public RptSelectCDMReportController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/oscarReport/oscarMeasurements/SelectCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})

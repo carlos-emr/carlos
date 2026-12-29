@@ -58,7 +58,6 @@ import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -81,7 +80,7 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger log = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     /** Stored when the upload carried no usable original file name. */
     static final String FALLBACK_FILE_NAME = "letter-template.html";
@@ -93,11 +92,17 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
 
     private File reportFile;
     private String reportFileFileName;
+    private final PatientLetterTokenLoader patientLetterTokenLoader;
+    private final PatientLetterPdfService patientLetterPdfService;
 
     /**
      * Creates a new instance of ManagePatientLettersController.
      */
-    public ManagePatientLettersController() {
+    public ManagePatientLettersController(SecurityInfoManager securityInfoManager,
+            PatientLetterTokenLoader patientLetterTokenLoader, PatientLetterPdfService patientLetterPdfService) {
+        this.securityInfoManager = securityInfoManager;
+        this.patientLetterTokenLoader = patientLetterTokenLoader;
+        this.patientLetterPdfService = patientLetterPdfService;
     }
 
     /**
@@ -137,9 +142,9 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
         try (var input = PathValidationUtils.openValidatedUploadInputStream(reportFile)) {
             byte[] fileData = input.readNBytes(PatientLetterTemplateParser.MAX_TEMPLATE_BYTES + 1);
             PatientLetterTemplateParser parser = new PatientLetterTemplateParser(
-                    SpringUtils.getBean(PatientLetterTokenLoader.class).knownTokens());
+                    patientLetterTokenLoader.knownTokens());
             PatientLetterTemplateDto dto = parser.parse(fileData);
-            SpringUtils.getBean(PatientLetterPdfService.class).preview(dto);
+            patientLetterPdfService.preview(dto);
             byte[] canonicalBytes = dto.canonicalHtml().getBytes(StandardCharsets.UTF_8);
             new ManageLetters().saveReport(
                     info.getLoggedInProviderNo(),
@@ -187,7 +192,7 @@ public class ManagePatientLettersController extends PageSupport implements Uploa
         if (problems != null && !problems.isEmpty()) {
             request.setAttribute("letterUploadProblems", problems);
         }
-        request.setAttribute("letterTokens", SpringUtils.getBean(PatientLetterTokenLoader.class)
+        request.setAttribute("letterTokens", patientLetterTokenLoader
                 .knownTokens()
                 .stream()
                 .sorted()

@@ -34,6 +34,7 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -68,6 +69,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * @see PreventionPrintController
  * @since 2026-10-16
  */
+@Service
 public class PreventionPrintLoader {
 
     /** The configuration heading that puts a type in the printout's Screenings part. */

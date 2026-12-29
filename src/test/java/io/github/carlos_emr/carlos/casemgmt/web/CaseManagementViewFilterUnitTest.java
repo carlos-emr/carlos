@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
@@ -19,6 +20,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionCriteria;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteSelectionResult;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -30,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,6 +45,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -61,38 +65,40 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private NoteService noteService;
+    private CaseManagementManager manager;
+    private SecurityInfoManager security;
     private LoggedInInfo user;
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        action.request = request;
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
-        action.securityInfoManager = security;
-        action.response = response;
         request.setParameter("demographicNo", "101");
         request.getSession().setAttribute("userrole", "doctor");
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        CaseManagementManager manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
+        manager = mock(CaseManagementManager.class);
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         noteService = mock(NoteService.class);
-        ReflectionTestUtils.setField(action, "noteService", noteService);
         when(noteService.findNotes(eq(user), any(NoteSelectionCriteria.class))).thenReturn(new NoteSelectionResult());
+        PageRequests.open(request, response);
+        action = spy(newController(CaseManagementViewController.class, manager, security, noteService));
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @Test
     @ResourceLock(Resources.LOCALE)
     void shouldKeepIssueFilterCodeTypeStable_whenServerUsesTurkishLocale() {
-        var dao = mock(IssueDAO.class);
+        var dao = createAndRegisterMock(IssueDAO.class);
         when(dao.getIssue(7L)).thenReturn(new Issue());
-        ReflectionTestUtils.setField(action, "issueDao", dao);
         var legacy = mock(CaseManagementViewAction.class, CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(legacy, "issueDao", dao);
         var issue = new CaseManagementIssue();
@@ -105,7 +111,8 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         try (var config = mockStatic(CarlosProperties.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
-            assertThat(action.getIssueDisplay("4249", null, issue).getCodeType()).isEqualTo("ICD10");
+            assertThat(newController(CaseManagementIssueListLoader.class, manager).getIssueDisplay(user, "4249", null, issue).getCodeType())
+                    .isEqualTo("ICD10");
             assertThat(legacy.getIssueDisplay("4249", null, issue).getCodeType()).isEqualTo("ICD10");
         } finally {
             Locale.setDefault(previous);
@@ -128,7 +135,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
         blank.setRoleName("   ");
         var current = new Secuserrole();
         current.setRoleName(" intake ");
-        when(action.securityInfoManager.getRoles(user)).thenReturn(List.of(blank, current)).thenReturn(List.of());
+        when(security.getRoles(user)).thenReturn(List.of(blank, current)).thenReturn(List.of());
 
         assertThat(loadNotes().getUserRole()).isEqualTo("intake");
         assertThat(loadNotes().getUserRole()).isEmpty();
@@ -270,15 +277,15 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
     void shouldFilterAndDisplayOneIssueSnapshot_whenSelectionsAreUnsorted() throws Exception {
         List<CaseManagementNote> stored = List.of(note(11, "2", "doctor"), note(12, "2", "doctor"));
         CaseManagementNoteDAO noteDao = mock(CaseManagementNoteDAO.class);
-        ReflectionTestUtils.setField(action, "caseManagementNoteDao", noteDao);
+        registerMock(CaseManagementNoteDAO.class, noteDao);
         Issue definition = new Issue();
         definition.setCode("TL12");
         CaseManagementIssue link = new CaseManagementIssue();
         link.setId(12L);
         link.setIssue(definition);
         when(noteDao.getTimelineIssues(List.of(11L, 12L))).thenReturn(Map.of(11L, List.of(link)));
-        when(action.caseManagementMgr.getNotesWithLimit("101", 20, 20)).thenReturn(stored);
-        when(action.caseManagementMgr.filterNotes(eq(user), eq("4249"), any(), any())).thenReturn(stored);
+        when(manager.getNotesWithLimit("101", 20, 20)).thenReturn(stored);
+        when(manager.filterNotes(eq(user), eq("4249"), any(), any())).thenReturn(stored);
         request.setParameter("offset", "20");
         request.setParameter("numToReturn", "20");
         request.setParameter("check_issue", "99", "12");
@@ -302,13 +309,12 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {false, true})
     void shouldFilterTheOlderListsByRole_onlyWhileProgramsAreOn(boolean programs) throws Exception {
         List<CaseManagementNote> stored = List.of(note(11, "2", "doctor"), note(12, "0", ""));
-        CaseManagementManager manager = action.caseManagementMgr;
         CaseManagementNoteDAO noteDao = mock(CaseManagementNoteDAO.class);
-        ReflectionTestUtils.setField(action, "caseManagementNoteDao", noteDao);
+        registerMock(CaseManagementNoteDAO.class, noteDao);
         RolesManager roles = mock(RolesManager.class);
         when(roles.getRoles()).thenReturn(List.of(new Secrole()));
-        ReflectionTestUtils.setField(action, "roleMgr", roles);
-        ReflectionTestUtils.setField(action, "secUserRoleDao", mock(SecUserRoleDao.class));
+        registerMock(RolesManager.class, roles);
+        registerMock(SecUserRoleDao.class, mock(SecUserRoleDao.class));
         createAndRegisterMock(CaseManagementIssueNotesDao.class);
         createAndRegisterMock(SystemPreferencesDao.class);
         when(manager.getNotesWithLimit("101", 20, 20)).thenReturn(stored);
@@ -354,13 +360,11 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
     void shouldOfferRolesOnTheSearchTab_onlyWhileProgramsAreOn(boolean programs) throws Exception {
         RolesManager roles = mock(RolesManager.class);
         when(roles.getRoles()).thenReturn(List.of(new Secrole()));
-        ReflectionTestUtils.setField(action, "roleMgr", roles);
-        ReflectionTestUtils.setField(action, "programMgr", mock(ProgramManager.class));
-        ReflectionTestUtils.setField(action, "clientImageMgr", mock(ClientImageManager.class));
+        registerMock(RolesManager.class, roles);
+        registerMock(ProgramManager.class, mock(ProgramManager.class));
+        registerMock(ClientImageManager.class, mock(ClientImageManager.class));
         createAndRegisterMock(CdsTemporalReadService.class);
-        doReturn("FAKE patient").when(action).getDemoName("101");
-        doReturn("46").when(action).getDemoAge("101");
-        doReturn("1980-01-02").when(action).getDemoDOB("101");
+        createAndRegisterMock(DemographicDao.class);
         request.setParameter("tab", "Search");
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty(any(), any())).thenAnswer(call -> call.getArgument(1));

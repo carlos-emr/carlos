@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests for {@link DocumentUndeleteController}.
  *
@@ -47,6 +49,10 @@ class DocumentUndeleteControllerTest extends CarlosUnitTestBase {
 
     /** Subclass that overrides EDocUtil seams. */
     static class TestDocumentUndeleteController extends DocumentUndeleteController {
+        TestDocumentUndeleteController() {
+            super(registered(SecurityInfoManager.class));
+        }
+
         final List<String> undeleted = new ArrayList<>();
         final Map<String, EDoc> docsByNo = new HashMap<>();
         @Override protected EDoc loadDoc(String docNo) { return docsByNo.get(docNo); }

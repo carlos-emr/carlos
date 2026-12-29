@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Runs the Episode form's code search against the real code tables and the real bean names. */
 @DisplayName("Episode code search")
 @Tag("integration")
@@ -79,7 +81,7 @@ class CodeSearchServiceControllerIntegrationTest extends CarlosWebTestBase {
         }
         mockRequest.addParameter("term", "fever");
 
-        assertThat(new CodeSearchServiceController().execute()).isEqualTo("none");
+        assertThat(newController(CodeSearchServiceController.class).execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -88,7 +90,7 @@ class CodeSearchServiceControllerIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(false);
         mockRequest.addParameter("codingSystem", "icd9");
 
-        assertThatThrownBy(() -> new CodeSearchServiceController().execute())
+        assertThatThrownBy(() -> newController(CodeSearchServiceController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }
@@ -100,7 +102,7 @@ class CodeSearchServiceControllerIntegrationTest extends CarlosWebTestBase {
     private JsonNode search(String codingSystem, String term) throws Exception {
         mockRequest.addParameter("codingSystem", codingSystem);
         mockRequest.addParameter("term", term);
-        new CodeSearchServiceController().execute();
+        newController(CodeSearchServiceController.class).execute();
         return new ObjectMapper().readTree(mockResponse.getContentAsString());
     }
 }

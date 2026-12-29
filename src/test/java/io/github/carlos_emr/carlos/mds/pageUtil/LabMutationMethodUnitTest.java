@@ -23,6 +23,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @DisplayName("Lab mutation HTTP method boundaries")
 class LabMutationMethodUnitTest extends CarlosUnitTestBase {
@@ -65,7 +67,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                     169, info, 'F', "PRIVATE_CLINICAL_COMMENT", "HL7", false, null))
                     .thenReturn(new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(
                             0, java.util.List.of(169)));
-            var action = new ReportStatusUpdateController();
+            var action = newController(ReportStatusUpdateController.class);
             String result = operation.equals("ack-response") ? action.executemain() : action.addComment();
             assertThat(result).isEqualTo(persistenceFails ? "failure" : PageSupport.NONE);
             if (operation.equals("ack-response")) {
@@ -119,7 +121,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                         return new io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate(
                                 2, java.util.List.of(168,169));
                     });
-            assertThat(new ReportStatusUpdateController().executemain()).isEqualTo(mutationFails ? "failure" : failureStage == 0 ? PageSupport.NONE : PageSupport.SUCCESS);
+            assertThat(newController(ReportStatusUpdateController.class).executemain()).isEqualTo(mutationFails ? "failure" : failureStage == 0 ? PageSupport.NONE : PageSupport.SUCCESS);
             if (failureStage == 0) {
                 var result = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
                 assertThat(result.path("clearedCount").asInt()).isEqualTo(2);
@@ -155,7 +157,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                 var response = new MockHttpServletResponse();
                 servlet.when(CurrentRequest::getResponse).thenReturn(response);
                 request.removeParameter("method");
-                ReportStatusUpdateController status = new ReportStatusUpdateController();
+                ReportStatusUpdateController status = newController(ReportStatusUpdateController.class);
                 String result = switch (entrypoint) {
                     case 0 -> status.execute();
                     case 1 -> {
@@ -164,7 +166,7 @@ class LabMutationMethodUnitTest extends CarlosUnitTestBase {
                     }
                     case 2 -> status.executemain();
                     case 3 -> status.addComment();
-                    default -> new ReportMacroController().execute();
+                    default -> newController(ReportMacroController.class).execute();
                 };
                 assertThat(result).as("entrypoint %s result", entrypoint).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).as("entrypoint %s status", entrypoint).isEqualTo(405);

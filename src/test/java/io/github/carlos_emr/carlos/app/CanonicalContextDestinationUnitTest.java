@@ -65,6 +65,8 @@ import io.github.carlos_emr.carlos.utility.UserActivityFilter;
 import io.github.carlos_emr.carlos.webserv.oauth.AuthorizeResource;
 import io.github.carlos_emr.carlos.webserv.oauth.RequestToken;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Verifies canonical context-path handling and safe local destination resolution across
  * {@link ContainerRequestPath} and the 9 context-derived destination components:
@@ -340,7 +342,7 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(request);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            LogoutController action = new LogoutController();
+            LogoutController action = newController(LogoutController.class);
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
             List<String> paths = java.util.Arrays.stream(response.getCookies())

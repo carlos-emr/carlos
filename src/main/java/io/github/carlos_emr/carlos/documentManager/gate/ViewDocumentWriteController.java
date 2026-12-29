@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -44,6 +43,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public final class ViewDocumentWriteController extends PageSupport {
+
+    private final SecurityInfoManager securityInfoManager;
+    public ViewDocumentWriteController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/documentManager/ViewAddDocument", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/addDocument.jsp")
@@ -71,9 +75,8 @@ public final class ViewDocumentWriteController extends PageSupport {
 
     public String execute() throws Exception {
         HttpServletRequest request = CurrentRequest.getRequest();
-        SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !sim.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc w)");
         }
         // Match editDocument.jsp: a server forward's attribute takes precedence,
@@ -84,7 +87,7 @@ public final class ViewDocumentWriteController extends PageSupport {
         }
         String document = forwardedDocument != null ? (String) forwardedDocument : request.getParameter("editDocumentNo");
         if (document != null && !document.isEmpty()) {
-            IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(sim, loggedInInfo, document);
+            IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, loggedInInfo, document);
         }
         return SUCCESS;
     }

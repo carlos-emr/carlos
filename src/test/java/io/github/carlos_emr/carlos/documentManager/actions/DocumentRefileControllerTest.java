@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests for {@link DocumentRefileController}.
  *
@@ -45,6 +47,10 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
 
     /** Subclass that overrides the EDocUtil.refileDocument seam. */
     static class TestDocumentRefileController extends DocumentRefileController {
+        TestDocumentRefileController() {
+            super(registered(SecurityInfoManager.class));
+        }
+
         final List<String[]> refileCalls = new ArrayList<>();
         Exception throwOnRefile;
         @Override protected void refileDocument(String docNo, String queue) throws Exception {

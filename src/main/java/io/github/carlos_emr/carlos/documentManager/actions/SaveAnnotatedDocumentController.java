@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -86,26 +85,19 @@ public class SaveAnnotatedDocumentController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CtlDocumentDao ctlDocumentDao;
     private final transient DocumentAnnotationParser parser;
-    private final transient AnnotatedDocumentService injectedService;
     private final transient ObjectMapper objectMapper = new ObjectMapper();
 
-    public SaveAnnotatedDocumentController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), new DocumentAnnotationParser(), null,
-                SpringUtils.getBean(CtlDocumentDao.class));
-    }
-
-    /**
-     * @param injectedService when {@code null}, a service is built per request from the
-     *                        servlet context so it can locate the bundled font. Tests pass
-     *                        one in to keep composition and the filesystem out of the way.
-     */
-    SaveAnnotatedDocumentController(SecurityInfoManager securityInfoManager,
-                                 DocumentAnnotationParser parser,
-                                 AnnotatedDocumentService injectedService, CtlDocumentDao ctlDocumentDao) {
+    public SaveAnnotatedDocumentController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao,
+            DocumentAnnotationParser parser) {
         this.securityInfoManager = securityInfoManager;
         this.ctlDocumentDao = ctlDocumentDao;
         this.parser = parser;
-        this.injectedService = injectedService;
+    }
+
+    /** Built per request from the servlet context, so that it can locate the bundled font. */
+    AnnotatedDocumentService annotatedDocuments(HttpServletRequest request) {
+        return new AnnotatedDocumentService(securityInfoManager, new AnnotatedDocumentComposer(),
+                request.getServletContext().getRealPath("/"));
     }
 
     @RequestMapping(path = "/documentManager/SaveAnnotatedDocument", method = {RequestMethod.GET, RequestMethod.POST})
@@ -207,9 +199,7 @@ public class SaveAnnotatedDocumentController extends PageSupport {
                     error("There are no annotations to save."));
         }
 
-        AnnotatedDocumentService service = injectedService != null ? injectedService
-                : new AnnotatedDocumentService(securityInfoManager, new AnnotatedDocumentComposer(),
-                        request.getServletContext().getRealPath("/"));
+        AnnotatedDocumentService service = annotatedDocuments(request);
 
         try {
             int newDocNo = service.save(loggedInInfo, docId, annotations, expectedDigest);

@@ -59,7 +59,8 @@ class ConsultationEditSnapshotLoaderUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_con", "r", (String) null)).thenReturn(!"module".equals(denied));
 
         var loader = new ConsultationEditSnapshotLoader(requests, extras, attachments, security, panels, unavailable,
-                mock(AttachmentOwnershipService.class), mock(AttachmentSelectionAccess.class));
+                mock(AttachmentOwnershipService.class), mock(AttachmentSelectionAccess.class),
+                mock(ConsultationFormValuesLoader.class));
         assertThatThrownBy(() -> loader.load(user, "7", "99", null, null)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(extras, attachments, panels, unavailable);
     }
@@ -80,7 +81,7 @@ class ConsultationEditSnapshotLoaderUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
-        createAndRegisterMock(ProviderDao.class);
+        var providers = createAndRegisterMock(ProviderDao.class);
         var stored = new ConsultationRequest();
         org.springframework.test.util.ReflectionTestUtils.setField(stored, "id", 7);
         stored.setDemographicId(42);
@@ -107,7 +108,8 @@ class ConsultationEditSnapshotLoaderUnitTest extends CarlosUnitTestBase {
         when(ownership.retainOwned(eq(DocumentType.EFORM), eq(42), any(), any())).thenReturn(List.of(eForm));
         when(selections.isMissing(DocumentType.DOC, 42, "12")).thenReturn(true);
         var loader = new ConsultationEditSnapshotLoader(requests, mock(ConsultationRequestExtDao.class), attachments, security,
-                manager, mock(UnavailableHrmAttachmentService.class), ownership, selections);
+                manager, mock(UnavailableHrmAttachmentService.class), ownership, selections,
+                new ConsultationFormValuesLoader(manager, demographics, providers));
 
         try (var documents = mockStatic(EDocUtil.class);
              var details = mockConstruction(EctConsultationFormRequestUtil.class);

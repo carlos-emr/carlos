@@ -20,7 +20,6 @@ import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
 import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
-import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -50,6 +49,7 @@ import io.github.carlos_emr.carlos.commn.model.LookupList;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
 import io.github.carlos_emr.carlos.commn.web.ContactController;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
@@ -241,7 +241,6 @@ class MasterRecordEditPageJspIntegrationTest {
         when(schedules.getOccupiedMinutes(eq(PROVIDER), any(java.util.Date.class))).thenReturn(new BitSet());
 
         server = JspRenderServer.builder(directory)
-                .isolateClass(ContactController.class)
                 .isolateClass(Util.class)
                 .jsp(PAGE)
                 .file("/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp", "<div id=\"stand-in-health-care-team\"></div>\n")
@@ -261,16 +260,15 @@ class MasterRecordEditPageJspIntegrationTest {
                 .bean(ScheduleManager.class, schedules)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
                 .bean(ProgramManager.class, servicePrograms())
-                // ContactController's nine static fields.
+                .bean(ContactDirectoryService.class, new ContactDirectoryService(contacts, mock(ProfessionalContactDao.class),
+                        demographicContacts, mock(DemographicDao.class), mock(ProviderDao.class), mock(ProfessionalSpecialistDao.class),
+                        mock(ContactSpecialtyDao.class)))
                 .bean(ContactDao.class, contacts)
-                .bean(ProfessionalContactDao.class, mock(ProfessionalContactDao.class))
                 .bean(DemographicContactDao.class, demographicContacts)
                 .bean(DemographicDao.class, mock(DemographicDao.class))
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProviderDao.class, recordedProviders())
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
-                .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
-                .bean(CtlRelationshipsDao.class, mock(CtlRelationshipsDao.class))
                 .start();
     }
 

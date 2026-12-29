@@ -39,6 +39,8 @@ import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Real Spring/JPA commits and failures across both 50-row batch flush/clear boundaries. */
 @Tag("integration")
 @Tag("form")
@@ -218,7 +220,7 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            FrmBCAR2020Controller action = new FrmBCAR2020Controller();
+            FrmBCAR2020Controller action = newController(FrmBCAR2020Controller.class);
             assertThatThrownBy(action::save).isInstanceOf(IllegalStateException.class);
             assertThat(response.isCommitted()).isFalse();
             assertThat(response.getRedirectedUrl()).isNull();
@@ -261,7 +263,7 @@ class BCAR2020FormSaveTransactionIntegrationTest extends CarlosTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
-            FrmBCAR2020Controller action = new FrmBCAR2020Controller();
+            FrmBCAR2020Controller action = newController(FrmBCAR2020Controller.class);
             assertThat(action.saveAndExit()).isEqualTo("exit");
             assertThat(committed[0]).isTrue();
             committed[0] = false;

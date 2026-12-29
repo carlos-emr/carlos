@@ -29,6 +29,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewOntarioMDRedirectController Unit Tests")
 @Tag("unit")
 @Tag("gate")
@@ -59,7 +61,7 @@ class ViewOntarioMDRedirectControllerTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull()))
                 .thenReturn(true);
-        action = new ViewOntarioMDRedirectController();
+        action = newController(ViewOntarioMDRedirectController.class);
     }
 
     @AfterEach

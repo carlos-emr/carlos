@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.commn.model.InstitutionDepartment;
 import io.github.carlos_emr.carlos.commn.model.InstitutionDepartmentPK;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -55,8 +54,13 @@ public class EctConDisplayInstitutionController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private InstitutitionDepartmentDao dao = SpringUtils.getBean(InstitutitionDepartmentDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final InstitutitionDepartmentDao dao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctConDisplayInstitutionController(InstitutitionDepartmentDao dao, SecurityInfoManager securityInfoManager) {
+        this.dao = dao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/UpdateInstitutionDepartment", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllInstitutions.jsp")

@@ -19,7 +19,6 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -54,13 +53,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public abstract class AbstractPreventionGateController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
-
-    /**
-     * Constructs an {@code AbstractPreventionGateController} resolving collaborators via {@link SpringUtils}.
-     */
-    protected AbstractPreventionGateController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
 
     /**
      * Constructs an {@code AbstractPreventionGateController} with an explicit {@link SecurityInfoManager}.

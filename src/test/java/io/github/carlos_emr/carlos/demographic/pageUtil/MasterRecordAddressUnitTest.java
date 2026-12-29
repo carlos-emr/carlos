@@ -33,18 +33,21 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     @TempDir Path folder;
     private Path archive;
     private MasterRecordAddressDirectory directory;
-    private final MasterRecordAddressController action = new MasterRecordAddressController();
+    private MasterRecordAddressController action;
 
     @BeforeEach
     void configure() {
         archive = folder.resolve("index.zip");
         directory = new MasterRecordAddressDirectory(archive);
         replaceSpringUtilsBean(MasterRecordAddressDirectory.class, directory);
+        action = newController(MasterRecordAddressController.class);
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", mockLoggedInInfo);
         mockRequest.setMethod("POST");
         allowPrivilege("_demographic", "w");

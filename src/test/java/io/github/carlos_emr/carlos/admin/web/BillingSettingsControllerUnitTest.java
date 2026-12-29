@@ -23,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class BillingSettingsControllerUnitTest extends CarlosUnitTestBase {
 
@@ -50,7 +52,7 @@ class BillingSettingsControllerUnitTest extends CarlosUnitTestBase {
         if (operation != null) {
             request.addParameter("dboperation", operation);
         }
-        assertThat(new BillingSettingsController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingSettingsController.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @ParameterizedTest
@@ -59,7 +61,7 @@ class BillingSettingsControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("dboperation", operation);
 
-        assertThatThrownBy(new BillingSettingsController()::execute)
+        assertThatThrownBy(newController(BillingSettingsController.class)::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
     }
@@ -70,7 +72,7 @@ class BillingSettingsControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("dboperation", "Save");
 
-        assertThat(new BillingSettingsController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingSettingsController.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test

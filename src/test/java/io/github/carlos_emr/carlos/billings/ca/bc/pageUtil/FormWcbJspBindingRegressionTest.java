@@ -68,6 +68,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * formwcb.jsp, the BC WCB form page: what every field shows (issue #4864).
  *
@@ -428,7 +430,7 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
         for (Map<String, String> some : fields) {
             some.forEach(request::setParameter);
         }
-        WcbFormController save = new WcbFormController();
+        WcbFormController save = newController(WcbFormController.class);
         assertThat(FormBinder.bind(save, request, Locale.ENGLISH)).as("refused values").isEmpty();
         return save;
     }

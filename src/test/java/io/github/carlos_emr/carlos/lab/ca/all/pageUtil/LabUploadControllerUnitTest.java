@@ -84,6 +84,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Synthetic legacy-envelope fixtures exercise authentication before durable saving, then the
  * release storage helper's transaction lifecycle. Both sender modes retain the release's
@@ -340,7 +342,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                         });
             }
             runRealMethods = true;
-            LabUploadController action = new LabUploadController();
+            LabUploadController action = newController(LabUploadController.class);
             action.setImportFile(uploadedFile);
             if (testCase == Case.INVALID_FILENAME) {
                 UploadedFile part = mock(UploadedFile.class);
@@ -460,7 +462,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                 "FAKE^RESULT", new java.sql.SQLException("Incorrect string value: 'FAKE^RESULT'")));
         runRealMethods = true;
         try (LogCapture log = LogCapture.forLogger("io.github.carlos_emr.carlos")) {
-            LabUploadController action = new LabUploadController();
+            LabUploadController action = newController(LabUploadController.class);
             action.setImportFile(uploadedFile);
 
             action.execute();

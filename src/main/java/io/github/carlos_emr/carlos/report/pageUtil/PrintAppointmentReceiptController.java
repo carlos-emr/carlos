@@ -63,7 +63,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.OscarDocumentCreator;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -72,21 +71,21 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class PrintAppointmentReceiptController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
+    private final OscarAppointmentDao appointmentDao;
+    private final DemographicDao demographicDao;
+    private final ProviderDataDao providerDao;
+    private final ClinicDAO clinicDao;
+    private final UserPropertyDAO propertyDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public PrintAppointmentReceiptController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public PrintAppointmentReceiptController(SecurityInfoManager securityInfoManager) {
+    public PrintAppointmentReceiptController(SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao appointmentDao, DemographicDao demographicDao, ProviderDataDao providerDao,
+            ClinicDAO clinicDao, UserPropertyDAO propertyDao) {
         this.securityInfoManager = securityInfoManager;
+        this.appointmentDao = appointmentDao;
+        this.demographicDao = demographicDao;
+        this.providerDao = providerDao;
+        this.clinicDao = clinicDao;
+        this.propertyDao = propertyDao;
     }
 
     HttpServletRequest request = CurrentRequest.getRequest();
@@ -107,7 +106,6 @@ public class PrintAppointmentReceiptController extends PageSupport {
 
 
         String curUser_no = loggedInInfo.getLoggedInProviderNo();
-        OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
         String appointmentNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("appointment_no"));
         if (appointmentNo == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -120,8 +118,6 @@ public class PrintAppointmentReceiptController extends PageSupport {
         }
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, String.valueOf(appt.getDemographicNo()),
                 "_appointment", "r");
-        DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-        ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
         SimpleDateFormat timeFormatter = new SimpleDateFormat("HH:mm");
         SimpleDateFormat dateTimeFormatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
         String printedDateTime = dateTimeFormatter.format(new Date());
@@ -141,9 +137,7 @@ public class PrintAppointmentReceiptController extends PageSupport {
             oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
         }
 
-        ClinicDAO clinicDao = SpringUtils.getBean(ClinicDAO.class);
         Clinic clinic = clinicDao.getClinic();
-        UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty prop;
         String defaultPrinterName = "";
         Boolean silentPrint = false;

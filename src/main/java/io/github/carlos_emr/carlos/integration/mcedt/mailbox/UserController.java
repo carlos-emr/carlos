@@ -39,7 +39,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtSecurity;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -54,7 +53,11 @@ public class UserController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
-    private UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
+    private final UserPropertyDAO userPropertyDAO;
+
+    public UserController(UserPropertyDAO userPropertyDAO) {
+        this.userPropertyDAO = userPropertyDAO;
+    }
 
     @RequestMapping(path = "/mcedt/kaichpass", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/changepass.jsp")

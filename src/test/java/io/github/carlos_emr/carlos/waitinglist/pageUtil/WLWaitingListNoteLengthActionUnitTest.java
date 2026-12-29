@@ -61,6 +61,8 @@ import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListBeanHandler;
 import io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListNameBeanHandler;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * #6141: the two waiting-list writers the Master Record save does not reach refuse a note longer
  * than {@code waitingList.note} holds, visibly and before any row changes. The column used to cut
@@ -119,7 +121,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
                 call.<Runnable>getArgument(2).run();
                 return true;
             });
-            action = new WLAdd2WaitingListController();
+            action = newController(WLAdd2WaitingListController.class);
             injectField(action, "securityInfoManager", mockSecurityInfoManager);
             addRequestParameter("listId", "7");
             addRequestParameter("demographicNo", "42");
@@ -183,7 +185,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
                  MockedConstruction<WLWaitingListNameBeanHandler> names = mockConstruction(WLWaitingListNameBeanHandler.class);
                  MockedConstruction<ProviderNameBeanHandler> providers = mockConstruction(ProviderNameBeanHandler.class);
                  MockedConstruction<ProviderData> provider = mockConstruction(ProviderData.class)) {
-                WLSetupDisplayWaitingListController action = new WLSetupDisplayWaitingListController();
+                WLSetupDisplayWaitingListController action = newController(WLSetupDisplayWaitingListController.class);
                 injectField(action, "securityInfoManager", mockSecurityInfoManager);
                 return executeAction(action);
             }
@@ -333,7 +335,7 @@ class WLWaitingListNoteLengthActionUnitTest extends CarlosWebTestBase {
                  MockedConstruction<WLWaitingListNameBeanHandler> names = mockConstruction(WLWaitingListNameBeanHandler.class);
                  MockedConstruction<ProviderNameBeanHandler> providers = mockConstruction(ProviderNameBeanHandler.class);
                  MockedConstruction<ProviderData> provider = mockConstruction(ProviderData.class)) {
-                WLSetupDisplayWaitingListController action = new WLSetupDisplayWaitingListController();
+                WLSetupDisplayWaitingListController action = newController(WLSetupDisplayWaitingListController.class);
                 injectField(action, "securityInfoManager", mockSecurityInfoManager);
                 assertThat(executeAction(action)).isEqualTo("continue");
                 assertThat(rows).containsExactly(allowedRow);

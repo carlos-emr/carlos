@@ -88,6 +88,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Where the organisation picker ({@code OneIdUaoSelectController}) sends the user when it finishes,
  * and whether its page announces the change to the user's other windows.
@@ -145,8 +147,8 @@ class OneIdUaoSelectControllerUnitTest {
 
     private OneIdUaoSelectController action(OneIdActionScenario scenario, OneIdDirectLoginService directLoginService) {
         OneIdUaoSelectController action = new OneIdUaoSelectController(
-                scenario.securityInfoManager, OneIdActionScenario.ontario(), profileLoader, grantDao,
-                uaoService, directLoginService, stepUpService, flowService, completionService);
+                scenario.securityInfoManager, OneIdActionScenario.ontario(), providerOf(profileLoader), providerOf(grantDao),
+                providerOf(uaoService), providerOf(directLoginService), providerOf(stepUpService), providerOf(flowService), providerOf(completionService));
         action.setSelectedUaoUpi(ORG_A);
         return action;
     }

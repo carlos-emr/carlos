@@ -44,6 +44,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * A connect is for the organisation the form names, or else for the one the session's ONE ID
  * grant already has. Only a session with neither leaves the choice to the launch.
@@ -72,7 +74,7 @@ class OneIdConnectControllerUnitTest {
         scenario.grantOnly(OneIdPrivileges.USE, "r");
         scenario.request.getSession(true);
         return new OneIdConnectController(
-                scenario.securityInfoManager, OneIdActionScenario.ontario(), flowService, enforcementService);
+                scenario.securityInfoManager, OneIdActionScenario.ontario(), providerOf(flowService), providerOf(enforcementService));
     }
 
     @Test

@@ -59,6 +59,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * A saved BC WCB form opens for viewing only (issue #4947). {@link WcbFormController#save()} always inserts a new
  * {@code wcb} row, so the page offered Save on a saved form and saving it stored a second copy; and a plain Save
@@ -100,7 +102,7 @@ class WcbSavedFormUnitTest extends CarlosUnitTestBase {
     }
 
     private WcbFormController postedForm() {
-        WcbFormController action = new WcbFormController();
+        WcbFormController action = newController(WcbFormController.class);
         action.setDemographic_no("42");
         action.setW_duration("1");
         return action;

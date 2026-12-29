@@ -54,6 +54,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Provider Privilege and Provider Role write from their JSPs on parameter names ({@code submit},
  * {@code buttonUpdate}, {@code buttonSetPrimaryRole}) rather than on {@code method}, so their gates
@@ -128,7 +130,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
         void shouldOpenPage_whenBareGet() throws Exception {
             request.setMethod("GET");
 
-            assertThat(new ProviderPrivilegeController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ProviderPrivilegeController.class).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -147,7 +149,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.setMethod(httpMethod);
             request.addParameter(param, value);
 
-            assertRefusedWith405(new ProviderPrivilegeController().execute());
+            assertRefusedWith405(newController(ProviderPrivilegeController.class).execute());
         }
 
         @ParameterizedTest
@@ -159,7 +161,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             when(providerPrivilegeService.updatePrivilege(any(), any(), any(), any(), any(), any(), any()))
                     .thenReturn(new ProviderPrivilegeService.PrivilegeWriteResult("", false));
 
-            assertThat(new ProviderPrivilegeController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ProviderPrivilegeController.class).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -170,7 +172,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
             request.setMethod("GET");
 
-            ProviderPrivilegeController action = new ProviderPrivilegeController();
+            ProviderPrivilegeController action = newController(ProviderPrivilegeController.class);
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin or _admin.userAdmin)");
@@ -189,7 +191,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.addParameter("keyword", "FAKE");
             request.addParameter("search", "Filter");
 
-            assertThat(new ProviderRoleController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ProviderRoleController.class).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -212,7 +214,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.setMethod(httpMethod);
             request.addParameter(param, value);
 
-            assertRefusedWith405(new ProviderRoleController().execute());
+            assertRefusedWith405(newController(ProviderRoleController.class).execute());
         }
 
         @ParameterizedTest
@@ -223,7 +225,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.setMethod("POST");
             request.addParameter(param, "Add");
 
-            ProviderRoleController action = new ProviderRoleController();
+            ProviderRoleController action = newController(ProviderRoleController.class);
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin or _admin.userAdmin with write privilege)");
@@ -248,7 +250,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
                 when(secuserroleDao.findById(10)).thenReturn(owned);
             }
 
-            assertThat(new ProviderRoleController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ProviderRoleController.class).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
@@ -258,7 +260,7 @@ class ProviderPrivilegeRoleWriteGuardUnitTest extends CarlosUnitTestBase {
             request.setMethod("GET");
             request.addParameter("submit", "Add");
 
-            ProviderRoleController action = new ProviderRoleController();
+            ProviderRoleController action = newController(ProviderRoleController.class);
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class);
             assertThat(response.getStatus()).isEqualTo(200);

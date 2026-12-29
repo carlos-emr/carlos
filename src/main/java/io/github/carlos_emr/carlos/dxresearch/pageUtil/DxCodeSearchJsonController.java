@@ -52,7 +52,6 @@ import io.github.carlos_emr.carlos.utility.JsonUtil;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -60,13 +59,26 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 @PageController
 public class DxCodeSearchJsonController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static Logger logger = MiscUtils.getLogger();
+    private final Icd9Dao icd9Dao;
+    private final Icd10Dao icd10Dao;
+    private final DiagnosticCodeDao diagnosticCodeDao;
+    private final CodingSystemManager codingSystemManager;
+
+    public DxCodeSearchJsonController(SecurityInfoManager securityInfoManager, Icd9Dao icd9Dao, Icd10Dao icd10Dao,
+            DiagnosticCodeDao diagnosticCodeDao, CodingSystemManager codingSystemManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.icd9Dao = icd9Dao;
+        this.icd10Dao = icd10Dao;
+        this.diagnosticCodeDao = diagnosticCodeDao;
+        this.codingSystemManager = codingSystemManager;
+    }
 
     @RequestMapping(path = "/dxCodeSearchJSON", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
@@ -112,8 +124,7 @@ public class DxCodeSearchJsonController extends PageSupport {
 
         String keyword = request.getParameter("keyword");
         keyword = StringUtils.trimToEmpty(keyword);
-        Icd9Dao dao = SpringUtils.getBean(Icd9Dao.class);
-        List<Icd9> icd9List = dao.getIcd9(keyword);
+        List<Icd9> icd9List = icd9Dao.getIcd9(keyword);
 
         try {
             jsonify(icd9List, response, new String[]{
@@ -131,8 +142,7 @@ public class DxCodeSearchJsonController extends PageSupport {
 
         String keyword = request.getParameter("keyword");
         keyword = StringUtils.trimToEmpty(keyword);
-        Icd10Dao dao = SpringUtils.getBean(Icd10Dao.class);
-        List<Icd10> icd10List = dao.searchCode(keyword);
+        List<Icd10> icd10List = icd10Dao.searchCode(keyword);
 
         try {
             jsonify(icd10List, response, new String[]{
@@ -156,8 +166,7 @@ public class DxCodeSearchJsonController extends PageSupport {
 
         String keyword = request.getParameter("keyword");
         keyword = StringUtils.trimToEmpty(keyword);
-        DiagnosticCodeDao dao = SpringUtils.getBean(DiagnosticCodeDao.class);
-        List<DiagnosticCode> mspCodeList = dao.search(keyword);
+        List<DiagnosticCode> mspCodeList = diagnosticCodeDao.search(keyword);
 
         try {
             jsonify(mspCodeList, response, new String[]{
@@ -176,7 +185,6 @@ public class DxCodeSearchJsonController extends PageSupport {
         String code = request.getParameter("keyword");
         code = StringUtils.trimToEmpty(code);
         String codeSystem = request.getParameter("codeSystem");
-        CodingSystemManager codingSystemManager = SpringUtils.getBean(CodingSystemManager.class);
         boolean dxvalid = codingSystemManager.isCodeAvailable(codeSystem, code);
 
         ObjectNode jsonResponse = objectMapper.createObjectNode();
@@ -198,7 +206,6 @@ public class DxCodeSearchJsonController extends PageSupport {
         code = StringUtils.trimToEmpty(code);
         String codeSystem = request.getParameter("codeSystem");
 
-        CodingSystemManager codingSystemManager = SpringUtils.getBean(CodingSystemManager.class);
         String description = codingSystemManager.getCodeDescription(codeSystem, code);
         boolean dxvalid = (description != null);
 

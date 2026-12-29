@@ -85,6 +85,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Custom flowsheets made in Administration (or carried over from an OSCAR 19 clinic): what is
  * registered for the whole clinic, what opens in one chart, and what each chart lists.
@@ -915,7 +917,7 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
                         when(readings.getMeasurementsDataVector()).thenReturn(new Vector<>()))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             config.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(configuration);
-            var action = spy(new EctDisplayMeasurementsController(security, settings));
+            var action = spy(newController(EctDisplayMeasurementsController.class, security, settings));
             doReturn("Measurements").when(action).getText(anyString());
             assertThat(action.getInfo(chart, request, panel)).isTrue();
         }

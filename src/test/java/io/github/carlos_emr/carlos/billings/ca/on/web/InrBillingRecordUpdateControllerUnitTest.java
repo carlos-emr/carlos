@@ -60,6 +60,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link InrBillingRecordUpdateController}. Pins
  * {@code _admin.billing/w} privilege gate, POST-only contract, and key
@@ -120,7 +122,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("billinginr_no", "1");
 
-        InrBillingRecordUpdateController action = new InrBillingRecordUpdateController();
+        InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -133,7 +135,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("billinginr_no", "1");
 
-        InrBillingRecordUpdateController action = new InrBillingRecordUpdateController();
+        InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verify(mockBillingInrDao, never()).find(anyInt());
@@ -145,7 +147,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        InrBillingRecordUpdateController action = new InrBillingRecordUpdateController();
+        InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         assertThat((String) mockRequest.getAttribute("errorCode")).isEqualTo("Missing billing INR number.");
@@ -158,7 +160,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("billinginr_no", "abc");
 
-        InrBillingRecordUpdateController action = new InrBillingRecordUpdateController();
+        InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         assertThat((String) mockRequest.getAttribute("errorCode")).isEqualTo("Invalid billing INR number.");
@@ -171,7 +173,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setMethod("GET");
 
-        InrBillingRecordUpdateController action = new InrBillingRecordUpdateController();
+        InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -184,7 +186,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setMethod("GET");
 
-        InrBillingRecordUpdateController action = new InrBillingRecordUpdateController();
+        InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -201,7 +203,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("inraction", "update");
         when(mockBillingServiceDao.findGst(anyString(), any())).thenReturn(Collections.emptyList());
 
-        InrBillingRecordUpdateController action = new InrBillingRecordUpdateController();
+        InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
         // Action returns SUCCESS even on validation failures (the JSP renders
         // the errorCode banner) but the merge MUST NOT have been called.
@@ -235,7 +237,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("demo_hin", "1234567890 ");
         mockRequest.setParameter("demo_dob", "19800102 ");
 
-        assertThat(new InrBillingRecordUpdateController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(InrBillingRecordUpdateController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockBillingInrDao).merge(inr);
         assertThat(inr.getHin()).isEqualTo("1234567890");
@@ -246,7 +248,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
     void shouldKeepHinAndDobNull_whenThePostOmitsThem() throws Exception {
         BillingInr inr = stubUpdatePost();
 
-        assertThat(new InrBillingRecordUpdateController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(InrBillingRecordUpdateController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockBillingInrDao).merge(inr);
         assertThat(inr.getHin()).isNull();

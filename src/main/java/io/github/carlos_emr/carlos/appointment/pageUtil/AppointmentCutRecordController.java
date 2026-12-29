@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -68,14 +67,8 @@ public final class AppointmentCutRecordController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ScheduleManager scheduleManager;
 
-    /** Struts creates this action through its no-argument constructor. */
-    public AppointmentCutRecordController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ScheduleManager.class));
-    }
-
     /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager authorization manager
      * @param scheduleManager ScheduleManager schedule and appointment archive manager

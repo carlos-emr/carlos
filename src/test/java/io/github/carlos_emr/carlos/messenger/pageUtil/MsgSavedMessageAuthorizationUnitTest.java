@@ -50,6 +50,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * A messaging module privilege must not expose another provider's saved message through
  * its detail page or a reconstructed reply/forward, or mutate its patient links/read state.
@@ -238,8 +240,8 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
 
-        String result = "dedicated".equals(route) ? new MsgDisplayDemographicMessagesController().execute()
-                : new MsgDisplayMessagesController().execute();
+        String result = "dedicated".equals(route) ? newController(MsgDisplayDemographicMessagesController.class).execute()
+                : newController(MsgDisplayMessagesController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -257,7 +259,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         var bean = new MsgSessionBean();
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
-        var action = new MsgDisplayDemographicMessagesController();
+        var action = newController(MsgDisplayDemographicMessagesController.class);
         action.setMessageNo(new String[]{"100", "999"});
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -280,7 +282,7 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         var bean = new MsgSessionBean();
         bean.setProviderNo("101");
         request.getSession().setAttribute("msgSessionBean", bean);
-        var action = new MsgDisplayDemographicMessagesController();
+        var action = newController(MsgDisplayDemographicMessagesController.class);
         action.setMessageNo(new String[]{"100"});
 
         if (writable) {
@@ -308,10 +310,10 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     private String execute(String operation) throws Exception {
         if ("view".equals(operation)) {
             request.addParameter("messageID", "100");
-            return new MsgViewMessageController().execute();
+            return newController(MsgViewMessageController.class).execute();
         }
         request.addParameter(operation, "1");
-        var action = new MsgHandleMessagesController();
+        var action = newController(MsgHandleMessagesController.class);
         action.setMessageNo("100");
         return action.execute();
     }

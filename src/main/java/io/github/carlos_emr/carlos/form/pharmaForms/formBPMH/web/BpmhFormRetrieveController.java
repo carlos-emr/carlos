@@ -62,14 +62,13 @@ import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public class BpmhFormRetrieveController extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -80,6 +79,13 @@ public class BpmhFormRetrieveController extends PageSupport {
     /** The page of the refusal shows the text of this key. */
     private static final String REFUSAL_KEY = "formSubmissionMessageKey";
     private BpmhForm2Handler bpmhFormHandler;
+    private final PlatformTransactionManager platformTransactionManager;
+
+    public BpmhFormRetrieveController(SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+    }
 
     @RequestMapping(path = "/formBPMH", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp")
@@ -568,7 +574,7 @@ public class BpmhFormRetrieveController extends PageSupport {
     <T> T inReviewTransaction(Supplier<T> action) {
         // MariaDB serializable reads hold the patient medication and indication
         // ranges through snapshot persistence, including inserts into either range.
-        var transaction = new TransactionTemplate((PlatformTransactionManager) SpringUtils.getBean("transactionManager"));
+        var transaction = new TransactionTemplate(platformTransactionManager);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         return transaction.execute(status -> action.get());
     }

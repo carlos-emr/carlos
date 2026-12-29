@@ -75,6 +75,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The consultation configuration 2Actions after the legacy specialists script was retired (issue #4617,
  * finding 260 of {@code docs/ui-tests/app-findings-log.md}).
@@ -160,7 +162,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         @DisplayName("Add Service persists one active service and loads no service list")
         void shouldPersistActiveService_withoutLoadingTheServiceList() throws Exception {
             ConsultationServiceDao services = createAndRegisterMock(ConsultationServiceDao.class);
-            EctConAddServiceController action = new EctConAddServiceController();
+            EctConAddServiceController action = newController(EctConAddServiceController.class);
             action.setService("Cardiology FAKE");
 
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -188,9 +190,9 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             String token = FormSubmissionGuard.issue(request.getSession(),
                     FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null);
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
-            EctConAddServiceController first = new EctConAddServiceController();
+            EctConAddServiceController first = newController(EctConAddServiceController.class);
             first.setService("Cardiology FAKE");
-            EctConAddServiceController repeat = new EctConAddServiceController();
+            EctConAddServiceController repeat = newController(EctConAddServiceController.class);
             // The repeat carries an edited name; the confirmation still names what was saved.
             repeat.setService("Cardiology EDITED");
 
@@ -211,9 +213,9 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             String token = FormSubmissionGuard.issue(request.getSession(),
                     FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null);
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
-            EctConAddServiceController first = new EctConAddServiceController();
+            EctConAddServiceController first = newController(EctConAddServiceController.class);
             first.setService("Cardiology FAKE");
-            EctConAddServiceController repeat = new EctConAddServiceController();
+            EctConAddServiceController repeat = newController(EctConAddServiceController.class);
             repeat.setService("Cardiology EDITED");
 
             assertThat(first.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -234,7 +236,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             ConsultationServiceDao services = createAndRegisterMock(ConsultationServiceDao.class);
             request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(
                     new org.springframework.mock.web.MockHttpSession(), FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null));
-            EctConAddServiceController action = new EctConAddServiceController();
+            EctConAddServiceController action = newController(EctConAddServiceController.class);
             action.setService("Cardiology FAKE");
 
             assertThat(action.execute()).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
@@ -249,7 +251,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             ConsultationServiceDao services = createAndRegisterMock(ConsultationServiceDao.class);
             for (String method : List.of("GET", "HEAD")) {
                 request.setMethod(method);
-                EctConAddServiceController action = new EctConAddServiceController();
+                EctConAddServiceController action = newController(EctConAddServiceController.class);
                 action.setService("Cardiology FAKE");
 
                 assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -266,7 +268,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             ConsultationServices service = new ConsultationServices();
             service.setActive(ConsultationServiceDao.ACTIVE);
             when(services.find(Integer.valueOf(53))).thenReturn(service);
-            EctConDeleteServicesController action = new EctConDeleteServicesController();
+            EctConDeleteServicesController action = newController(EctConDeleteServicesController.class);
             action.setService(new String[] {"53"});
 
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -285,7 +287,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             ServiceSpecialists old = new ServiceSpecialists();
             old.setId(new ServiceSpecialistsPK(53, 9000));
             when(assignments.findByServiceId(53)).thenReturn(List.of(old));
-            EctConDisplayServiceController action = new EctConDisplayServiceController();
+            EctConDisplayServiceController action = newController(EctConDisplayServiceController.class);
             action.setServiceId("53");
             action.setSpecialists(new String[] {"9001"});
 
@@ -305,7 +307,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         void shouldReplaceInstitutionDepartments_withoutAnyServiceLookup() throws Exception {
             InstitutitionDepartmentDao links = createAndRegisterMock(InstitutitionDepartmentDao.class);
             when(links.findByInstitutionId(12)).thenReturn(List.of());
-            EctConDisplayInstitutionController action = new EctConDisplayInstitutionController();
+            EctConDisplayInstitutionController action = newController(EctConDisplayInstitutionController.class);
             action.setId("12");
             action.setSpecialists(new String[] {"4"});
 
@@ -322,7 +324,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
     class ConsultantEditor {
 
         private EctConAddSpecialistController newForm() {
-            var form = new EctConAddSpecialistController();
+            var form = newController(EctConAddSpecialistController.class);
             form.setWhichType(1);
             form.setLastName("FAKE-Last");
             form.setInstitution("0");
@@ -514,7 +516,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             consultant.setLastName("FAKE-Consultant");
             consultant.setPhoneNumber("555-0150");
             when(specialists.find(7)).thenReturn(consultant);
-            EctConEditSpecialistsController action = new EctConEditSpecialistsController();
+            EctConEditSpecialistsController action = newController(EctConEditSpecialistsController.class);
             action.setSpecId("7");
 
             assertThat(executeWithoutFileWrites(action)).isEqualTo(PageSupport.SUCCESS);
@@ -535,7 +537,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             ProfessionalSpecialistDao specialists = createAndRegisterMock(ProfessionalSpecialistDao.class);
             ProfessionalSpecialist consultant = new ProfessionalSpecialist();
             when(specialists.find(7)).thenReturn(consultant);
-            EctConEditSpecialistsController action = new EctConEditSpecialistsController();
+            EctConEditSpecialistsController action = newController(EctConEditSpecialistsController.class);
             action.setDelete("Delete");
             action.setSpecialists(new String[] {"7"});
 
@@ -554,7 +556,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             ProfessionalSpecialistsManager manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
             ProfessionalSpecialist consultant = new ProfessionalSpecialist();
             when(specialists.find(Integer.valueOf(7))).thenReturn(consultant);
-            EctConAddSpecialistController action = new EctConAddSpecialistController();
+            EctConAddSpecialistController action = newController(EctConAddSpecialistController.class);
             action.setWhichType(2);
             action.setSpecId("7");
             action.setFirstName("Ann");
@@ -589,7 +591,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             Institution institution = new Institution();
             institution.setName("FAKE Institution");
             when(institutions.find(12)).thenReturn(institution);
-            EctConEditInstitutionsController action = new EctConEditInstitutionsController();
+            EctConEditInstitutionsController action = newController(EctConEditInstitutionsController.class);
             action.setId("12");
 
             assertThat(executeWithoutFileWrites(action)).isEqualTo(PageSupport.SUCCESS);
@@ -604,7 +606,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         @DisplayName("deleting institutions removes each checked one and nothing else")
         void shouldRemoveCheckedInstitutions_withoutAnyServiceLookup() throws Exception {
             InstitutionDao institutions = createAndRegisterMock(InstitutionDao.class);
-            EctConEditInstitutionsController action = new EctConEditInstitutionsController();
+            EctConEditInstitutionsController action = newController(EctConEditInstitutionsController.class);
             action.setDelete("Delete");
             action.setInstitutions(new String[] {"12"});
 
@@ -621,7 +623,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             Department department = new Department();
             department.setName("FAKE Department");
             when(departments.find(4)).thenReturn(department);
-            EctConEditDepartmentsController action = new EctConEditDepartmentsController();
+            EctConEditDepartmentsController action = newController(EctConEditDepartmentsController.class);
             action.setId("4");
 
             assertThat(executeWithoutFileWrites(action)).isEqualTo(PageSupport.SUCCESS);
@@ -636,7 +638,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         @DisplayName("deleting departments removes each checked one and nothing else")
         void shouldRemoveCheckedDepartments_withoutAnyServiceLookup() throws Exception {
             DepartmentDao departments = createAndRegisterMock(DepartmentDao.class);
-            EctConEditDepartmentsController action = new EctConEditDepartmentsController();
+            EctConEditDepartmentsController action = newController(EctConEditDepartmentsController.class);
             // The department editor's delete button reuses the consultant editor's label (EditDepartments.jsp).
             action.setDelete("Delete");
             action.setSpecialists(new String[] {"4"});

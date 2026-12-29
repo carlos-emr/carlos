@@ -45,6 +45,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests verifying POST enforcement, privilege checks, read-path preservation, and authorized
  * POST writes across {@code www} admin actions ({@link IssueAdminController}, {@link ClinicMessageController}).
@@ -107,7 +110,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonPostMutations_acrossAllWwwAdminActions(String httpMethod) {
         request.setMethod(httpMethod);
 
-        IssueAdminController issueAdmin = new IssueAdminController();
+        IssueAdminController issueAdmin = newController(IssueAdminController.class);
         request.setParameter("method", "save");
         assertThat(issueAdmin.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -118,7 +121,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(issueAdmin.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-        ClinicMessageController clinicMessage = new ClinicMessageController();
+        ClinicMessageController clinicMessage = newController(ClinicMessageController.class);
         for (String verb : List.of("save", "expire", "delete")) {
             response.reset();
             request.setParameter("method", verb);
@@ -137,7 +140,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "save");
 
-        ClinicMessageController clinicMessage = new ClinicMessageController();
+        ClinicMessageController clinicMessage = newController(ClinicMessageController.class);
         assertThatThrownBy(clinicMessage::execute).isInstanceOf(SecurityException.class);
     }
 
@@ -151,11 +154,11 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         when(clinicMessageManager.getMessagesForAdmin(loggedInInfo)).thenReturn(List.of());
         when(siteDao.getAllSites()).thenReturn(List.of());
 
-        assertThat(new IssueAdminController().execute()).isEqualTo("list");
+        assertThat(newController(IssueAdminController.class).execute()).isEqualTo("list");
         request.setParameter("method", "edit");
-        assertThat(new IssueAdminController().execute()).isEqualTo("edit");
+        assertThat(newController(IssueAdminController.class).execute()).isEqualTo("edit");
         request.removeAllParameters();
-        assertThat(new ClinicMessageController().execute()).isEqualTo("list");
+        assertThat(newController(ClinicMessageController.class).execute()).isEqualTo("list");
 
         request.setMethod("POST");
         request.removeAllParameters();
@@ -164,7 +167,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         issue.setCode("FAKE01");
         issue.setDescription("Custom issue");
         issue.setRole(role.getName());
-        IssueAdminController issueAction = new IssueAdminController() {
+        IssueAdminController issueAction = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
             @Override
             public String getText(String aTextName) {
                 return aTextName;
@@ -193,7 +196,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         persisted.setId(55);
         when(clinicMessageManager.saveMessage(eq(loggedInInfo), isNull(), eq("FAKE clinic banner"), isNull(), any(Date.class)))
                 .thenReturn(persisted);
-        ClinicMessageController msgAction = new ClinicMessageController() {
+        ClinicMessageController msgAction = new ClinicMessageController(registered(ClinicMessageManager.class), registered(SecurityInfoManager.class), registered(SiteDao.class)) {
             @Override
             public String getText(String aTextName) {
                 return aTextName;

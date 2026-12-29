@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -58,10 +57,17 @@ public class DisplayDashboardController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
-    private ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DashboardManager dashboardManager;
+    private final ProviderManager2 providerManager;
     private static Logger logger = MiscUtils.getLogger();
+
+    public DisplayDashboardController(SecurityInfoManager securityInfoManager, DashboardManager dashboardManager,
+            ProviderManager2 providerManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.dashboardManager = dashboardManager;
+        this.providerManager = providerManager;
+    }
 
     @RequestMapping(path = "/web/dashboard/display/DashboardDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/DashboardDisplay.jsp")

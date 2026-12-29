@@ -67,6 +67,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The audit rows of the appointment popup's writes (Add, Update, Cancel, Delete, Cut). Each write
  * leaves one row that names the appointment ({@code contentId}), its patient
@@ -214,7 +216,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
                 (mock, context) -> when(mock.getHead("42")).thenReturn("42"));
              MockedConstruction<DemographicData> data = mockConstruction(DemographicData.class,
                      (mock, context) -> when(mock.getDemographic(info, "42")).thenReturn(patient))) {
-            result = new AppointmentAddRecordController().execute();
+            result = newController(AppointmentAddRecordController.class).execute();
         }
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -235,7 +237,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         request.setParameter("keyword", "FAKE-PATIENT,Meeting");
         request.setParameter("status", "t");
 
-        new AppointmentAddRecordController().execute();
+        newController(AppointmentAddRecordController.class).execute();
 
         logActionMock.verify(() -> LogAction.addLog(info, LogConst.ADD, LogConst.CON_APPT, "502", null, null), times(1));
     }
@@ -249,7 +251,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         request.setParameter("end_time", "09:14");
         request.setParameter("keyword", "FAKE-PATIENT,Meeting");
 
-        new AppointmentAddRecordController().execute();
+        newController(AppointmentAddRecordController.class).execute();
 
         logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), eq(LogConst.ADD), eq(LogConst.CON_APPT),
                 anyString(), nullable(String.class), nullable(String.class)), never());
@@ -260,7 +262,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         stored(77, 42, "t");
         fillEditForm("42", "t");
 
-        String result = new AppointmentUpdateRecordController().execute();
+        String result = newController(AppointmentUpdateRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // The schedule manager writes the edit's one audit row (ScheduleManagerUnitTest); a second
@@ -277,7 +279,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         request.setParameter("appointment_no", "77");
         request.setParameter("buttoncancel", "Cancel Appt");
 
-        new AppointmentUpdateRecordController().execute();
+        newController(AppointmentUpdateRecordController.class).execute();
 
         // The status change the manager then names in its audit row.
         assertThat(appt.getStatus()).isEqualTo("C");
@@ -289,7 +291,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
     void shouldNotAuditAnEdit_whenTheAppointmentDoesNotExist() throws Exception {
         request.setParameter("appointment_no", "78");
 
-        new AppointmentUpdateRecordController().execute();
+        newController(AppointmentUpdateRecordController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(404);
         logActionMock.verify(() -> LogAction.addLog(any(LoggedInInfo.class), anyString(), anyString(), anyString(),
@@ -301,7 +303,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         stored(77, 42, "t");
         request.setParameter("appointment_no", "77");
 
-        String result = new AppointmentDeleteRecordController().execute();
+        String result = newController(AppointmentDeleteRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // The row is written in the request thread, for the appointment the manager archived and removed.
@@ -318,7 +320,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(eq(info), eq(77), any()))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
-        new AppointmentDeleteRecordController().execute();
+        newController(AppointmentDeleteRecordController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(409);
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString(),
@@ -332,7 +334,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(eq(info), eq(77), any(), any()))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
-        new AppointmentCutRecordController().execute();
+        newController(AppointmentCutRecordController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(409);
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString(),
@@ -345,7 +347,7 @@ class AppointmentAuditUnitTest extends CarlosUnitTestBase {
         fillEditForm("42", "t");
         request.setParameter("appointment_no", "77");
 
-        String result = new AppointmentCutRecordController().execute();
+        String result = newController(AppointmentCutRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // The action name and "id=N" data are the receipt the cut-recovery check reads.

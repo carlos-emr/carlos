@@ -44,6 +44,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -72,11 +73,11 @@ public class RecordDhdrConsentDecisionController extends PageSupport {
     private static final Logger LOGGER = LogManager.getLogger(RecordDhdrConsentDecisionController.class);
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrConsentDecisionValidator validator;
-    private final transient DhdrConsentOverrideService consentService;
-    private final transient DhdrSearchService searchService;
-    private final transient DhdrConsentStepViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrConsentDecisionValidator> validator;
+    private final ObjectProvider<DhdrConsentOverrideService> consentService;
+    private final ObjectProvider<DhdrSearchService> searchService;
+    private final ObjectProvider<DhdrConsentStepViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -87,11 +88,11 @@ public class RecordDhdrConsentDecisionController extends PageSupport {
      * @param assembler            DhdrConsentStepViewModelAssembler builds the reply
      */
     public RecordDhdrConsentDecisionController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrConsentDecisionValidator validator,
-            DhdrConsentOverrideService consentService,
-            DhdrSearchService searchService,
-            DhdrConsentStepViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrConsentDecisionValidator> validator,
+            ObjectProvider<DhdrConsentOverrideService> consentService,
+            ObjectProvider<DhdrSearchService> searchService,
+            ObjectProvider<DhdrConsentStepViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
@@ -111,7 +112,7 @@ public class RecordDhdrConsentDecisionController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -121,20 +122,20 @@ public class RecordDhdrConsentDecisionController extends PageSupport {
         Locale locale = LocaleUtils.resolveBundleLocale(request);
         ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, locale);
         try {
-            DhdrConsentDecisionValidator.Result posted = validator.parse(demographicNo,
+            DhdrConsentDecisionValidator.Result posted = validator.getObject().parse(demographicNo,
                     request.getParameter("searchRef"), request.getParameter("decision"),
                     request.getParameter("reason"));
             if (!posted.isValid()) {
                 DhdrConsentReplies.writeInvalid(response, bundle, posted.errors());
                 return NONE;
             }
-            DhdrConsentStep step = consentService.decide(request, loggedInInfo.getLoggedInProviderNo(), locale,
+            DhdrConsentStep step = consentService.getObject().decide(request, loggedInInfo.getLoggedInProviderNo(), locale,
                     availability, posted.command());
             // Codes only: the reason the user typed stays in the decision row.
             LogAction.addLog(loggedInInfo, LogConst.ADD, LogConst.CON_DHDR, String.valueOf(demographicNo),
                     String.valueOf(demographicNo), "consent decision " + posted.command().decision().name() + " "
                             + step.status().name());
-            DhdrConsentReplies.writeStep(response, assembler, step, demographicNo, bundle, searchService.today());
+            DhdrConsentReplies.writeStep(response, assembler.getObject(), step, demographicNo, bundle, searchService.getObject().today());
         } catch (SecurityException refused) {
             throw refused;
         } catch (RuntimeException unexpected) {

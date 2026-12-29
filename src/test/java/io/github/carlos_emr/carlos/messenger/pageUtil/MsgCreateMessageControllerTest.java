@@ -46,6 +46,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Integration tests for {@link MsgCreateMessageController}.
  *
@@ -80,20 +82,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         setSessionAttribute(loggedInInfoKey, mockLoggedInInfo);
         setSessionAttribute("user", TEST_PROVIDER);
 
-        action = new MsgCreateMessageController();
-
-        injectField("securityInfoManager", mockSecurityInfoManager);
-        injectField("messengerDemographicManager", mockDemoManager);
-    }
-
-    private void injectField(String fieldName, Object value) {
-        try {
-            java.lang.reflect.Field f = MsgCreateMessageController.class.getDeclaredField(fieldName);
-            f.setAccessible(true);
-            f.set(action, value);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to inject " + fieldName, e);
-        }
+        action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
     }
 
     @Test
@@ -405,9 +394,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
             mockRequest.setSession(getMockSession());
             mockRequest.setParameter("archiveMessageId", recoveredId.toString());
             setUpPageRequest();
-            action = new MsgCreateMessageController();
-            injectField("securityInfoManager", mockSecurityInfoManager);
-            injectField("messengerDemographicManager", mockDemoManager);
+            action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
             action.setAttachmentKey(thisWindow);
             action.setDemographic_no("101");
             action.setSubject(recoveredSubject);
@@ -434,9 +421,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
                 mockRequest.setParameter(FormSubmissionGuard.PARAMETER, token);
             }
             setUpPageRequest();
-            action = new MsgCreateMessageController();
-            injectField("securityInfoManager", mockSecurityInfoManager);
-            injectField("messengerDemographicManager", mockDemoManager);
+            action = newController(MsgCreateMessageController.class, mockSecurityInfoManager, mockDemoManager);
             action.setAttachmentKey(thisWindow);
             action.setDemographic_no("101");
             action.setSubject("FAKE subject");

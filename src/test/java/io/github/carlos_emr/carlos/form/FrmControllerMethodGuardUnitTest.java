@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -60,6 +59,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Legacy encounter forms ({@code form/formname}, {@link FrmController}): every save comes as the form page's POST, and
@@ -118,7 +119,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         if (!submit.isEmpty()) request.setParameter("submit", submit);
 
-        assertThat(new FrmController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -132,7 +133,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("update", "true");
 
-        assertThat(new FrmController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         verify(record, never()).saveFormRecord(any(), any());
@@ -144,7 +145,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldDenyTheGraph_whenReadAccessMissing() {
         request.setMethod("GET");
         request.setParameter("submit", "graph");
-        var action = new FrmController();
+        var action = newController(FrmController.class);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
         verify(record, never()).getGraph(any(LoggedInInfo.class), anyInt(), anyInt());
@@ -159,7 +160,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "graph");
         request.setParameter("formId", id);
 
-        assertThat(new FrmController().execute()).isEqualTo("graph");
+        assertThat(newController(FrmController.class).execute()).isEqualTo("graph");
         assertThat(request.getAttribute("saveSuccess")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
@@ -173,7 +174,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "printall");
         request.setParameter("formId", "invalid");
 
-        assertThat(new FrmController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(record);
         logActionMock.verifyNoInteractions();
@@ -190,10 +191,11 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
             when(removedForms.explainUnsaved(request, response, "Rourke2017"))
                     .thenThrow(new IOException("Unable to show the explanation"));
         } else if ("unavailable".equals(scenario)) {
-            springUtilsMock.when(() -> SpringUtils.getBean(RemovedForms.class)).thenReturn(null);
+            when(removedForms.explainUnsaved(request, response, "Rourke2017"))
+                    .thenThrow(new IllegalStateException("The advice of the package is unavailable"));
         }
 
-        assertThat(new FrmController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsByteArray()).isEmpty();
         logActionMock.verifyNoInteractions();
@@ -207,7 +209,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new StaleFormRevisionException());
         when(removedForms.explainUnsaved(request, response, "Rourke2017")).thenReturn(true);
 
-        assertThat(new FrmController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).as("the explanation, not an error page").isEqualTo(200);
         verify(removedForms).explainUnsaved(request, response, "Rourke2017");
@@ -219,7 +221,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("submit", "saveFormLetter");
 
-        assertThat(new FrmController().execute()).isEqualTo("failure");
+        assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
 
         verifyNoInteractions(record);
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
@@ -234,7 +236,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         if (operation.equals("update")) request.setParameter("update", "true");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class))).thenReturn(result);
 
-        assertThat(new FrmController().execute()).isEqualTo("failure");
+        assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
 
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -255,7 +257,7 @@ class FrmControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         when(record.createActionURL("save", "save", "1373", "99"))
                 .thenReturn("save?demographic_no=1373&formId=99");
 
-        assertThat(new FrmController().execute()).isNull();
+        assertThat(newController(FrmController.class).execute()).isNull();
 
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getRedirectedUrl()).isEqualTo(

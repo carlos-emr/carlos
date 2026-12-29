@@ -66,6 +66,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Issues #4720, #4721 and #5185: Preferences ▸ Lab Recall Settings. The page stored the message subject under a
  * name the messenger does not read, so a lab's Recall message never got it; and its banner printed the
@@ -112,7 +114,7 @@ class ProviderPropertyControllerLabRecallUnitTest extends CarlosUnitTestBase {
         servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-        action = new ProviderPropertyController();
+        action = newController(ProviderPropertyController.class);
     }
 
     @AfterEach

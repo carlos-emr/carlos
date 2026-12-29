@@ -64,7 +64,6 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData.BillingVi
  */
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.UnreadablePriceException;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -72,7 +71,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class QuickBillingBCController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -81,7 +80,8 @@ public class QuickBillingBCController extends PageSupport {
     private ObjectNode billingEntry;
     private QuickBillingBCHandler quickBillingHandler;
 
-    public QuickBillingBCController() {
+    public QuickBillingBCController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     

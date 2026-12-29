@@ -40,6 +40,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("DbManageBillingformServiceController transactional replacement")
 @Tag("unit")
 @Tag("billing")
@@ -56,7 +58,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
                 new IllegalArgumentException("PRIVATE_BILLING_CAUSE")))
                 .when(billingFormConfigurationService).replaceServiceCodes(eq("42"), any());
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(DbManageBillingformServiceController.class)) {
-            assertThat(new DbManageBillingformServiceController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(DbManageBillingformServiceController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(persistenceFailure ? 500 : 400);
             // parseServiceOrder wraps the numeric exception; neither its sensitive cause
             // nor its message may be attached to the emitted validation diagnostic.
@@ -120,7 +122,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group1_service1", "K005A");
         request.setParameter("group1_service1_order", "bad");
 
-        String result = new DbManageBillingformServiceController().execute();
+        String result = newController(DbManageBillingformServiceController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -136,7 +138,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group1_service1", "K005A");
         request.setParameter("group1_service1_order", "2");
 
-        String result = new DbManageBillingformServiceController().execute();
+        String result = newController(DbManageBillingformServiceController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/ON/ManageBillingform");
@@ -151,7 +153,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group3_service19", serviceCode);
         request.setParameter("group3_service19_order", "7");
 
-        new DbManageBillingformServiceController().execute();
+        newController(DbManageBillingformServiceController.class).execute();
 
         ArgumentCaptor<List<CtlBillingService>> rows = ArgumentCaptor.captor();
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), rows.capture());
@@ -174,7 +176,7 @@ class DbManageBillingformServiceControllerUnitTest extends CarlosUnitTestBase {
         }
         request.setParameter("group1_service0_order", "invalid");
 
-        new DbManageBillingformServiceController().execute();
+        newController(DbManageBillingformServiceController.class).execute();
 
         ArgumentCaptor<List<CtlBillingService>> rows = ArgumentCaptor.captor();
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), rows.capture());

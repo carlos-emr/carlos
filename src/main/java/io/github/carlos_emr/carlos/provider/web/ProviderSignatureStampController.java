@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -85,8 +84,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public class ProviderSignatureStampController extends PageSupport implements UploadReceiver {
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final UserPropertyDAO userPropertyDAO;
 
     private static final Set<String> ACCEPTED_TYPES = Set.of("image/png", "image/jpeg", "image/gif");
     /** A larger file is refused with status 400; between the two limits the answer names the reason. */
@@ -94,6 +93,11 @@ public class ProviderSignatureStampController extends PageSupport implements Upl
     private static final int MAX_SIGNATURE_BYTES = 512 * 1024;
     private static final int MAX_SIGNATURE_WIDTH = 1000;
     private static final int MAX_SIGNATURE_HEIGHT = 400;
+
+    public ProviderSignatureStampController(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.userPropertyDAO = userPropertyDAO;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/provider/providerSignatureStamp", method = {RequestMethod.GET, RequestMethod.POST})

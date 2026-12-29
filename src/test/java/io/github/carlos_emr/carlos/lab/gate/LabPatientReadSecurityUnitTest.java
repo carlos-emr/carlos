@@ -38,6 +38,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit") @Tag("lab") @Tag("security")
 class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     enum Gate { DISPLAY, AJAX, BC, PATIENT_LIST }
@@ -63,7 +65,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         }
         versions.when(() -> Hl7textResultsData.getMatchingLabsForDisplay("77"))
                 .thenReturn(new Hl7textResultsData.DisplayLabVersions("77", false));
-        assertThat(new ViewLabDisplayController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewLabDisplayController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("cmlVersionChainUnavailable")).isEqualTo(Boolean.TRUE);
         verify(routings, times(showAll ? 1 : 0)).findByLabNoAndLabType(88, "HL7");
     }
@@ -89,7 +91,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         factory=mockStatic(Factory.class);audit=logActionMock;
     }
     @AfterEach void closeMocks(){factory.close();versions.close();sessions.close();servlet.close();}
-    private String execute(Gate gate)throws Exception{return switch(gate){case DISPLAY->new ViewLabDisplayController().execute();case AJAX->new ViewLabDisplayAjaxController().execute();case BC->new ViewLabBcDisplayController().execute();case PATIENT_LIST->new ViewDemographicLabController().execute();};}
+    private String execute(Gate gate)throws Exception{return switch(gate){case DISPLAY->newController(ViewLabDisplayController.class).execute();case AJAX->newController(ViewLabDisplayAjaxController.class).execute();case BC->newController(ViewLabBcDisplayController.class).execute();case PATIENT_LIST->newController(ViewDemographicLabController.class).execute();};}
     private String type(Gate gate){return gate==Gate.BC?"BCP":"HL7";}
     private void owner(int lab,String type,int patient){when(routings.findByLabNoAndLabType(lab,type)).thenReturn(List.of(new PatientLabRouting(lab,type,patient)));}
     private void locked(int patient){when(security.isAllowedAccessToPatientRecord(login,patient)).thenReturn(false);}
@@ -131,12 +133,12 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"GET","HEAD"})
     void printRefusesTheActualLockedPatientBeforeAuditHeadersFactoryOrTemporaryFiles(String method){request.setMethod(method);owner(77,"HL7",123);locked(123);request.setParameter("demographicNo","456");request.setParameter("providerNo","foreign");
         try(MockedConstruction<LabPDFCreator> pdf=mockConstruction(LabPDFCreator.class)){
-            assertThatThrownBy(()->new PrintLabsController().execute()).isInstanceOf(SecurityException.class);assertThat(pdf.constructed()).isEmpty();factory.verifyNoInteractions();audit.verifyNoInteractions();assertThat(response.getContentType()).isNull();assertThat(response.getHeader("Content-Disposition")).isNull();assertThat(response.getContentAsByteArray()).isEmpty();}}
+            assertThatThrownBy(()->newController(PrintLabsController.class).execute()).isInstanceOf(SecurityException.class);assertThat(pdf.constructed()).isEmpty();factory.verifyNoInteractions();audit.verifyNoInteractions();assertThat(response.getContentType()).isNull();assertThat(response.getHeader("Content-Disposition")).isNull();assertThat(response.getContentAsByteArray()).isEmpty();}}
     @ParameterizedTest @ValueSource(ints={0,123})
     void printPreservesNativePdfRenderingForAnUnlockedOrUnassignedLab(int patient)throws Exception{owner(77,"HL7",patient);MessageHandler handler=mock(MessageHandler.class);when(handler.getPatientName()).thenReturn("Allowed Patient");when(handler.getHeaders()).thenReturn(new ArrayList<>(List.of("LAB")));factory.when(()->Factory.getHandler("77")).thenReturn(handler);
         try(MockedConstruction<LabPDFCreator> pdf=mockConstruction(LabPDFCreator.class,(mock,context)->{
             OutputStream output=(OutputStream)context.arguments().get(1);doAnswer(call->{output.write("%PDF-allowed-lab".getBytes(StandardCharsets.UTF_8));return null;}).when(mock).printPdf();doAnswer(call->{Files.copy(((File)call.getArgument(0)).toPath(),(OutputStream)call.getArgument(1));return null;}).when(mock).addEmbeddedDocuments(any(File.class),any(OutputStream.class));})){
-            assertThat(new PrintLabsController().execute()).isNull();assertThat(response.getContentType()).isEqualTo("application/pdf");assertThat(response.getContentAsString()).isEqualTo("%PDF-allowed-lab");assertThat(pdf.constructed()).hasSize(1);if(patient>0)verify(security).isAllowedAccessToPatientRecord(login,patient);else verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}}
+            assertThat(newController(PrintLabsController.class).execute()).isNull();assertThat(response.getContentType()).isEqualTo("application/pdf");assertThat(response.getContentAsString()).isEqualTo("%PDF-allowed-lab");assertThat(pdf.constructed()).hasSize(1);if(patient>0)verify(security).isAllowedAccessToPatientRecord(login,patient);else verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}}
     @Test void unresolvedOwnershipLookupCannotSilentlyTreatKnownLabAsUnassigned(){when(routings.findByLabNoAndLabType(77,"HL7")).thenReturn(null);assertThatThrownBy(()->execute(Gate.DISPLAY)).isInstanceOf(SecurityException.class);factory.verifyNoInteractions();}
     @Test void forwardedJspSelectionPreflightRefusesEveryLockedVersionBeforeAnyParser(){
         owner(77,"HL7",456);owner(88,"HL7",123);locked(123);
@@ -192,7 +194,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         factory.when(() -> Factory.getHandler("77")).thenReturn(handler);
 
         try (MockedConstruction<LabPDFCreator> pdf = mockConstruction(LabPDFCreator.class)) {
-            new PrintLabsController().execute();
+            newController(PrintLabsController.class).execute();
             assertThat(pdf.constructed()).hasSize(1);
         }
 

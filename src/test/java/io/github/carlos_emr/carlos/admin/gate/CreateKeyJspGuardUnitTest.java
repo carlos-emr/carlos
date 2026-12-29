@@ -30,6 +30,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Verifies key-creation HTTP method guards across both {@link ViewKeygenCreateKeyController}
  * and {@code createKey.jsp} (#5216).
@@ -81,7 +83,7 @@ class CreateKeyJspGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.setParameter("name", "FAKE-service");
 
-        String result = new ViewKeygenCreateKeyController().execute();
+        String result = newController(ViewKeygenCreateKeyController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

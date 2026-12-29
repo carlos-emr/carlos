@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -41,6 +42,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -53,6 +55,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.WebApplicationContext;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -64,6 +67,8 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     private MockHttpSession session;
     private CaseManagementManager manager;
     private CasemgmtNoteLockDao locks;
+    /** The issue list of the page has tests of its own. */
+    private CaseManagementIssueListLoader issueLists;
     private OscarAppointmentDao appointments;
     private DemographicManager demographics;
     private SecurityInfoManager security;
@@ -75,6 +80,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     void setUp() {
         manager = createAndRegisterMock(CaseManagementManager.class);
         locks = createAndRegisterMock(CasemgmtNoteLockDao.class);
+        issueLists = mock(CaseManagementIssueListLoader.class);
         appointments = createAndRegisterMock(OscarAppointmentDao.class);
         demographics = createAndRegisterMock(DemographicManager.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
@@ -114,6 +120,11 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         registerAppointment(9001, 101, "2026-10-15");
         registerAppointment(9002, 202, "2025-02-20");
         registerAppointment(9003, 101, "2026-10-16");
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @ParameterizedTest
@@ -368,8 +379,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     private CaseManagementEntryFormBean chartWindow(String patient) throws Exception {
         var request = request(patient);
         request.setParameter("encounterDraftEditor", PAGE + ".1");
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -481,8 +491,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("filter_roles", "7");
         request.setParameter("filter_providers", "200");
         request.setParameter("issues", "73");
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -597,8 +606,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest first = request("101");
         io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(first, "11");
         first.setParameter("note_edit", "new");
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(first).edit()).isEqualTo("view");
         }
@@ -609,8 +617,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest second = request("101");
         io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.remember(second, "22");
         second.setParameter("note_edit", "new");
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(second).edit()).isEqualTo("view");
         }
@@ -836,8 +843,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     void shouldNotAuditANote_whenTheChartOpensOnANewUnsavedNote() throws Exception {
         MockHttpServletRequest request = request("202");
         request.setParameter("note_edit", "new");
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -872,8 +878,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
                 org.mockito.ArgumentMatchers.eq(List.of(original)), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(original));
 
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -913,8 +918,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_casemgmt.notes", "r", "101")).thenReturn(true);
         when(manager.filterNotes(login, "999998", List.of(original), captured ? expectedProgram : null)).thenReturn(List.of(original));
 
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -974,8 +978,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
             otherLock.setLockAcquired(new java.util.Date());
             when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
         }
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             var entry = action(request);
             assertThat(entry.edit()).isEqualTo(refresh && locked ? "none" : "view");
@@ -1039,8 +1042,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         var otherEditorsLock = new io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock();
         session.setAttribute("casemgmtNoteLock101", otherEditorsLock);
 
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1088,8 +1090,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         otherLock.setLockAcquired(new java.util.Date());
         when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
 
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1137,8 +1138,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
             otherLock.setLockAcquired(new java.util.Date());
             when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
         }
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             var entry = action(request);
             assertThat(entry.edit()).isEqualTo("view");
@@ -1210,15 +1210,15 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         }
         // The patient's issue list, as the chart's issue query answers it: one check box per
         // issue, none ticked, a new list on every call.
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class, (view, context) -> doAnswer(call -> {
-                 ArrayList<CheckBoxBean> issues = call.getArgument(1);
-                 CheckBoxBean box = new CheckBoxBean();
-                 box.setIssue(patientIssue);
-                 box.getIssueDisplay().code = "HTN";
-                 issues.add(box);
-                 return null;
-             }).when(view).addLocalIssues(any(), any(), any(), anyBoolean(), any()))) {
+        doAnswer(call -> {
+            List<CheckBoxBean> issues = call.getArgument(2);
+            CheckBoxBean box = new CheckBoxBean();
+            box.setIssue(patientIssue);
+            box.getIssueDisplay().code = "HTN";
+            issues.add(box);
+            return null;
+        }).when(issueLists).addLocalIssues(any(), any(), any(), any(), anyBoolean(), any());
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1266,8 +1266,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         otherLock.setSessionId("another-session");
         otherLock.setLockAcquired(new java.util.Date());
         when(locks.findByNoteDemo(101, 501L)).thenReturn(otherLock);
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1329,8 +1328,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(manager.filterNotes(login, "999998", List.of(original), "11")).thenReturn(List.of(original));
 
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1347,8 +1345,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         var request = request("101");
         request.setParameter("note_edit", "new");
         request.setParameter("preserveIssueEditor", Boolean.toString(preserve));
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1360,8 +1357,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     void shouldRetireOnlyThePreviousSessionOwnedLock_whenChartRefreshOpensAnotherEditor() throws Exception {
         var request = request("101");
         request.setParameter("previousNoteId", "501");
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1378,8 +1374,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     void shouldKeepCurrentLock_whenTheChartRefreshKeepsItsEditorOrDoesNotRequestARelease(String previous) throws Exception {
         var request = request("101");
         if (!"absent".equals(previous)) request.setParameter("previousNoteId", previous);
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1399,8 +1394,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         other.setLockAcquired(new java.util.Date());
         when(locks.findNewNoteLocks(101, "999998")).thenReturn(List.of(other));
         var entry = action(request);
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(entry.edit()).isEqualTo("none");
         }
@@ -1424,8 +1418,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         abandoned.setLockAcquired(new java.util.Date(System.currentTimeMillis() - 3_600_000L));
         when(locks.findNewNoteLocks(101, "999998")).thenReturn(List.of(abandoned));
         when(locks.claimIdle(eq(55L), any(), any(), any(), eq("999998"), any(), eq(session.getId()), any())).thenReturn(1);
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1450,8 +1443,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         // A lookup by patient and note 0 alone used to return whichever provider's row came
         // first. New-note locks are now read per provider, so this one is never consulted.
         when(locks.findByNoteDemo(101, 0L)).thenReturn(other);
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1483,8 +1475,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("previousNoteId", "501");
         when(locks.removeForSession("999998", 101, 501L, session.getId()))
                 .thenThrow(new IllegalStateException("lock database unavailable"));
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             var entry = action(request);
             assertThatThrownBy(entry::edit)
@@ -1504,8 +1495,7 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
         if (explicitNew) request.setParameter("note_edit", "new");
         if (encounterType != null) request.setParameter("encType", encounterType);
         if (appointment != null) request.setParameter("appointmentNo", appointment);
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action(request).edit()).isEqualTo("view");
         }
@@ -1514,12 +1504,8 @@ class CaseManagementEntryRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     private CaseManagementEntryController action(MockHttpServletRequest request) {
-        CaseManagementEntryController action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
-        action.request = request;
-        action.response = new MockHttpServletResponse();
-        action.caseManagementMgr = manager;
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
+        PageRequests.open(request, new MockHttpServletResponse());
+        CaseManagementEntryController action = spy(newController(CaseManagementEntryController.class, manager, locks, security, issueLists));
         doReturn("Patient " + request.getParameter("demographicNo")).when(action).getDemoName(anyString());
         doReturn("40").when(action).getDemoAge(anyString());
         doReturn("1986-01-01").when(action).getDemoDOB(anyString());

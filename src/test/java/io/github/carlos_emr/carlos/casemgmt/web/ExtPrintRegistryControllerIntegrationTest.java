@@ -25,28 +25,20 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import io.github.carlos_emr.carlos.casemgmt.util.ExtPrintRegistry;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.AfterEach;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import io.github.carlos_emr.carlos.casemgmt.util.ExtPrint;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+
 /** HTTP error and privilege contracts for chart print registration. */
 @Tag("integration")
 class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
-    @BeforeEach
-    void registerConfiguredPrinter() {
-        ((DefaultListableBeanFactory) applicationContext.getAutowireCapableBeanFactory())
-                .registerSingleton("extPrintIssue4171Test", mock(ExtPrint.class));
-    }
-
-    @AfterEach
-    void removeConfiguredPrinter() {
-        ((DefaultListableBeanFactory) applicationContext.getAutowireCapableBeanFactory())
-                .destroySingleton("extPrintIssue4171Test");
+    /** With one configured printer. */
+    private ExtPrintRegistryController controller() {
+        return new ExtPrintRegistryController(mockSecurityInfoManager, Map.of("extPrintIssue4171Test", mock(ExtPrint.class)));
     }
 
     @Test
@@ -56,7 +48,7 @@ class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("name", "arbitraryAlias");
         addRequestParameter("bean", "extPrintIssue4171Test");
         try (MockedStatic<ExtPrintRegistry> registry = mockStatic(ExtPrintRegistry.class)) {
-            executeAction(new ExtPrintRegistryController());
+            executeAction(controller());
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             registry.verifyNoInteractions();
         }
@@ -69,7 +61,7 @@ class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("name", "Issue4171Missing");
         addRequestParameter("bean", "extPrintIssue4171Missing");
         try (MockedStatic<ExtPrintRegistry> registry = mockStatic(ExtPrintRegistry.class)) {
-            executeAction(new ExtPrintRegistryController());
+            executeAction(controller());
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             registry.verifyNoInteractions();
         }
@@ -79,7 +71,7 @@ class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
     void shouldRejectGet_beforeRegistration() throws Exception {
         mockRequest.setMethod("GET");
         try (MockedStatic<ExtPrintRegistry> registry = mockStatic(ExtPrintRegistry.class)) {
-            executeAction(new ExtPrintRegistryController());
+            executeAction(controller());
             assertThat(mockResponse.getStatus()).isEqualTo(405);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             registry.verifyNoInteractions();
@@ -90,7 +82,7 @@ class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
     void shouldRejectDirectRegistration_withoutPrivilege() {
         mockRequest.setMethod("POST");
         denyPrivilege("_demographic", "w");
-        ExtPrintRegistryController action = new ExtPrintRegistryController();
+        ExtPrintRegistryController action = controller();
         assertThatThrownBy(action::register).isInstanceOf(SecurityException.class);
     }
 
@@ -99,7 +91,7 @@ class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
         mockRequest.setMethod("POST");
         allowPrivilege("_demographic", "w");
         addRequestParameter("bean", "extPrintIssue4171Test");
-        executeAction(new ExtPrintRegistryController());
+        executeAction(controller());
         assertThat(mockResponse.getStatus()).isEqualTo(400);
     }
 
@@ -112,7 +104,7 @@ class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
         try (MockedStatic<ExtPrintRegistry> registry = mockStatic(ExtPrintRegistry.class)) {
             registry.when(() -> ExtPrintRegistry.addEntry("Issue4171Test", "extPrintIssue4171Test"))
                     .thenThrow(new IllegalStateException("full"));
-            executeAction(new ExtPrintRegistryController());
+            executeAction(controller());
             assertThat(mockResponse.getStatus()).isEqualTo(409);
         }
     }
@@ -124,7 +116,7 @@ class ExtPrintRegistryControllerIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("name", "Issue4171Test");
         addRequestParameter("bean", "extPrintIssue4171Test");
         try (MockedStatic<ExtPrintRegistry> registry = mockStatic(ExtPrintRegistry.class)) {
-            executeAction(new ExtPrintRegistryController());
+            executeAction(controller());
             assertThat(mockResponse.getStatus()).isEqualTo(200);
             registry.verify(() -> ExtPrintRegistry.addEntry("Issue4171Test", "extPrintIssue4171Test"));
         }

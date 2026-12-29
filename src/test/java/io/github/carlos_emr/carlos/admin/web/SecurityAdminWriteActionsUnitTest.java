@@ -52,6 +52,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Regression tests for security-admin mutator actions that must require
  * admin write privilege.
@@ -105,9 +107,9 @@ class SecurityAdminWriteActionsUnitTest extends CarlosUnitTestBase {
     static Stream<Arguments> springWiredActions() {
         return Stream.of(
             Arguments.of("SecurityAddSecurityController",
-                    (Supplier<PageSupport>) SecurityAddSecurityController::new),
+                    (Supplier<PageSupport>) () -> newController(SecurityAddSecurityController.class)),
             Arguments.of("SecurityUpdateController",
-                    (Supplier<PageSupport>) SecurityUpdateController::new)
+                    (Supplier<PageSupport>) () -> newController(SecurityUpdateController.class))
         );
     }
 

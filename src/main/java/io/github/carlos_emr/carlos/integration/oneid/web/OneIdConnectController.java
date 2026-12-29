@@ -32,11 +32,12 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforceme
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -58,35 +59,21 @@ public final class OneIdConnectController extends OneIdControllerSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdAuthorizationFlowService authFlowService;
-    private final transient OneIdGrantEnforcementService grantEnforcementService;
+    private final SecurityInfoManager securityInfoManager;
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
+    private final ObjectProvider<OneIdGrantEnforcementService> grantEnforcementService;
 
     @FormField
     private String returnDestination;
     @FormField
     private String uao;
 
-    /**
-     * Default Struts constructor using lazy Spring resolution.
-     */
-    public OneIdConnectController() {
-        this(null, null, null, null);
-    }
-
     OneIdConnectController(
             SecurityInfoManager securityInfoManager,
             OneIdFeatureAvailability availability,
-            OneIdAuthorizationFlowService authFlowService) {
-        this(securityInfoManager, availability, authFlowService, null);
-    }
-
-    OneIdConnectController(
-            SecurityInfoManager securityInfoManager,
-            OneIdFeatureAvailability availability,
-            OneIdAuthorizationFlowService authFlowService,
-            OneIdGrantEnforcementService grantEnforcementService) {
+            ObjectProvider<OneIdAuthorizationFlowService> authFlowService,
+            ObjectProvider<OneIdGrantEnforcementService> grantEnforcementService) {
         this.securityInfoManager = securityInfoManager;
         this.availability = availability;
         this.authFlowService = authFlowService;
@@ -110,12 +97,10 @@ public final class OneIdConnectController extends OneIdControllerSupport {
             return rejectMethod(resp, "POST");
         }
 
-        SecurityInfoManager secMgr = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        LoggedInInfo loggedInInfo = requirePrivilege(secMgr, req, OneIdPrivileges.USE, "r");
+        LoggedInInfo loggedInInfo = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
 
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
 
         HttpSession session = req.getSession(false);
@@ -128,9 +113,9 @@ public final class OneIdConnectController extends OneIdControllerSupport {
             return redirectToStatus(req, resp, "SESSION_NOT_READY", null);
         }
 
-        OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+        OneIdAuthorizationFlowService flow = authFlowService.getIfAvailable();
         if (flow == null) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
         OneIdReturnDestination dest = OneIdReturnDestination.parseOrDefault(
@@ -156,7 +141,7 @@ public final class OneIdConnectController extends OneIdControllerSupport {
         if (!outcome.launched()) {
             if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())
                     || "STEP_UP_DISABLED".equals(outcome.reasonCode())) {
-                return sendUnavailable(resp, avail);
+                return sendUnavailable(resp, availability);
             }
             return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
         }
@@ -168,22 +153,11 @@ public final class OneIdConnectController extends OneIdControllerSupport {
      * {@code null} when the session holds none that still names an organisation of the user's.
      */
     private String sessionOrganisation(HttpServletRequest req) {
-        OneIdGrantEnforcementService enforcement =
-                grantEnforcementService != null ? grantEnforcementService : optionalEnforcementBean();
+        OneIdGrantEnforcementService enforcement = OptionalBean.orNull(grantEnforcementService);
         if (enforcement == null) {
             return null;
         }
         return enforcement.findSessionGrantOrganisation(req).orElse(null);
     }
 
-    private static OneIdGrantEnforcementService optionalEnforcementBean() {
-        if (SpringUtils.getBeanFactory() == null) {
-            return null;
-        }
-        try {
-            return SpringUtils.getBean(OneIdGrantEnforcementService.class);
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
-    }
 }

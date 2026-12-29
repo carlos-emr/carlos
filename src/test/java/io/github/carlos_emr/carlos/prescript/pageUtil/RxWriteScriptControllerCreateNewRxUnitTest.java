@@ -73,6 +73,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Staging a catalogue drug keeps the name the prescriber picked exactly as it was chosen (#3952).
  *
@@ -166,7 +168,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         request.setParameter("randomId", "4242");
         request.setParameter("drugId", DRUG_ID);
 
-        action = new RxWriteScriptController(mockSignatureStampService);
+        action = newController(RxWriteScriptController.class, mockSignatureStampService);
     }
 
     @AfterEach
@@ -302,7 +304,7 @@ class RxWriteScriptControllerCreateNewRxUnitTest extends CarlosUnitTestBase {
         otherRequest.setParameter("name", "FAKE CUSTOM DRUG");
         storeDefaultQuantity(otherRequest, "999997", null);
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(otherRequest);
-        RxWriteScriptController other = new RxWriteScriptController(mockSignatureStampService);
+        RxWriteScriptController other = newController(RxWriteScriptController.class, mockSignatureStampService);
 
         // The first card waits for DrugRef; the second one is staged completely in that gap.
         try (MockedConstruction<RxDrugData> drugData = mockConstruction(RxDrugData.class,

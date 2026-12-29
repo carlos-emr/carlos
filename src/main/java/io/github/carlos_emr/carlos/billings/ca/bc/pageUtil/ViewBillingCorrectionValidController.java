@@ -55,8 +55,6 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
     private final BillingCorrectionSubmitService submitService;
 
     /**
-     * Built by Struts' Spring object factory, which wires this constructor.
-     *
      * @param securityInfoManager the privilege check
      * @param submitService reads the invoice's state when the entry page posted none
      */

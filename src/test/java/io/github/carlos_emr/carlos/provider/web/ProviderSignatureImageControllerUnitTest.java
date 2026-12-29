@@ -46,6 +46,8 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ProviderSignatureImageController Unit Tests")
 @Tag("unit")
 class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
@@ -95,7 +97,7 @@ class ProviderSignatureImageControllerUnitTest extends CarlosUnitTestBase {
         tempDir = Files.createTempDirectory("provider-signature-image-test-");
         when(mockProperties.getEformImageDirectory()).thenReturn(tempDir.toString());
 
-        action = new ProviderSignatureImageController();
+        action = newController(ProviderSignatureImageController.class);
     }
 
     @AfterEach

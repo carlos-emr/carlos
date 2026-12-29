@@ -66,6 +66,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * A form built in the visual editor with "Include Set Tickler" tells the clinician that a tickler
  * will be set for the patient's main provider. The save must keep that promise, or say so.
@@ -168,7 +170,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     }
 
     private AddEFormController action() {
-        AddEFormController action = spy(new AddEFormController());
+        AddEFormController action = spy(newController(AddEFormController.class));
         doReturn("FAKE step did not complete.").when(action).getText(anyString(), any(String[].class));
         doReturn("FAKE text").when(action).getText(anyString());
         return action;

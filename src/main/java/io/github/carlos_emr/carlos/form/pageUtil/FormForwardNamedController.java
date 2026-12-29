@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -44,9 +43,16 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class FormForwardNamedController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
-    private final FormViewVersionValidator versions = new FormViewVersionValidator();
+    private final SecurityInfoManager securityInfoManager;
+    private final FormViewVersionValidator versions;
+    private final RemovedForms removedForms;
+
+    public FormForwardNamedController(SecurityInfoManager securityInfoManager, FormViewVersionValidator versions,
+            RemovedForms removedForms) {
+        this.securityInfoManager = securityInfoManager;
+        this.versions = versions;
+        this.removedForms = removedForms;
+    }
 
     @RequestMapping(path = "/form/forwardname", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws ServletException, IOException {
@@ -120,7 +126,7 @@ public class FormForwardNamedController extends PageSupport {
         if (request.getServletContext().getResource(internalView) == null) {
             // The page can be gone because an installed form replaced it. The records are not.
             String action = "form/" + internalView.substring(internalView.lastIndexOf('/') + 1, internalView.lastIndexOf('.'));
-            if (!SpringUtils.getBean(RemovedForms.class).explainPage(request, response, "/" + action, FormViewRoutes.isOriginalView(action))) {
+            if (!removedForms.explainPage(request, response, "/" + action, FormViewRoutes.isOriginalView(action))) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
             }
             return NONE;

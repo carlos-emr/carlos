@@ -42,6 +42,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Suite for the 11 schedule 2Action gate classes introduced by PR #1619.
  *
@@ -70,13 +72,6 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
     }
 
-    private <T extends PageSupport> T inject(T action) throws Exception {
-        java.lang.reflect.Field f = action.getClass().getDeclaredField("securityInfoManager");
-        f.setAccessible(true);
-        f.set(action, mockSecurityInfoManager);
-        return action;
-    }
-
     private void denyAll() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
                 .thenReturn(false);
@@ -89,7 +84,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @DisplayName("should throw SecurityException when privilege missing")
         void shouldThrow_whenNoPrivilege() throws Exception {
             denyAll();
-            var action = inject(new ScheduleTemplateSettingController());
+            var action = newController(ScheduleTemplateSettingController.class, mockSecurityInfoManager);
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_admin.schedule");
@@ -99,7 +94,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @DisplayName("should return SUCCESS when privilege held")
         void shouldReturnSuccess_whenAllowed() throws Exception {
             allowPrivilege("_admin.schedule", "r");
-            assertThat(executeAction(inject(new ScheduleTemplateSettingController())))
+            assertThat(executeAction(newController(ScheduleTemplateSettingController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -110,7 +105,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNoPrivilege() throws Exception {
             denyAll();
-            var action = inject(new ScheduleEditTemplateController());
+            var action = newController(ScheduleEditTemplateController.class, mockSecurityInfoManager);
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class);
         }
@@ -119,7 +114,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldReturnSuccess_onGetWithoutMutation() throws Exception {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
-            assertThat(executeAction(inject(new ScheduleEditTemplateController())))
+            assertThat(executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -128,7 +123,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Save");
-            String result = executeAction(inject(new ScheduleEditTemplateController()));
+            String result = executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager));
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
@@ -138,7 +133,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("POST");
             addRequestParameter("dboperation", "Delete");
-            assertThat(executeAction(inject(new ScheduleEditTemplateController())))
+            assertThat(executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -150,7 +145,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             mockRequest.setMethod(method);
             addRequestParameter("dboperation", operation);
 
-            assertThat(executeAction(inject(new ScheduleEditTemplateController()))).isEqualTo(PageSupport.NONE);
+            assertThat(executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager))).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         }
@@ -160,7 +155,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Edit");
-            assertThat(executeAction(inject(new ScheduleEditTemplateController())))
+            assertThat(executeAction(newController(ScheduleEditTemplateController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -171,7 +166,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNoPrivilege() throws Exception {
             denyAll();
-            var action = inject(new ScheduleTemplateCodeSettingController());
+            var action = newController(ScheduleTemplateCodeSettingController.class, mockSecurityInfoManager);
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class);
         }
@@ -181,7 +176,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Delete");
-            String result = executeAction(inject(new ScheduleTemplateCodeSettingController()));
+            String result = executeAction(newController(ScheduleTemplateCodeSettingController.class, mockSecurityInfoManager));
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
@@ -191,7 +186,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Edit");
-            assertThat(executeAction(inject(new ScheduleTemplateCodeSettingController())))
+            assertThat(executeAction(newController(ScheduleTemplateCodeSettingController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -206,7 +201,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             addRequestParameter("duration", "15");
             addRequestParameter("color", "#00aaCC");
             addRequestParameter("bookinglimit", "2");
-            assertThat(executeAction(inject(new ScheduleTemplateCodeSettingController())))
+            assertThat(executeAction(newController(ScheduleTemplateCodeSettingController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
             var saved = ArgumentCaptor.forClass(ScheduleTemplateCode.class);
             verify(dao).persist(saved.capture());
@@ -223,7 +218,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             replaceSpringUtilsBean(ScheduleTemplateCodeDao.class, dao);
             mockRequest.setMethod("POST");
             addRequestParameter("dboperation", "Save");
-            assertThat(executeAction(inject(new ScheduleTemplateCodeSettingController())))
+            assertThat(executeAction(newController(ScheduleTemplateCodeSettingController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             org.mockito.Mockito.verifyNoInteractions(dao);
@@ -236,7 +231,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNoPrivilege() throws Exception {
             denyAll();
-            assertThatThrownBy(() -> executeAction(inject(new ScheduleHolidaySettingController())))
+            assertThatThrownBy(() -> executeAction(newController(ScheduleHolidaySettingController.class, mockSecurityInfoManager)))
                     .isInstanceOf(SecurityException.class);
         }
 
@@ -246,7 +241,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("bFirstDisp", "0");
-            assertThat(executeAction(inject(new ScheduleHolidaySettingController())))
+            assertThat(executeAction(newController(ScheduleHolidaySettingController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -256,7 +251,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", " Save ");
-            String result = executeAction(inject(new ScheduleHolidaySettingController()));
+            String result = executeAction(newController(ScheduleHolidaySettingController.class, mockSecurityInfoManager));
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
@@ -267,7 +262,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("dboperation", "Edit");
-            assertThat(executeAction(inject(new ScheduleHolidaySettingController())))
+            assertThat(executeAction(newController(ScheduleHolidaySettingController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -276,7 +271,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("POST");
             addRequestParameter("dboperation", " Save ");
-            assertThat(executeAction(inject(new ScheduleHolidaySettingController())))
+            assertThat(executeAction(newController(ScheduleHolidaySettingController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -288,7 +283,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             mockRequest.setMethod(method);
             addRequestParameter("dboperation", operation);
 
-            assertThat(executeAction(inject(new ScheduleHolidaySettingController()))).isEqualTo(PageSupport.NONE);
+            assertThat(executeAction(newController(ScheduleHolidaySettingController.class, mockSecurityInfoManager))).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         }
@@ -300,7 +295,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNoPrivilege() throws Exception {
             denyAll();
-            var action = inject(new ScheduleDateSaveController());
+            var action = newController(ScheduleDateSaveController.class, mockSecurityInfoManager);
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class);
         }
@@ -309,7 +304,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldReturn405_onGet() throws Exception {
             allowPrivilege("_appointment", "w");
             mockRequest.setMethod("GET");
-            String result = executeAction(inject(new ScheduleDateSaveController()));
+            String result = executeAction(newController(ScheduleDateSaveController.class, mockSecurityInfoManager));
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
@@ -347,7 +342,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             setSessionAttribute("scheduleRscheduleBean", ruleSchedule("999998", false));
             setSessionAttribute("scheduleDateBeanProvider", "999998");
             overrides = committingService();
-            ScheduleDateSaveController action = inject(new ScheduleDateSaveController());
+            ScheduleDateSaveController action = newController(ScheduleDateSaveController.class, mockSecurityInfoManager);
             injectField(action, "overrideService", overrides);
             return action;
         }
@@ -417,7 +412,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             addRequestParameter("available", "1");
             replaceSpringUtilsBean(io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideService.class,
                     overrides);
-            ScheduleDateSaveController action = inject(new ScheduleDateSaveController());
+            ScheduleDateSaveController action = newController(ScheduleDateSaveController.class, mockSecurityInfoManager);
 
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             verify(overrides).currentOverride("999998", java.sql.Date.valueOf("2031-05-14"));
@@ -486,7 +481,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             addRequestParameter("reason", "First save");
             java.util.Hashtable<String, Object> cache = new java.util.Hashtable<>();
             setSessionAttribute("scheduleDateBean", cache);
-            ScheduleDateSaveController second = inject(new ScheduleDateSaveController());
+            ScheduleDateSaveController second = newController(ScheduleDateSaveController.class, mockSecurityInfoManager);
             injectField(second, "overrideService", committingService());
             // The second Save commits and refreshes the calendar after the first has committed but
             // before the first reaches the cache, as two overlapping requests in one session can.
@@ -774,7 +769,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNoPrivilege() throws Exception {
             denyAll();
-            assertThatThrownBy(() -> executeAction(inject(new ScheduleCreateDateController())))
+            assertThatThrownBy(() -> executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager)))
                     .isInstanceOf(SecurityException.class);
         }
 
@@ -784,7 +779,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("bFirstDisp", "1");
-            String result = executeAction(inject(new ScheduleCreateDateController()));
+            String result = executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager));
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
@@ -795,7 +790,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("bFirstDisp", "0");
-            assertThat(executeAction(inject(new ScheduleCreateDateController())))
+            assertThat(executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -804,7 +799,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldReturn405_whenBFirstDispAbsentOnGet() throws Exception {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
-            String result = executeAction(inject(new ScheduleCreateDateController()));
+            String result = executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager));
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
@@ -815,7 +810,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("POST");
             addRequestParameter("bFirstDisp", "1");
-            assertThat(executeAction(inject(new ScheduleCreateDateController())))
+            assertThat(executeAction(newController(ScheduleCreateDateController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -826,7 +821,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNoPrivilege() throws Exception {
             denyAll();
-            assertThatThrownBy(() -> executeAction(inject(new ScheduleTemplateApplyingController())))
+            assertThatThrownBy(() -> executeAction(newController(ScheduleTemplateApplyingController.class, mockSecurityInfoManager)))
                     .isInstanceOf(SecurityException.class);
         }
 
@@ -835,7 +830,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
             addRequestParameter("delete", "1");
-            String result = executeAction(inject(new ScheduleTemplateApplyingController()));
+            String result = executeAction(newController(ScheduleTemplateApplyingController.class, mockSecurityInfoManager));
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
@@ -844,7 +839,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldSucceedOnGetForDisplay() throws Exception {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("GET");
-            assertThat(executeAction(inject(new ScheduleTemplateApplyingController())))
+            assertThat(executeAction(newController(ScheduleTemplateApplyingController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -853,7 +848,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             mockRequest.setMethod("POST");
             addRequestParameter("delete", "1");
-            assertThat(executeAction(inject(new ScheduleTemplateApplyingController())))
+            assertThat(executeAction(newController(ScheduleTemplateApplyingController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -864,7 +859,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNoPrivilege() throws Exception {
             denyAll();
-            var action = inject(new ScheduleFlipViewController());
+            var action = newController(ScheduleFlipViewController.class, mockSecurityInfoManager);
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class);
         }
@@ -872,7 +867,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldSucceed_whenAllowed() throws Exception {
             allowPrivilege("_appointment", "r");
-            assertThat(executeAction(inject(new ScheduleFlipViewController())))
+            assertThat(executeAction(newController(ScheduleFlipViewController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -883,7 +878,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNeitherPrivilege() throws Exception {
             denyAll();
-            var action = inject(new ScheduleDisplayTemplateController());
+            var action = newController(ScheduleDisplayTemplateController.class, mockSecurityInfoManager);
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_admin.schedule or _appointment");
@@ -893,7 +888,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldSucceed_withScheduleAdminOnly() throws Exception {
             denyAll();
             allowPrivilege("_admin.schedule", "w");
-            assertThat(executeAction(inject(new ScheduleDisplayTemplateController())))
+            assertThat(executeAction(newController(ScheduleDisplayTemplateController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -901,7 +896,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldSucceed_withAppointmentReadOnly() throws Exception {
             denyAll();
             allowPrivilege("_appointment", "r");
-            assertThat(executeAction(inject(new ScheduleDisplayTemplateController())))
+            assertThat(executeAction(newController(ScheduleDisplayTemplateController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -912,7 +907,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNeitherPrivilege() throws Exception {
             denyAll();
-            var action = inject(new ScheduleDatePopupController());
+            var action = newController(ScheduleDatePopupController.class, mockSecurityInfoManager);
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_admin.schedule or _appointment");
@@ -922,7 +917,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldSucceed_withScheduleAdminOnly() throws Exception {
             denyAll();
             allowPrivilege("_admin.schedule", "w");
-            assertThat(executeAction(inject(new ScheduleDatePopupController())))
+            assertThat(executeAction(newController(ScheduleDatePopupController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -930,7 +925,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldSucceed_withAppointmentWriteOnly() throws Exception {
             denyAll();
             allowPrivilege("_appointment", "w");
-            assertThat(executeAction(inject(new ScheduleDatePopupController())))
+            assertThat(executeAction(newController(ScheduleDatePopupController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -941,7 +936,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         @Test
         void shouldThrow_whenNeitherPrivilege() throws Exception {
             denyAll();
-            var action = inject(new ScheduleDateFinalController());
+            var action = newController(ScheduleDateFinalController.class, mockSecurityInfoManager);
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_admin.schedule or _appointment");
@@ -951,7 +946,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldSucceed_withScheduleAdminOnly() throws Exception {
             denyAll();
             allowPrivilege("_admin.schedule", "w");
-            assertThat(executeAction(inject(new ScheduleDateFinalController())))
+            assertThat(executeAction(newController(ScheduleDateFinalController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -959,7 +954,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
         void shouldSucceed_withAppointmentReadOnly() throws Exception {
             denyAll();
             allowPrivilege("_appointment", "r");
-            assertThat(executeAction(inject(new ScheduleDateFinalController())))
+            assertThat(executeAction(newController(ScheduleDateFinalController.class, mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }

@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -64,6 +63,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.owasp.encoder.Encode;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -86,10 +86,17 @@ public final class RxShowAllergyController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
-    private AllergyDao allergyDao = (AllergyDao) SpringUtils.getBean(AllergyDao.class);
-    private SystemPreferencesDao systemPreferencesDao = (SystemPreferencesDao) SpringUtils.getBean(SystemPreferencesDao.class);
+    private final AllergyDao allergyDao;
+    private final SystemPreferencesDao systemPreferencesDao;
+
+    public RxShowAllergyController(SecurityInfoManager securityInfoManager,
+            @Qualifier("allergyDao") AllergyDao allergyDao, SystemPreferencesDao systemPreferencesDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.allergyDao = allergyDao;
+        this.systemPreferencesDao = systemPreferencesDao;
+    }
 
     /**
      * Handles allergy reordering and redirects to the allergies display page.

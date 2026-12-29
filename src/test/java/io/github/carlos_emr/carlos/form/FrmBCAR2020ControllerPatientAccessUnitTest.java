@@ -73,6 +73,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * BC-AR 2020's save and print require the form rights and the rights to the named patient's record, and only accept
  * a stored form that belongs to that patient.
@@ -163,7 +165,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
     void rejectsGetBeforeSavingPrintingOrCheckingPatientAccess(String method) throws Exception {
         when(request.getMethod()).thenReturn("GET");
         when(request.getParameter("method")).thenReturn(method);
-        assertThat(new FrmBCAR2020Controller().execute()).isEqualTo("none");
+        assertThat(newController(FrmBCAR2020Controller.class).execute()).isEqualTo("none");
         verify(response).setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(response).setHeader("Allow", "POST");
         verifyNoInteractions(formDao, dataDao, textDao, securityInfoManager);
@@ -172,7 +174,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
     @Test
     void stillDispatchesTheReadOnlyPageOnGet() throws Exception {
         when(request.getMethod()).thenReturn("GET");
-        assertThat(new FrmBCAR2020Controller().execute()).isEqualTo("pg1");
+        assertThat(newController(FrmBCAR2020Controller.class).execute()).isEqualTo("pg1");
         verifyNoInteractions(formDao, dataDao, textDao, response);
     }
 
@@ -182,7 +184,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "w", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
         when(formDao.lockLatestRevision(PATIENT)).thenReturn(OWN_FORM + 1);
-        assertThat(new FrmBCAR2020Controller().saveAndExit()).isEqualTo("none");
+        assertThat(newController(FrmBCAR2020Controller.class).saveAndExit()).isEqualTo("none");
         verify(response).sendError(HttpServletResponse.SC_CONFLICT);
         verify(response, never()).sendRedirect(anyString());
         verify(formDao, never()).persist(any(FormBCAR2020.class));
@@ -194,7 +196,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
     void rejectsInvalidSourceOrNavigationPageBeforeWriting(String page, String next) {
         when(request.getParameter("pageNo")).thenReturn(page);
         when(request.getParameter("forwardTo")).thenReturn(next);
-        var action = new FrmBCAR2020Controller();
+        var action = newController(FrmBCAR2020Controller.class);
         assertThatThrownBy(action::save).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(formDao, dataDao, textDao);
     }
@@ -203,7 +205,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
     void missingPatientAndPageOutsideTheFormCannotCreateARevision() {
         when(request.getParameter("demographicNo")).thenReturn("");
         when(request.getParameter("pageNo")).thenReturn("0");
-        var action = new FrmBCAR2020Controller();
+        var action = newController(FrmBCAR2020Controller.class);
         assertThatThrownBy(action::save).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(formDao, dataDao, textDao);
     }
@@ -215,7 +217,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
         when(request.getParameter("pageNo")).thenReturn("6");
         when(request.getParameter("method")).thenReturn("saveAndExit");
-        assertThat(new FrmBCAR2020Controller().execute()).isEqualTo("exit");
+        assertThat(newController(FrmBCAR2020Controller.class).execute()).isEqualTo("exit");
         verify(formDao).persist(any(FormBCAR2020.class));
         verify(response, never()).sendRedirect(anyString());
     }
@@ -226,7 +228,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "w", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
 
-        assertThat(new FrmBCAR2020Controller().save()).isEqualTo("none");
+        assertThat(newController(FrmBCAR2020Controller.class).save()).isEqualTo("none");
 
         verify(formDao).persist(any(FormBCAR2020.class));
     }
@@ -266,7 +268,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(textDao).batchPersistAtomically(any(), eq(50));
 
-        new FrmBCAR2020Controller().save();
+        newController(FrmBCAR2020Controller.class).save();
 
         assertThat(previousData).extracting(FormBCAR2020Data::getValue).containsExactly("page one", "page two");
         assertThat(previousText).extracting(FormBCAR2020Text::getValue).containsExactly("prose one", "prose two");
@@ -288,7 +290,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         List<FormBCAR2020Data> written = new ArrayList<>();
         doAnswer(call -> written.addAll(call.getArgument(0))).when(dataDao).batchPersistAtomically(any(), eq(50));
 
-        new FrmBCAR2020Controller().save();
+        newController(FrmBCAR2020Controller.class).save();
 
         assertThat(written).singleElement().satisfies(row -> {
             assertThat(row.getPageNo()).isEqualTo(1);
@@ -318,7 +320,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("111111");
         // The request names another provider (setUp sends provNo=999998).
 
-        new FrmBCAR2020Controller().save();
+        newController(FrmBCAR2020Controller.class).save();
 
         ArgumentCaptor<FormBCAR2020> stored = ArgumentCaptor.forClass(FormBCAR2020.class);
         verify(formDao).persist(stored.capture());
@@ -332,7 +334,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "w", true);
         when(request.getParameter("formId")).thenReturn("0");
 
-        assertThatThrownBy(() -> new FrmBCAR2020Controller().save())
+        assertThatThrownBy(() -> newController(FrmBCAR2020Controller.class).save())
                 .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
         verifyNoInteractions(dataDao, textDao);
         verify(formDao, never()).persist(any());
@@ -345,7 +347,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "w", false);
         when(request.getParameter("formId")).thenReturn("0");
 
-        assertThatThrownBy(() -> new FrmBCAR2020Controller().save())
+        assertThatThrownBy(() -> newController(FrmBCAR2020Controller.class).save())
                 .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(dataDao, textDao);
         verify(formDao, never()).persist(any());
@@ -357,7 +359,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "w", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OTHER_PATIENTS_FORM));
 
-        assertThatThrownBy(() -> new FrmBCAR2020Controller().save()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(FrmBCAR2020Controller.class).save()).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dataDao, textDao);
         verify(formDao, never()).persist(any());
     }
@@ -374,7 +376,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("method")).thenReturn("print");
         when(request.getParameter(page)).thenReturn("true");
 
-        assertThat(new FrmBCAR2020Controller().execute()).isEqualTo("none");
+        assertThat(newController(FrmBCAR2020Controller.class).execute()).isEqualTo("none");
 
         assertThat(target.getStatus()).isEqualTo(HttpServletResponse.SC_UNPROCESSABLE_CONTENT);
         verify(request).setAttribute(RefusalNotice.KEY_ATTRIBUTE, "error.refusal.formPrintedPageMissing");
@@ -389,7 +391,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "r", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OTHER_PATIENTS_FORM));
 
-        assertThatThrownBy(() -> new FrmBCAR2020Controller().print()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(FrmBCAR2020Controller.class).print()).isInstanceOf(SecurityException.class);
         verify(response, never()).setContentType(anyString());
         verifyNoInteractions(dataDao, textDao);
     }
@@ -400,7 +402,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "r", true);
         when(request.getParameter("formId")).thenReturn("999");
 
-        assertThatThrownBy(() -> new FrmBCAR2020Controller().print()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(FrmBCAR2020Controller.class).print()).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dataDao, textDao);
     }
 
@@ -410,7 +412,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "r", false);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
 
-        assertThatThrownBy(() -> new FrmBCAR2020Controller().print())
+        assertThatThrownBy(() -> newController(FrmBCAR2020Controller.class).print())
                 .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_demographic)");
         verify(response, never()).setContentType(anyString());
         verifyNoInteractions(dataDao, textDao);
@@ -422,7 +424,7 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
         grant("_demographic", "r", true);
         when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
 
-        assertThatThrownBy(() -> new FrmBCAR2020Controller().print())
+        assertThatThrownBy(() -> newController(FrmBCAR2020Controller.class).print())
                 .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
         verifyNoInteractions(dataDao, textDao);
     }

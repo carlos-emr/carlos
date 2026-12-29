@@ -39,6 +39,7 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -55,7 +56,7 @@ public class RequeueEReferralMessageController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralRetryWorkerService retryWorkerService;
+    private final ObjectProvider<EReferralRetryWorkerService> retryWorkerService;
 
     @FormField
     private Long messageLogId;
@@ -63,7 +64,7 @@ public class RequeueEReferralMessageController extends PageSupport {
     public RequeueEReferralMessageController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralRetryWorkerService retryWorkerService) {
+            ObjectProvider<EReferralRetryWorkerService> retryWorkerService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.retryWorkerService = Objects.requireNonNull(retryWorkerService, "retryWorkerService");
@@ -96,7 +97,7 @@ public class RequeueEReferralMessageController extends PageSupport {
             return NONE;
         }
 
-        boolean requeued = retryWorkerService.requeueDeadLetterMessage(
+        boolean requeued = retryWorkerService.getObject().requeueDeadLetterMessage(
                 messageLogId, loggedInInfo.getLoggedInProviderNo(), UUID.randomUUID().toString());
         // The settings page says what may have prevented it.
         redirectToSettings(request, response, requeued);

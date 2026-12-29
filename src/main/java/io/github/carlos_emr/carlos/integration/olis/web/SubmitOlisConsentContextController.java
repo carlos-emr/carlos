@@ -66,6 +66,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -92,13 +93,13 @@ public class SubmitOlisConsentContextController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
+    private final ObjectProvider<OlisConfigDao> configDao;
     private final transient DemographicDao demographicDao;
-    private final transient OneIdGrantEnforcementService grantEnforcementService;
-    private final transient OneIdLaunchContextResolver launchContextResolver;
-    private final transient CmsEndpointResolver cmsEndpointResolver;
-    private final transient CmsUserContextLoader cmsUserContextLoader;
-    private final transient OlisConsentOverrideCoordinator consentCoordinator;
+    private final ObjectProvider<OneIdGrantEnforcementService> grantEnforcementService;
+    private final ObjectProvider<OneIdLaunchContextResolver> launchContextResolver;
+    private final ObjectProvider<CmsEndpointResolver> cmsEndpointResolver;
+    private final ObjectProvider<CmsUserContextLoader> cmsUserContextLoader;
+    private final ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator;
     private final transient Clock clock;
 
     /**
@@ -118,13 +119,13 @@ public class SubmitOlisConsentContextController extends PageSupport {
     public SubmitOlisConsentContextController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao,
+            ObjectProvider<OlisConfigDao> configDao,
             DemographicDao demographicDao,
-            OneIdGrantEnforcementService grantEnforcementService,
-            OneIdLaunchContextResolver launchContextResolver,
-            CmsEndpointResolver cmsEndpointResolver,
-            CmsUserContextLoader cmsUserContextLoader,
-            OlisConsentOverrideCoordinator consentCoordinator,
+            ObjectProvider<OneIdGrantEnforcementService> grantEnforcementService,
+            ObjectProvider<OneIdLaunchContextResolver> launchContextResolver,
+            ObjectProvider<CmsEndpointResolver> cmsEndpointResolver,
+            ObjectProvider<CmsUserContextLoader> cmsUserContextLoader,
+            ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator,
             @Qualifier("olisClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
@@ -162,7 +163,7 @@ public class SubmitOlisConsentContextController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        OlisConfig config = configDao.findSingleton().orElse(null);
+        OlisConfig config = configDao.getObject().findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -185,7 +186,7 @@ public class SubmitOlisConsentContextController extends PageSupport {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         OlisConsentOverrideLog decision;
         try {
-            decision = consentCoordinator.recordPcoiDecision(
+            decision = consentCoordinator.getObject().recordPcoiDecision(
                     providerNo, demographicNo, blockType, consentBasis, reason, txId);
         } catch (OlisValidationException invalid) {
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
@@ -194,9 +195,9 @@ public class SubmitOlisConsentContextController extends PageSupport {
         }
 
         OneIdGrantEnforcementService.GatewayGrantDecision grantDecision =
-                grantEnforcementService.resolveGatewayGrant(request);
+                grantEnforcementService.getObject().resolveGatewayGrant(request);
         if (grantDecision == null || !grantDecision.isVerified()) {
-            consentCoordinator.recordProgress(decision, "ONE_ID_SIGN_IN_REQUIRED");
+            consentCoordinator.getObject().recordProgress(decision, "ONE_ID_SIGN_IN_REQUIRED");
             Map<String, Object> unauth = new LinkedHashMap<>();
             unauth.put("ok", false);
             unauth.put("reauthRequired", true);
@@ -206,9 +207,9 @@ public class SubmitOlisConsentContextController extends PageSupport {
             return NONE;
         }
 
-        Optional<OneIdLaunchContext> launchContextOpt = launchContextResolver.resolve(grantDecision.verified());
+        Optional<OneIdLaunchContext> launchContextOpt = launchContextResolver.getObject().resolve(grantDecision.verified());
         if (launchContextOpt.isEmpty()) {
-            consentCoordinator.recordProgress(decision, "ONE_ID_SIGN_IN_REQUIRED");
+            consentCoordinator.getObject().recordProgress(decision, "ONE_ID_SIGN_IN_REQUIRED");
             Map<String, Object> unauth = new LinkedHashMap<>();
             unauth.put("ok", false);
             unauth.put("reauthRequired", true);
@@ -219,9 +220,9 @@ public class SubmitOlisConsentContextController extends PageSupport {
         }
         OneIdLaunchContext launchContext = launchContextOpt.get();
 
-        CmsEndpoint cmsEndpoint = cmsEndpointResolver.resolve(DEFAULT_CMS_TOOLBAR_KEY, launchContext.parameters());
+        CmsEndpoint cmsEndpoint = cmsEndpointResolver.getObject().resolve(DEFAULT_CMS_TOOLBAR_KEY, launchContext.parameters());
         if (cmsEndpoint == null || !cmsEndpoint.isUsable()) {
-            consentCoordinator.recordProgress(decision, "CMS_NOT_CONFIGURED");
+            consentCoordinator.getObject().recordProgress(decision, "CMS_NOT_CONFIGURED");
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE,
                     Map.of("ok", false,
                             "errorCode", "CMS_NOT_CONFIGURED",
@@ -229,9 +230,9 @@ public class SubmitOlisConsentContextController extends PageSupport {
             return NONE;
         }
 
-        CmsUserContext userContext = cmsUserContextLoader.load(providerNo, launchContext, request.getLocale());
+        CmsUserContext userContext = cmsUserContextLoader.getObject().load(providerNo, launchContext, request.getLocale());
         if (userContext == null || !userContext.missingItems().isEmpty()) {
-            consentCoordinator.recordProgress(decision, "USER_CONTEXT_INCOMPLETE");
+            consentCoordinator.getObject().recordProgress(decision, "USER_CONTEXT_INCOMPLETE");
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
                     Map.of("ok", false,
                             "errorCode", "USER_CONTEXT_INCOMPLETE",
@@ -259,8 +260,8 @@ public class SubmitOlisConsentContextController extends PageSupport {
         Demographic patient = demographicDao.getDemographicById(demographicNo);
         CmsPatientContext patientContext = buildPatientContext(patient, demographicNo, providerNo);
         if (patientContext == null || !patientContext.missingItems().isEmpty()) {
-            consentCoordinator.recordProgress(decision, "PATIENT_CONTEXT_INCOMPLETE");
-            consentCoordinator.closeEarlierPatient(scope, userContext);
+            consentCoordinator.getObject().recordProgress(decision, "PATIENT_CONTEXT_INCOMPLETE");
+            consentCoordinator.getObject().closeEarlierPatient(scope, userContext);
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
                     Map.of("ok", false,
                             "errorCode", "PATIENT_CONTEXT_INCOMPLETE",
@@ -271,7 +272,7 @@ public class SubmitOlisConsentContextController extends PageSupport {
         }
 
         OlisConsentOverrideCoordinator.PcoiSessionLaunchResult launchResult =
-                consentCoordinator.initiateFhirPcoiOverride(
+                consentCoordinator.getObject().initiateFhirPcoiOverride(
                         scope,
                         userContext,
                         patientContext,

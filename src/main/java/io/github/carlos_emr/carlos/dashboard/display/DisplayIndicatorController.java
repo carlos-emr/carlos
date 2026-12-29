@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 @PageController
@@ -54,8 +53,13 @@ public class DisplayIndicatorController extends PageSupport {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final transient DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DashboardManager dashboardManager;
+
+    public DisplayIndicatorController(SecurityInfoManager securityInfoManager, DashboardManager dashboardManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.dashboardManager = dashboardManager;
+    }
 
     @RequestMapping(path = "/web/dashboard/display/DisplayIndicator", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/IndicatorPanel.jsp")

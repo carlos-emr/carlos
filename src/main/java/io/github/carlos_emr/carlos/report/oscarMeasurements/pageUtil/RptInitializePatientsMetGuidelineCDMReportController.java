@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.data.RptMeasurementsData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -61,7 +60,16 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final MeasurementDao measurementDao;
+    private final FormsDao formsDao;
+
+    public RptInitializePatientsMetGuidelineCDMReportController(SecurityInfoManager securityInfoManager,
+            MeasurementDao measurementDao, FormsDao formsDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.measurementDao = measurementDao;
+        this.formsDao = formsDao;
+    }
 
     @RequestMapping(path = "/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})
@@ -248,8 +256,6 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
             return metGLPercentageMsg;
         }
 
-        MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
-        FormsDao fDao = SpringUtils.getBean(FormsDao.class);
         MiscUtils.getLogger().debug("the length of guideline checkbox is " + guidelineCheckbox.length);
         for (int i = 0; i < guidelineCheckbox.length; i++) {
             // The index is request data: parse and range-check it before any array access.
@@ -287,13 +293,13 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                 if (mInstrc != null) {
                     double nbGeneral = 0;
 
-                    List<Object[]> os = dao.findLastEntered(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType, mInstrc);
+                    List<Object[]> os = measurementDao.findLastEntered(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType, mInstrc);
                     if (measurementType.compareTo("BP") == 0) {
 
                         for (Object[] o : os) {
                             Integer demographicNo = (Integer) o[0];
                             Date maxDateEntered = (Date) o[1];
-                            for (Measurement m : dao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
+                            for (Measurement m : measurementDao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
                                 if (checkGuideline.isBloodPressureMetGuideline(m.getDataField(), guideline, comparator)) {
                                     nbMetGL++;
                                 }
@@ -314,7 +320,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
 
                             // Preserve the full entry timestamp; formatting as a date loses non-midnight readings.
                             String sql = ABOVE.equals(comparator) ? SQL_MET_ABOVE_WITH_INSTRUCTION : SQL_MET_BELOW_WITH_INSTRUCTION;
-                            List<Object[]> rs = fDao.runParameterizedNativeQuery(sql, 
+                            List<Object[]> rs = formsDao.runParameterizedNativeQuery(sql, 
                                 "dateEntered", maxDateEntered,
                                 "demographicNo", demographicNo,
                                 "measurementType", measurementType,
@@ -340,7 +346,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                             Integer demographicNo = (Integer) o[0];
                             Date maxDateEntered = (Date) o[1];
 
-                            for (Measurement m : dao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
+                            for (Measurement m : measurementDao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
                                 if (checkGuideline.isYesNoMetGuideline(m.getDataField(), guideline)) {
                                     nbMetGL++;
                                 }
@@ -364,7 +370,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
             metGLPercentage = 0;
             nbMetGL = 0;
 
-            List<Object[]> os = dao.findLastEntered(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType);
+            List<Object[]> os = measurementDao.findLastEntered(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType);
             double nbGeneral = 0;
 
             if (measurementType.compareTo("BP") == 0) {
@@ -372,7 +378,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                     Integer demographicNo = (Integer) o[0];
                     Date maxDateEntered = (Date) o[1];
 
-                    for (Measurement m : dao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
+                    for (Measurement m : measurementDao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
                         if (checkGuideline.isBloodPressureMetGuideline(m.getDataField(), guideline, comparator)) {
                             nbMetGL++;
                         }
@@ -394,7 +400,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                     Date maxDateEntered = (Date) o[1];
 
                     String sql = ABOVE.equals(comparator) ? SQL_MET_ABOVE : SQL_MET_BELOW;
-                    List<Object[]> rs = fDao.runParameterizedNativeQuery(sql,
+                    List<Object[]> rs = formsDao.runParameterizedNativeQuery(sql,
                         "dateEntered", maxDateEntered,
                         "demographicNo", demographicNo,
                         "measurementType", measurementType,
@@ -417,7 +423,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                     Integer demographicNo = (Integer) o[0];
                     Date maxDateEntered = (Date) o[1];
 
-                    for (Measurement m : dao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
+                    for (Measurement m : measurementDao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
                         if (checkGuideline.isYesNoMetGuideline(m.getDataField(), guideline)) {
                             nbMetGL++;
                         }

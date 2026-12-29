@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -50,10 +49,16 @@ public class RemEFormController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     /** Sort-order parameter every eForm list page reads; carried through the redirect. */
     private static final String PARAM_ORDER_BY = "orderby";
+    private final EFormInstanceService eFormInstanceService;
+
+    public RemEFormController(SecurityInfoManager securityInfoManager, EFormInstanceService eFormInstanceService) {
+        this.securityInfoManager = securityInfoManager;
+        this.eFormInstanceService = eFormInstanceService;
+    }
 
     @RequestMapping(path = "/eform/removeEForm", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() {
@@ -74,7 +79,7 @@ public class RemEFormController extends PageSupport {
             return NONE;
         }
         try {
-            SpringUtils.getBean(EFormInstanceService.class).delete(loggedInInfo, fdid);
+            eFormInstanceService.delete(loggedInInfo, fdid);
         } catch (EFormInstanceService.EFormInstanceException e) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             return NONE;

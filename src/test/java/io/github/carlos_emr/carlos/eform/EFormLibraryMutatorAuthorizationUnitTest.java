@@ -40,6 +40,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
 
@@ -53,17 +55,17 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
 
     static Stream<Arguments> libraryActions() {
         return Stream.of(
-                route("eform/editForm", HtmlEditController::new),
-                route("eform/uploadHtml", HtmlUploadController::new),
-                route("eform/manageEForm", ManageEFormController::new),
-                route("eform/imageUpload", ImageUploadController::new),
-                route("eform/deleteImage", DelImageController::new),
+                route("eform/editForm", () -> newController(HtmlEditController.class)),
+                route("eform/uploadHtml", () -> newController(HtmlUploadController.class)),
+                route("eform/manageEForm", () -> newController(ManageEFormController.class)),
+                route("eform/imageUpload", () -> newController(ImageUploadController.class)),
+                route("eform/deleteImage", () -> newController(DelImageController.class)),
                 Arguments.of("eform/restoreEForm", (ActionFactory) RestoreEFormController::new),
                 Arguments.of("eform/delEForm", (ActionFactory) DelEFormController::new),
-                route("eform/addGroup", AddGroupController::new),
-                route("eform/addToGroup", AddToGroupController::new),
-                route("eforms/removeFromGroup", RemoveFromGroupController::new),
-                route("eforms/delGroup", DeleteGroupController::new));
+                route("eform/addGroup", () -> newController(AddGroupController.class)),
+                route("eform/addToGroup", () -> newController(AddToGroupController.class)),
+                route("eforms/removeFromGroup", () -> newController(RemoveFromGroupController.class)),
+                route("eforms/delGroup", () -> newController(DeleteGroupController.class)));
     }
 
     private static Arguments route(String name, Supplier<PageSupport> action) {
@@ -90,18 +92,18 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            AddGroupController add = new AddGroupController();
+            AddGroupController add = newController(AddGroupController.class);
             add.setGroupName(groupName);
             assertThat(add.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "0"));
 
-            AddToGroupController addTemplate = new AddToGroupController();
+            AddToGroupController addTemplate = newController(AddToGroupController.class);
             addTemplate.setGroupName(groupName);
             addTemplate.setFid("42");
             assertThat(addTemplate.execute()).isEqualTo("redirect:/eform/efmmanageformgroups?group_view=Synthetic+test+group");
             forms.verify(() -> EFormUtil.addEFormToGroup(groupName, "42"));
 
-            assertThat(new DeleteGroupController().execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
+            assertThat(newController(DeleteGroupController.class).execute()).isEqualTo("redirect:/eform/efmmanageformgroups");
             forms.verify(() -> EFormUtil.delEFormGroup(groupName));
         }
     }
@@ -109,7 +111,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseUploadValidation_whenOnlyClinicalWriteHeld() {
         assertRefused("eform/uploadHtml", () -> {
-            HtmlUploadController upload = new HtmlUploadController();
+            HtmlUploadController upload = newController(HtmlUploadController.class);
             upload.setFormName("Synthetic template");
             upload.validate();
         });
@@ -127,7 +129,7 @@ class EFormLibraryMutatorAuthorizationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            HtmlUploadController upload = new HtmlUploadController();
+            HtmlUploadController upload = newController(HtmlUploadController.class);
             upload.setFormName("Synthetic template");
             upload.validate();
 

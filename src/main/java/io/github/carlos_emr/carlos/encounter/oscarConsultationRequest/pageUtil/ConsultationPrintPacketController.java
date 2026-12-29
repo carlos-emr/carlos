@@ -27,17 +27,11 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
-import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
-import io.github.carlos_emr.carlos.managers.ConsultationManager;
-import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Objects;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -57,27 +51,9 @@ public class ConsultationPrintPacketController extends PageSupport {
     private final ConsultationPacketAssemblerService packetAssemblerService;
 
     /**
-     * Public no-arg constructor resolving CARLOS Spring beans via {@link SpringUtils}
-     * and instantiating {@link ConsultationPacketAssemblerService} directly.
-     */
-    public ConsultationPrintPacketController() {
-        SecurityInfoManager sec = SpringUtils.getBean(SecurityInfoManager.class);
-        this.securityInfoManager = sec;
-        this.packetAssemblerService = new ConsultationPacketAssemblerService(
-                sec,
-                SpringUtils.getBean(ConsultationRequestDao.class),
-                SpringUtils.getBean(ConsultationManager.class),
-                SpringUtils.getBean(AttachmentOwnershipService.class),
-                SpringUtils.getBean(FaxManager.class));
-    }
-
-    /**
-     * Dependency-injection constructor for Spring-managed and unit-tested execution.
-     *
      * @param securityInfoManager    SecurityInfoManager authorization checker
      * @param packetAssemblerService ConsultationPacketAssemblerService packet assembler
      */
-    @Autowired
     public ConsultationPrintPacketController(
             SecurityInfoManager securityInfoManager,
             ConsultationPacketAssemblerService packetAssemblerService) {

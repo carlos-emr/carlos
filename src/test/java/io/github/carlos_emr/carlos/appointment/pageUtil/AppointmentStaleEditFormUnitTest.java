@@ -55,6 +55,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The classic Edit Appointment form's write routes hand the version the form was rendered from to
  * the locked manager path and refuse a stale form with HTTP 409 and no side effect.
@@ -137,7 +139,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
             call.<Consumer<Appointment>>getArgument(3).accept(existing);
             return existing;
         });
-        assertThat(new AppointmentCutRecordController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(AppointmentCutRecordController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         String clipboardStatus = ApptUtil.getAppointmentFromSession(request).getStatus();
         assertThat(clipboardStatus).isEqualTo(code);
         assertThat(ApptUtil.activeClipboardStatus(clipboardStatus, statuses.findActive())).isEqualTo(code.substring(0, 1));
@@ -177,7 +179,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);
 
-        String result = new AppointmentUpdateRecordController().execute();
+        String result = newController(AppointmentUpdateRecordController.class).execute();
 
         assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -209,7 +211,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         existing.setUpdateDateTime(new Date(Long.parseLong(RENDERED_VERSION) + 1000));
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);
 
-        String result = new AppointmentUpdateRecordController().execute();
+        String result = newController(AppointmentUpdateRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -228,7 +230,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         existing.setStatus("C");
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);
 
-        String result = new AppointmentUpdateRecordController().execute();
+        String result = newController(AppointmentUpdateRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(events);
@@ -243,7 +245,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
             return existing;
         });
 
-        String result = new AppointmentUpdateRecordController().execute();
+        String result = newController(AppointmentUpdateRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(existing.getReason()).isEqualTo("edited by a stale form");
@@ -255,7 +257,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
     void shouldKeepUnversionedBehaviour_whenFormCarriesNoVersion() throws Exception {
         when(schedule.updateAppointment(eq(info), eq(61), isNull(), any())).thenReturn(existing);
 
-        String result = new AppointmentUpdateRecordController().execute();
+        String result = newController(AppointmentUpdateRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(schedule).updateAppointment(eq(info), eq(61), isNull(), any());
@@ -267,7 +269,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         request.setParameter("buttoncancel", "No Show");
         managerRefusesUpdate(AppointmentUpdateException.Reason.STALE_VERSION);
 
-        String result = new AppointmentUpdateRecordController().execute();
+        String result = newController(AppointmentUpdateRecordController.class).execute();
 
         assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -280,7 +282,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
         managerRefusesUpdate(AppointmentUpdateException.Reason.NOT_FOUND);
 
-        String result = new AppointmentUpdateRecordController().execute();
+        String result = newController(AppointmentUpdateRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -293,7 +295,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         when(schedule.updateAppointment(eq(info), eq(61), any(), any()))
                 .thenThrow(new io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException("Patient record access denied"));
 
-        assertThatThrownBy(() -> new AppointmentUpdateRecordController().execute())
+        assertThatThrownBy(() -> newController(AppointmentUpdateRecordController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
     }
@@ -304,7 +306,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(info, 61, RENDERED_VERSION))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
-        String result = new AppointmentDeleteRecordController().execute();
+        String result = newController(AppointmentDeleteRecordController.class).execute();
 
         assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -318,7 +320,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         request.setParameter(AppointmentEditConflict.PARAMETER, RENDERED_VERSION);
         when(schedule.removeAppointment(info, 61, RENDERED_VERSION)).thenReturn(existing);
 
-        String result = new AppointmentDeleteRecordController().execute();
+        String result = newController(AppointmentDeleteRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("success")).isEqualTo(true);
@@ -331,7 +333,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(info, 61, null))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.NOT_FOUND));
 
-        String result = new AppointmentDeleteRecordController().execute();
+        String result = newController(AppointmentDeleteRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -343,7 +345,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
         when(schedule.removeAppointment(eq(info), eq(61), eq(RENDERED_VERSION), any()))
                 .thenThrow(new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION));
 
-        String result = new AppointmentCutRecordController().execute();
+        String result = newController(AppointmentCutRecordController.class).execute();
 
         assertThat(result).isEqualTo(AppointmentEditConflict.RESULT);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -359,7 +361,7 @@ class AppointmentStaleEditFormUnitTest extends CarlosUnitTestBase {
             return existing;
         });
 
-        String result = new AppointmentCutRecordController().execute();
+        String result = newController(AppointmentCutRecordController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         var restored = SerializationUtils.roundtrip(ApptUtil.getAppointmentFromSession(request));

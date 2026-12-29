@@ -11,7 +11,6 @@ import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -31,20 +30,6 @@ public class VaccineCatalogueController extends PageSupport {
     private final transient CanadianVaccineCatalogueManager catalogue;
     private final transient SecurityInfoManager security;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public VaccineCatalogueController() {
-        this(SpringUtils.getBean(CanadianVaccineCatalogueManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param catalogue CanadianVaccineCatalogueManager the injected collaborator
-     * @param security SecurityInfoManager the injected collaborator
-     */
     public VaccineCatalogueController(CanadianVaccineCatalogueManager catalogue, SecurityInfoManager security) {
         this.catalogue = catalogue;
         this.security = security;

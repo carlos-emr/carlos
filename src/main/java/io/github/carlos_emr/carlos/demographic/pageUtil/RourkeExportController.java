@@ -41,6 +41,7 @@ import cdsrourke.PatientDocument.Patient;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.xmlbeans.XmlOptions;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -52,7 +53,6 @@ import io.github.carlos_emr.carlos.commn.model.DataExport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
@@ -90,50 +90,30 @@ public class RourkeExportController extends PageSupport {
     private static final String AUDIENCE_SUFFIX = ".patients";
 
     // Spring services belong to this request-scoped action, not its serializable form.
-    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final String TABLE = FormRourke2009.class.getAnnotation(jakarta.persistence.Table.class).name();
 
-    private transient ClinicDAO clinicDAO = SpringUtils.getBean(ClinicDAO.class);
-    private transient DataExportDao dataExportDAO = SpringUtils.getBean(DataExportDao.class);
-    private transient DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    private transient Rourke2009DAO frmRourke2009DAO = SpringUtils.getBean(Rourke2009DAO.class);
+    private final ClinicDAO clinicDAO;
+    private final DataExportDao dataExportDAO;
+    private final DemographicDao demographicDao;
+    private final Rourke2009DAO frmRourke2009DAO;
 
     private Logger log = MiscUtils.getLogger();
+    private final OriginalFormTable originalFormTable;
 
-    public Rourke2009DAO getFrmRourke2009DAO() {
-        return frmRourke2009DAO;
-    }
-
-    public void setFrmRourke2009DAO(Rourke2009DAO frmRourke2009DAO) {
-        this.frmRourke2009DAO = frmRourke2009DAO;
-    }
-
-    public void setDemographicDao(DemographicDao demographicDao) {
-        this.demographicDao = demographicDao;
-    }
-
-    public DemographicDao getDemographicDao() {
-        return demographicDao;
-    }
-
-    public DataExportDao getDataExportDAO() {
-        return dataExportDAO;
-    }
-
-    public void setDataExportDAO(DataExportDao dataExportDAO) {
-        this.dataExportDAO = dataExportDAO;
-    }
-
-    public ClinicDAO getClinicDAO() {
-        return clinicDAO;
-    }
-
-    public void setClinicDAO(ClinicDAO clinicDAO) {
+    public RourkeExportController(SecurityInfoManager securityInfoManager, ClinicDAO clinicDAO,
+            DataExportDao dataExportDAO, DemographicDao demographicDao,
+            @Qualifier("rourke2009DAO") Rourke2009DAO frmRourke2009DAO, OriginalFormTable originalFormTable) {
+        this.securityInfoManager = securityInfoManager;
         this.clinicDAO = clinicDAO;
+        this.dataExportDAO = dataExportDAO;
+        this.demographicDao = demographicDao;
+        this.frmRourke2009DAO = frmRourke2009DAO;
+        this.originalFormTable = originalFormTable;
     }
 
     /**
@@ -426,7 +406,7 @@ public class RourkeExportController extends PageSupport {
                 demoNo = l2.get(0);
             }
 
-            demo = getDemographicDao().getDemographic(demoNo);
+            demo = demographicDao.getDemographic(demoNo);
             if (demo == null) {
                 continue;
             }
@@ -436,7 +416,7 @@ public class RourkeExportController extends PageSupport {
             }
 
             int patientNo = demo.getDemographicNo();
-            boolean original = SpringUtils.getBean(OriginalFormTable.class).hasEveryRevision(TABLE, patientNo);
+            boolean original = originalFormTable.hasEveryRevision(TABLE, patientNo);
             if (missingColumns) {
                 // Even an empty result would reference columns absent from an earlier edition.
                 if (!original || frmRourke2009DAO.latestRevision(patientNo) != null) incomplete++;

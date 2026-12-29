@@ -22,6 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 class ExportResultsControllerUnitTest extends CarlosUnitTestBase {
     private ExportResultsController action(String csv, HttpServletResponse response) {
         var security = mock(SecurityInfoManager.class);
@@ -34,7 +36,7 @@ class ExportResultsControllerUnitTest extends CarlosUnitTestBase {
         when(dashboard.exportDrilldownQueryResultsToCSV(user, 4174)).thenReturn(csv);
         ExportResultsController action;
         try (var servlet = mockStatic(CurrentRequest.class)) {
-            action = new ExportResultsController();
+            action = newController(ExportResultsController.class);
         }
         var request = new MockHttpServletRequest();
         action.request = request;

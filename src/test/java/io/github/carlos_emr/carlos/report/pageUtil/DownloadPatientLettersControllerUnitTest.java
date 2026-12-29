@@ -59,6 +59,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link DownloadPatientLettersController}.
  *
@@ -131,7 +133,7 @@ class DownloadPatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        var action = new DownloadPatientLettersController();
+        var action = newController(DownloadPatientLettersController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(PatientLetterTemplateAccess.DENIED_MESSAGE);
@@ -149,7 +151,7 @@ class DownloadPatientLettersControllerUnitTest extends CarlosUnitTestBase {
             request.addParameter("reportID", reportId);
         }
 
-        assertThat(new DownloadPatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DownloadPatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(reportLettersDao);
     }
@@ -158,7 +160,7 @@ class DownloadPatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldSendNotFound_whenTemplateIdIsUnknown() {
         when(reportLettersDao.find(7)).thenReturn(null);
 
-        assertThat(new DownloadPatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DownloadPatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
@@ -169,7 +171,7 @@ class DownloadPatientLettersControllerUnitTest extends CarlosUnitTestBase {
         row.setReportFile(null);
         when(reportLettersDao.find(7)).thenReturn(row);
 
-        assertThat(new DownloadPatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DownloadPatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
 
@@ -178,7 +180,7 @@ class DownloadPatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.removeParameter("reportID");
         request.addParameter("starter", "true");
 
-        assertThat(new DownloadPatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DownloadPatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
@@ -201,7 +203,7 @@ class DownloadPatientLettersControllerUnitTest extends CarlosUnitTestBase {
         legacyRow.setReportFile(jrxml);
         when(reportLettersDao.find(7)).thenReturn(legacyRow);
 
-        assertThat(new DownloadPatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DownloadPatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
         assertThat(response.getHeader("Content-Disposition"))
@@ -220,7 +222,7 @@ class DownloadPatientLettersControllerUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new DownloadPatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DownloadPatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("Content-Disposition"))
                 .isEqualTo("attachment; filename=\"letter-template-8.html\"");
         assertThat(response.getContentAsByteArray()).isEqualTo(html);
@@ -234,7 +236,7 @@ class DownloadPatientLettersControllerUnitTest extends CarlosUnitTestBase {
         archived.setReportFile("<!DOCTYPE html><html><body><p>Hello</p></body></html>".getBytes(StandardCharsets.UTF_8));
         when(reportLettersDao.find(7)).thenReturn(archived);
 
-        assertThat(new DownloadPatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DownloadPatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -249,7 +251,7 @@ class DownloadPatientLettersControllerUnitTest extends CarlosUnitTestBase {
         row.setReportFile(staleHtml);
         when(reportLettersDao.find(7)).thenReturn(row);
 
-        assertThat(new DownloadPatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DownloadPatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getHeader("Content-Disposition"))
                 .isEqualTo("attachment; filename=\"letter-template-7.html\"");

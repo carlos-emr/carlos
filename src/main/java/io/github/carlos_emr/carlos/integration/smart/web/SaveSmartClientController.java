@@ -44,6 +44,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -59,7 +60,7 @@ public class SaveSmartClientController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartAdminService adminService;
+    private final ObjectProvider<SmartAdminService> adminService;
 
     @FormField
     private String clientId;
@@ -84,7 +85,7 @@ public class SaveSmartClientController extends PageSupport {
 
     public SaveSmartClientController(
             SecurityInfoManager securityInfoManager,
-            SmartAdminService adminService) {
+            ObjectProvider<SmartAdminService> adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
@@ -151,14 +152,14 @@ public class SaveSmartClientController extends PageSupport {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                adminService.setClientEnabled(loggedInInfo, clientId, enabled);
+                adminService.getObject().setClientEnabled(loggedInInfo, clientId, enabled);
             } else if (actionMode == null || "save".equals(actionMode)) {
                 List<String> uris = redirectUris == null ? List.of()
                         : Arrays.stream(redirectUris.split("[\\r\\n,]+"))
                                 .map(String::trim)
                                 .filter(s -> !s.isEmpty())
                                 .toList();
-                adminService.registerClient(
+                adminService.getObject().registerClient(
                         loggedInInfo, clientId, displayName, authMethod, clientSecret,
                         jwksUri, jwksJson, uris, allowedScopes, enabled);
             } else {
@@ -197,7 +198,7 @@ public class SaveSmartClientController extends PageSupport {
 
     private String showAgain(HttpServletRequest request, HttpServletResponse response,
             LoggedInInfo loggedInInfo, SmartClientEntryException refused) {
-        ViewSmartClientsController.fillPage(request, adminService, loggedInInfo, true);
+        ViewSmartClientsController.fillPage(request, adminService.getObject(), loggedInInfo, true);
         Map<String, String> entries = new HashMap<>();
         entries.put("clientId", clientId);
         entries.put("displayName", displayName);

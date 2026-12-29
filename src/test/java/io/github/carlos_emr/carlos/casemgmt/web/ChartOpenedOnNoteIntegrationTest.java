@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -12,7 +13,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
@@ -448,18 +449,17 @@ class ChartOpenedOnNoteIntegrationTest extends CaseManagementNoteDaoBaseIntegrat
     private String edit(MockHttpServletRequest chart) throws Exception {
         request = chart;
         response = new MockHttpServletResponse();
-        CaseManagementEntryController action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
-        action.request = request;
-        action.response = response;
-        action.caseManagementMgr = manager;
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
+        PageRequests.open(request, response);
+        // The issue list of the page has tests of its own; the note and its text are not built there.
+        CaseManagementEntryController action = spy(newController(CaseManagementEntryController.class, manager, locks, security,
+                mock(CaseManagementIssueListLoader.class)));
         doReturn("FAKE-Last, FAKE-First").when(action).getDemoName(anyString());
         doReturn("40").when(action).getDemoAge(anyString());
         doReturn("1986-01-01").when(action).getDemoDOB(anyString());
-        // The issue list of the page is built by the other action; the note and its text are not.
-        try (var _ = mockConstruction(CaseManagementViewController.class)) {
+        try {
             return action.edit();
+        } finally {
+            PageRequests.clear();
         }
     }
 

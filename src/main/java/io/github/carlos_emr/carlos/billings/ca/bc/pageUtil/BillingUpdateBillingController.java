@@ -66,8 +66,8 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
  */
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -78,7 +78,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @PageController
 public final class BillingUpdateBillingController
         extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -87,6 +87,9 @@ public final class BillingUpdateBillingController
 
     /** The length of {@code bill_recipients.postal}. */
     private static final int POSTAL_COLUMN_LENGTH = 6;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final BillingDao billingDao;
+    private final BillingmasterDAO billingmasterDAO;
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/billing/CA/BC/UpdateBilling", method = {RequestMethod.GET, RequestMethod.POST})
@@ -131,7 +134,7 @@ public final class BillingUpdateBillingController
             return NONE;
         }
 
-        int refusal = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+        int refusal = new TransactionTemplate(platformTransactionManager)
                 .execute(status -> updateReceipt(receiptBills, loggedInInfo));
         if (refusal != 0) {
             response.sendError(refusal);
@@ -154,7 +157,6 @@ public final class BillingUpdateBillingController
      */
     private int updateReceipt(Set<String> receiptBills, LoggedInInfo loggedInInfo) {
         // Lock in number order: two updates of one receipt then wait for each other instead of deadlocking.
-        BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
         TreeSet<Integer> numbers = new TreeSet<>();
         receiptBills.forEach(number -> numbers.add(Integer.valueOf(number)));
         Set<Integer> patients = new HashSet<>();
@@ -181,7 +183,7 @@ public final class BillingUpdateBillingController
         for (Integer number : numbers) {
             if (StringUtils.isNotBlank(payee)) {
                 // Managed rows: BillingmasterDAO.update commits by itself and could not be rolled back here.
-                SpringUtils.getBean(BillingmasterDAO.class).lockClaimLines(number).forEach(line -> line.setPayeeNo(payee));
+                billingmasterDAO.lockClaimLines(number).forEach(line -> line.setPayeeNo(payee));
             }
             msprec.saveOrUpdateBillRecipient(recipientOf(number));
         }
@@ -221,7 +223,13 @@ public final class BillingUpdateBillingController
     /**
      * Creates a new instance of BillingUpdateBillingController
      */
-    public BillingUpdateBillingController() {
+    public BillingUpdateBillingController(SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager, @Qualifier("billingBCDaoImpl") BillingDao billingDao,
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.billingDao = billingDao;
+        this.billingmasterDAO = billingmasterDAO;
     }
     @FormField
     private String[] receiptBillingNo = new String[0];

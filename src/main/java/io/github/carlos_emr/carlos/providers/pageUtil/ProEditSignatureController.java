@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -64,10 +63,14 @@ public class ProEditSignatureController extends PageSupport {
     public static final String TOO_LONG = "tooLong";
     public static final String REFUSED_SIGNATURE = "refusedSignature";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
+
+    public ProEditSignatureController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
 
     /**

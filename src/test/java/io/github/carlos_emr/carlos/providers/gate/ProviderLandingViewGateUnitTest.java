@@ -13,6 +13,8 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -39,6 +41,8 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Verifies the shared provider gate used by schedule landing pages.
  *
@@ -58,6 +62,7 @@ class ProviderLandingViewGateUnitTest {
 
     @Mock private SecurityInfoManager securityInfoManager;
     @Mock private LoggedInInfo loggedInInfo;
+    @Mock private ScheduleWorkspacePreferenceResolver workspacePreferences;
 
     @BeforeEach
     void setUp() {
@@ -78,6 +83,7 @@ class ProviderLandingViewGateUnitTest {
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null))
                 .thenReturn(true);
+        when(workspacePreferences.resolve(any())).thenReturn(new ScheduleWorkspacePreferences(false, true, false));
     }
 
     @AfterEach
@@ -96,7 +102,7 @@ class ProviderLandingViewGateUnitTest {
     @Test
     @DisplayName("should allow provider control rendering after privilege check")
     void shouldAllowProviderControlRendering_afterPrivilegeCheck() throws Exception {
-        String result = new ViewProviderControlController(securityInfoManager).execute();
+        String result = new ViewProviderControlController(securityInfoManager, workspacePreferences).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getForwardedUrl()).isNull();
@@ -144,7 +150,7 @@ class ProviderLandingViewGateUnitTest {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("700001");
 
         try (LogCapture capture = LogCapture.forLogger(ViewProviderControlController.class)) {
-            String result = new ViewProviderControlController(securityInfoManager).execute();
+            String result = new ViewProviderControlController(securityInfoManager, workspacePreferences).execute();
 
             assertThat(result).isEqualTo(ViewProviderControlController.NO_SCHEDULE_ACCESS);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -164,7 +170,7 @@ class ProviderLandingViewGateUnitTest {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)).thenReturn(false);
         when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(new Secuserrole()));
 
-        String result = new ViewProviderControlController(securityInfoManager).execute();
+        String result = new ViewProviderControlController(securityInfoManager, workspacePreferences).execute();
 
         assertThat(result).isEqualTo(ViewProviderControlController.NO_SCHEDULE_ACCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -204,7 +210,7 @@ class ProviderLandingViewGateUnitTest {
     void shouldRedirectUnauthenticatedProviderViewRequests_beforePrivilegeCheck() throws Exception {
         request.getSession(false).invalidate();
 
-        String result = new ViewProviderControlController(securityInfoManager).execute();
+        String result = new ViewProviderControlController(securityInfoManager, workspacePreferences).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/logoutPage");
@@ -218,7 +224,7 @@ class ProviderLandingViewGateUnitTest {
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
         try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGateController.class)) {
-            String result = new ViewProviderControlController(securityInfoManager).execute();
+            String result = new ViewProviderControlController(securityInfoManager, workspacePreferences).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(500);
@@ -238,7 +244,7 @@ class ProviderLandingViewGateUnitTest {
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
         try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGateController.class)) {
-            String result = new ViewProviderControlController(securityInfoManager).execute();
+            String result = new ViewProviderControlController(securityInfoManager, workspacePreferences).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(200);
@@ -279,8 +285,8 @@ class ProviderLandingViewGateUnitTest {
                     io.github.carlos_emr.carlos.commn.dao.EncounterDao.class)).thenReturn(records);
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                     SecurityInfoManager.class)).thenReturn(securityInfoManager);
-            BaseProviderEncounterGateController gate = print ? new ViewProviderEncounterPrintController()
-                    : new ViewProviderEncounterSingleController();
+            BaseProviderEncounterGateController gate = print ? newController(ViewProviderEncounterPrintController.class)
+                    : newController(ViewProviderEncounterSingleController.class);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "101")).thenReturn(true);
             assertThatThrownBy(gate::execute).isInstanceOf(SecurityException.class);
             assertThat(request.getAttribute("authorizedEncounter")).isNull();

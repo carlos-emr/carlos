@@ -31,18 +31,21 @@
       OntarioMD OLIS v4.4 dual-transport gateway, encrypted credential vault, consent override
       coordinator, nomenclature loader, and distributed-lease polling scheduler.
 
-      Every bean is lazy-init so BC/generic deployments and pre-Flyway Ontario installs boot
-      cleanly without touching olis_* tables or requiring encryption.util.secret.key at startup.
+      Every bean but the polling bootstrap, the clock and the region guard is lazy-init so BC/generic
+      deployments and pre-Flyway Ontario installs boot cleanly without touching olis_* tables or
+      requiring encryption.util.secret.key at startup. Page controllers take the clock and the guard
+      directly, because making them reads nothing, and every other bean of this file as an
+      ObjectProvider.
     -->
 
     <bean id="olisClock"
           class="java.time.Clock"
           factory-method="systemUTC"
-          lazy-init="true"/>
+          lazy-init="false"/>
 
     <bean id="olisFeatureAvailability"
           class="io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability"
-          lazy-init="true"/>
+          lazy-init="false"/>
 
     <bean id="olisConfigDao"
           class="io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao"

@@ -56,7 +56,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -75,7 +74,13 @@ public class PrintLabsController extends PageSupport {
 
 
     Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+
+    public PrintLabsController(SecurityInfoManager securityInfoManager, PatientLabRoutingDao patientLabRoutingDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+    }
 
     @RequestMapping(path = "/lab/CA/ALL/PrintPDF", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "error", view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp", onFailure = true)
@@ -93,12 +98,11 @@ public class PrintLabsController extends PageSupport {
             return NONE;
         }
         // Resolve the real owner before logging, parsing HL7, setting PDF headers or creating files.
-        PatientLabRoutingDao routings = SpringUtils.getBean(PatientLabRoutingDao.class);
-        LabPatientAccess.requireLab(securityInfoManager, routings,
+        LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao,
                 LoggedInInfo.getLoggedInInfoFromSession(request), labNo, "HL7");
 
         LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_HL7_LAB, segmentID, request.getRemoteAddr(),
-                LabPatientAccess.auditPatient(routings, labNo, "HL7"));
+                LabPatientAccess.auditPatient(patientLabRoutingDao, labNo, "HL7"));
 
         try {
             response.setHeader("Cache-Control", "no-store");

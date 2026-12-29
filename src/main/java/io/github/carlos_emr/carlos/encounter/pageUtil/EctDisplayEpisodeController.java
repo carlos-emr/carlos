@@ -31,9 +31,10 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -49,6 +50,13 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class EctDisplayEpisodeController extends EctDisplayController {
 
     private static final String cmd = "episode";
+    private final EpisodeDao episodeDao;
+
+    public EctDisplayEpisodeController(EpisodeDao episodeDao, SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
+        this.episodeDao = episodeDao;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(request), "_newCasemgmt.episode",
@@ -76,7 +84,6 @@ public class EctDisplayEpisodeController extends EctDisplayController {
                 Dao.setRightHeadingID(cmd);
 
 
-                EpisodeDao episodeDao = SpringUtils.getBean(EpisodeDao.class);
                 List<Episode> episodes = episodeDao.findAllCurrent(Integer.parseInt(bean.demographicNo));
 
                 for (Episode episode : episodes) {

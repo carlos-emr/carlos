@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.Doc2PDF;
 
@@ -116,18 +115,6 @@ public class MsgViewPDFController extends PageSupport {
      */
     private final transient SecurityInfoManager securityInfoManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MsgViewPDFController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
     public MsgViewPDFController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }

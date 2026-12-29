@@ -30,12 +30,12 @@ import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.billings.ca.on.service.CssStyleDeletionService;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
 import io.github.carlos_emr.carlos.commn.model.CssStyle;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -59,24 +59,13 @@ public class ManageCssController extends PageSupport {
 
     private final transient CSSStylesDAO cssStylesDao;
     private final transient SecurityInfoManager securityInfoManager;
+    private final CssStyleDeletionService cssStyleDeletionService;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ManageCssController() {
-        this(SpringUtils.getBean(CSSStylesDAO.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param cssStylesDao CSSStylesDAO the injected collaborator
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public ManageCssController(CSSStylesDAO cssStylesDao, SecurityInfoManager securityInfoManager) {
+    public ManageCssController(CSSStylesDAO cssStylesDao, SecurityInfoManager securityInfoManager,
+            CssStyleDeletionService cssStyleDeletionService) {
         this.cssStylesDao = cssStylesDao;
         this.securityInfoManager = securityInfoManager;
+        this.cssStyleDeletionService = cssStyleDeletionService;
     }
 
     /** Dispatch the legacy style-management screen to render, save, or delete flows. */
@@ -185,8 +174,7 @@ public class ManageCssController extends PageSupport {
         // null on every referencing code) is bundled under @Transactional
         // inside CssStyleDeletionService — a mid-cascade DAO failure rolls
         // back, leaving both tables consistent.
-        boolean deleted = SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.on.service.CssStyleDeletionService.class)
-                .deleteByStyleId(selectedStyle);
+        boolean deleted = cssStyleDeletionService.deleteByStyleId(selectedStyle);
         if (!deleted) {
             warnMissingStyle("delete");
             addActionError("CSS style not found.");

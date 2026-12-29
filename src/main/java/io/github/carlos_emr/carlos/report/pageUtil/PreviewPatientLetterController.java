@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -67,8 +66,18 @@ public class PreviewPatientLetterController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private ReportLettersDao reportLettersDao = SpringUtils.getBean(ReportLettersDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ReportLettersDao reportLettersDao;
+    private final PatientLetterTokenLoader patientLetterTokenLoader;
+    private final PatientLetterPdfService patientLetterPdfService;
+
+    public PreviewPatientLetterController(SecurityInfoManager securityInfoManager, ReportLettersDao reportLettersDao,
+            PatientLetterTokenLoader patientLetterTokenLoader, PatientLetterPdfService patientLetterPdfService) {
+        this.securityInfoManager = securityInfoManager;
+        this.reportLettersDao = reportLettersDao;
+        this.patientLetterTokenLoader = patientLetterTokenLoader;
+        this.patientLetterPdfService = patientLetterPdfService;
+    }
 
     /**
      * Validates template management privilege, HTTP method, and {@code reportID}, re-parses the
@@ -111,7 +120,7 @@ public class PreviewPatientLetterController extends PageSupport {
         PatientLetterTemplateDto dto;
         try {
             dto = new PatientLetterTemplateParser(
-                    SpringUtils.getBean(PatientLetterTokenLoader.class).knownTokens())
+                    patientLetterTokenLoader.knownTokens())
                     .parse(letter.getReportFile());
         } catch (PatientLetterTemplateException _) {
             sendErrorSafely(HttpServletResponse.SC_CONFLICT);
@@ -120,7 +129,7 @@ public class PreviewPatientLetterController extends PageSupport {
 
         byte[] pdf;
         try {
-            pdf = SpringUtils.getBean(PatientLetterPdfService.class).preview(dto);
+            pdf = patientLetterPdfService.preview(dto);
         } catch (PatientLetterRenderException ex) {
             log.warn("Letter template preview refused ({})", ex.reason().name());
             int status = ex.reason() == PatientLetterRenderException.Reason.BUSY

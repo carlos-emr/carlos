@@ -59,6 +59,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("UploadLoginTextController")
 @Tag("unit")
 @Tag("web")
@@ -95,7 +97,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     @DisplayName("should return success when upload file is missing")
     void shouldReturnSuccess_whenUploadFileIsMissing() throws Exception {
         addValidDurationParameters();
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         action.setImportFile(null);
 
         String result = executeAction(action);
@@ -111,7 +113,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         addValidDurationParameters();
         Path uploadFile = Files.createTempFile(uploadDir, "login-text-", ".txt");
         Files.writeString(uploadFile, "updated login text", StandardCharsets.UTF_8);
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         action.setImportFile(uploadFile.toFile());
 
         assertThat(AcceptableUseAgreementManager.getAUAText()).isNull(); // cache the missing-file result
@@ -134,7 +136,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         CarlosProperties.getInstance().setProperty("BASE_DOCUMENT_DIR", invalidDocumentDir.toString());
         Path uploadFile = Files.createTempFile(uploadDir, "login-text-", ".txt");
         Files.writeString(uploadFile, "updated login text", StandardCharsets.UTF_8);
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         action.setImportFile(uploadFile.toFile());
 
         String result = executeAction(action);
@@ -153,7 +155,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         Files.writeString(existingLoginText, "existing login text", StandardCharsets.UTF_8);
         Path uploadFile = Files.createTempFile(uploadDir, "login-text-", ".txt");
         Files.writeString(uploadFile, "updated login text", StandardCharsets.UTF_8);
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         action.setImportFile(uploadFile.toFile());
         Files.delete(uploadFile);
 
@@ -180,7 +182,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         try {
             assertThat(AcceptableUseAgreementManager.hasAUA()).isTrue();
             Path upload = Files.write(uploadDir.resolve("malformed.txt"), new byte[] {(byte) 0xC3, 0x28});
-            UploadLoginTextController action = new UploadLoginTextController();
+            UploadLoginTextController action = newController(UploadLoginTextController.class);
             action.setImportFile(upload.toFile());
 
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
@@ -205,7 +207,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         Files.createDirectories(agreement.getParent());
         Files.writeString(agreement, "Existing agreement", StandardCharsets.UTF_8);
         Path upload = Files.writeString(uploadDir.resolve("replacement.txt"), "Replacement agreement", StandardCharsets.UTF_8);
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         action.setImportFile(upload.toFile());
 
         try (MockedStatic<AcceptableUseAgreementManager> manager =
@@ -228,7 +230,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         doThrow(new IllegalStateException("Synthetic property write outage"))
                 .when(failingDao).persist(any(Property.class));
         replaceSpringUtilsBean(PropertyDao.class, failingDao);
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         action.setImportFile(upload.toFile());
 
         try (MockedStatic<AcceptableUseAgreementManager> manager =
@@ -252,7 +254,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         String originalPolicy = CarlosProperties.getInstance().getProperty("show_aua");
         CarlosProperties.getInstance().setProperty("show_aua", "false");
         try {
-            UploadLoginTextController action = new UploadLoginTextController();
+            UploadLoginTextController action = newController(UploadLoginTextController.class);
             action.setImportFile(upload.toFile());
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);
@@ -288,7 +290,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
                 + "<script>window.auaInjected = 1;</script><img src=x onerror=\"steal()\">"
                 + "<a href=\"javascript:steal()\">Run</a><iframe src=\"https://example.com\"></iframe>";
         Path upload = Files.writeString(uploadDir.resolve("formatted.txt"), uploaded, StandardCharsets.UTF_8);
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         action.setImportFile(upload.toFile());
 
         assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
@@ -379,8 +381,6 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         Files.createDirectories(agreement.getParent());
         Files.writeString(agreement, "Original agreement", StandardCharsets.UTF_8);
         Path upload = Files.writeString(uploadDir.resolve("replacement.txt"), "Replacement agreement", StandardCharsets.UTF_8);
-        UploadLoginTextController action = new UploadLoginTextController();
-        action.setImportFile(upload.toFile());
         var executor = Executors.newSingleThreadExecutor();
         var reader = new AtomicReference<Future<String>>();
         PropertyDao dao = mock(PropertyDao.class);
@@ -399,6 +399,8 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
             return null;
         }).when(dao).persist(any(Property.class));
         replaceSpringUtilsBean(PropertyDao.class, dao);
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
+        action.setImportFile(upload.toFile());
         try {
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(getMockRequest().getAttribute("error")).isEqualTo(failPersistence);
@@ -415,7 +417,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRenderReadOnlyGet_withoutAgreementMutation() throws Exception {
         getMockRequest().setMethod("GET");
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isFalse();
         assertThat(documentDir.resolve("login/AcceptableUseAgreement.txt")).doesNotExist();
@@ -425,7 +427,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     void shouldRejectGetWithMutationParameters_beforeChangingAgreement() throws Exception {
         getMockRequest().setMethod("GET");
         addValidDurationParameters();
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
         assertThat(getMockResponse().getStatus()).isEqualTo(405);
         assertThat(getMockResponse().getHeader("Allow")).isEqualTo("POST");
@@ -437,7 +439,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("validDurationNumber", "not-a-number");
         addRequestParameter("validDurationPeriod", "days");
         Path upload = Files.writeString(uploadDir.resolve("invalid-policy.txt"), "Must not publish", StandardCharsets.UTF_8);
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         action.setImportFile(upload.toFile());
         assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isTrue();
@@ -450,7 +452,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     void shouldRejectDuration_whenOutsideMenuRange(String duration) throws Exception {
         addRequestParameter("validDurationNumber", duration);
         addRequestParameter("validDurationPeriod", "days");
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isTrue();
     }
@@ -460,7 +462,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     void shouldRejectForeverDate_whenNotStrictTimestamp(String date) throws Exception {
         addRequestParameter("validForever", "forever");
         addRequestParameter("foreverFrom", date);
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isTrue();
     }
@@ -469,7 +471,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     void shouldAcceptForeverDate_withStrictTimestamp() throws Exception {
         addRequestParameter("validForever", "forever");
         addRequestParameter("foreverFrom", "2026-09-19 00:00:00");
-        UploadLoginTextController action = new UploadLoginTextController();
+        UploadLoginTextController action = newController(UploadLoginTextController.class);
         assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
         assertThat(action.hasActionErrors()).isFalse();
         assertThat(getMockRequest().getAttribute("error")).isEqualTo(false);

@@ -56,6 +56,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The Master Record's address and phone history ({@code DemographicController.getAddressAndPhoneHistoryAsJson}): built
  * from the patient's archived versions, it lists a value once for each time it changed, and a phone without an
@@ -100,7 +102,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
         servletActionContextMock = mockStatic(CurrentRequest.class);
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        action = new DemographicController();
+        action = newController(DemographicController.class);
     }
 
     @AfterEach

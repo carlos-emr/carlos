@@ -34,6 +34,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** The upload of a patient's photo from the posted file to the drawn popup. */
 @Tag("integration")
 @Tag("casemgmt")
@@ -51,7 +53,7 @@ class ClientImageUploadJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), eq(Integer.valueOf(PATIENT)))).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(ClientImageController.class, ClientImageController::new)
+                .controller(ClientImageController.class, () -> newController(ClientImageController.class))
                 .grantRole("doctor", "x", security)
                 .bean(ClientImageManager.class, IMAGES)
                 .start();

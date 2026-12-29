@@ -23,24 +23,17 @@
  */
 package io.github.carlos_emr.carlos.hospitalReportManager.view;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportPatientLink;
-import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
@@ -48,13 +41,11 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -84,10 +75,6 @@ public class HrmReportDisplayController extends PageSupport {
     private final transient HRMDocumentToProviderDao hrmDocumentToProviderDao;
     private final transient HrmReportDisplayViewModelAssembler viewModelAssembler;
 
-    /**
-     * Spring DI constructor for Struts/Spring instantiation.
-     */
-    @Autowired
     public HrmReportDisplayController(
             SecurityInfoManager securityInfoManager,
             HRMDocumentDao hrmDocumentDao,
@@ -99,19 +86,6 @@ public class HrmReportDisplayController extends PageSupport {
         this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
         this.hrmDocumentToProviderDao = hrmDocumentToProviderDao;
         this.viewModelAssembler = viewModelAssembler;
-    }
-
-    /**
-     * Public no-argument fallback constructor resolving Spring-managed collaborators lazily
-     * for standalone or test-harness instantiation.
-     */
-    public HrmReportDisplayController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(HRMDocumentDao.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class),
-                SpringUtils.getBean(HRMDocumentToProviderDao.class),
-                resolveAssembler());
     }
 
     @RequestMapping(path = "/hospitalReportManager/Display", method = {RequestMethod.GET, RequestMethod.POST})
@@ -217,32 +191,5 @@ public class HrmReportDisplayController extends PageSupport {
                 ? String.valueOf(chosen.getDemographicNo())
                 : null;
         LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_HRM, String.valueOf(reportId), demoStr, null);
-    }
-
-    private static HrmReportDisplayViewModelAssembler resolveAssembler() {
-        HrmReportDisplayViewModelAssembler existing = optionalBean(HrmReportDisplayViewModelAssembler.class);
-        if (existing != null) {
-            return existing;
-        }
-        return new HrmReportDisplayViewModelAssembler(
-                SpringUtils.getBean(HRMDocumentDao.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class),
-                SpringUtils.getBean(HRMDocumentToProviderDao.class),
-                optionalBean(HRMDocumentCommentDao.class),
-                optionalBean(HRMCategoryDao.class),
-                optionalBean(HrmReportSubClassAssignmentRepository.class),
-                optionalBean(HrmFacilitySubClassRuleRepository.class),
-                optionalBean(DemographicDao.class),
-                optionalBean(ProviderDao.class),
-                optionalBean(HrmVersionService.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    private static <T> T optionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
     }
 }

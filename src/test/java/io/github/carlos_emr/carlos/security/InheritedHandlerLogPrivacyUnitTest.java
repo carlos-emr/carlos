@@ -61,6 +61,8 @@ import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Exercises real request handlers and captured Log4j events with hostile request/stored values.
  * Refused inputs retain their original responses; successful routing updates still reach their DAO.
@@ -123,7 +125,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         request.setParameter("displaymode", ATTACK);
         request.setParameter("keyword", "");
         try (var capture = LogCapture.forLogger(DemographicSearchController.class)) {
-            assertThat(new DemographicSearchController().execute()).isEqualTo("success");
+            assertThat(newController(DemographicSearchController.class).execute()).isEqualTo("success");
             assertThat(request.getAttribute("showRecentPatients")).isEqualTo(true);
             // Both the route gate and patient-lock discovery may require the same
             // module right; successful routing still needs authorization and filtering.
@@ -140,7 +142,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", method.equals("fetchIssueNote") ? "101" : ATTACK);
         request.setParameter("issueType", ATTACK);
         try (var capture = LogCapture.forLogger(ConsultationClinicalDataController.class)) {
-            assertThat(new ConsultationClinicalDataController().execute()).isNull();
+            assertThat(newController(ConsultationClinicalDataController.class).execute()).isNull();
             verifyNoInteractions(prescriptions, allergies, notes);
             assertThat(response.getContentAsByteArray()).isEmpty();
             assertPrivateValuesAbsent(capture);
@@ -153,7 +155,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "101");
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
         org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
-                () -> new ConsultationClinicalDataController().execute());
+                () -> newController(ConsultationClinicalDataController.class).execute());
         verifyNoInteractions(prescriptions, allergies, notes);
     }
 
@@ -172,7 +174,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         try (var gate = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController.class)) {
             gate.when(() -> io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController
                     .canReadIssueCode(security, login, "101", "RiskFactors")).thenReturn(true);
-            new ConsultationClinicalDataController().execute();
+            newController(ConsultationClinicalDataController.class).execute();
         }
         verify(notes).filterNotes(eq(login), eq("999998"), eq(List.of(note)), any());
         assertThat(new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8))
@@ -205,7 +207,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         try (var gate = mockStatic(CaseManagementViewController.class)) {
             gate.when(() -> CaseManagementViewController.canReadIssueCode(security, login, "101", issue.getCode()))
                     .thenReturn(true);
-            new ConsultationClinicalDataController().execute();
+            newController(ConsultationClinicalDataController.class).execute();
         }
         assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8))
                 .contains("current note").doesNotContain("locked note", "archived note");
@@ -224,7 +226,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         try (var gate = mockStatic(CaseManagementViewController.class)) {
             gate.when(() -> CaseManagementViewController.canReadIssueCode(security, login, "101", "MedHistory"))
                     .thenReturn(false);
-            var action = new ConsultationClinicalDataController();
+            var action = newController(ConsultationClinicalDataController.class);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         }
         verify(notes, never()).getActiveNotes(any(), anyString(), any(String[].class));
@@ -237,7 +239,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "101");
         when(notes.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(prescriptions.getLongTermDrugs(login, 101)).thenReturn(List.of());
-        assertThat(new ConsultationClinicalDataController().execute()).isNull();
+        assertThat(newController(ConsultationClinicalDataController.class).execute()).isNull();
         verify(prescriptions).getLongTermDrugs(login, 101);
         assertThat(response.getContentType()).startsWith("application/json");
     }
@@ -255,7 +257,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         json.putArray("queryList").add(ATTACK);
         request.setParameter("data", Base64.getEncoder().encodeToString(json.toString().getBytes(StandardCharsets.UTF_8)));
         try (var capture = LogCapture.forLogger(OutcomesDashboardController.class)) {
-            assertThat(new OutcomesDashboardController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(OutcomesDashboardController.class).execute()).isEqualTo(PageSupport.NONE);
             verify(providers).getProvider(login, "999998");
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentType()).startsWith("application/json");
@@ -282,7 +284,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         target.setLastName(metadata.equals("provider-names") ? FORGED : "Fixture");
         when(rules.findRules("999998")).thenReturn(Collections.singletonList(new Object[]{old, target}));
         try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(new ForwardingRulesController().execute()).isEqualTo("success");
+            assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo("success");
             assertThat(old.getArchive()).isEqualTo("1");
             verify(rules).merge(old);
             verify(rules).persist(any(IncomingLabRules.class));
@@ -299,7 +301,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         request.setParameter("remProviderNum", ATTACK);
         when(rules.findCurrentByProviderNo("999998")).thenThrow(new IllegalStateException(ATTACK));
         try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(new ForwardingRulesController().execute()).isEqualTo("failure");
+            assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo("failure");
             verify(rules, never()).merge(any());
             verify(rules, never()).persist(any());
             assertPrivateValuesAbsent(capture);
@@ -361,7 +363,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         doAnswer(call -> { IncomingLabRules row = call.getArgument(0); row.setId(81); inserted.set(row); return null; })
                 .when(rules).persist(any(IncomingLabRules.class));
         try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(new ForwardingRulesController().execute()).isEqualTo("success");
+            assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo("success");
             if (field.equals("operation")) verifyNoInteractions(rules);
             if (field.equals("providerNo")) {
                 assertThat(inserted.get().getProviderNo()).isEqualTo(value);
@@ -398,7 +400,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
             when(rules.findRules(providerNo)).thenThrow(new IllegalStateException(value));
         }
         try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(new ForwardingRulesController().execute()).isEqualTo("failure");
+            assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo("failure");
             if (field.equals("providerNums")) verify(rules).findCurrentByProviderNoAndFrwdProvider(providerNo, "0");
             else verify(rules).findRules(providerNo);
             verify(rules, never()).persist(any());
@@ -426,7 +428,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         doAnswer(call -> { IncomingLabRules row = call.getArgument(0); row.setId(81); inserted.set(row); return null; })
                 .when(rules).persist(any(IncomingLabRules.class));
         try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(new ForwardingRulesController().execute()).isEqualTo("success");
+            assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo("success");
             assertThat(inserted.get().getProviderNo()).isEqualTo("999998");
             assertThat(inserted.get().getFrwdProviderNo()).isEqualTo(status.equals("F") ? "0" : "999997");
             if (status.equals("F")) assertThat(inserted.get().getStatus()).isEqualTo("F");
@@ -442,7 +444,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", method);
         request.setParameter("demographicNo", "101");
         org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
-                () -> new ConsultationClinicalDataController().execute());
+                () -> newController(ConsultationClinicalDataController.class).execute());
         verifyNoInteractions(prescriptions, allergies);
     }
 
@@ -451,7 +453,7 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "invalid");
         when(security.hasPrivilege(login, "_con", "r", (String) null)).thenReturn(false);
         org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class,
-                () -> new ConsultationClinicalDataController().execute());
+                () -> newController(ConsultationClinicalDataController.class).execute());
         verifyNoInteractions(prescriptions, allergies, notes);
     }
 }

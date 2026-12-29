@@ -26,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("report")
 class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
@@ -40,7 +42,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new RunClinicalReportController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RunClinicalReportController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             manager.verifyNoInteractions();
@@ -56,7 +58,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new RunClinicalReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RunClinicalReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
             manager.verifyNoInteractions();
         }
@@ -83,7 +85,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             manager.when(ClinicalReportManager::getInstance).thenReturn(reports);
-            assertThat(new RunClinicalReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RunClinicalReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("clinicalReportInvalidValue")).isEqualTo(true);
             assertThat(request.getSession().getAttribute("ClinicalReports")).isSameAs(history);
             verify(denominator, never()).getDenominatorList();
@@ -97,7 +99,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = new RunClinicalReportController();
+            var action = newController(RunClinicalReportController.class);
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_report)");
             assertThat(request.getAttribute("csv")).isNull();
@@ -122,7 +124,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             manager.when(ClinicalReportManager::getInstance).thenReturn(reports);
-            assertThat(new RunClinicalReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RunClinicalReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute("numerator")).isEqualTo("1");
             assertThat(request.getAttribute("denominator")).isEqualTo("1");
             assertThat(request.getAttribute("percentage")).isEqualTo("100");
@@ -141,7 +143,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
             failingReport(servlet, manager, request, response,
                     new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", refusal));
             // The report still fails as a whole (no zero population, no partial result), on the error page ...
-            assertThat(new RunClinicalReportController().execute()).isEqualTo(PageSupport.ERROR);
+            assertThat(newController(RunClinicalReportController.class).execute()).isEqualTo(PageSupport.ERROR);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(request.getAttribute("denominator")).isNull();
             assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
@@ -166,7 +168,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class); var manager = mockStatic(ClinicalReportManager.class);
              var log = LogCapture.forLogger(RunClinicalReportController.class)) {
             failingReport(servlet, manager, request, new MockHttpServletResponse(), failure);
-            assertThatThrownBy(() -> new RunClinicalReportController().execute()).isSameAs(failure);
+            assertThatThrownBy(() -> newController(RunClinicalReportController.class).execute()).isSameAs(failure);
             assertThat(request.getAttribute("carlosReportLimitKey")).isNull();
             assertThat(request.getAttribute(IncidentLog.ATTRIBUTE)).isNull();
             assertThat(messages(log, Level.WARN)).isEmpty();
@@ -175,7 +177,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLogNoErrorAnywhere_whenALimitRefusesTheRequest() throws Exception {
-        try (var pages = new PageServletFixture(RunClinicalReportController.class);
+        try (var pages = PageServletFixture.withRegisteredMocks(RunClinicalReportController.class);
              var manager = mockStatic(ClinicalReportManager.class);
              var actionLog = LogCapture.forLogger(RunClinicalReportController.class);
              var incidentLog = LogCapture.forLogger(IncidentLog.class)) {
@@ -197,7 +199,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStillLogOneError_whenTheRequestFailsForAnotherReason() throws Exception {
-        try (var pages = new PageServletFixture(RunClinicalReportController.class);
+        try (var pages = PageServletFixture.withRegisteredMocks(RunClinicalReportController.class);
              var manager = mockStatic(ClinicalReportManager.class);
              var actionLog = LogCapture.forLogger(RunClinicalReportController.class);
              var incidentLog = LogCapture.forLogger(IncidentLog.class)) {
@@ -219,7 +221,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAskTheUserToTryAgain_whenEveryReportSessionIsInUse() throws Exception {
-        try (var pages = new PageServletFixture(RunClinicalReportController.class);
+        try (var pages = PageServletFixture.withRegisteredMocks(RunClinicalReportController.class);
              var manager = mockStatic(ClinicalReportManager.class);
              var actionLog = LogCapture.forLogger(RunClinicalReportController.class);
              var incidentLog = LogCapture.forLogger(IncidentLog.class)) {

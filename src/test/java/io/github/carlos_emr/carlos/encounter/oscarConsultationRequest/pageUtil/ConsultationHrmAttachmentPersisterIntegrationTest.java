@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
@@ -177,7 +178,8 @@ class ConsultationHrmAttachmentPersisterIntegrationTest extends CarlosTestBase {
                 });
         var loader = new ConsultationEditSnapshotLoader(requests, extensions, attachments, security, panels, mock(UnavailableHrmAttachmentService.class),
                 mock(io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService.class),
-                mock(io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccess.class));
+                mock(io.github.carlos_emr.carlos.documentManager.AttachmentSelectionAccess.class),
+                new ConsultationFormValuesLoader(panels, demographics, mock(ProviderDao.class)));
         var proxy = new ProxyFactory(loader);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));

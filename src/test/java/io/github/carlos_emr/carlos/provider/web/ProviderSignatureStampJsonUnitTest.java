@@ -30,6 +30,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** JSON consumers must receive the original URL, with valid JSON escapes. */
 @Tag("unit")
 class ProviderSignatureStampJsonUnitTest extends CarlosUnitTestBase {
@@ -68,7 +70,7 @@ class ProviderSignatureStampJsonUnitTest extends CarlosUnitTestBase {
 
         try (MockedStatic<CarlosProperties> configured = mockStatic(CarlosProperties.class)) {
             configured.when(CarlosProperties::getInstance).thenReturn(configuration);
-            ReflectionTestUtils.invokeMethod(new ProviderSignatureStampController(), "handleCheck",
+            ReflectionTestUtils.invokeMethod(newController(ProviderSignatureStampController.class), "handleCheck",
                     request, response, "999998");
         }
 

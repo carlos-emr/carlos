@@ -42,14 +42,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -65,6 +66,14 @@ public class EctDisplayConsultController extends EctDisplayController {
     static final String NOT_APPLICABLE = "N/A";
 
     private String cmd = "consultation";
+    private final UserPropertyDAO userPropertyDAO;
+
+    public EctDisplayConsultController(SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao oscarAppointmentDao,
+            UserPropertyDAO userPropertyDAO) {
+        super(securityInfoManager, oscarAppointmentDao);
+        this.userPropertyDAO = userPropertyDAO;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
@@ -91,9 +100,7 @@ public class EctDisplayConsultController extends EctDisplayController {
             theRequests.estConsultationVecByDemographic(loggedInInfo, bean.demographicNo);
 
             //determine cut off period for highlighting
-            UserPropertyDAO pref = (UserPropertyDAO) WebApplicationContextUtils.getWebApplicationContext(request.getServletContext()).getBean(UserPropertyDAO.class);
-
-            UserProperty up = pref.getProp(bean.providerNo, UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
+            UserProperty up = userPropertyDAO.getProp(bean.providerNo, UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
             String timeperiod = null;
 
             if (up != null && up.getValue() != null && !up.getValue().trim().equals("")) {

@@ -30,8 +30,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.function.Supplier;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,14 +43,15 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -84,48 +83,23 @@ public class ProviderPrivilegeController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ProviderPrivilegeService providerPrivilegeService;
-    private final transient Supplier<OneIdLifecycleInvalidationService> oneIdLifecycleLookup;
-    private final transient Function<String, List<SecUserRole>> roleHolders;
+    private final OneIdFeatureAvailability oneIdAvailability;
+    private final ObjectProvider<OneIdLifecycleInvalidationService> oneIdLifecycleService;
+    private final SecUserRoleDao secUserRoleDao;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ProviderPrivilegeController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ProviderPrivilegeService.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     * ONE ID's lifecycle service and the role table are looked up only when a write is made
-     * where ONE ID is wired.
-     *
-     * @param securityInfoManager      SecurityInfoManager the privilege checker
-     * @param providerPrivilegeService ProviderPrivilegeService the secObjPrivilege mutation service
+     * ONE ID's lifecycle service is asked for only when a write is made where ONE ID is wired.
      */
     public ProviderPrivilegeController(SecurityInfoManager securityInfoManager,
-                                    ProviderPrivilegeService providerPrivilegeService) {
-        this(securityInfoManager, providerPrivilegeService,
-                OneIdProviderChangeInterceptor::lookupLifecycleService,
-                roleName -> SpringUtils.getBean(SecUserRoleDao.class).getSecUserRolesByRoleName(roleName));
-    }
-
-    /**
-     * Creates the action with an explicit ONE ID lifecycle lookup and role-holder lookup, for tests.
-     *
-     * @param securityInfoManager      SecurityInfoManager the privilege checker
-     * @param providerPrivilegeService ProviderPrivilegeService the secObjPrivilege mutation service
-     * @param oneIdLifecycleLookup     Supplier the ONE ID lifecycle service, answering {@code null} where ONE ID is off
-     * @param roleHolders              Function the providers that hold a role, by role name
-     */
-    ProviderPrivilegeController(SecurityInfoManager securityInfoManager,
-                             ProviderPrivilegeService providerPrivilegeService,
-                             Supplier<OneIdLifecycleInvalidationService> oneIdLifecycleLookup,
-                             Function<String, List<SecUserRole>> roleHolders) {
+                                    ProviderPrivilegeService providerPrivilegeService,
+                                    OneIdFeatureAvailability oneIdAvailability,
+                                    ObjectProvider<OneIdLifecycleInvalidationService> oneIdLifecycleService,
+                                    SecUserRoleDao secUserRoleDao) {
         this.securityInfoManager = securityInfoManager;
         this.providerPrivilegeService = providerPrivilegeService;
-        this.oneIdLifecycleLookup = oneIdLifecycleLookup;
-        this.roleHolders = roleHolders;
+        this.oneIdAvailability = oneIdAvailability;
+        this.oneIdLifecycleService = oneIdLifecycleService;
+        this.secUserRoleDao = secUserRoleDao;
     }
 
     @RequestMapping(path = "/admin/ProviderPrivilege", method = {RequestMethod.GET, RequestMethod.POST})
@@ -202,7 +176,7 @@ public class ProviderPrivilegeController extends PageSupport {
         }
         OneIdLifecycleInvalidationService oneIdLifecycle;
         try {
-            oneIdLifecycle = oneIdLifecycleLookup.get();
+            oneIdLifecycle = oneIdAvailability.isOntarioBillingRegion() ? oneIdLifecycleService.getIfAvailable() : null;
         } catch (RuntimeException failure) {
             LOG.error("Privilege change saved, but the ONE ID lifecycle service could not be found: {}",
                     failure.getClass().getName());
@@ -214,7 +188,7 @@ public class ProviderPrivilegeController extends PageSupport {
         Set<String> providerNos = new LinkedHashSet<>();
         providerNos.add(target);
         try {
-            List<SecUserRole> holders = roleHolders.apply(target);
+            List<SecUserRole> holders = secUserRoleDao.getSecUserRolesByRoleName(target);
             if (holders != null) {
                 for (SecUserRole holder : holders) {
                     String holderNo = holder != null && holder.getActive()

@@ -64,7 +64,6 @@ import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -101,26 +100,61 @@ public class DemographicEditController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private transient SecurityInfoManager securityInfoManager;
-    private transient MasterRecordViewModelAssembler pages;
+    private final SecurityInfoManager securityInfoManager;
+    private final MasterRecordViewModelAssembler pages;
+    private final DemographicDao demographicDao;
+    private final DemographicExtDao demographicExtDao;
+    private final DemographicCustDao demographicCustDao;
+    private final DemographicArchiveDao demographicArchiveDao;
+    private final DemographicExtArchiveDao demographicExtArchiveDao;
+    private final AdmissionManager admissionManager;
+    private final ProviderDao providerDao;
+    private final MasterRecordCountries masterRecordCountries;
+    private final CaseManagementManager caseManagementManager;
+    private final ProgramManager2 programManager2;
+    private final PatientConsentManager patientConsentManager;
+    private final LookupListManager lookupListManager;
+    private final ScheduleTemplateCodeDao scheduleTemplateCodeDao;
+    private final WaitingListDao waitingListDao;
+    private final WaitingListNameDao waitingListNameDao;
+    private final UserPropertyDAO userPropertyDAO;
+    private final DemographicManager demographicManager;
+    private final ProgramManager programManager;
+    private final ProgramDao programDao;
+    private final WaitingListAvailabilityService waitingListAvailabilityService;
 
-    /**
-     * Creates a controller for one Struts request.
-     *
-     * @param securityInfoManager SecurityInfoManager for role and patient access checks
-     * @param pages MasterRecordViewModelAssembler for the authorized patient
-     */
-    public DemographicEditController(SecurityInfoManager securityInfoManager, MasterRecordViewModelAssembler pages) {
+    public DemographicEditController(SecurityInfoManager securityInfoManager, MasterRecordViewModelAssembler pages,
+            DemographicDao demographicDao, DemographicExtDao demographicExtDao, DemographicCustDao demographicCustDao,
+            DemographicArchiveDao demographicArchiveDao, DemographicExtArchiveDao demographicExtArchiveDao,
+            AdmissionManager admissionManager, ProviderDao providerDao, MasterRecordCountries masterRecordCountries,
+            CaseManagementManager caseManagementManager, ProgramManager2 programManager2,
+            PatientConsentManager patientConsentManager, LookupListManager lookupListManager,
+            ScheduleTemplateCodeDao scheduleTemplateCodeDao, WaitingListDao waitingListDao,
+            WaitingListNameDao waitingListNameDao, UserPropertyDAO userPropertyDAO,
+            DemographicManager demographicManager, ProgramManager programManager, ProgramDao programDao,
+            WaitingListAvailabilityService waitingListAvailabilityService) {
         this.securityInfoManager = securityInfoManager;
         this.pages = pages;
-    }
-
-    /** A container service is not action state; reacquire it if the action was deserialized. */
-    private SecurityInfoManager securityInfoManager() {
-        if (securityInfoManager == null) {
-            securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        }
-        return securityInfoManager;
+        this.demographicDao = demographicDao;
+        this.demographicExtDao = demographicExtDao;
+        this.demographicCustDao = demographicCustDao;
+        this.demographicArchiveDao = demographicArchiveDao;
+        this.demographicExtArchiveDao = demographicExtArchiveDao;
+        this.admissionManager = admissionManager;
+        this.providerDao = providerDao;
+        this.masterRecordCountries = masterRecordCountries;
+        this.caseManagementManager = caseManagementManager;
+        this.programManager2 = programManager2;
+        this.patientConsentManager = patientConsentManager;
+        this.lookupListManager = lookupListManager;
+        this.scheduleTemplateCodeDao = scheduleTemplateCodeDao;
+        this.waitingListDao = waitingListDao;
+        this.waitingListNameDao = waitingListNameDao;
+        this.userPropertyDAO = userPropertyDAO;
+        this.demographicManager = demographicManager;
+        this.programManager = programManager;
+        this.programDao = programDao;
+        this.waitingListAvailabilityService = waitingListAvailabilityService;
     }
 
     /**
@@ -177,7 +211,7 @@ public class DemographicEditController extends PageSupport {
             throw new SecurityException("missing required session");
         }
 
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             logger.warn("DemographicEditController: provider {} lacks _demographic read privilege",
                     loggedInInfo.getLoggedInProviderNo());
             throw new SecurityException("missing required sec object (_demographic)");
@@ -201,8 +235,8 @@ public class DemographicEditController extends PageSupport {
                     "Invalid demographic_no: must be a canonical positive integer");
         }
         int parsedDemographicNo = Integer.parseInt(canonicalDemographicNo);
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "r", canonicalDemographicNo)
-                || !securityInfoManager().isAllowedAccessToPatientRecord(loggedInInfo, parsedDemographicNo)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", canonicalDemographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, parsedDemographicNo)) {
             auditRefusedOpen(loggedInInfo, canonicalDemographicNo);
             throw new SecurityException("missing required sec object (_demographic)");
         }
@@ -213,27 +247,20 @@ public class DemographicEditController extends PageSupport {
         String curProvider_no = (String) session.getAttribute("user");
 
         // --- Load core demographic data ---
-        DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
         Demographic demographic = demographicDao.getDemographic(demographic_no);
         if (demographic == null) {
             logger.warn("DemographicEditController: demographic_no={} not found", LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             return refuse(HttpServletResponse.SC_NOT_FOUND, "Patient record not found");
         }
 
-        DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
         Map<String, String> demoExt = demographicExtDao.getAllValuesForDemo(Integer.parseInt(demographic_no));
 
-        DemographicCustDao demographicCustDao = SpringUtils.getBean(DemographicCustDao.class);
-
-        DemographicArchiveDao demographicArchiveDao = SpringUtils.getBean(DemographicArchiveDao.class);
         List<DemographicArchive> archives = demographicArchiveDao.findByDemographicNo(Integer.parseInt(demographic_no));
 
-        DemographicExtArchiveDao demographicExtArchiveDao = SpringUtils.getBean(DemographicExtArchiveDao.class);
         List<DemographicExtArchive> extArchives = demographicExtArchiveDao.getDemographicExtArchiveByDemoAndKey(
                 Integer.parseInt(demographic_no), "demo_cell");
 
         // --- Admissions ---
-        AdmissionManager admissionManager = SpringUtils.getBean(AdmissionManager.class);
         Admission communityAdmission = null;
         List<Admission> serviceAdmissions = new ArrayList<>();
         if (demographic != null) {
@@ -245,18 +272,16 @@ public class DemographicEditController extends PageSupport {
         }
 
         // --- Provider lists ---
-        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
         List<Provider> providers = providerDao.getActiveProviders();
         List<Provider> doctors = providerDao.getActiveProvidersByRole("doctor");
         List<Provider> nurses = providerDao.getActiveProvidersByRole("nurse");
         List<Provider> midwifes = providerDao.getActiveProvidersByRole("midwife");
 
         // --- Country codes ---
-        List<MasterRecordCountries.Option> countryList = SpringUtils.getBean(MasterRecordCountries.class).options();
+        List<MasterRecordCountries.Option> countryList = masterRecordCountries.options();
 
         // --- Case management ---
-        CaseManagementManager cmm = SpringUtils.getBean(CaseManagementManager.class);
-        List<CaseManagementNoteLink> cml = cmm.getLinkByTableId(
+        List<CaseManagementNoteLink> cml = caseManagementManager.getLinkByTableId(
                 CaseManagementNoteLink.DEMOGRAPHIC, Long.valueOf(demographic_no));
         boolean hasImportExtra = (cml != null && !cml.isEmpty());
         // --- Consent values ---
@@ -289,7 +314,6 @@ public class DemographicEditController extends PageSupport {
         if (programId != null && !programId.isEmpty()) {
             try {
                 Integer prId = Integer.parseInt(programId);
-                ProgramManager2 programManager2 = SpringUtils.getBean(ProgramManager2.class);
                 Program p = programManager2.getProgram(loggedInInfo, prId);
                 if (p != null) {
                     currentProgram = p.getName();
@@ -301,14 +325,12 @@ public class DemographicEditController extends PageSupport {
 
         // --- Patient consent module ---
         if (oscarProps.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
-            PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
             request.setAttribute("consentTypes", patientConsentManager.getActiveConsentTypes());
             request.setAttribute("patientConsents", patientConsentManager.getAllConsentsByDemographic(
                     loggedInInfo, Integer.parseInt(demographic_no)));
         }
 
         // --- Lookup lists ---
-        LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
 
         LookupList firstNationCommunities = lookupListManager.findLookupListByName(loggedInInfo, "firstNationCommunity");
         if (firstNationCommunities != null) {
@@ -372,15 +394,6 @@ public class DemographicEditController extends PageSupport {
                 birthDate = StringUtils.trimToEmpty(demographic.getDateOfBirth());
         }
 
-        // --- Additional beans needed by fragments ---
-        ScheduleTemplateCodeDao scheduleTemplateCodeDao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
-        WaitingListDao waitingListDao = SpringUtils.getBean(WaitingListDao.class);
-        WaitingListNameDao waitingListNameDao = SpringUtils.getBean(WaitingListNameDao.class);
-        UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-        ProgramManager pm = SpringUtils.getBean(ProgramManager.class);
-        ProgramDao programDao = SpringUtils.getBean(ProgramDao.class);
-
         // --- Set ALL request attributes for JSP fragments ---
         request.setAttribute("demographic_no", demographic_no);
         request.setAttribute("demographic", demographic);
@@ -441,9 +454,6 @@ public class DemographicEditController extends PageSupport {
                 CareTeamProviderOptions.of(doctors, resident, providerDao::getProvider));
         request.setAttribute("enrolledToOptions",
                 CareTeamProviderOptions.of(doctors, demographic.getRosterEnrolledTo(), providerDao::getProvider));
-        if (pages == null) {
-            pages = SpringUtils.getBean(MasterRecordViewModelAssembler.class);
-        }
         try {
             request.setAttribute("masterRecord", pages.assemble(loggedInInfo, demographic, request.getLocale(),
                     String.join("-", birthYear, birthMonth, birthDate), privateConsentEnabled,
@@ -463,10 +473,8 @@ public class DemographicEditController extends PageSupport {
         // Waiting-list availability is decided here, once, by the same service the
         // save path re-checks; edit.jsp shows the Waiting List link from the first
         // attribute and edit-form-clinical.jsp offers (and enables) exactly the second.
-        WaitingListAvailabilityService waitingListAvailability =
-                SpringUtils.getBean(WaitingListAvailabilityService.class);
-        request.setAttribute("waitingListLinkVisible", waitingListAvailability.hasCurrentLists());
-        request.setAttribute("selectableWaitingLists", waitingListAvailability.findSelectableLists(
+        request.setAttribute("waitingListLinkVisible", waitingListAvailabilityService.hasCurrentLists());
+        request.setAttribute("selectableWaitingLists", waitingListAvailabilityService.findSelectableLists(
                 (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE)));
         UserProperty tab = null;
         try {
@@ -481,7 +489,7 @@ public class DemographicEditController extends PageSupport {
         request.setAttribute("demographicArchiveDao", demographicArchiveDao);
         request.setAttribute("demographicExtArchiveDao", demographicExtArchiveDao);
         request.setAttribute("demographicManager", demographicManager);
-        request.setAttribute("programManager", pm);
+        request.setAttribute("programManager", programManager);
         request.setAttribute("programDao", programDao);
         request.setAttribute("admissionManager", admissionManager);
         request.setAttribute("providerDao", providerDao);

@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.tickler.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -42,7 +43,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryController;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteProgramResolver;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
@@ -54,7 +55,6 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.Date;
 import java.util.EnumMap;
@@ -65,6 +65,7 @@ import java.util.ResourceBundle;
 import java.util.Set;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -102,29 +103,28 @@ public final class DbTicklerAddController extends PageSupport {
     private final transient TicklerManager ticklerManager;
     private final transient TicklerAttachmentService ticklerAttachmentService;
     private final transient SecurityInfoManager securityInfoManager;
+    private final ProviderDao providerDao;
+    private final CaseManagementManager caseManagementMgr;
+    private final IssueDAO issueDao;
+    private final CaseManagementIssueDAO caseManagementIssueDao;
+    private final CaseManagementNoteProgramResolver noteProgramResolver;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public DbTicklerAddController() {
-        this(SpringUtils.getBean(TicklerManager.class),
-                SpringUtils.getBean(TicklerAttachmentService.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param ticklerManager TicklerManager the injected collaborator
-     * @param ticklerAttachmentService TicklerAttachmentService the injected collaborator
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
     public DbTicklerAddController(TicklerManager ticklerManager,
             TicklerAttachmentService ticklerAttachmentService,
-            SecurityInfoManager securityInfoManager) {
+            SecurityInfoManager securityInfoManager,
+            ProviderDao providerDao,
+            CaseManagementManager caseManagementMgr,
+            IssueDAO issueDao,
+            @Qualifier("caseManagementIssueDAO") CaseManagementIssueDAO caseManagementIssueDao,
+            CaseManagementNoteProgramResolver noteProgramResolver) {
         this.ticklerManager = ticklerManager;
         this.ticklerAttachmentService = ticklerAttachmentService;
         this.securityInfoManager = securityInfoManager;
+        this.providerDao = providerDao;
+        this.caseManagementMgr = caseManagementMgr;
+        this.issueDao = issueDao;
+        this.caseManagementIssueDao = caseManagementIssueDao;
+        this.noteProgramResolver = noteProgramResolver;
     }
 
     /**
@@ -195,8 +195,7 @@ public final class DbTicklerAddController extends PageSupport {
             return NONE;
         }
 
-        io.github.carlos_emr.carlos.commn.model.Provider recipient = SpringUtils.getBean(
-                io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class).getProvider(taskAssignedTo);
+        io.github.carlos_emr.carlos.commn.model.Provider recipient = providerDao.getProvider(taskAssignedTo);
         if (recipient == null || !"1".equals(recipient.getStatus())) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return "recipientRefused";
@@ -304,14 +303,12 @@ public final class DbTicklerAddController extends PageSupport {
                 // Resolve the provider's default program and CAISI role for the note
                 String progNo = new EctProgram(request.getSession()).getProgram(loggedInProvider.getProviderNo());
                 cmn.setProgram_no(progNo);
-                CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
                 if (!io.github.carlos_emr.carlos.casemgmt.service.SignedEncounterNoteAccess.allowed(
                         securityInfoManager, caseManagementMgr, loggedInInfo, Integer.parseInt(moduleId), progNo)) {
                     throw new SecurityException("missing required sec object (_casemgmt.notes)");
                 }
-                CaseManagementEntryController.determineNoteRole(cmn, loggedInProvider.getProviderNo(), moduleId);
+                noteProgramResolver.determineNoteRole(cmn, loggedInProvider.getProviderNo(), moduleId);
                 // Associate with TicklerNote issue so it appears in the encounter CPP section
-                IssueDAO issueDao = SpringUtils.getBean(IssueDAO.class);
                 Issue issue = issueDao.findIssueByTypeAndCode("system", "TicklerNote");
                 if (issue != null) {
                     CaseManagementIssue cmi = caseManagementMgr.getIssueById(moduleId, issue.getId().toString());
@@ -336,8 +333,6 @@ public final class DbTicklerAddController extends PageSupport {
                         cmi.setResolved(false);
                         cmi.setType(issue.getRole());
                         cmi.setUpdate_date(creationDate);
-                        CaseManagementIssueDAO caseManagementIssueDao =
-                                SpringUtils.getBean(CaseManagementIssueDAO.class);
                         caseManagementIssueDao.saveIssue(cmi);
                     }
                     cmn.getIssues().add(cmi);

@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.commn.model.JsonController;
 import io.github.carlos_emr.carlos.commn.model.ScratchPad;
 import io.github.carlos_emr.carlos.utility.DateUtils;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -64,7 +63,11 @@ public class ScratchController extends JsonController {
     private static final String SUCCESS_FIELD = "success";
     private static final String SESSION_PROVIDER_REQUIRED = "Session provider required";
 
-    private final ScratchPadDao scratchPadDao = SpringUtils.getBean(ScratchPadDao.class);
+    private final ScratchPadDao scratchPadDao;
+
+    public ScratchController(ScratchPadDao scratchPadDao) {
+        this.scratchPadDao = scratchPadDao;
+    }
 
     /**
      * Displays an owned scratchpad version on GET or HEAD.

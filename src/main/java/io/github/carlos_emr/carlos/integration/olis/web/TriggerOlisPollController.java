@@ -36,6 +36,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -57,7 +58,7 @@ public class TriggerOlisPollController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisPollingOrchestrator pollingOrchestrator;
+    private final ObjectProvider<OlisPollingOrchestrator> pollingOrchestrator;
 
     /**
      * Constructs the manual polling trigger action.
@@ -69,7 +70,7 @@ public class TriggerOlisPollController extends PageSupport {
     public TriggerOlisPollController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisPollingOrchestrator pollingOrchestrator) {
+            ObjectProvider<OlisPollingOrchestrator> pollingOrchestrator) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.pollingOrchestrator = Objects.requireNonNull(pollingOrchestrator, "pollingOrchestrator");
@@ -106,7 +107,7 @@ public class TriggerOlisPollController extends PageSupport {
             return NONE;
         }
 
-        OlisPollRun run = pollingOrchestrator.runManualPoll(loggedInInfo);
+        OlisPollRun run = pollingOrchestrator.getObject().runManualPoll(loggedInInfo);
         OlisWebReplies.sendValidatedPrgRedirect(request, response, "/admin/olis/settings?outcome=" + outcomeOf(run));
         return NONE;
     }

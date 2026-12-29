@@ -50,6 +50,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -81,12 +82,12 @@ public class ViewOlisSettingsController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisCredentialVaultService vaultService;
-    private final transient OlisProviderPollStateDao pollStateDao;
-    private final transient OlisPollRunDao pollRunDao;
-    private final transient OlisAlertEventDao alertEventDao;
-    private final transient OlisRequestNomenclatureDao requestNomenclatureDao;
-    private final transient OlisResultNomenclatureDao resultNomenclatureDao;
+    private final ObjectProvider<OlisCredentialVaultService> vaultService;
+    private final ObjectProvider<OlisProviderPollStateDao> pollStateDao;
+    private final ObjectProvider<OlisPollRunDao> pollRunDao;
+    private final ObjectProvider<OlisAlertEventDao> alertEventDao;
+    private final ObjectProvider<OlisRequestNomenclatureDao> requestNomenclatureDao;
+    private final ObjectProvider<OlisResultNomenclatureDao> resultNomenclatureDao;
     private final transient ProviderDao providerDao;
 
     /**
@@ -105,12 +106,12 @@ public class ViewOlisSettingsController extends PageSupport {
     public ViewOlisSettingsController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisCredentialVaultService vaultService,
-            OlisProviderPollStateDao pollStateDao,
-            OlisPollRunDao pollRunDao,
-            OlisAlertEventDao alertEventDao,
-            OlisRequestNomenclatureDao requestNomenclatureDao,
-            OlisResultNomenclatureDao resultNomenclatureDao,
+            ObjectProvider<OlisCredentialVaultService> vaultService,
+            ObjectProvider<OlisProviderPollStateDao> pollStateDao,
+            ObjectProvider<OlisPollRunDao> pollRunDao,
+            ObjectProvider<OlisAlertEventDao> alertEventDao,
+            ObjectProvider<OlisRequestNomenclatureDao> requestNomenclatureDao,
+            ObjectProvider<OlisResultNomenclatureDao> resultNomenclatureDao,
             ProviderDao providerDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
@@ -150,7 +151,7 @@ public class ViewOlisSettingsController extends PageSupport {
         }
 
         boolean canWrite = securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.ADMIN_OLIS, "w", null);
-        OlisVaultStatus status = vaultService.getStatus(loggedInInfo);
+        OlisVaultStatus status = vaultService.getObject().getStatus(loggedInInfo);
         String rawOutcome = request.getParameter("outcome");
         String outcome = (rawOutcome != null && VALID_OUTCOMES.contains(rawOutcome.trim())) ? rawOutcome.trim() : null;
 
@@ -163,7 +164,7 @@ public class ViewOlisSettingsController extends PageSupport {
         boolean hl7Offered = featureAvailability.isHl7TransportOffered();
         request.setAttribute("olisHl7Offered", hl7Offered);
         if (hl7Offered) {
-            List<OlisProviderPollState> targets = pollStateDao.findAllTargets();
+            List<OlisProviderPollState> targets = pollStateDao.getObject().findAllTargets();
             request.setAttribute("olisPollTargets", targets);
             request.setAttribute("olisTargetStarts", clinicTimes(targets));
             if (canWrite) {
@@ -173,11 +174,11 @@ public class ViewOlisSettingsController extends PageSupport {
                         .findFirst().orElse(null));
             }
             request.setAttribute("olisActiveProviders", providerDao.getActiveProviders());
-            request.setAttribute("olisRecentRuns", pollRunDao.findRecent(MAX_RECENT_RUNS));
-            request.setAttribute("olisActiveAlerts", alertEventDao.findUnacknowledged(MAX_ACTIVE_ALERTS));
+            request.setAttribute("olisRecentRuns", pollRunDao.getObject().findRecent(MAX_RECENT_RUNS));
+            request.setAttribute("olisActiveAlerts", alertEventDao.getObject().findUnacknowledged(MAX_ACTIVE_ALERTS));
         }
-        request.setAttribute("olisRequestNomenclatureCount", requestNomenclatureDao.countAll());
-        request.setAttribute("olisResultNomenclatureCount", resultNomenclatureDao.countAll());
+        request.setAttribute("olisRequestNomenclatureCount", requestNomenclatureDao.getObject().countAll());
+        request.setAttribute("olisResultNomenclatureCount", resultNomenclatureDao.getObject().countAll());
         // Reports reach a clinician by licence number and type; a number without a type counts as a physician's.
         request.setAttribute("olisUntypedProviders", providerDao.getActiveProviders().stream()
                 .filter(provider -> StringUtils.isNotBlank(provider.getPractitionerNo())

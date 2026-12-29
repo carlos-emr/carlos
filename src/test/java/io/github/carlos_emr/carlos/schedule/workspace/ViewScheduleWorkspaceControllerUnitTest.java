@@ -116,7 +116,12 @@ class ViewScheduleWorkspaceControllerUnitTest {
 
     private ViewScheduleWorkspaceController action(boolean multisites) {
         return new ViewScheduleWorkspaceController(validator, assembler, security, siteDao,
-                new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), providerDao, multisites);
+                new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), providerDao) {
+            @Override
+            boolean multisites() {
+                return multisites;
+            }
+        };
     }
 
     @Test

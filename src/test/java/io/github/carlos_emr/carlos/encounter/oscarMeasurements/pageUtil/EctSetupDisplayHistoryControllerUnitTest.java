@@ -48,6 +48,8 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link EctSetupDisplayHistoryController}.
  *
@@ -101,7 +103,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "\"><script>alert(1)</script>");
         when(measurementTypeDao.findByType("\"><script>alert(1)</script>")).thenReturn(Collections.emptyList());
 
-        EctSetupDisplayHistoryController action = new EctSetupDisplayHistoryController();
+        EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -112,7 +114,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn400_whenTypeIsBlank() throws Exception {
         request.setParameter("type", "   ");
 
-        EctSetupDisplayHistoryController action = new EctSetupDisplayHistoryController();
+        EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -124,7 +126,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "BP");
         when(measurementTypeDao.findByType("BP")).thenReturn(List.of(new MeasurementType()));
         request.setParameter("historyPage", page);
-        assertThat(new EctSetupDisplayHistoryController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(EctSetupDisplayHistoryController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -137,7 +139,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<EctMeasurementsDataBeanHandler> handler =
                 mockConstruction(EctMeasurementsDataBeanHandler.class)) {
-            EctSetupDisplayHistoryController action = new EctSetupDisplayHistoryController();
+            EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
             assertThat(action.execute()).isEqualTo("continue");
             assertThat(request.getAttribute("type")).isEqualTo("BP");
@@ -147,7 +149,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldProceed_whenTypeIsOmitted() throws Exception {
-        EctSetupDisplayHistoryController action = new EctSetupDisplayHistoryController();
+        EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
         assertThat(action.execute()).isEqualTo("continue");
         assertThat(request.getAttribute("demographicNo")).isEqualTo(42);
@@ -158,7 +160,7 @@ class EctSetupDisplayHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn400_whenDemographicNoIsInvalid() throws Exception {
         request.setParameter("demographicNo", "not-a-number");
 
-        EctSetupDisplayHistoryController action = new EctSetupDisplayHistoryController();
+        EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);

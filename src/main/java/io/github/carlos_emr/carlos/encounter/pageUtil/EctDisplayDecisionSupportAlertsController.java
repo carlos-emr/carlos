@@ -42,18 +42,17 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -67,6 +66,14 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 public class EctDisplayDecisionSupportAlertsController extends EctDisplayController {
     private String cmd = "Guidelines";
     private static final Logger logger = MiscUtils.getLogger();
+    private final DSService dsService;
+
+    public EctDisplayDecisionSupportAlertsController(SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao oscarAppointmentDao,
+            DSService dsService) {
+        super(securityInfoManager, oscarAppointmentDao);
+        this.dsService = dsService;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
 
@@ -88,9 +95,6 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
             Dao.setRightHeadingID(cmd);  //no menu so set div id to unique id for this action
 
             String url;
-
-            WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(CurrentRequest.getServletContext());
-            DSService dsService = (DSService) ctx.getBean(DSService.class);
 
             List<DSGuideline> dsGuidelines = dsService.getDsGuidelinesByProvider(bean.providerNo);
 

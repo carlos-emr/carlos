@@ -21,7 +21,6 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -31,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -40,10 +40,13 @@ import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeWriteResult;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Pins which providers {@link ProviderPrivilegeController} names to ONE ID after a privilege write.
@@ -67,7 +70,7 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
     private ProviderPrivilegeService providerPrivilegeService;
     private OneIdLifecycleInvalidationService lifecycle;
-    private List<String> roleLookups;
+    private SecUserRoleDao roles;
     private List<SecUserRole> holders;
     private LoggedInInfo loggedInInfo;
     private MockedStatic<CurrentRequest> servletActionContextMock;
@@ -79,8 +82,9 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         providerPrivilegeService = mock(ProviderPrivilegeService.class);
         lifecycle = mock(OneIdLifecycleInvalidationService.class);
-        roleLookups = new ArrayList<>();
+        roles = mock(SecUserRoleDao.class);
         holders = new ArrayList<>();
+        when(roles.getSecUserRolesByRoleName(anyString())).thenReturn(holders);
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(ADMIN_NO);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("w"), isNull())).thenReturn(true);
@@ -109,12 +113,13 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
     }
 
     private ProviderPrivilegeController action(boolean oneIdWired) {
-        Function<String, List<SecUserRole>> roleHolders = roleName -> {
-            roleLookups.add(roleName);
-            return holders;
-        };
+        return action("ON", providerOf(oneIdWired ? lifecycle : null));
+    }
+
+    private ProviderPrivilegeController action(String billRegion,
+            ObjectProvider<OneIdLifecycleInvalidationService> lifecycleProvider) {
         return new ProviderPrivilegeController(securityInfoManager, providerPrivilegeService,
-                () -> oneIdWired ? lifecycle : null, roleHolders);
+                new OneIdFeatureAvailability(() -> billRegion), lifecycleProvider, roles);
     }
 
     private void holder(String providerNo) {
@@ -143,7 +148,7 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
         request.setParameter("roleUserGroup", "_ALL");
         request.setParameter("objectName", "_edoc");
         assertThat(action(true).execute()).isEqualTo(PageSupport.SUCCESS);
-        assertThat(roleLookups).isEmpty();
+        verifyNoInteractions(roles);
         verifyNoInteractions(lifecycle);
     }
 
@@ -155,13 +160,8 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
         request.setParameter("objectName", "_oneid.use");
         when(providerPrivilegeService.deletePrivilege(any(), any(), any(), any(), any()))
                 .thenReturn(new PrivilegeWriteResult(null, true));
-        SecUserRoleDao roles = createAndRegisterMock(SecUserRoleDao.class);
         when(roles.getSecUserRolesByRoleName("101")).thenReturn(null);
-        try (var lookup = mockStatic(OneIdProviderChangeInterceptor.class)) {
-            lookup.when(OneIdProviderChangeInterceptor::lookupLifecycleService).thenReturn(lifecycle);
-            assertThat(new ProviderPrivilegeController(securityInfoManager, providerPrivilegeService).execute())
-                    .isEqualTo(PageSupport.SUCCESS);
-        }
+        assertThat(action(true).execute()).isEqualTo(PageSupport.SUCCESS);
         verify(roles).getSecUserRolesByRoleName("101");
         verify(lifecycle).onProviderOrRoleChanged("101", ADMIN_NO, "192.0.2.10");
         verifyNoMoreInteractions(lifecycle);
@@ -197,7 +197,8 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
 
         action(true).execute();
 
-        assertThat(roleLookups).containsExactly("doctor");
+        verify(roles).getSecUserRolesByRoleName("doctor");
+        verifyNoMoreInteractions(roles);
         verify(lifecycle).onProviderOrRoleChanged("101", ADMIN_NO, "192.0.2.10");
         verify(lifecycle).onProviderOrRoleChanged("102", ADMIN_NO, "192.0.2.10");
         // The row's owner is also sent as a provider number; a role name matches no ONE ID link.
@@ -232,7 +233,7 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
         assertThat(action(true).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(ProviderPrivilegeController.MESSAGE_ATTRIBUTE)).isEqualTo("not deleted");
-        assertThat(roleLookups).isEmpty();
+        verifyNoInteractions(roles);
         verifyNoInteractions(lifecycle);
     }
 
@@ -265,12 +266,10 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
         request.setParameter("roleUserGroup", "101");
         request.setParameter("objectName", "_oneid.use");
         request.setParameter("privilege", "r");
-        ProviderPrivilegeController failingHolders = new ProviderPrivilegeController(securityInfoManager,
-                providerPrivilegeService, () -> lifecycle, roleName -> {
-                    throw new IllegalStateException("role table unavailable");
-                });
+        when(roles.getSecUserRolesByRoleName(anyString()))
+                .thenThrow(new IllegalStateException("role table unavailable"));
 
-        assertThat(failingHolders.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action(true).execute()).isEqualTo(PageSupport.SUCCESS);
 
         verify(lifecycle).onProviderOrRoleChanged("101", ADMIN_NO, "192.0.2.10");
         verifyNoMoreInteractions(lifecycle);
@@ -282,12 +281,10 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "Delete");
         request.setParameter("roleUserGroup", "doctor");
         request.setParameter("objectName", "_oneid.use");
-        ProviderPrivilegeController failingLookup = new ProviderPrivilegeController(securityInfoManager,
-                providerPrivilegeService, () -> {
-                    throw new IllegalStateException("context closed");
-                }, roleName -> holders);
+        ObjectProvider<OneIdLifecycleInvalidationService> failingLookup = mock();
+        when(failingLookup.getIfAvailable()).thenThrow(new IllegalStateException("context closed"));
 
-        assertThat(failingLookup.execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action("ON", failingLookup).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(ProviderPrivilegeController.MESSAGE_ATTRIBUTE)).isEqualTo("deleted");
         verifyNoInteractions(lifecycle);
@@ -303,8 +300,22 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
         action(false).execute();
 
         verify(providerPrivilegeService).deletePrivilege(eq(loggedInInfo), eq("doctor"), eq("_oneid.use"), any(), any());
-        assertThat(roleLookups).isEmpty();
+        verifyNoInteractions(roles);
         verifyNoInteractions(lifecycle);
+    }
+
+    @Test
+    @DisplayName("should not even ask for the ONE ID lifecycle service outside Ontario")
+    void shouldNotAskForTheLifecycleService_outsideOntario() throws Exception {
+        request.setParameter("submit", "Delete");
+        request.setParameter("roleUserGroup", "doctor");
+        request.setParameter("objectName", "_oneid.use");
+        ObjectProvider<OneIdLifecycleInvalidationService> lifecycleProvider = mock();
+
+        assertThat(action("BC", lifecycleProvider).execute()).isEqualTo(PageSupport.SUCCESS);
+
+        verify(providerPrivilegeService).deletePrivilege(eq(loggedInInfo), eq("doctor"), eq("_oneid.use"), any(), any());
+        verifyNoInteractions(lifecycleProvider, roles);
     }
 
     @Test
@@ -316,7 +327,7 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
         action(true).execute();
 
         verify(providerPrivilegeService, never()).deletePrivilege(any(), any(), any(), any(), any());
-        assertThat(roleLookups).isEmpty();
+        verifyNoInteractions(roles);
         verifyNoInteractions(lifecycle);
     }
 }

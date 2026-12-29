@@ -42,6 +42,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Exercises the action boundary with the real group-name validation manager. */
 @Tag("unit")
 @Tag("report")
@@ -72,7 +74,7 @@ class RBTGroupValidationUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(boolean create) {
-        return create ? new RBTAddGroupController().execute() : new RBTAddToGroupController().execute();
+        return create ? newController(RBTAddGroupController.class).execute() : newController(RBTAddToGroupController.class).execute();
     }
 
     static Stream<Arguments> invalidNames() {

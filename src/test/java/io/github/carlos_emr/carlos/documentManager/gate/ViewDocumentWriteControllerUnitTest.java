@@ -15,6 +15,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("fast")
 class ViewDocumentWriteControllerUnitTest extends CarlosUnitTestBase {
@@ -42,45 +44,45 @@ class ViewDocumentWriteControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("editDocumentNo", "42"); request.setParameter("functionid", "100");
         CtlDocument link = new CtlDocument(); link.setId(new CtlDocumentPK("demographic", 200, 42));
         when(links.findByDocumentNoAndModule(42, "demographic")).thenReturn(List.of(link));
-        assertThatThrownBy(() -> new ViewDocumentWriteController().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewDocumentWriteController.class).execute()).isInstanceOf(SecurityException.class);
         verify(security).isAllowedAccessToPatientRecord(info, 200);
     }
 
     @Test void editRenderCannotExposeAnotherProgramDocument() {
         request.setParameter("editDocumentNo", "42"); document.setRestrictToProgram(true); document.setProgramId(17);
         registerMock(ProgramManager2.class, mock(ProgramManager2.class));
-        assertThatThrownBy(() -> new ViewDocumentWriteController().execute()).isInstanceOf(SecurityException.class).hasMessageContaining("program");
+        assertThatThrownBy(() -> newController(ViewDocumentWriteController.class).execute()).isInstanceOf(SecurityException.class).hasMessageContaining("program");
     }
 
     @Test void legitimateUnfiledEditStillRenders() throws Exception {
         request.setParameter("editDocumentNo", "42");
-        assertThat(new ViewDocumentWriteController().execute()).isEqualTo("success");
+        assertThat(newController(ViewDocumentWriteController.class).execute()).isEqualTo("success");
     }
 
     @Test void newDocumentUploadFormDoesNotRequireAnExistingDocument() throws Exception {
-        assertThat(new ViewDocumentWriteController().execute()).isEqualTo("success"); verifyNoInteractions(documents);
+        assertThat(newController(ViewDocumentWriteController.class).execute()).isEqualTo("success"); verifyNoInteractions(documents);
     }
 
     @Test void malformedEditIdIsRejectedBeforeDocumentRead() {
         request.setParameter("editDocumentNo", "42/other");
-        assertThatThrownBy(() -> new ViewDocumentWriteController().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewDocumentWriteController.class).execute()).isInstanceOf(SecurityException.class);
         verifyNoInteractions(documents);
     }
 
     @Test void forwardedDocumentAttributeOverridesAnAccessibleParameter() {
         request.setParameter("editDocumentNo", "42"); request.setAttribute("editDocumentNo", "77");
-        assertThatThrownBy(() -> new ViewDocumentWriteController().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewDocumentWriteController.class).execute()).isInstanceOf(SecurityException.class);
         verify(documents).find(77); verify(documents, never()).find(42);
     }
 
     @Test void authorizedForwardUsesTheActualRenderedDocument() throws Exception {
         request.setParameter("editDocumentNo", "77"); request.setAttribute("editDocumentNo", "42");
-        assertThat(new ViewDocumentWriteController().execute()).isEqualTo("success");
+        assertThat(newController(ViewDocumentWriteController.class).execute()).isEqualTo("success");
         verify(documents).find(42); verify(documents, never()).find(77);
     }
 
     @Test void emptyForwardedSelectionDoesNotFallBackToAnUnrenderedParameter() throws Exception {
         request.setParameter("editDocumentNo", "77"); request.setAttribute("editDocumentNo", "");
-        assertThat(new ViewDocumentWriteController().execute()).isEqualTo("success"); verifyNoInteractions(documents);
+        assertThat(newController(ViewDocumentWriteController.class).execute()).isEqualTo("success"); verifyNoInteractions(documents);
     }
 }

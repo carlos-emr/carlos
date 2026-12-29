@@ -34,15 +34,18 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -55,12 +58,20 @@ import java.util.*;
 public class EctDisplayLabController extends EctDisplayController {
     private static final Logger logger = MiscUtils.getLogger();
     private static final String cmd = "labs";
+    private final OscarLogDao oscarLogDao;
+    private final ObjectProvider<OlisConfigDao> configDao;
+
+    public EctDisplayLabController(OscarLogDao oscarLogDao, ObjectProvider<OlisConfigDao> configDao,
+            SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
+        this.oscarLogDao = oscarLogDao;
+        this.configDao = configDao;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         logger.debug("EctDisplayLabAction2");
-        OscarLogDao oscarLogDao = (OscarLogDao) SpringUtils.getBean(OscarLogDao.class);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
             return true; // Lab result link won't show up on new CME screen.
@@ -284,13 +295,9 @@ public class EctDisplayLabController extends EctDisplayController {
         }
     }
 
-    private static boolean isOlisConfiguredAndEnabled() {
+    private boolean isOlisConfiguredAndEnabled() {
         try {
-            io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao configDao =
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao.class);
-            if (configDao == null) {
-                return false;
-            }
+            io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao configDao = this.configDao.getObject();
             return configDao.findSingleton()
                     .map(io.github.carlos_emr.carlos.integration.olis.model.OlisConfig::isEnabled)
                     .orElse(false);

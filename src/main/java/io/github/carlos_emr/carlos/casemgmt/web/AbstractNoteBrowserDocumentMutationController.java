@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Applies the stored document's existing write policy and its actual chart association before mutation. */
 abstract class AbstractNoteBrowserDocumentMutationController extends PageSupport {
@@ -53,14 +52,21 @@ abstract class AbstractNoteBrowserDocumentMutationController extends PageSupport
     private String sortorder;
     private String chartContext;
     private String mutationErrorMessage = "";
+    private final SecurityInfoManager securityInfoManager;
+    private final CtlDocumentDao ctlDocumentDao;
+
+    protected AbstractNoteBrowserDocumentMutationController(SecurityInfoManager securityInfoManager,
+            CtlDocumentDao ctlDocumentDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.ctlDocumentDao = ctlDocumentDao;
+    }
 
     public String execute() throws Exception {
         HttpServletRequest request = CurrentRequest.getRequest();
         HttpServletResponse response = CurrentRequest.getResponse();
 
-        SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !sim.hasPrivilege(loggedInInfo, "_eChart", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", null)) {
             throw new SecurityException("missing required sec object (_eChart w)");
         }
 
@@ -86,16 +92,16 @@ abstract class AbstractNoteBrowserDocumentMutationController extends PageSupport
             return NONE;
         }
         String document = Integer.toString(Integer.parseInt(selectedDocumentNo()));
-        IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(sim, loggedInInfo, document);
+        IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, loggedInInfo, document);
         int patient = Integer.parseInt(demographicNo);
-        boolean linkedToChart = SpringUtils.getBean(CtlDocumentDao.class)
+        boolean linkedToChart = ctlDocumentDao
                 .findByDocumentNoAndModule(Integer.parseInt(document), "demographic").stream()
                 .anyMatch(link -> link != null && link.getId() != null
                         && "demographic".equals(link.getId().getModule())
                         && Integer.valueOf(patient).equals(link.getId().getModuleId()));
         if (!linkedToChart) throw new SecurityException("Document is not linked to this patient");
         if (targetQueueId() != null) {
-            IncomingDocumentCapacityResponse.requireQueueAccess(sim, loggedInInfo,
+            IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo,
                     Integer.toString(Integer.parseInt(targetQueueId())));
         }
         try {

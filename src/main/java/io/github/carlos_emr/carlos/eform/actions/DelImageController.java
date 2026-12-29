@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.eform.EFormImagePublicationLock;
 import io.github.carlos_emr.carlos.eform.EFormPdfPages;
@@ -65,7 +64,13 @@ public class DelImageController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final EFormDao eFormDao;
+
+    public DelImageController(SecurityInfoManager securityInfoManager, EFormDao eFormDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.eFormDao = eFormDao;
+    }
 
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use.
     @RequestMapping(path = "/eform/deleteImage", method = {RequestMethod.GET, RequestMethod.POST})
@@ -104,7 +109,6 @@ public class DelImageController extends PageSupport {
 
             // Scan templates and date-bounded filed snapshots outside the publication lock so large
             // eform_data tables do not stall concurrent image uploads or imports.
-            EFormDao eFormDao = SpringUtils.getBean(EFormDao.class);
             EFormDao.ImageReferenceStatus refStatus = eFormDao.checkImageReferences(
                     pdfPage, EFormPdfPages.pageDate(pdfPage), EFormDao.DEFAULT_MAX_SYNC_IMAGE_SCAN_ROWS);
             if (refStatus == EFormDao.ImageReferenceStatus.REFERENCED) {

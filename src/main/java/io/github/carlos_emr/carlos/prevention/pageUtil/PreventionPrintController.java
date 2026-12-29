@@ -41,7 +41,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,7 +58,6 @@ import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 /**
@@ -93,17 +91,15 @@ public class PreventionPrintController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient PreventionPrintLoader printLoader;
-    private final transient Supplier<PreventionPrintPdf> pdfFactory;
 
-    public PreventionPrintController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), new PreventionPrintLoader(), PreventionPrintPdf::new);
-    }
-
-    PreventionPrintController(SecurityInfoManager securityInfoManager, PreventionPrintLoader printLoader,
-                           Supplier<PreventionPrintPdf> pdfFactory) {
+    public PreventionPrintController(SecurityInfoManager securityInfoManager, PreventionPrintLoader printLoader) {
         this.securityInfoManager = securityInfoManager;
         this.printLoader = printLoader;
-        this.pdfFactory = pdfFactory;
+    }
+
+    /** A new composer for every print: it keeps the page it is on. */
+    PreventionPrintPdf newPdf() {
+        return new PreventionPrintPdf();
     }
 
     /**
@@ -153,7 +149,7 @@ public class PreventionPrintController extends PageSupport {
 
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         try {
-            pdfFactory.get().printPdf(printout, buffer);
+            newPdf().printPdf(printout, buffer);
         } catch (IOException | RuntimeException generationFailure) {
             // OpenPDF's DocumentException is a RuntimeException.
             // The exception names no patient data; the identifiers stay out of the log.

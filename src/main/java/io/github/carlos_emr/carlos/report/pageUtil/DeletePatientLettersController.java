@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.report.data.ManageLetters;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
@@ -75,7 +74,14 @@ public class DeletePatientLettersController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger log = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PatientLetterTokenLoader patientLetterTokenLoader;
+
+    public DeletePatientLettersController(SecurityInfoManager securityInfoManager,
+            PatientLetterTokenLoader patientLetterTokenLoader) {
+        this.securityInfoManager = securityInfoManager;
+        this.patientLetterTokenLoader = patientLetterTokenLoader;
+    }
 
     @RequestMapping(path = "/report/DeleteLetter", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/report/ManageLetters.jsp")
@@ -120,7 +126,7 @@ public class DeletePatientLettersController extends PageSupport {
     }
 
     private void populateLetterTokens() {
-        request.setAttribute("letterTokens", SpringUtils.getBean(PatientLetterTokenLoader.class)
+        request.setAttribute("letterTokens", patientLetterTokenLoader
                 .knownTokens()
                 .stream()
                 .sorted()

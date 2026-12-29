@@ -22,26 +22,29 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -50,18 +53,20 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * The chart view action's program-domain refusals for its note lists, its Search tab's program
@@ -89,27 +94,28 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         registerMock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class,
                 new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService(
                         mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class)));
-        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         session = new MockHttpSession();
         request = new MockHttpServletRequest();
         request.setSession(session);
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", "4249");
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
         LoggedInInfo.setLoggedInInfoIntoSession(session, user);
         manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
         images = mock(ClientImageManager.class);
-        action.clientImageMgr = images;
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
-        action.securityInfoManager = security;
+        PageRequests.open(request, response);
+        action = spy(newController(CaseManagementViewController.class, manager, images, security));
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @Test
@@ -157,14 +163,12 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         request.setParameter("demographicNo", "101");
         request.setParameter("tab", "Search");
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
-        doReturn("FAKE patient").when(action).getDemoName("101");
-        doReturn("46").when(action).getDemoAge("101");
-        doReturn("1980-01-02").when(action).getDemoDOB("101");
+        createAndRegisterMock(DemographicDao.class);
         RolesManager roles = mock(RolesManager.class);
         when(roles.getRoles()).thenReturn(List.of());
-        action.roleMgr = roles;
+        registerMock(RolesManager.class, roles);
         ProgramManager programs = mock(ProgramManager.class);
-        action.programMgr = programs;
+        registerMock(ProgramManager.class, programs);
         return programs;
     }
 
@@ -178,19 +182,18 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         }
     }
 
-    /** An issue display for an issue of the signed-in provider's patient, under program 3. */
-    private IssueDisplay display(String providerNo, CaseManagementIssue cmi) {
+    /** An issue display for an issue of the provider's patient, under program 3, for whoever is signed in. */
+    private IssueDisplay display(LoggedInInfo actor, String providerNo, CaseManagementIssue cmi) {
         IssueDAO issues = mock(IssueDAO.class);
         Issue issue = new Issue();
         issue.setCode("FAKE-401");
         issue.setDescription("FAKE hypertension");
         when(issues.getIssue(7L)).thenReturn(issue);
-        ReflectionTestUtils.setField(action, "issueDao", issues);
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("COMMUNITY_ISSUE_CODETYPE")).thenReturn("icd10");
         try (var config = mockStatic(CarlosProperties.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            return action.getIssueDisplay(providerNo, 3, cmi);
+            return newController(CaseManagementIssueListLoader.class, manager, issues).getIssueDisplay(actor, providerNo, 3, cmi);
         }
     }
 
@@ -206,7 +209,7 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         CaseManagementIssue cmi = issue();
         when(manager.canWriteIssue(user, cmi, 3)).thenReturn(true);
 
-        IssueDisplay shown = display("4249", cmi);
+        IssueDisplay shown = display(user, "4249", cmi);
 
         assertThat(shown.writeAccess).isTrue();
         assertThat(shown.code).isEqualTo("FAKE-401");
@@ -220,30 +223,27 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         CaseManagementIssue cmi = issue();
         when(manager.canWriteIssue(user, cmi, 3)).thenReturn(false);
 
-        assertThat(display("4249", cmi).writeAccess).isFalse();
+        assertThat(display(user, "4249", cmi).writeAccess).isFalse();
     }
 
     @Test
-    @DisplayName("should refuse issue write, without asking the rules, for another provider, no login or no request")
+    @DisplayName("should refuse issue write, without asking the rules, for another provider or no login")
     void shouldRefuseIssueWrite_withoutMatchingSignedInProvider() {
-        assertThat(display("5000", issue()).writeAccess).as("another provider's list").isFalse();
-
-        LoggedInInfo.setLoggedInInfoIntoSession(session, null);
-        assertThat(display("4249", issue()).writeAccess).as("signed out").isFalse();
-
-        action.request = null;
-        assertThat(display("4249", issue()).writeAccess).as("no request").isFalse();
+        assertThat(display(user, "5000", issue()).writeAccess).as("another provider's list").isFalse();
+        assertThat(display(null, "4249", issue()).writeAccess).as("signed out").isFalse();
 
         verify(manager, never()).canWriteIssue(any(), any(), any());
     }
 
-    @Test
-    @DisplayName("should treat group notes as off when no system preferences are available")
-    void shouldDisableGroupNotes_whenNoSystemPreferences() {
-        springUtilsMock.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(null);
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should offer group notes only when the clinic has turned them on")
+    void shouldFollowTheClinicsSetting_forGroupNotes(boolean turnedOn) {
+        SystemPreferencesDao settings = createAndRegisterMock(SystemPreferencesDao.class);
+        when(settings.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(turnedOn);
 
         Boolean enabled = ReflectionTestUtils.invokeMethod(action, "isGroupNotesEnabled");
 
-        assertThat(enabled).isFalse();
+        assertThat(enabled).isEqualTo(turnedOn);
     }
 }

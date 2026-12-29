@@ -57,6 +57,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Test suite for {@link DemographicAddController}.
  *
@@ -85,7 +87,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicAddController();
+        action = newController(DemographicAddController.class);
     }
 
     @Nested
@@ -180,6 +182,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
 
             registerSpringBeans();
             stubDefaultBehaviour();
+            action = newController(DemographicAddController.class);
             allowPrivilege("_demographic", "w");
         }
 

@@ -30,6 +30,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
@@ -60,6 +61,8 @@ import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The two addresses that give an eReferral as a PDF: what the PDF holds.
  *
@@ -86,6 +89,8 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), isNull())).thenReturn(true);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        CaseManagementManager programs = createAndRegisterMock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         SmartFeatureAvailability availability = createAndRegisterMock(SmartFeatureAvailability.class);
         when(availability.isOntarioBillingRegion()).thenReturn(true);
         referral.setId(1L);
@@ -159,11 +164,11 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
 
     private void open(Pdf pdf, String serviceRequestId) throws Exception {
         if (pdf == Pdf.PACKET) {
-            var action = new PrintEReferralPacketController();
+            var action = newController(PrintEReferralPacketController.class);
             action.setServiceRequestId(serviceRequestId);
             assertThat(action.execute()).isEqualTo("none");
         } else {
-            var action = new EReferralPdfDownloadController();
+            var action = newController(EReferralPdfDownloadController.class);
             action.setServiceRequestId(serviceRequestId);
             assertThat(action.execute()).isEqualTo("none");
         }

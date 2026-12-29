@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.Hea
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -50,6 +51,7 @@ import java.util.function.Function;
  * an {@code HttpServletRequest}, which is what makes the whole save path testable
  * without a container. See the package javadoc for the layering rationale.
  */
+@Service
 public class HealthTrackerSubmissionService {
 
     private static final Logger logger = MiscUtils.getLogger();

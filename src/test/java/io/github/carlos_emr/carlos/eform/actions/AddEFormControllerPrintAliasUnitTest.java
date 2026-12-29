@@ -71,6 +71,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * {@code print=true} is the legacy contract of {@code library/eforms/printControl.js}: the "PDF" and
  * "Submit &amp; PDF" buttons it injects beside an eForm's SubmitButton. The Rich Text Letter loads that
@@ -195,7 +197,7 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
     void shouldReturnDownload_whenLegacyPrintFlagPosted() throws Exception {
         stubSuccessfulRender();
 
-        String result = new AddEFormController().execute();
+        String result = newController(AddEFormController.class).execute();
 
         assertThat(result).isEqualTo("download");
         assertThat(mockRequest.getAttribute("isDownload")).isEqualTo("true");
@@ -223,7 +225,7 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderEFormPacketWithCompleteness(any(), any(), isNull()))
                 .thenThrow(new PDFGenerationException("headless browser unavailable"));
 
-        String result = new AddEFormController().execute();
+        String result = newController(AddEFormController.class).execute();
 
         assertThat(result).isEqualTo("error");
         assertThat(mockRequest.getAttribute("error")).isEqualTo("true");
@@ -241,7 +243,7 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         when(mockRenderApprovalService.issue(any(), any(), anyInt(), anyString(), any(), any(), any(), anyInt()))
                 .thenReturn("ticket");
 
-        String result = new AddEFormController().execute();
+        String result = newController(AddEFormController.class).execute();
 
         assertThat(result).isEqualTo("missingContent");
         assertThat(mockRequest.getAttribute("approvalAction")).isEqualTo("eform/downloadEFormPdf");

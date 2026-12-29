@@ -27,29 +27,20 @@ import io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController;
 import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController;
 import io.github.carlos_emr.carlos.admin.web.SecurityDeleteController;
 import io.github.carlos_emr.carlos.admin.web.SecurityUpdateController;
-import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
-import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageControllers;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmitService;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
-import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
-import io.github.carlos_emr.carlos.commn.service.MyGroupMembershipService;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
-import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
-import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
 import io.github.carlos_emr.carlos.eform.actions.RestoreEFormController;
 import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController;
+import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmissionService;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementGroupController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroupController;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
-import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembersController;
@@ -75,6 +66,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -90,6 +82,7 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -2009,7 +2002,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 servletCtx
                         .when(CurrentRequest::getResponse)
                         .thenReturn(new MockHttpServletResponse());
-                Object action = actionClass.getDeclaredConstructor().newInstance();
+                Object action = newController(actionClass);
                 actionClass.getMethod("init").invoke(action);
                 java.lang.reflect.Field field = actionClass.getDeclaredField("methodMap");
                 field.setAccessible(true);
@@ -2123,10 +2116,8 @@ class MutatorActionGetRejectionContractUnitTest {
                                             any(HttpServletRequest.class)))
                     .thenReturn(sessionInfo);
 
-            // Auto-mock every bean SpringUtils.getBean is asked for. Cache so
-            // the same Class always returns the same mock (actions typically
-            // resolve their beans once at construction time, but some call
-            // getBean inline inside execute()).
+            // Auto-mock every bean that code behind the controller asks SpringUtils.getBean for. Cache so
+            // the same Class always returns the same mock.
             springUtils
                     .when(() -> SpringUtils.getBean(any(Class.class)))
                     .thenAnswer(
@@ -2141,7 +2132,7 @@ class MutatorActionGetRejectionContractUnitTest {
                                 return autoMocks.computeIfAbsent(beanType, Mockito::mock);
                             });
 
-            Object action = instantiateAction(actionClass, securityInfoManager, autoMocks);
+            Object action = instantiateAction(actionClass, securityInfoManager, methodSecurity, autoMocks);
 
             Throwable caught = null;
             Object result = null;
@@ -2188,183 +2179,43 @@ class MutatorActionGetRejectionContractUnitTest {
     private static Object instantiateAction(
             Class<?> actionClass,
             SecurityInfoManager securityInfoManager,
+            CarlosMethodSecurity methodSecurity,
             Map<Class<?>, Object> autoMocks)
             throws Exception {
-        if (Set.of(
-                        "io.github.carlos_emr.carlos.demographic.cdsimport.web",
-                        "io.github.carlos_emr.carlos.demographic.cdsexport.web",
-                        "io.github.carlos_emr.carlos.form.engine.web")
-                .contains(actionClass.getPackageName())) {
-            // CDS and native form actions use one explicit constructor; method rejection must run before any
-            // injected service.
-            var constructors = actionClass.getConstructors();
-            assertThat(constructors).as("one constructor for the CDS action boundary").hasSize(1);
-            Class<?>[] types = constructors[0].getParameterTypes();
-            Object[] arguments = new Object[types.length];
-            for (int index = 0; index < types.length; index++) {
-                arguments[index] = autoMocks.computeIfAbsent(types[index], Mockito::mock);
-            }
-            return constructors[0].newInstance(arguments);
-        }
-        if (actionClass.equals(ViewBillingCorrectionValidController.class)) {
-            return new ViewBillingCorrectionValidController(
-                    securityInfoManager,
-                    (BillingCorrectionSubmitService) autoMocks.computeIfAbsent(
-                            BillingCorrectionSubmitService.class, Mockito::mock));
-        }
-        if ("io.github.carlos_emr.carlos.integration.dhdr.web".equals(actionClass.getPackageName())
-                || "io.github.carlos_emr.carlos.integration.olis.web".equals(actionClass.getPackageName())) {
-            // DHDR and OLIS actions take one constructor. The shared granting SecurityInfoManager
-            // stands in for theirs, so the declared tuple is checked on it; every other dependency
-            // is an auto-mock that the reject path must not touch.
-            var constructors = actionClass.getConstructors();
-            assertThat(constructors).as("one constructor for the DHDR/OLIS action").hasSize(1);
-            Class<?>[] types = constructors[0].getParameterTypes();
-            Object[] arguments = new Object[types.length];
-            for (int index = 0; index < types.length; index++) {
-                arguments[index] = types[index].equals(SecurityInfoManager.class)
-                        ? securityInfoManager
-                        : autoMocks.computeIfAbsent(types[index], Mockito::mock);
-            }
-            return constructors[0].newInstance(arguments);
-        }
-        if (actionClass.equals(DelEFormController.class)) {
-            return new DelEFormController(securityInfoManager);
-        }
-        if (actionClass.equals(RestoreEFormController.class)) {
-            return new RestoreEFormController(securityInfoManager);
-        }
-        if (actionClass.equals(EctDefineNewMeasurementGroupController.class)) {
-            return new EctDefineNewMeasurementGroupController(
-                    securityInfoManager,
-                    (MeasurementGroupCreationService)
-                            autoMocks.computeIfAbsent(
-                                    MeasurementGroupCreationService.class, Mockito::mock));
-        }
-        if (actionClass.equals(EctAddMeasurementGroupController.class)) {
-            return new EctAddMeasurementGroupController(
-                    securityInfoManager,
-                    (MeasurementGroupCreationService)
-                            autoMocks.computeIfAbsent(
-                                    MeasurementGroupCreationService.class, Mockito::mock));
-        }
-        if (actionClass.equals(OceanEReferralAttachmentController.class)) {
-            return new OceanEReferralAttachmentController(
-                    securityInfoManager,
-                    (DocumentAttachmentManager)
-                            autoMocks.computeIfAbsent(
-                                    DocumentAttachmentManager.class, Mockito::mock),
-                    (EReferAttachmentDao)
-                            autoMocks.computeIfAbsent(EReferAttachmentDao.class, Mockito::mock),
-                    (AttachmentOwnershipService)
-                            autoMocks.computeIfAbsent(
-                                    AttachmentOwnershipService.class, Mockito::mock),
-                    (PlatformTransactionManager)
-                            autoMocks.computeIfAbsent(
-                                    PlatformTransactionManager.class, Mockito::mock));
-        }
-        if (actionClass.equals(SecurityDeleteController.class)) {
-            CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
-            when(methodSecurity.hasAdminWrite()).thenReturn(true);
-            SecurityDao securityDao =
-                    (SecurityDao) autoMocks.computeIfAbsent(SecurityDao.class, Mockito::mock);
-            UserAdminTargetValidator targetValidator =
-                    (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
-            io.github.carlos_emr.carlos.security.AccountAccessRevocationService revocations =
-                    (io.github.carlos_emr.carlos.security.AccountAccessRevocationService)
-                            autoMocks.computeIfAbsent(
-                                    io.github.carlos_emr.carlos.security.AccountAccessRevocationService.class,
-                                    Mockito::mock);
-            return new SecurityDeleteController(securityDao, methodSecurity, targetValidator, revocations);
-        }
-        if (actionClass.equals(SecurityAddSecurityController.class)) {
-            CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
-            when(methodSecurity.hasAdminWrite()).thenReturn(true);
-            return new SecurityAddSecurityController(methodSecurity);
-        }
-        if (actionClass.equals(SaveProviderLinkingRulesController.class)) {
-            ProviderLinkingRulesService rules =
-                    (ProviderLinkingRulesService)
-                            autoMocks.computeIfAbsent(
-                                    ProviderLinkingRulesService.class, Mockito::mock);
-            return new SaveProviderLinkingRulesController(securityInfoManager, rules);
-        }
-        if (actionClass.equals(DeleteMyGroupMembersController.class)) {
-            MyGroupMembershipService memberships =
-                    (MyGroupMembershipService)
-                            autoMocks.computeIfAbsent(
-                                    MyGroupMembershipService.class, Mockito::mock);
-            return new DeleteMyGroupMembersController(securityInfoManager, memberships);
-        }
-        if (actionClass.equals(SecurityUpdateController.class)) {
-            CarlosMethodSecurity methodSecurity = mock(CarlosMethodSecurity.class);
-            when(methodSecurity.hasAdminWrite()).thenReturn(true);
-            SecurityRecordUpdateService securityRecords = (SecurityRecordUpdateService)
-                    autoMocks.computeIfAbsent(SecurityRecordUpdateService.class, Mockito::mock);
-            UserAdminTargetValidator targetValidator =
-                    (UserAdminTargetValidator) autoMocks.computeIfAbsent(UserAdminTargetValidator.class, Mockito::mock);
-            return new SecurityUpdateController(methodSecurity, securityRecords, targetValidator);
-        }
-        if (Set.of(
-                        "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRiskController",
-                        "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklistController",
-                        CHARTSPACE_LAYOUT,
-                        CHARTSPACE_PHOTO,
-                        SCHEDULE_WORKSPACE_STATUS,
-                        SCHEDULE_WORKSPACE_MOVE,
-                        SCHEDULE_WORKSPACE_CONTEXT,
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGenerationController",
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGenerationController",
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdateController",
-                        "io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController",
-                        "io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController",
-                        "io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController",
-                        "io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController",
-                        "io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController",
-                        "io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageController",
-                        "io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController",
-                        "io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController",
-                        "io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController",
-                        "io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController",
-                        "io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController",
-                        "io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController",
-                        "io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController",
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoApptController",
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNoController")
-                .contains(actionClass.getName())) {
-            // Constructor-injected ChartSpace, Ontario billing and BC unbill actions:
-            // every collaborator but the privilege gate is a tracked mock, so the transaction
-            // manager, the import and unbill services and every DAO must stay untouched.
-            var constructors = actionClass.getConstructors();
-            assertThat(constructors).as("one public constructor for %s", actionClass.getName()).hasSize(1);
-            Class<?>[] types = constructors[0].getParameterTypes();
-            Object[] arguments = new Object[types.length];
-            for (int index = 0; index < types.length; index++) {
-                arguments[index] = types[index].equals(SecurityInfoManager.class)
-                        ? securityInfoManager
-                        : autoMocks.computeIfAbsent(types[index], Mockito::mock);
-            }
-            return constructors[0].newInstance(arguments);
-        }
-        if (actionClass.equals(DemographicMergeRecordController.class)) {
-            return new DemographicMergeRecordController(
-                    securityInfoManager,
-                    (DemographicDao) autoMocks.computeIfAbsent(DemographicDao.class, Mockito::mock),
-                    (PlatformTransactionManager) autoMocks.computeIfAbsent(PlatformTransactionManager.class, Mockito::mock));
-        }
-        if (actionClass.equals(io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController.class)) {
-            var type = io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService.class;
-            return new io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController(
-                    securityInfoManager, type.cast(autoMocks.computeIfAbsent(type, Mockito::mock)));
-        }
+        Object action = instantiate(actionClass, securityInfoManager, methodSecurity, autoMocks);
         if (METHOD_MAP_DISPATCHERS.contains(actionClass.getName())) {
             // Spring runs the @PostConstruct init() that fills methodMap; without it every dispatch
             // falls back to view.
-            Object action = actionClass.getDeclaredConstructor().newInstance();
             actionClass.getMethod("init").invoke(action);
-            return action;
         }
-        return actionClass.getDeclaredConstructor().newInstance();
+        return action;
+    }
+
+    /** Every collaborator but the two that decide on privileges is a tracked mock, which a refusal must not touch. */
+    private static Object instantiate(
+            Class<?> actionClass,
+            SecurityInfoManager securityInfoManager,
+            CarlosMethodSecurity methodSecurity,
+            Map<Class<?>, Object> autoMocks)
+            throws Exception {
+        Constructor<?>[] constructors = actionClass.getDeclaredConstructors();
+        assertThat(constructors).as("one constructor for %s", actionClass.getName()).hasSize(1);
+        Class<?>[] types = constructors[0].getParameterTypes();
+        Object[] arguments = new Object[types.length];
+        for (int index = 0; index < types.length; index++) {
+            if (types[index].equals(SecurityInfoManager.class)) {
+                arguments[index] = securityInfoManager;
+            } else if (types[index].equals(CarlosMethodSecurity.class)) {
+                arguments[index] = methodSecurity;
+            } else if (types[index].equals(ConsultationFaxSubmissionService.class)) {
+                // It gets the whole request, and it is what refuses GET and HEAD.
+                arguments[index] = instantiate(types[index], securityInfoManager, methodSecurity, autoMocks);
+            } else {
+                arguments[index] = autoMocks.computeIfAbsent(types[index], Mockito::mock);
+            }
+        }
+        constructors[0].setAccessible(true);
+        return constructors[0].newInstance(arguments);
     }
 
     private static void assertDeclaredPrivilegeWasCheckedIfAuthWasReached(

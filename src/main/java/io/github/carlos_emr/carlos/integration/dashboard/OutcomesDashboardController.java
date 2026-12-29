@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -87,10 +86,18 @@ public class OutcomesDashboardController extends PageSupport {
     private HttpServletRequest request = CurrentRequest.getRequest();
     private HttpServletResponse response = CurrentRequest.getResponse();
 
-    private DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
-    private ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private UserPropertyDAO userPropertyDao = SpringUtils.getBean(UserPropertyDAO.class);
+    private final DashboardManager dashboardManager;
+    private final ProviderManager2 providerManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final UserPropertyDAO userPropertyDao;
+
+    public OutcomesDashboardController(DashboardManager dashboardManager, ProviderManager2 providerManager,
+            SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDao) {
+        this.dashboardManager = dashboardManager;
+        this.providerManager = providerManager;
+        this.securityInfoManager = securityInfoManager;
+        this.userPropertyDao = userPropertyDao;
+    }
 
     /**
      * Entry point for {@code POST /web/dashboard/OutcomesDashboard}.

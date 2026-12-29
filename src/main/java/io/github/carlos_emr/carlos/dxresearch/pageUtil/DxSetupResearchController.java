@@ -43,7 +43,6 @@ import jakarta.servlet.http.HttpSession;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
@@ -58,7 +57,13 @@ public final class DxSetupResearchController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final QuickListDao quickListDao;
+
+    public DxSetupResearchController(SecurityInfoManager securityInfoManager, QuickListDao quickListDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.quickListDao = quickListDao;
+    }
 
     @RequestMapping(path = {"/oscarResearch/oscarDxResearch/setupDxResearch",
             "/oscarResearch/dxresearch/setupDxResearch"}, method = {RequestMethod.GET, RequestMethod.POST})
@@ -90,7 +95,7 @@ public final class DxSetupResearchController extends PageSupport {
         String requestedQuickList = request.getParameter("quickList");
         String selectedQuickList = "";
         if (requestedQuickList != null && !requestedQuickList.isEmpty()) {
-            selectedQuickList = SpringUtils.getBean(QuickListDao.class).findDistinct().stream()
+            selectedQuickList = quickListDao.findDistinct().stream()
                     .filter(String.class::isInstance).map(String.class::cast)
                     .filter(requestedQuickList::equals).findFirst().orElse(null);
             if (selectedQuickList == null) {

@@ -3,7 +3,11 @@ package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueService;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -22,6 +26,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Every preference write or removal in {@code setProviderStaleDate} / {@code setTicklerPreferences} is reached
@@ -66,7 +72,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     private ProviderPropertyController actionFor(MockHttpServletRequest request, MockHttpServletResponse response) {
         servlet.when(CurrentRequest::getRequest).thenReturn(request);
         servlet.when(CurrentRequest::getResponse).thenReturn(response);
-        ProviderPropertyController action = new ProviderPropertyController();
+        ProviderPropertyController action = newController(ProviderPropertyController.class);
         action.init();
         return action;
     }
@@ -161,16 +167,21 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     @SuppressWarnings("unchecked")
     @DisplayName("should fail closed without a valid session and bind provider session across every preference handler")
     void shouldRequireValidSession_forEveryPreferenceHandler() throws Exception {
+        for (Class<?> behindAHandler : List.of(ProviderDocumentQueueService.class, QueueDao.class, CtlBillingServiceDao.class,
+                ProviderSiteDao.class)) {
+            createAndRegisterMock(behindAHandler);
+        }
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/setProviderStaleDate");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        // Missing LoggedInInfo throws SecurityException on static helper and direct handler invocation
+        ProviderPropertyController action = actionFor(request, response);
+
+        // Missing LoggedInInfo throws SecurityException on the shared method and direct handler invocation
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
-        assertThatThrownBy(() -> ProviderPropertyController.updateOrCreateProviderProperties(request))
+        assertThatThrownBy(() -> action.updateOrCreateProviderProperties(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("No valid session found");
-        ProviderPropertyController unauthedAction = actionFor(request, response);
-        assertThatThrownBy(unauthedAction::viewDefaultSex)
+        assertThatThrownBy(action::viewDefaultSex)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("No valid session found");
 
@@ -179,16 +190,15 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         when(nullProviderLogin.getLoggedInProviderNo()).thenReturn(null);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(nullProviderLogin);
-        assertThatThrownBy(() -> ProviderPropertyController.updateOrCreateProviderProperties(request))
+        assertThatThrownBy(() -> action.updateOrCreateProviderProperties(request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("No valid session found");
 
-        // Valid session succeeds on static helper and reaches session lookup on every registered preference handler
+        // Valid session succeeds on the shared method and reaches session lookup on every registered preference handler
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
         when(security.hasPrivilege(eq(login), anyString(), anyString(), isNull())).thenReturn(true);
-        ProviderPropertyController.updateOrCreateProviderProperties(request);
+        action.updateOrCreateProviderProperties(request);
 
-        ProviderPropertyController action = actionFor(request, response);
         Field field = ProviderPropertyController.class.getDeclaredField("methodMap");
         field.setAccessible(true);
         Map<String, java.util.function.Supplier<String>> dispatches =

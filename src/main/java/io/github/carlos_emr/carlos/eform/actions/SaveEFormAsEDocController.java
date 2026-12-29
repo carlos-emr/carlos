@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Archives an already-saved eForm to the patient's documents, using a clinician's exact approval for
@@ -78,14 +77,6 @@ public class SaveEFormAsEDocController extends PageSupport {
     private final DocumentAttachmentManager documentAttachmentManager;
     private final EFormRenderApprovalService renderApprovalService;
     private final EFormDataDao eFormDataDao;
-
-    /** Struts instantiates this action reflectively, so the dependencies are resolved here. */
-    public SaveEFormAsEDocController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(DocumentAttachmentManager.class),
-                SpringUtils.getBean(EFormRenderApprovalService.class),
-                SpringUtils.getBean(EFormDataDao.class));
-    }
 
     SaveEFormAsEDocController(SecurityInfoManager securityInfoManager,
             DocumentAttachmentManager documentAttachmentManager,

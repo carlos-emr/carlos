@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -53,6 +52,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -77,13 +77,13 @@ public class SaveEReferralSettingsController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralConfigDao configDao;
-    private final transient EReferralMessageLogDao messageLogDao;
-    private final transient EReferralPartnerCredentialService credentialService;
-    private final transient SmartOriginValidator originValidator;
-    private final transient SmartAuditService auditService;
+    private final ObjectProvider<EReferralConfigDao> configDao;
+    private final ObjectProvider<EReferralMessageLogDao> messageLogDao;
+    private final ObjectProvider<EReferralPartnerCredentialService> credentialService;
+    private final ObjectProvider<SmartOriginValidator> originValidator;
+    private final ObjectProvider<SmartAuditService> auditService;
     private final transient Clock clock;
-    private transient TransactionTemplate transactionTemplate;
+    private final TransactionTemplate transactionTemplate;
 
     @FormField
     private boolean enabled;
@@ -107,26 +107,22 @@ public class SaveEReferralSettingsController extends PageSupport {
     public SaveEReferralSettingsController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralConfigDao configDao,
-            EReferralMessageLogDao messageLogDao,
-            EReferralPartnerCredentialService credentialService,
-            SmartOriginValidator originValidator,
-            SmartAuditService auditService,
-            @Qualifier("smartClock") Clock clock) {
+            ObjectProvider<EReferralConfigDao> configDao,
+            ObjectProvider<EReferralMessageLogDao> messageLogDao,
+            ObjectProvider<EReferralPartnerCredentialService> credentialService,
+            ObjectProvider<SmartOriginValidator> originValidator,
+            ObjectProvider<SmartAuditService> auditService,
+            @Qualifier("smartClock") Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
         this.credentialService = Objects.requireNonNull(credentialService, "credentialService");
-        this.originValidator = originValidator != null ? originValidator : new SmartOriginValidator();
-        this.auditService = auditService;
-        this.clock = clock != null ? clock : Clock.systemUTC();
-        PlatformTransactionManager txMgr = resolveOptionalBean(PlatformTransactionManager.class);
-        this.transactionTemplate = txMgr != null ? new TransactionTemplate(txMgr) : null;
-    }
-
-    public void setTransactionManager(PlatformTransactionManager transactionManager) {
-        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+        this.originValidator = Objects.requireNonNull(originValidator, "originValidator");
+        this.auditService = Objects.requireNonNull(auditService, "auditService");
+        this.clock = clock;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     public void setEnabled(boolean enabled) {
@@ -212,12 +208,12 @@ public class SaveEReferralSettingsController extends PageSupport {
                 refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialInvalid");
             } else {
                 try {
-                    sealedCredential = credentialService.seal(credential);
+                    sealedCredential = credentialService.getObject().seal(credential);
                 } catch (IllegalStateException noUsableKey) {
                     refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialNotStored");
                 }
             }
-        } else if (directMessagingEnabled && !credentialService.isStored()) {
+        } else if (directMessagingEnabled && !credentialService.getObject().isStored()) {
             refused.put("partnerCredential", "ereferral.admin.error.partnerCredentialRequired");
         }
         String actor = loggedInInfo.getLoggedInProviderNo();
@@ -227,18 +223,16 @@ public class SaveEReferralSettingsController extends PageSupport {
 
         persistSettingsAtomically(loggedInInfo, normalizedAllowedOrigins, sealedCredential);
 
-        if (auditService != null) {
-            if (sealedCredential != null) {
-                auditService.record(
-                        actor, null,
-                        "EREFERRAL_PARTNER_CREDENTIAL_STORED", "ADMIN", null,
-                        "SUCCESS", UUID.randomUUID().toString(), null);
-            }
-            auditService.record(
+        if (sealedCredential != null) {
+            auditService.getObject().record(
                     actor, null,
-                    "EREFERRAL_ADMIN_SETTINGS_SAVED", "ADMIN", null,
+                    "EREFERRAL_PARTNER_CREDENTIAL_STORED", "ADMIN", null,
                     "SUCCESS", UUID.randomUUID().toString(), null);
         }
+        auditService.getObject().record(
+                actor, null,
+                "EREFERRAL_ADMIN_SETTINGS_SAVED", "ADMIN", null,
+                "SUCCESS", UUID.randomUUID().toString(), null);
 
         redirectToSettings(request, response);
         return NONE;
@@ -250,7 +244,7 @@ public class SaveEReferralSettingsController extends PageSupport {
         copyEntriesTo(entries);
         entries.setAllowedPartnerOrigins(allowedPartnerOrigins);
         ViewEReferralSettingsController.fillPage(
-                request, entries, messageLogDao.findDeadLettered(50), credentialService.isStored(), true);
+                request, entries, messageLogDao.getObject().findDeadLettered(50), credentialService.getObject().isStored(), true);
         request.setAttribute("ereferralSettingsErrors", refused);
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         return INVALID;
@@ -293,9 +287,9 @@ public class SaveEReferralSettingsController extends PageSupport {
             String sealedCredential) {
         String actor = administrator.getLoggedInProviderNo();
         Runnable saveWork = () -> {
-            Optional<EReferralConfig> existing = configDao.findSingletonForUpdate();
+            Optional<EReferralConfig> existing = configDao.getObject().findSingletonForUpdate();
             if (existing.isEmpty()) {
-                existing = configDao.findSingleton();
+                existing = configDao.getObject().findSingleton();
             }
             EReferralConfig config = existing.orElseGet(() -> {
                 EReferralConfig created = new EReferralConfig();
@@ -307,23 +301,19 @@ public class SaveEReferralSettingsController extends PageSupport {
             config.setAllowedPartnerOrigins(normalizedAllowedOrigins);
             config.setLastUpdateUser(actor);
             config.setLastUpdateDate(clock.instant());
-            configDao.saveOrUpdate(config);
+            configDao.getObject().saveOrUpdate(config);
             settingsOf(config).forEach((setting, value) -> {
                 if (!Objects.equals(before.get(setting), value)) {
                     recordChange(administrator, setting, before.get(setting) + " -> " + value);
                 }
             });
             if (sealedCredential != null) {
-                recordChange(administrator, "partnerCredential", credentialService.isStored()
+                recordChange(administrator, "partnerCredential", credentialService.getObject().isStored()
                         ? "replaced, the values are not recorded" : "entered, the value is not recorded");
-                credentialService.store(sealedCredential, actor);
+                credentialService.getObject().store(sealedCredential, actor);
             }
         };
-        if (transactionTemplate != null) {
-            transactionTemplate.executeWithoutResult(status -> saveWork.run());
-        } else {
-            saveWork.run();
-        }
+        transactionTemplate.executeWithoutResult(status -> saveWork.run());
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
@@ -340,20 +330,12 @@ public class SaveEReferralSettingsController extends PageSupport {
         response.setHeader("Location", target);
     }
 
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
     private void checkAddress(String field, String address, Map<String, String> refused) {
         if (trimToNull(address) == null) {
             return;
         }
         try {
-            var validated = originValidator.validateHttpsUri(address.trim(), field);
+            var validated = originValidator.getObject().validateHttpsUri(address.trim(), field);
             if ("pccgEndpointUrl".equals(field) && validated.getRawQuery() != null) {
                 refused.put(field, REFUSED_ADDRESS);
             }
@@ -373,8 +355,8 @@ public class SaveEReferralSettingsController extends PageSupport {
             if (token.isBlank()) {
                 continue;
             }
-            java.net.URI validated = originValidator.validateHttpsUri(token.trim(), "allowed_partner_origins");
-            canonical.add(originValidator.canonicalOrigin(validated));
+            java.net.URI validated = originValidator.getObject().validateHttpsUri(token.trim(), "allowed_partner_origins");
+            canonical.add(originValidator.getObject().canonicalOrigin(validated));
         }
         return canonical.isEmpty() ? null : String.join("\n", canonical);
     }

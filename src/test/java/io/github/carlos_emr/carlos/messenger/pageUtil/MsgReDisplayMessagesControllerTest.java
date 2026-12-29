@@ -39,6 +39,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Tests for {@link MsgReDisplayMessagesController}.
  *
@@ -72,19 +74,7 @@ class MsgReDisplayMessagesControllerTest extends CarlosWebTestBase {
         setSessionAttribute("user", TEST_PROVIDER);
 
         getMockRequest().setMethod("POST");
-        action = new MsgReDisplayMessagesController();
-
-        injectField("securityInfoManager", mockSecurityInfoManager);
-    }
-
-    private void injectField(String fieldName, Object value) {
-        try {
-            java.lang.reflect.Field f = MsgReDisplayMessagesController.class.getDeclaredField(fieldName);
-            f.setAccessible(true);
-            f.set(action, value);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to inject " + fieldName, e);
-        }
+        action = newController(MsgReDisplayMessagesController.class, mockSecurityInfoManager);
     }
 
     private void setUpValidSession() {

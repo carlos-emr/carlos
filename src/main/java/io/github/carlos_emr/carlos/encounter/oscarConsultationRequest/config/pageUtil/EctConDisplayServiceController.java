@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.ServiceSpecialistsPK;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -58,8 +57,13 @@ public class EctConDisplayServiceController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private ServiceSpecialistsDao dao = SpringUtils.getBean(ServiceSpecialistsDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final ServiceSpecialistsDao dao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctConDisplayServiceController(ServiceSpecialistsDao dao, SecurityInfoManager securityInfoManager) {
+        this.dao = dao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/UpdateServiceSpecialists", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp")

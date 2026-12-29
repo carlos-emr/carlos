@@ -40,6 +40,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewEFormAddDataController Tests")
 @Tag("unit")
 @Tag("eform")
@@ -84,7 +86,7 @@ class ViewEFormAddDataControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("demographic_no")).thenReturn("123");
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_eform", "w", "123")).thenReturn(true);
-        action = new ViewEFormAddDataController();
+        action = newController(ViewEFormAddDataController.class);
     }
 
     @AfterEach

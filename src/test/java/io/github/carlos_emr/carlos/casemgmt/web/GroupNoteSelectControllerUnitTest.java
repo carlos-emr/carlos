@@ -47,9 +47,12 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.transaction.PlatformTransactionManager;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /** Actual entry points plus the shipped routes; no JSP mutation or verb waiver.
  * @since 2026-10-25
@@ -72,6 +75,10 @@ class GroupNoteSelectControllerUnitTest extends CarlosUnitTestBase {
     private TestAction action;
 
     class TestAction extends GroupNoteSelectController {
+        TestAction() {
+            super(registered(SecurityInfoManager.class), registered(CaseManagementManager.class), registered(DemographicDao.class), registered(GroupNoteDao.class), registered(PlatformTransactionManager.class), registered(SystemPreferencesDao.class));
+        }
+
         CaseManagementEntryFormBean saved;
         String savedProgram;
         Runnable duringSave;

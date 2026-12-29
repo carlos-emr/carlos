@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DocumentDescriptionTemplate;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -89,12 +88,6 @@ public class DocumentDescriptionTemplateController extends PageSupport {
     private transient HttpServletRequest request;
     private transient HttpServletResponse response;
     private transient LoggedInInfo loggedInInfo;
-
-    public DocumentDescriptionTemplateController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(DocumentDescriptionTemplateDao.class),
-                SpringUtils.getBean(UserPropertyDAO.class));
-    }
 
     DocumentDescriptionTemplateController(SecurityInfoManager securityInfoManager,
                                        DocumentDescriptionTemplateDao documentDescriptionTemplateDao,

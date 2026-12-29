@@ -64,6 +64,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Uses the real candidate, role and facility filters at the automatic Rx writer boundary.
  * @since 2026-10-25
@@ -182,7 +184,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void shouldReuseAutomaticNote_whenCandidateIsVisible() throws Exception {
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "7")).containsExactly(original);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertAppendedRevision();
     }
@@ -191,7 +193,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
     void shouldCreateFreshOwnedNote_whenNoUnsignedCandidateExists() throws Exception {
         when(noteDao.getUnsignedRawNoteInfoMapByDemographic(PATIENT)).thenReturn(List.of());
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         verify(manager, never()).saveNoteRevisionSimple(any());
         assertFreshNote();
@@ -210,7 +212,7 @@ class RxWriteToEncounterFacilityPolicyUnitTest extends CarlosUnitTestBase {
         assertThat(manager.getLastSaved("0", PATIENT, PROVIDER)).isSameAs(original);
         assertThat(manager.filterNotes(login, PROVIDER, List.of(original), "0")).isEmpty();
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertAppendedRevision();
     }

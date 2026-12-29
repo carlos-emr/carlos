@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -49,8 +48,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class WLRemoveFromWaitingListController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final WaitingListAvailabilityService waitingListAvailabilityService;
+
+    public WLRemoveFromWaitingListController(SecurityInfoManager securityInfoManager,
+            WaitingListAvailabilityService waitingListAvailabilityService) {
+        this.securityInfoManager = securityInfoManager;
+        this.waitingListAvailabilityService = waitingListAvailabilityService;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/waitinglist/RemoveFromWaitingList", method = {RequestMethod.GET, RequestMethod.POST})
@@ -86,7 +91,7 @@ public final class WLRemoveFromWaitingListController extends PageSupport {
         }
         // Any list the patient page shows may be left, including another group's or a retired
         // one; only adding is limited to the provider's own current lists.
-        if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
+        if (!waitingListAvailabilityService
                 .removeIfListExists(Integer.parseInt(waitingListId),
                         () -> WLWaitingListUtil.removeFromWaitingList(waitingListId, demographicNo))) {
             response.sendError(HttpServletResponse.SC_CONFLICT);

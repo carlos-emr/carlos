@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -55,8 +54,13 @@ public class EctConAddDepartmentController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private DepartmentDao DepartmentDao = SpringUtils.getBean(DepartmentDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final DepartmentDao DepartmentDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctConAddDepartmentController(DepartmentDao DepartmentDao, SecurityInfoManager securityInfoManager) {
+        this.DepartmentDao = DepartmentDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/AddDepartment", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp")

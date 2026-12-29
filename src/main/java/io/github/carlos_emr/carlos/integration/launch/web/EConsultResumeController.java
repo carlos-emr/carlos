@@ -30,10 +30,11 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * {@code GET /econsult/resume}: handles {@code OneIdReturnDestination.ECONSULT_RESUME} after ONE ID
@@ -51,46 +52,17 @@ public class EConsultResumeController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartFeatureAvailability availability;
-    private final transient boolean resolveLaunchLazily;
-    private transient ContextualLaunchService contextualLaunchService;
+    private final SecurityInfoManager securityInfoManager;
+    private final SmartFeatureAvailability availability;
+    private final ObjectProvider<ContextualLaunchService> contextualLaunchService;
 
-    /** Default Struts/Spring constructor resolving Ontario launch beans lazily only when Ontario is active. */
-    public EConsultResumeController() {
-        this.securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        SmartFeatureAvailability resolvedAvailability = resolveOptionalBean(SmartFeatureAvailability.class);
-        this.availability = resolvedAvailability != null ? resolvedAvailability : new SmartFeatureAvailability();
-        this.resolveLaunchLazily = true;
-    }
-
-    /**
-     * Injectable constructor for Spring XML wiring and unit testing.
-     *
-     * @param securityInfoManager     SecurityInfoManager RBAC privilege evaluator
-     * @param contextualLaunchService ContextualLaunchService OntarioMD contextual launch coordinator
-     */
     public EConsultResumeController(
             SecurityInfoManager securityInfoManager,
-            ContextualLaunchService contextualLaunchService) {
-        this(securityInfoManager, contextualLaunchService, null);
-    }
-
-    /**
-     * Injectable constructor allowing explicit billing-region isolation testing.
-     *
-     * @param securityInfoManager     SecurityInfoManager RBAC privilege evaluator
-     * @param contextualLaunchService ContextualLaunchService OntarioMD contextual launch coordinator
-     * @param availability            SmartFeatureAvailability optional billing-region availability guard
-     */
-    public EConsultResumeController(
-            SecurityInfoManager securityInfoManager,
-            ContextualLaunchService contextualLaunchService,
-            SmartFeatureAvailability availability) {
+            SmartFeatureAvailability availability,
+            ObjectProvider<ContextualLaunchService> contextualLaunchService) {
         this.securityInfoManager = securityInfoManager;
-        this.contextualLaunchService = contextualLaunchService;
         this.availability = availability;
-        this.resolveLaunchLazily = false;
+        this.contextualLaunchService = contextualLaunchService;
     }
 
     public String execute() throws IOException {
@@ -108,11 +80,11 @@ public class EConsultResumeController extends PageSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (availability != null && !availability.isOntarioBillingRegion()) {
+        if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        ContextualLaunchService launchService = resolveContextualLaunchService();
+        ContextualLaunchService launchService = OptionalBean.orNull(contextualLaunchService);
         if (launchService == null || !launchService.isEnabled()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -125,20 +97,5 @@ public class EConsultResumeController extends PageSupport {
         request.setAttribute("econsultResumeLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("econsultResumeStatus", "CONNECTED");
         return SUCCESS;
-    }
-
-    private ContextualLaunchService resolveContextualLaunchService() {
-        if (contextualLaunchService == null && resolveLaunchLazily) {
-            contextualLaunchService = resolveOptionalBean(ContextualLaunchService.class);
-        }
-        return contextualLaunchService;
-    }
-
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
     }
 }

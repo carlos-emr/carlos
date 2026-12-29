@@ -38,6 +38,9 @@ import org.xml.sax.InputSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /** Actual shared action, request-local provider validation, form model and subsequent export action. */
 @Tag("unit")
 class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
@@ -88,7 +91,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private DisplayDrilldownController shared(MockHttpServletRequest request) {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            return new DisplayDrilldownController() {
+            return new DisplayDrilldownController(registered(SecurityInfoManager.class), registered(DashboardManager.class), registered(ProviderManager2.class), registered(ProviderDao.class)) {
                 @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(LoggedInInfo actor, List<IndicatorTemplate> templates, String name) { return indicator; }
                 @Override protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetNameAndMatricLabel(LoggedInInfo actor, List<IndicatorTemplate> templates, String name, String label) { return indicator; }
             };
@@ -114,7 +117,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse export(MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
         PageRequests.open(request, response);
-        assertEquals("none", new ExportResultsController().execute());
+        assertEquals("none", newController(ExportResultsController.class).execute());
         return response;
     }
 
@@ -243,7 +246,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
             return new DashboardBean();
         }).when(manager).getDashboard(actor, 0);
 
-        assertEquals("success", new DisplayDashboardController().execute());
+        assertEquals("success", newController(DisplayDashboardController.class).execute());
         assertEquals(LOGIN_PROVIDER, dashboard.getAttribute("dashboardProviderNo"));
         assertSame(heading, dashboard.getAttribute("preferredProvider"));
         verify(providers, never()).getProviders(any(), anyBoolean());

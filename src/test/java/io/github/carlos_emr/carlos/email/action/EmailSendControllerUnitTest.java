@@ -61,6 +61,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link EmailSendController} redirect safety and over-length field rejection.
  *
@@ -121,7 +123,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
 
         MockHttpServletResponse response = new MockHttpServletResponse();
-        EmailSendController action = new EmailSendController();
+        EmailSendController action = newController(EmailSendController.class);
         action.request = request;
         action.response = response;
 
@@ -149,7 +151,7 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
         List<EmailFieldLengthValidator.Violation> violations = EmailFieldLengthValidator.validate(overLengthSubject());
         when(emailManager.sendEmail(any(), any())).thenThrow(new EmailFieldLengthException(violations));
-        EmailSendController action = new EmailSendController();
+        EmailSendController action = newController(EmailSendController.class);
         action.request = request;
         action.response = new MockHttpServletResponse();
         return action;

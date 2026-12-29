@@ -25,6 +25,8 @@ package io.github.carlos_emr.carlos.struts;
 import io.github.carlos_emr.carlos.app.mvc.PageControllers;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImpl;
+import io.github.carlos_emr.carlos.messenger.tld.MsgNewMessageTag;
+import io.github.carlos_emr.carlos.tickler.TicklerData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,13 +42,14 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Structural regression verification for issue #3043 (migrating legacy {@code *2Action},
- * {@link io.github.carlos_emr.carlos.messenger.tld.MsgNewMessageTag},
- * {@link io.github.carlos_emr.carlos.tickler.TicklerData}, and encounter display helper
+ * {@link MsgNewMessageTag},
+ * {@link TicklerData}, and encounter display helper
  * {@code SpringUtils.getBean} field shims to constructor injection).
  *
  * @since 2026-12-04
@@ -199,6 +202,9 @@ class Consolidated3043FieldShimRegressionUnitTest {
             "io.github.carlos_emr.carlos.tickler.pageUtil.TicklerListController"
     );
 
+    /** Spring does not build these: the JSP container creates the tag, older code creates the other with {@code new}. */
+    static final Set<Class<?>> CREATED_WITHOUT_ARGUMENTS = Set.of(MsgNewMessageTag.class, TicklerData.class);
+
     @Test
     void shouldHaveNoStaticCollaboratorFields_acrossMigratedClasses() throws Exception {
         assertThat(MIGRATED_CLASS_NAMES).hasSize(140);
@@ -240,17 +246,14 @@ class Consolidated3043FieldShimRegressionUnitTest {
         List<String> violations = new ArrayList<>();
         for (String className : MIGRATED_CLASS_NAMES) {
             Class<?> clazz = Class.forName(className);
-            boolean expectProtected = Modifier.isAbstract(clazz.getModifiers());
             Constructor<?>[] ctors = clazz.getDeclaredConstructors();
-            long noArgCount = Arrays.stream(ctors)
-                    .filter(c -> c.getParameterCount() == 0)
-                    .filter(c -> expectProtected ? Modifier.isProtected(c.getModifiers()) : Modifier.isPublic(c.getModifiers()))
-                    .count();
+            long noArgCount = Arrays.stream(ctors).filter(c -> c.getParameterCount() == 0).count();
             long parameterizedCount = Arrays.stream(ctors)
                     .filter(Consolidated3043FieldShimRegressionUnitTest::isInjectionConstructor)
                     .count();
-            if (noArgCount != 1) {
-                violations.add(className + " expected 1 no-arg constructor, found " + noArgCount);
+            long expectedNoArg = CREATED_WITHOUT_ARGUMENTS.contains(clazz) ? 1 : 0;
+            if (noArgCount != expectedNoArg) {
+                violations.add(className + " expected " + expectedNoArg + " no-arg constructor, found " + noArgCount);
             }
             if (parameterizedCount != 1) {
                 violations.add(className + " expected 1 parameterized constructor, found " + parameterizedCount);

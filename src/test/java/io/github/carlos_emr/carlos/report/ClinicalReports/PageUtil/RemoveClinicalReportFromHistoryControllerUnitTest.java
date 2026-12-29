@@ -33,6 +33,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.web.util.WebUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * "Del" next to a report in the Clinical Reports list removes that report, and "Clear" empties the list. The
  * list holds the session's run reports; the page posts the key of the one to remove, so a repeated post (a
@@ -248,7 +250,7 @@ class RemoveClinicalReportFromHistoryControllerUnitTest extends CarlosUnitTestBa
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(answer);
-            return new RemoveClinicalReportFromHistoryController();
+            return newController(RemoveClinicalReportFromHistoryController.class);
         }
     }
 }

@@ -69,6 +69,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Per-patient write isolation for {@link RxWriteScriptController}'s legacy default path and
  * {@code updateLongTermStatus} (#3875): an {@code update*} action or a long-term toggle that names
@@ -149,7 +151,7 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         bean.setStashIndex(0);
         RxSessionBeanResolver.register(request.getSession(), bean);
 
-        action = new RxWriteScriptController(mockSignatureStampService);
+        action = newController(RxWriteScriptController.class, mockSignatureStampService);
     }
 
     @AfterEach
@@ -385,7 +387,8 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
         action = spy(action);
         doReturn("9001").when(action).persistStash(mockLoggedInInfo, bean);
         if ("legacy".equals(mode)) {
-            assertThat(action.validateRenderedStash(bean)).isFalse();
+            assertThat(
+                    newController(RxStashSaveService.class).validateRenderedStash(request, response, bean, false)).isFalse();
         } else {
             assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScriptController.NONE);
         }

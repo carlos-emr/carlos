@@ -43,6 +43,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Authorization + HTTP-method contract for the MFA-secret reset action. Verifies that the privileged
  * reset cannot be triggered by GET (CSRF-style) and requires security-administration write.
@@ -91,7 +93,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
             sac.when(CurrentRequest::getRequest).thenReturn(request);
             sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MfaController action = new MfaController();
+            MfaController action = newController(MfaController.class);
             action.execute();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -108,7 +110,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
             sac.when(CurrentRequest::getRequest).thenReturn(request);
             sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MfaController action = new MfaController();
+            MfaController action = newController(MfaController.class);
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
@@ -129,7 +131,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
             sac.when(CurrentRequest::getRequest).thenReturn(request);
             sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MfaController action = new MfaController();
+            MfaController action = newController(MfaController.class);
             action.execute();
 
             verify(accountAccessRevocationService).resetMfaAndRevoke(
@@ -151,7 +153,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
             sac.when(CurrentRequest::getRequest).thenReturn(request);
             sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new MfaController().execute();
+            newController(MfaController.class).execute();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         }
@@ -167,7 +169,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
             sac.when(CurrentRequest::getRequest).thenReturn(request);
             sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new MfaController().execute();
+            String result = newController(MfaController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -189,7 +191,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
             sac.when(CurrentRequest::getRequest).thenReturn(request);
             sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MfaController action = new MfaController();
+            MfaController action = newController(MfaController.class);
             assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
         }
     }
@@ -208,7 +210,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
             sac.when(CurrentRequest::getRequest).thenReturn(request);
             sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new MfaController().execute();
+            newController(MfaController.class).execute();
 
             verify(accountAccessRevocationService).resetMfaAndRevoke(loggedInInfo, security, null);
 
@@ -219,7 +221,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
             sac.when(CurrentRequest::getRequest).thenReturn(noSessionReq);
             try (MockedStatic<LoggedInInfo> lii = mockStatic(LoggedInInfo.class)) {
                 lii.when(() -> LoggedInInfo.getLoggedInInfoFromSession(noSessionReq)).thenReturn(loggedInInfo);
-                new MfaController().execute();
+                newController(MfaController.class).execute();
             }
             verify(accountAccessRevocationService, org.mockito.Mockito.times(2))
                     .resetMfaAndRevoke(loggedInInfo, security, null);

@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ResourceBundle;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -62,8 +63,8 @@ public class ViewDhdrRxLinksController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrRxLinksViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrRxLinksViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -71,8 +72,8 @@ public class ViewDhdrRxLinksController extends PageSupport {
      * @param assembler            DhdrRxLinksViewModelAssembler builds the fragment's model
      */
     public ViewDhdrRxLinksController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrRxLinksViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrRxLinksViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.assembler = assembler;
@@ -90,7 +91,7 @@ public class ViewDhdrRxLinksController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isOntario()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -98,7 +99,7 @@ public class ViewDhdrRxLinksController extends PageSupport {
 
         ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, LocaleUtils.resolveBundleLocale(request));
         DhdrWebReplies.applySensitiveHeaders(response);
-        request.setAttribute("model", assembler.assemble(availability,
+        request.setAttribute("model", assembler.getObject().assemble(availability,
                 RxSessionBeanResolver.requestedDemographicNo(request), bundle));
         return SUCCESS;
     }

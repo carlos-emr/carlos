@@ -7,7 +7,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -17,7 +16,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 /** Read-only print selection and POST preview; does not persist clinical data. */
 @PageController
 public final class ViewFlowSheetPrintController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+
+    public ViewFlowSheetPrintController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/ViewTemplateFlowSheetPrint",
             method = {RequestMethod.GET, RequestMethod.POST})

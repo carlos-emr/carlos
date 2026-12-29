@@ -33,6 +33,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     final SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -63,7 +65,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     }
     @AfterEach void cleanup() { servlet.close(); }
     String open(String view) throws Exception {
-        return "split".equals(view) ? new ViewSplitController().execute() : new ViewStoredDocumentReadController().execute();
+        return "split".equals(view) ? newController(ViewSplitController.class).execute() : newController(ViewStoredDocumentReadController.class).execute();
     }
     QueueDocumentLink queue(int number, String status) {
         QueueDocumentLink link = new QueueDocumentLink(); link.setQueueId(number); link.setStatus(status); return link;

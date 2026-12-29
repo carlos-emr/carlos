@@ -84,6 +84,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Unit coverage for {@code BillingOnPaymentsController} dispatch, guards, and JSON response contracts. */
 @DisplayName("BillingOnPaymentsController")
 @Tag("unit")
@@ -202,7 +204,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        String result = new BillingOnPaymentsController().listPayments();
+        String result = newController(BillingOnPaymentsController.class).listPayments();
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
@@ -221,7 +223,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
         // Default mocks return null for ch1Dao.find — exactly the scenario.
-        String result = new BillingOnPaymentsController().listPayments();
+        String result = newController(BillingOnPaymentsController.class).listPayments();
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(404);
@@ -233,7 +235,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new BillingOnPaymentsController().listPayments())
+        assertThatThrownBy(() -> newController(BillingOnPaymentsController.class).listPayments())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -248,7 +250,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         item = item.withDiscount("0.00");
         item = item.withCredit("15.00");
 
-        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPaymentsController()
+        BillingOnThirdPartyPaymentsViewModel model = newController(BillingOnPaymentsController.class)
                 .buildPaymentsViewModel(123, List.of(item), List.of(),
                         new BigDecimal("10.00"), new BigDecimal("-5.00"), List.of());
 
@@ -272,7 +274,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
 
         BigDecimal total = new BigDecimal("100.00");
         BigDecimal pageBalance = ledger.balance(total);
-        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPaymentsController()
+        BillingOnThirdPartyPaymentsViewModel model = newController(BillingOnPaymentsController.class)
                 .buildPaymentsViewModel(42, List.of(), ledger.entries(), unlisted, total, pageBalance, List.of());
 
         java.text.NumberFormat currency = java.text.NumberFormat.getCurrencyInstance();
@@ -292,7 +294,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
                 oscar19Payment(1, "50.00"), carlosPayment(2, "20.00")));
         assertThat(ledger.amountsConfirmed()).isTrue();
 
-        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPaymentsController()
+        BillingOnThirdPartyPaymentsViewModel model = newController(BillingOnPaymentsController.class)
                 .buildPaymentsViewModel(42, List.of(), ledger.entries(), BillingOnPaymentsController.unlistedNet(ledger),
                         new BigDecimal("100.00"), new BigDecimal("30.00"), List.of());
 
@@ -309,7 +311,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         payment.setBillingOnCheader1(header);
         var ledger = BillingPaymentLedger.of(header, List.of(payment));
 
-        var model = new BillingOnPaymentsController().buildPaymentsViewModel(
+        var model = newController(BillingOnPaymentsController.class).buildPaymentsViewModel(
                 42, List.of(), ledger.entries(), null, new BigDecimal("50.00"), List.of());
 
         assertThat(model.getPayments()).singleElement()
@@ -320,7 +322,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRenderNoReceipts_whenTheJspHasNoPaymentList() {
-        var model = new BillingOnPaymentsController().buildPaymentsViewModel(
+        var model = newController(BillingOnPaymentsController.class).buildPaymentsViewModel(
                 42, null, null, null, null, List.of());
 
         assertThat(model.getItems()).isEmpty();
@@ -342,7 +344,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         assertThat(ledger.amountsConfirmed()).isFalse();
 
         var net = missingNet ? null : BillingOnPaymentsController.unlistedNet(ledger);
-        var model = new BillingOnPaymentsController().buildPaymentsViewModel(
+        var model = newController(BillingOnPaymentsController.class).buildPaymentsViewModel(
                 42, List.of(), ledger.entries(), net, header.getTotal(), ledger.balance(header.getTotal()), List.of());
 
         java.text.NumberFormat currency = java.text.NumberFormat.getCurrencyInstance();
@@ -376,7 +378,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(payments.find3rdPartyPaymentsByBillingNoWithExtItems(42)).thenReturn(List.of(paid, refunded));
         registerMock(BillingONPaymentDao.class, payments);
 
-        String result = new BillingOnPaymentsController().listPayments();
+        String result = newController(BillingOnPaymentsController.class).listPayments();
 
         assertThat(result).isEqualTo("success");
         assertThat(request.getAttribute("balance")).isEqualTo(new BigDecimal("45.00"));
@@ -400,7 +402,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         item = item.withDiscount("5.0");
         item = item.withCredit("0");
 
-        BillingOnThirdPartyPaymentsViewModel model = new BillingOnPaymentsController()
+        BillingOnThirdPartyPaymentsViewModel model = newController(BillingOnPaymentsController.class)
                 .buildPaymentsViewModel(42, List.of(item), List.of(),
                         new BigDecimal("100"), new BigDecimal("45.00"), List.of());
 
@@ -479,7 +481,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        new BillingOnPaymentsController().savePayment();
+        newController(BillingOnPaymentsController.class).savePayment();
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -497,7 +499,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        String result = new BillingOnPaymentsController().deletePayment();
+        String result = newController(BillingOnPaymentsController.class).deletePayment();
 
         assertThat(result).isEqualTo("failure");
         assertThat(response.getStatus()).isEqualTo(405);
@@ -526,7 +528,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(headers.find((Object) Integer.valueOf(42))).thenReturn(header);
         registerMock(BillingONCHeader1Dao.class, headers);
 
-        String result = new BillingOnPaymentsController().deletePayment();
+        String result = newController(BillingOnPaymentsController.class).deletePayment();
 
         assertThat(result).isEqualTo("success");
         BillingOnThirdPartyPaymentsViewModel model =
@@ -573,7 +575,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BillingPaymentDeletionService.class,
                 new BillingPaymentDeletionService(payments, headers, ext, itemPayments));
 
-        String result = new BillingOnPaymentsController().execute();
+        String result = newController(BillingOnPaymentsController.class).execute();
 
         assertThat(result).isEqualTo("success");
         BillingOnThirdPartyPaymentsViewModel model =
@@ -597,7 +599,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(itemDao.find(anyInt())).thenReturn(new BillingONItem());
         registerMock(BillingONItemDao.class, itemDao);
 
-        new BillingOnPaymentsController().savePayment();
+        newController(BillingOnPaymentsController.class).savePayment();
         return response;
     }
 
@@ -638,7 +640,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        new BillingOnPaymentsController().savePayment();
+        newController(BillingOnPaymentsController.class).savePayment();
 
         assertThat(response.getContentAsString()).contains("\"ret\":1");
         assertThat(response.getContentAsString()).contains("size");
@@ -657,7 +659,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        new BillingOnPaymentsController().savePayment();
+        newController(BillingOnPaymentsController.class).savePayment();
 
         assertThat(response.getContentAsString()).contains("\"ret\":1");
         assertThat(response.getContentAsString()).contains("billingNo");
@@ -682,7 +684,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        new BillingOnPaymentsController().savePayment();
+        newController(BillingOnPaymentsController.class).savePayment();
 
         assertThat(response.getContentAsString()).contains("\"ret\":1");
         assertThat(response.getContentAsString()).contains("Invalid itemId on row 0");
@@ -757,7 +759,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         BillingPaymentSaveService saveService = mock(BillingPaymentSaveService.class);
         registerMock(BillingPaymentSaveService.class, saveService);
 
-        new BillingOnPaymentsController().savePayment();
+        newController(BillingOnPaymentsController.class).savePayment();
 
         ArgumentCaptor<BillingPaymentSaveService.Command> commandCaptor =
                 forClass(BillingPaymentSaveService.Command.class);
@@ -781,7 +783,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(headerDao.find(4242)).thenReturn(null);
         registerMock(BillingONCHeader1Dao.class, headerDao);
 
-        String result = new BillingOnPaymentsController().savePayment();
+        String result = newController(BillingOnPaymentsController.class).savePayment();
 
         assertThat(result).isNull();
         assertThat(response.getContentType()).contains("application/json");
@@ -801,7 +803,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-        String result = new BillingOnPaymentsController().viewPayment_ext();
+        String result = newController(BillingOnPaymentsController.class).viewPayment_ext();
 
         // Pre-fix: returned null → JSP rendered an empty page with no error.
         assertThat(result).isEqualTo("failure");
@@ -812,7 +814,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new BillingOnPaymentsController().viewPayment_ext())
+        assertThatThrownBy(() -> newController(BillingOnPaymentsController.class).viewPayment_ext())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -822,7 +824,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new BillingOnPaymentsController().viewPayment())
+        assertThatThrownBy(() -> newController(BillingOnPaymentsController.class).viewPayment())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -839,7 +841,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(paymentDao.find(9999)).thenReturn(null);
         registerMock(BillingONPaymentDao.class, paymentDao);
 
-        String result = new BillingOnPaymentsController().viewPayment_ext();
+        String result = newController(BillingOnPaymentsController.class).viewPayment_ext();
 
         // Same blank-page bug fix — null lookup must surface as "failure".
         assertThat(result).isEqualTo("failure");
@@ -863,12 +865,12 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BillingONCHeader1Dao.class, headerDao);
         var request = viewPaymentRequest(19);
 
-        assertThat(new BillingOnPaymentsController().viewPayment_ext()).isEqualTo("viewPayment");
+        assertThat(newController(BillingOnPaymentsController.class).viewPayment_ext()).isEqualTo("viewPayment");
 
         assertDisplayedPaymentAmounts(request, "0.00", "0.00", "0.00", "12.50");
         var ledger = BillingPaymentLedger.of(header, List.of(oldRefund, receipt));
         assertThat(ledger.amountsConfirmed()).isTrue();
-        var model = new BillingOnPaymentsController().buildPaymentsViewModel(
+        var model = newController(BillingOnPaymentsController.class).buildPaymentsViewModel(
                 42, List.of(), ledger.entries(), header.getTotal(), ledger.balance(header.getTotal()), List.of());
         assertThat(model.isAmountsUnconfirmed()).isFalse();
         assertThat(model.getPayments()).extracting(BillingOnThirdPartyPaymentsViewModel.PaymentRow::totalRefund)
@@ -898,7 +900,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         }
         var request = viewPaymentRequest(22);
 
-        assertThat(new BillingOnPaymentsController().viewPayment_ext()).isEqualTo("viewPayment");
+        assertThat(newController(BillingOnPaymentsController.class).viewPayment_ext()).isEqualTo("viewPayment");
 
         assertDisplayedPaymentAmounts(request, "20.00", "2.00", "3.00", "4.00");
         if (unavailable == MissingLedger.BILLING_NO) {
@@ -982,7 +984,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BillingPaymentDeletionService.class,
                 new BillingPaymentDeletionService(payments, headers, ext, itemPayments));
 
-        String result = new BillingOnPaymentsController().execute();
+        String result = newController(BillingOnPaymentsController.class).execute();
 
         assertThat(result).isEqualTo("success");
         BillingOnThirdPartyPaymentsViewModel model =
@@ -1028,7 +1030,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         registerMock(BillingPaymentDeletionService.class,
                 new BillingPaymentDeletionService(payments, headers, ext, itemPayments));
 
-        String result = new BillingOnPaymentsController().execute();
+        String result = newController(BillingOnPaymentsController.class).execute();
 
         assertThat(result).isEqualTo("success");
         BillingOnThirdPartyPaymentsViewModel model =
@@ -1065,7 +1067,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(deletion.deletePayment(9)).thenReturn(new BillingPaymentDeletionService.DeletedPayment(4242, 77));
         deletePayment9Of4242(deletion);
 
-        String result = new BillingOnPaymentsController().deletePayment();
+        String result = newController(BillingOnPaymentsController.class).deletePayment();
 
         assertThat(result).isEqualTo("success");
         logActionMock.verify(() -> LogAction.addLogSynchronous(mockLoggedInInfo, LogConst.DELETE,
@@ -1078,7 +1080,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(deletion.deletePayment(9)).thenReturn(new BillingPaymentDeletionService.DeletedPayment(4242, null));
         deletePayment9Of4242(deletion);
 
-        new BillingOnPaymentsController().deletePayment();
+        newController(BillingOnPaymentsController.class).deletePayment();
 
         logActionMock.verify(() -> LogAction.addLogSynchronous(mockLoggedInInfo, LogConst.DELETE,
                 LogConst.CON_BILLING, "4242", null, "paymentId=9"), times(1));
@@ -1095,7 +1097,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(deletion.deletePayment(9)).thenThrow(new BillingValidationException(reason));
         MockHttpServletRequest request = deletePayment9Of4242(deletion);
 
-        String result = new BillingOnPaymentsController().deletePayment();
+        String result = newController(BillingOnPaymentsController.class).deletePayment();
 
         assertThat(result).isEqualTo("success");
         assertThat(((BillingOnThirdPartyPaymentsViewModel) request.getAttribute("paymentsViewModel"))
@@ -1109,7 +1111,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(deletion.deletePayment(9)).thenThrow(new BillingPaymentDeletionService.PaymentNotFoundException(9));
         MockHttpServletRequest request = deletePayment9Of4242(deletion);
 
-        String result = new BillingOnPaymentsController().deletePayment();
+        String result = newController(BillingOnPaymentsController.class).deletePayment();
 
         assertThat(result).isEqualTo("success");
         assertThat(request.getAttribute("paymentsViewModel")).isNotNull();
@@ -1128,7 +1130,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         logActionMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), any(), any(), any(),
                 any(), any())).thenThrow(new IllegalStateException("An audit entry needs the signed-in user"));
 
-        String result = new BillingOnPaymentsController().deletePayment();
+        String result = newController(BillingOnPaymentsController.class).deletePayment();
 
         assertThat(result).isEqualTo("success");
         BillingOnThirdPartyPaymentsViewModel model =
@@ -1179,7 +1181,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-        new BillingOnPaymentsController().savePayment();
+        newController(BillingOnPaymentsController.class).savePayment();
         return response;
     }
 
@@ -1322,7 +1324,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
         when(headerDao.find(Integer.valueOf(4242))).thenReturn(new BillingONCHeader1());
         registerMock(BillingONCHeader1Dao.class, headerDao);
 
-        String result = new BillingOnPaymentsController().listPayments();
+        String result = newController(BillingOnPaymentsController.class).listPayments();
 
         assertThat(response.getErrorMessage()).isNull();
         assertThat(result).isEqualTo("success");

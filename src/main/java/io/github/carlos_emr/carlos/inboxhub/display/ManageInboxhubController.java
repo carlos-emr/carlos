@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.integration.hrm.web.HrmPageNoticeLoader;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
 
@@ -83,11 +82,15 @@ public class ManageInboxhubController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
     
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
     @FormField
     private InboxhubQuery query = new InboxhubQuery();
 
     private static final Logger logger = MiscUtils.getLogger();
+
+    public ManageInboxhubController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Main Struts2 action execution method with method-based routing.

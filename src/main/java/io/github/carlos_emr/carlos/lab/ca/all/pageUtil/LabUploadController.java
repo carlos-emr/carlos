@@ -58,7 +58,6 @@ import io.github.carlos_emr.carlos.commn.model.OtherId;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
@@ -93,12 +92,14 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     private static final String REQUEST_ATTRIBUTE_OUTCOME = "outcome";
     private static final String OUTCOME_EXCEPTION = "exception";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     protected static Logger logger = MiscUtils.getLogger();
+    private final PublicKeyDao publicKeyDao;
+    private final OscarKeyDao oscarKeyDao;
 
     @RequestMapping(path = "/lab/newLabUpload", method = {RequestMethod.GET, RequestMethod.POST})
     // Not the page for a finished upload: a refused file was not processed.
@@ -290,7 +291,11 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
         } else return SUCCESS;
     }
 
-    public LabUploadController() {
+    public LabUploadController(SecurityInfoManager securityInfoManager, PublicKeyDao publicKeyDao,
+            OscarKeyDao oscarKeyDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.publicKeyDao = publicKeyDao;
+        this.oscarKeyDao = oscarKeyDao;
     }
 
     /** Writes into the already-created temporary file without recreating its permissions. */
@@ -332,7 +337,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     // local replacement as an explicit non-goal). The finding is accepted and tracked there,
     // not dismissed: remove this suppression together with the legacy format.
     @SuppressFBWarnings(value = {"ECB_MODE", "CIPHER_INTEGRITY"}, justification = "legacy lab upload transport format dictated by external senders; decrypt-only receiver, authenticated-encryption migration tracked in issue #3413")
-    public static InputStream decryptMessage(InputStream is, String skey, PublicKey pkey) {
+    public InputStream decryptMessage(InputStream is, String skey, PublicKey pkey) {
 
         // Decrypt the secret key and the message
         try {
@@ -400,7 +405,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     /*
      * Retrieve the clients public key from the database
      */
-    public static ArrayList<Object> getClientInfo(String service) {
+    public ArrayList<Object> getClientInfo(String service) {
 
         PublicKey Key = null;
         String keyString = "";
@@ -409,7 +414,6 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
         ArrayList<Object> info = new ArrayList<Object>();
 
         try {
-            PublicKeyDao publicKeyDao = (PublicKeyDao) SpringUtils.getBean(PublicKeyDao.class);
             io.github.carlos_emr.carlos.commn.model.PublicKey publicKeyObject = publicKeyDao.find(service);
 
             if (publicKeyObject != null) {
@@ -434,13 +438,12 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     /*
      * Retrieve the servers private key from the database
      */
-    private static PrivateKey getServerPrivate() {
+    private PrivateKey getServerPrivate() {
 
         PrivateKey Key = null;
         byte[] privateKey;
 
         try {
-            OscarKeyDao oscarKeyDao = (OscarKeyDao) SpringUtils.getBean(OscarKeyDao.class);
             OscarKey oscarKey = oscarKeyDao.find("oscar");
             privateKey = Base64.decodeBase64(oscarKey.getPrivateKey());
             PKCS8EncodedKeySpec privKeySpec = new PKCS8EncodedKeySpec(privateKey);

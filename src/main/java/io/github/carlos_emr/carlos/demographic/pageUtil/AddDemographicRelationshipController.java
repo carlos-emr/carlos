@@ -60,8 +60,6 @@ public class AddDemographicRelationshipController extends PageSupport {
     private final transient DemographicRelationshipService relationships;
 
     /**
-     * Creates the per-request action for the legacy contact form.
-     *
      * @param securityInfoManager the demographic module access policy
      * @param relationships the service that validates and persists both relationship directions
      */

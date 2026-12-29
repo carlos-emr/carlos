@@ -32,6 +32,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * HTTP method and privilege contract tests for measurement submission writes.
  *
@@ -46,7 +48,7 @@ class EctMeasurementsControllerTest extends CarlosWebTestBase {
 
     @BeforeEach
     void setUpAction() {
-        action = new EctMeasurementsController();
+        action = newController(EctMeasurementsController.class);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
                 .thenReturn(false);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any(Integer.class)))

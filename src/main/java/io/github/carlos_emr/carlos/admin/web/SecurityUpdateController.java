@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePinHandler;
@@ -46,7 +45,6 @@ import io.github.carlos_emr.carlos.security.PinCredentials;
 
 import org.apache.logging.log4j.Logger;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -86,21 +84,13 @@ public class SecurityUpdateController extends PageSupport {
     private final transient SecurityRecordUpdateService securityRecordUpdateService;
     private final transient UserAdminTargetValidator targetValidator;
 
-    /** Struts creates this action through its no-argument constructor when Spring does not. */
-    public SecurityUpdateController() {
-        this(SpringUtils.getBean(CarlosMethodSecurity.class),
-                SpringUtils.getBean(SecurityRecordUpdateService.class),
-                SpringUtils.getBean(UserAdminTargetValidator.class));
-    }
-
     /**
-     * Creates the action with explicit collaborators for Spring injection and testing.
+     * Creates the controller with its collaborators.
      *
      * @param methodSecurity              CarlosMethodSecurity the shared admin write policy
      * @param securityRecordUpdateService SecurityRecordUpdateService the locked write of the form
      * @param targetValidator             UserAdminTargetValidator target login/provider scope validator
      */
-    @Autowired
     public SecurityUpdateController(CarlosMethodSecurity methodSecurity,
                                  SecurityRecordUpdateService securityRecordUpdateService,
                                  UserAdminTargetValidator targetValidator) {

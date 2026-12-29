@@ -39,6 +39,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Update Invoice on a BC private receipt against a real database, with real commits. A private
  * bill is one row per service line and its receipt combines them, so the receipt's recipient and
@@ -203,7 +205,7 @@ class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
-            var action = new BillingUpdateBillingController();
+            var action = newController(BillingUpdateBillingController.class);
             ReflectionTestUtils.setField(action, "securityInfoManager", access);
             action.setBillingNo(String.valueOf(billingNo));
             action.setReceiptBillingNo(java.util.Arrays.stream(receipt).mapToObj(String::valueOf).toArray(String[]::new));

@@ -23,7 +23,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -41,7 +40,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewLabBcIndexController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PathnetPatientLinkService pathnetPatientLinkService;
+
+    public ViewLabBcIndexController(SecurityInfoManager securityInfoManager,
+            PathnetPatientLinkService pathnetPatientLinkService) {
+        this.securityInfoManager = securityInfoManager;
+        this.pathnetPatientLinkService = pathnetPatientLinkService;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/lab/CA/BC/ViewIndex", method = {RequestMethod.GET, RequestMethod.POST})
@@ -87,8 +93,7 @@ public final class ViewLabBcIndexController extends PageSupport {
                 || (request.getParameter("demo_id") != null && request.getParameter("pid") != null);
     }
 
-    private static void linkSelectedPatients(HttpServletRequest request, LoggedInInfo actor) {
-        var service = SpringUtils.getBean(PathnetPatientLinkService.class);
+    private void linkSelectedPatients(HttpServletRequest request, LoggedInInfo actor) {
         var selections = new java.util.ArrayList<Selection>();
         String pid = request.getParameter("pid");
         String demographic = request.getParameter("demo_id");
@@ -101,7 +106,7 @@ public final class ViewLabBcIndexController extends PageSupport {
             for (String id : checked) selections.add(new Selection(
                     parseIdentifier(id), null, request.getParameter("revision_" + id)));
         }
-        service.linkAll(selections, actor);
+        pathnetPatientLinkService.linkAll(selections, actor);
     }
 
     private static int parseIdentifier(String value) {

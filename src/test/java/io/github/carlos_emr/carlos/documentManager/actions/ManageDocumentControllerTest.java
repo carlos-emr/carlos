@@ -25,18 +25,23 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerLinkDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Queue;
+import io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -81,6 +86,7 @@ import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -97,6 +103,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 @Tag("unit")
 @Tag("action")
@@ -318,6 +326,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void movesOnlyTheSelectedDocumentAndReplaysWithoutDuplicatingItsHistory(String entry) {
         Document document = prepareMetadata();
         var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        action = new TestManageDocumentController();
         var old = patientLink(10);
         var ownership = new java.util.ArrayList<>(List.of(old));
         var route = new io.github.carlos_emr.carlos.commn.model.PatientLabRouting();
@@ -369,6 +378,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void shouldAssignTheChosenPatient_whenDocumentHasNoPatientYet(String entry, int storedOwner) {
         Document document = prepareMetadata();
         var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        action = new TestManageDocumentController();
         var ownership = storedOwnership(storedOwner);
 
         request.setParameter("filedPatient", "0");
@@ -434,6 +444,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
         route.setDemographicNo(10);
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of(route));
         var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        action = new TestManageDocumentController();
         if ("missing".equals(reason)) {
             when(incomingDemographicDao.lockForMerge(20)).thenReturn(false);
         } else {
@@ -457,6 +468,7 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     void chartHistoryFailureRollsBackTheDocumentMove(String entry) throws Exception {
         Document document = prepareMetadata();
         var history = createAndRegisterMock(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class);
+        action = new TestManageDocumentController();
         when(ctlDocumentDao.remove(any(CtlDocumentPK.class))).thenReturn(true);
         doThrow(new IllegalStateException("failed note")).when(history).record(any(), eq(document),
                 eq(java.util.Set.of(10)), eq(20), eq(true));
@@ -2610,6 +2622,10 @@ class ManageDocumentControllerTest extends CarlosUnitTestBase {
     }
 
     private static final class TestManageDocumentController extends ManageDocumentController {
+        TestManageDocumentController() {
+            super(registered(DocumentDao.class), registered(QueueDao.class), registered(CtlDocumentDao.class), registered(ProviderInboxRoutingDao.class), registered(SecurityInfoManager.class), registered(DemographicDao.class), registered(DemographicMergedDao.class), registered(DocumentAssignmentHistory.class), registered(PatientLabRoutingDao.class), registered(PlatformTransactionManager.class), registered(SecRoleDao.class), registered(ProgramManager2.class), registered(CaseManagementManager.class));
+        }
+
         private boolean failMove;
         private boolean capacityBusy;
         private boolean pageCountFailure;

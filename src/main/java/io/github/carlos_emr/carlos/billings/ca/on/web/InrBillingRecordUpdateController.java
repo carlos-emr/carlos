@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -69,22 +68,6 @@ public class InrBillingRecordUpdateController extends PageSupport {
     private final transient BillingInrDao billingInrDao;
     private final transient BillingServiceDao billingServiceDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public InrBillingRecordUpdateController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(BillingInrDao.class),
-                SpringUtils.getBean(BillingServiceDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param billingInrDao BillingInrDao the injected collaborator
-     * @param billingServiceDao BillingServiceDao the injected collaborator
-     */
     public InrBillingRecordUpdateController(SecurityInfoManager securityInfoManager,
             BillingInrDao billingInrDao,
             BillingServiceDao billingServiceDao) {

@@ -47,6 +47,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * The graph action streams an image, so it must own its error response: a renderer failure
  * (service down, renderer busy) answers an HTTP error with no image headers and no HTML body
@@ -86,7 +89,7 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
 
     private MeasurementGraphController action() {
         MeasurementChart graph = mock(MeasurementChart.class);
-        return new MeasurementGraphController() {
+        return new MeasurementGraphController(registered(SecurityInfoManager.class), registered(MeasurementsExtDao.class)) {
             @Override
             MeasurementChart defaultChart(Integer patient, String firstType, String secondType,
                                           String chartTitle) {
@@ -377,7 +380,7 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
             lookedUp.set(new ArrayList<>(context.arguments()));
             when(handler.getMeasurementsDataVector()).thenReturn(List.of(measurement("WT", "Weight", "kg", "63")));
         })) {
-            executeChart(MeasurementGraphController::new, rendered);
+            executeChart(() -> newController(MeasurementGraphController.class), rendered);
             assertThat(handlers.constructed()).hasSize(1);
         }
 
@@ -696,7 +699,7 @@ class MeasurementGraphErrorResponseUnitTest extends CarlosUnitTestBase {
     /** Draws the chart from these measurements of each requested type. */
     private void executeChartFrom(Function<String, List<EctMeasurementsDataBean>> measurementsByType,
                                   AtomicReference<MeasurementChart> rendered) throws Exception {
-        executeChart(() -> new MeasurementGraphController() {
+        executeChart(() -> new MeasurementGraphController(registered(SecurityInfoManager.class), registered(MeasurementsExtDao.class)) {
             @Override
             ArrayList<EctMeasurementsDataBean> getList(Integer patient, String type) {
                 return new ArrayList<>(measurementsByType.apply(type));

@@ -14,6 +14,8 @@ package io.github.carlos_emr.carlos.providers.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.EncounterDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -25,6 +27,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public final class ViewProviderEncounterPrintController extends BaseProviderEncounterGateController {
+
+    public ViewProviderEncounterPrintController(EncounterDao encounterDao, SecurityInfoManager securityInfoManager) {
+        super(encounterDao, securityInfoManager);
+    }
 
     @Override
     protected String getSecurityObject() {

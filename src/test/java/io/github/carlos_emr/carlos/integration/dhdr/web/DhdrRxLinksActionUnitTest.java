@@ -57,6 +57,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * {@code GET dhdr/rxLinks}: the patient check comes first, only GET is answered, the route
  * exists on Ontario installs only, and the fragment's model follows DHDR's state. It reads no
@@ -80,8 +82,8 @@ class DhdrRxLinksActionUnitTest {
     private final DhdrSettings settings = new DhdrSettings(false, "DHDR", DhdrQueryProfile.DOCUMENT_BUNDLE_2025,
             "dhdr/Bundle", "FHIR_iss", "PCOI_url", "hub.url", List.of(), DhdrSearchDefault.STANDARD,
             LocalDate.of(1900, 1, 1), 50, 1000, 120, 300, "https://fake.example/dhdr", FORMULARY, EAP, 1L);
-    private final ViewDhdrRxLinksController action = new ViewDhdrRxLinksController(security, availabilityResolver,
-            new DhdrRxLinksViewModelAssembler());
+    private final ViewDhdrRxLinksController action = new ViewDhdrRxLinksController(security, providerOf(availabilityResolver),
+            providerOf(new DhdrRxLinksViewModelAssembler()));
 
     private MockedStatic<CurrentRequest> servlet;
     private MockedStatic<LoggedInInfo> login;

@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -48,6 +47,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public final class ViewDxResearchController extends PageSupport {
+
+    private final SecurityInfoManager securityInfoManager;
+    public ViewDxResearchController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/oscarResearch/oscarDxResearch/ViewDxResearchCustomization",
             method = {RequestMethod.GET, RequestMethod.POST})
@@ -79,9 +83,8 @@ public final class ViewDxResearchController extends PageSupport {
 
     public String execute() throws Exception {
         HttpServletRequest request = CurrentRequest.getRequest();
-        SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !sim.hasPrivilege(loggedInInfo, "_dxresearch", "r", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_dxresearch", "r", null)) {
             throw new SecurityException("missing required sec object (_dxresearch r)");
         }
         // Customization and quick-list setup are patient-free. Code lists use demographicNo.
@@ -91,7 +94,7 @@ public final class ViewDxResearchController extends PageSupport {
             return NONE;
         }
         if (patient != null) {
-            PatientRecordAccess.require(sim, loggedInInfo, patient, "_dxresearch", "r");
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_dxresearch", "r");
         }
         return SUCCESS;
     }

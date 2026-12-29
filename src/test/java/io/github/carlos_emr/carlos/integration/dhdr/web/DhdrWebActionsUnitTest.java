@@ -88,6 +88,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * The five DHDR routes: each checks the user's rights before anything else, refuses the wrong
  * method, hides itself while DHDR is switched off, and answers with what its page expects.
@@ -165,7 +167,7 @@ class DhdrWebActionsUnitTest {
         private final DhdrHistoryViewModelAssembler assembler = mock(DhdrHistoryViewModelAssembler.class);
         private final DhdrFramePolicyResolver framePolicy = mock(DhdrFramePolicyResolver.class);
         private final ViewDhdrHistoryController action =
-                new ViewDhdrHistoryController(security, availabilityResolver, assembler, searchService, framePolicy);
+                new ViewDhdrHistoryController(security, providerOf(availabilityResolver), providerOf(assembler), providerOf(searchService), providerOf(framePolicy));
 
         private DhdrHistoryViewModel page() {
             return new DhdrHistoryViewModel(DEMO, Locale.ENGLISH, "DHDR", "FAKE-Patient, Ann",
@@ -285,8 +287,8 @@ class DhdrWebActionsUnitTest {
 
         private final DhdrSearchResultViewModelAssembler assembler = new DhdrSearchResultViewModelAssembler(
                 mock(DhdrPatientIdentityLoader.class), mock(DhdrEmrMedicationLoader.class));
-        private final SearchDhdrController action = new SearchDhdrController(security, availabilityResolver,
-                new DhdrSearchValidator(), searchService, assembler);
+        private final SearchDhdrController action = new SearchDhdrController(security, providerOf(availabilityResolver),
+                providerOf(new DhdrSearchValidator()), providerOf(searchService), providerOf(assembler));
 
         @Test
         @DisplayName("should search the period asked for and answer with the page's JSON")
@@ -373,7 +375,7 @@ class DhdrWebActionsUnitTest {
     class Resume {
 
         private final ResumeDhdrSearchController action =
-                new ResumeDhdrSearchController(security, availabilityResolver, new DhdrResumeViewModelAssembler());
+                new ResumeDhdrSearchController(security, providerOf(availabilityResolver), providerOf(new DhdrResumeViewModelAssembler()));
 
         @Test
         @DisplayName("should give the return page the DHDR page's address and the note's age limit")
@@ -426,7 +428,7 @@ class DhdrWebActionsUnitTest {
 
         private final DhdrSearchDefaultPersister persister = mock(DhdrSearchDefaultPersister.class);
         private final SaveDhdrSearchDefaultController action = new SaveDhdrSearchDefaultController(security,
-                availabilityResolver, new DhdrSearchValidator(), searchService, persister);
+                providerOf(availabilityResolver), providerOf(new DhdrSearchValidator()), providerOf(searchService), providerOf(persister));
 
         @Test
         @DisplayName("should save a range as days before today, so it moves with the date")
@@ -507,8 +509,8 @@ class DhdrWebActionsUnitTest {
         private final DhdrResultCacheService cache = mock(DhdrResultCacheService.class);
         private final DhdrSearchResultViewModelAssembler assembler = mock(DhdrSearchResultViewModelAssembler.class);
         private final DhdrHistoryPdfComposer composer = mock(DhdrHistoryPdfComposer.class);
-        private final PrintDhdrHistoryController action = new PrintDhdrHistoryController(security, availabilityResolver,
-                cache, assembler, composer, searchService);
+        private final PrintDhdrHistoryController action = new PrintDhdrHistoryController(security, providerOf(availabilityResolver),
+                providerOf(cache), providerOf(assembler), providerOf(composer), providerOf(searchService));
 
         private void printing(String token) {
             request.setMethod("POST");

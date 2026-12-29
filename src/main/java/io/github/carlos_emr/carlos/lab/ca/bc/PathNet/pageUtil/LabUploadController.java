@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
@@ -73,7 +72,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
     Logger _logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/lab/labUpload", method = {RequestMethod.GET, RequestMethod.POST})
@@ -177,7 +176,8 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
         return "GET".equals(request.getMethod()) && importFile == null && uploadValidationError == null;
     }
 
-    public LabUploadController() {
+    public LabUploadController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**

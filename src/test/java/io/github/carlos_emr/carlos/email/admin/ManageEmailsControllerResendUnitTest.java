@@ -64,6 +64,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The Manage Emails resend when a sent email's attachments cannot be prepared again: staff get a
  * generic message in their language with a reference, and the log the failure's type and the same
@@ -125,7 +127,7 @@ class ManageEmailsControllerResendUnitTest extends CarlosUnitTestBase {
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
             try {
-                return new ManageEmailsController().resendEmail();
+                return newController(ManageEmailsController.class).resendEmail();
             } finally {
                 log.addAll(capture.messages());
                 anyThrowableLogged[0] = capture.events().stream().map(LogEvent::getThrown).anyMatch(thrown -> thrown != null);

@@ -39,6 +39,8 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -47,6 +49,7 @@ import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -73,7 +76,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -82,6 +84,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.mockito.Mockito.spy;
 
 /**
  * The chart view action takes its patient from the request alone (issue #4673). It used to fall
@@ -105,29 +110,25 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private LoggedInInfo user;
     private ClientImageManager images;
+    private DemographicDao patients;
 
     @BeforeEach
     void prepare() {
         registerMock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService.class,
                 new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsTemporalReadService(
                         mock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class)));
-        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         session = new MockHttpSession();
         request = new MockHttpServletRequest();
         request.setSession(session);
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", "4249");
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
         LoggedInInfo.setLoggedInInfoIntoSession(session, user);
         manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         images = mock(ClientImageManager.class);
-        action.clientImageMgr = images;
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);
@@ -135,9 +136,20 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         io.github.carlos_emr.carlos.model.security.Secuserrole doctorRole = new io.github.carlos_emr.carlos.model.security.Secuserrole();
         doctorRole.setRoleName("doctor");
         when(security.getRoles(user)).thenReturn(List.of(doctorRole));
-        action.securityInfoManager = security;
         // What the action used to fall back to: the other window's chart, opened last.
         session.setAttribute("casemgmt_DemoNo", "202");
+        patients = mock(DemographicDao.class);
+        Demographic authorized = new Demographic();
+        authorized.setFirstName("Authorized");
+        authorized.setLastName("patient");
+        when(patients.getClientByDemographicNo(101)).thenReturn(authorized);
+        PageRequests.open(request, response);
+        action = spy(newController(CaseManagementViewController.class, manager, images, security, patients));
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @Test
@@ -148,6 +160,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(GroupNoteDao.class);
         createAndRegisterMock(DemographicDao.class);
         createAndRegisterMock(CaseManagementIssueNotesDao.class);
+        createAndRegisterMock(SystemPreferencesDao.class);
         createAndRegisterMock(BillingONCHeader1Dao.class);
         createAndRegisterMock(NoteService.class);
         createAndRegisterMock(TicklerManager.class);
@@ -160,7 +173,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(user.getLoggedInProviderNo()).thenReturn("HAR100");
         PageRequests.open(request, response);
         try (var eforms = mockStatic(EFormUtil.class); var paperForms = mockStatic(EctFormData.class)) {
-            var chart = new CaseManagementViewController();
+            var chart = newController(CaseManagementViewController.class);
             chart.setHideActiveIssue("true");
             chart.setFilter_roles(new String[]{"a"});
             ReflectionTestUtils.invokeMethod(chart, "viewCurrentIssuesTab_oldCme", user, "101", "0");
@@ -181,9 +194,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRestoreSecurityServiceAndRefuseWrite_whenTransientReferenceIsAbsent() {
-        registerMock(SecurityInfoManager.class, security);
-        action.securityInfoManager = null;
+    void shouldRefuseRegistryWriteBeforeAnyRead_whenTheRegistryPrivilegeIsMissing() {
         request.setMethod("POST");
         request.setParameter("demographicNo", "101");
         when(security.hasPrivilege(user, "_dxresearch", SecurityInfoManager.WRITE, "101")).thenReturn(false);
@@ -278,8 +289,7 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> readChart(operation)).isInstanceOf(SecurityException.class);
 
-        verifyNoInteractions(manager, images);
-        verify(action, never()).getDemoName(anyString());
+        verifyNoInteractions(manager, images, patients);
         assertThat(request.getAttribute("casemgmt_demoName")).isNull();
         assertThat(request.getAttribute("notesToDisplay")).isNull();
         assertThat(request.getAttribute("cpp")).isNull();
@@ -338,9 +348,6 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("numToReturn", "5");
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         when(manager.getNotesWithLimit("101", 1, 5)).thenReturn(List.of());
-        doReturn("Authorized patient").when(action).getDemoName("101");
-        doReturn("46").when(action).getDemoAge("101");
-        doReturn("1980-01-02").when(action).getDemoDOB("101");
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
 
@@ -374,9 +381,6 @@ class CaseManagementViewPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("tab", "Current Issues");
         session.setAttribute("newCaseManagement", String.valueOf(newCaseManagement));
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
-        doReturn("Authorized patient").when(action).getDemoName("101");
-        doReturn("46").when(action).getDemoAge("101");
-        doReturn("1980-01-02").when(action).getDemoDOB("101");
         doNothing().when(action).viewCurrentIssuesTab_newCme(any(), anyString(), nullable(String.class));
         doNothing().when(action).viewCurrentIssuesTab_oldCme(any(), anyString(), nullable(String.class));
         CarlosProperties properties = mock(CarlosProperties.class);

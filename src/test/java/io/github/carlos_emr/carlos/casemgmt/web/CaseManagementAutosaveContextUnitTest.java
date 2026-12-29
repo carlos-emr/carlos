@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
@@ -31,6 +32,7 @@ import io.github.carlos_emr.carlos.security.NoteLockSessionHandoff;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -67,7 +70,6 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
         request.setMethod("POST");
         request.setParameter("demographicNo", "101");
@@ -76,19 +78,14 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         request.setParameter("note", "Current unsaved text");
         ChartProgramContext.remember(request, "11");
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
         security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
-        injectDependency(action, "securityInfoManager", security);
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         locks = mock(CasemgmtNoteLockDao.class);
-        injectDependency(action, "casemgmtNoteLockDao", locks);
         submittedLock = new CasemgmtNoteLock();
         CasemgmtNoteLock lock = submittedLock;
         lock.setId(10L);
@@ -106,9 +103,16 @@ class CaseManagementAutosaveContextUnitTest extends CarlosUnitTestBase {
         note.setDemographic_no("101");
         note.setProgram_no("11");
         note.setNote("Previous persisted text");
+        PageRequests.open(request, response);
+        action = spy(newController(CaseManagementEntryController.class, manager, security, locks));
         doReturn(note).when(action).getCaseNote();
         when(manager.getNote("501")).thenReturn(note);
         when(manager.filterNotes(user, "999998", java.util.List.of(note), "11")).thenReturn(java.util.List.of(note));
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @Test

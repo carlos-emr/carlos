@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.providers.bean.ProviderNameBean;
 import io.github.carlos_emr.carlos.providers.bean.ProviderNameBeanHandler;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
@@ -81,6 +80,10 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
      */
     private static final Pattern ROW_SELECTOR =
             Pattern.compile("^waitingListBean\\[(\\d+)\\]\\.(demographicNo|note|onListSince)$");
+
+    public WLSetupDisplayWaitingListController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     static boolean isRowSelector(String selector) {
         return selector != null && ROW_SELECTOR.matcher(selector).matches();
@@ -136,8 +139,7 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
     /** Request attribute: true when the patient of the posted row is no longer on the list, so nothing was saved. */
     static final String ENTRY_GONE = "waitingListEntryGone";
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/waitinglist/SetupDisplayWaitingList", method = {RequestMethod.GET, RequestMethod.POST})

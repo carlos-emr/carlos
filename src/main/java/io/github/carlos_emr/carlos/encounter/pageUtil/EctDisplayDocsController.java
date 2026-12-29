@@ -35,14 +35,15 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.util.plugin.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao.DocumentType;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -62,6 +63,13 @@ public class EctDisplayDocsController extends EctDisplayController {
     private static Logger logger = MiscUtils.getLogger();
 
     private static final String cmd = "docs";
+    private final UserPropertyDAO userPropertyDAO;
+
+    public EctDisplayDocsController(UserPropertyDAO userPropertyDAO, SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
+        this.userPropertyDAO = userPropertyDAO;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
 
@@ -111,7 +119,7 @@ public class EctDisplayDocsController extends EctDisplayController {
             Dao.setRightHeadingID(cmd); // no menu so set div id to unique id for this action
 
             ArrayList<EDoc> docList = EDocUtil.listDocs(loggedInInfo, "demographic", bean.demographicNo, null, EDocUtil.PRIVATE, EDocSort.OBSERVATIONDATE, "active");
-            UserProperty grouping = SpringUtils.getBean(UserPropertyDAO.class).getProp(
+            UserProperty grouping = userPropertyDAO.getProp(
                     loggedInInfo.getLoggedInProviderNo(), UserProperty.ECHART_GROUP_DOCUMENTS_BY_TYPE);
             boolean fileByType = grouping != null && "true".equals(
                     org.apache.commons.lang3.StringUtils.trimToEmpty(grouping.getValue()));

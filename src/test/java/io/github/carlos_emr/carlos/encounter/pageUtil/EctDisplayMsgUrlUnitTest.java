@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -21,6 +22,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 @Tag("unit")
 @Tag("encounter")
 class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
@@ -36,7 +39,7 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = spy(new EctDisplayMsgController(security, manager));
+            var action = spy(new EctDisplayMsgController(security, manager, registered(OscarAppointmentDao.class)));
             doReturn("Messages").when(action).getText(anyString());
             var bean = mock(EctSessionBean.class);
             bean.demographicNo = "101";
@@ -73,7 +76,7 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = spy(new EctDisplayMsgController(security, manager));
+            var action = spy(new EctDisplayMsgController(security, manager, registered(OscarAppointmentDao.class)));
             doReturn("Messages").when(action).getText(anyString());
             var bean = mock(EctSessionBean.class);
             bean.demographicNo = "101";

@@ -46,6 +46,8 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.lenient;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link MsgTransferPostItemsController}.
  *
@@ -79,10 +81,7 @@ class MsgTransferPostItemsControllerTest extends CarlosWebTestBase {
         lenient().when(providerManager.getProvider(mockLoggedInInfo, TEST_PROVIDER)).thenReturn(provider);
         replaceSpringUtilsBean(ProviderManager2.class, providerManager);
 
-        action = new MsgTransferPostItemsController();
-        java.lang.reflect.Field f = MsgTransferPostItemsController.class.getDeclaredField("securityInfoManager");
-        f.setAccessible(true);
-        f.set(action, mockSecurityInfoManager);
+        action = newController(MsgTransferPostItemsController.class, mockSecurityInfoManager);
     }
 
     @Test

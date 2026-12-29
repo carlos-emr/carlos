@@ -39,6 +39,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("security")
 class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
@@ -112,7 +114,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReject_whenPatientChangedBeforeAnyNoteAccess() throws Exception {
         sessionBean.setDemographicNo(43);
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
         verifyNoInteractions(notes, tmpDao);
@@ -121,7 +123,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRequireOriginatingPatient_whenSessionExists() throws Exception {
         request.removeParameter("expectedDemographicNo");
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(notes, tmpDao);
     }
@@ -131,7 +133,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         // expectedDemographicNo matches the session's active (fallback) patient, but the request
         // does not name its patient: the write resolver refuses it before any note access (#3875).
         request.removeParameter("demographicNo");
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
         verifyNoInteractions(notes, tmpDao);
@@ -140,7 +142,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectWithoutRedirect_whenRxSessionIsMissing() throws Exception {
         request.getSession().removeAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE);
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getRedirectedUrl()).isNull();
         verifyNoInteractions(notes, tmpDao);
@@ -149,7 +151,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectBeforeNoteAccess_whenMethodIsNotPost() throws Exception {
         request.setMethod("GET");
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(notes, tmpDao);
@@ -159,7 +161,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAnonymous_beforeMethodDetails() {
         request.setMethod("GET");
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        RxWriteToEncounterController action = new RxWriteToEncounterController();
+        RxWriteToEncounterController action = newController(RxWriteToEncounterController.class);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(security, notes, tmpDao);
     }
@@ -167,7 +169,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectLowercaseMethod_becauseHttpMethodTokensAreCaseSensitive() throws Exception {
         request.setMethod("post");
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(notes, tmpDao);
     }
@@ -175,7 +177,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectBeforeNoteAccess_whenPatientWriteIsDenied() {
         when(security.hasPrivilege(login, "_rx", "w", 42)).thenReturn(false);
-        RxWriteToEncounterController action = new RxWriteToEncounterController();
+        RxWriteToEncounterController action = newController(RxWriteToEncounterController.class);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(notes, tmpDao);
     }
@@ -184,14 +186,14 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectBeforeNoteAccess_whenPatientRecordAccessIsDenied() {
         // Patient-level _rx write alone is not enough: the caller must be allowed to open the record.
         when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(false);
-        RxWriteToEncounterController action = new RxWriteToEncounterController();
+        RxWriteToEncounterController action = newController(RxWriteToEncounterController.class);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(notes, tmpDao);
     }
 
     @Test
     void shouldAcknowledge_afterSavingBoundPatientNote() throws Exception {
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
         CaseManagementNote revision = submittedRevision();
         assertThat(revision.getNote()).isEqualTo("existing text\nexact prescription text");
         assertThat(revision.getRevision()).isEqualTo("2");
@@ -223,11 +225,11 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.saveNoteRevisionSimple(any())).thenReturn(committed).thenAnswer(call -> call.getArgument(0));
         when(notes.getNote("18")).thenReturn(committed);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
         assertThat(form.getCaseNote()).isSameAs(committed);
         assertThat(form.selectedDraftId()).isNull();
         request.setParameter("body", "second prescription");
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getNote()).isEqualTo(committed.getNote() + "\nsecond prescription");
@@ -251,7 +253,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
             return call.getArgument(0);
         });
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(form.getCaseNote()).isSameAs(switchNote ? replacement : note);
         assertThat(form.selectedDraftId()).isEqualTo(23);
@@ -263,7 +265,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         var form = openClinicEditor(new CaseManagementNote(), 17);
         var original = referencedDraft();
         when(tmpDao.find(17)).thenReturn(original);
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
         assertThat(response.getStatus()).isEqualTo(409);
         verify(tmpDao, never()).removeCaptured(anyInt());
         assertNoClinicalWrite();
@@ -274,7 +276,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(rebound.getNoteId()).thenReturn(0);
         when(tmpDao.find(23)).thenReturn(rebound);
         form.trackDraft(23);
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(form.getCaseNote().getNote()).isEqualTo("draft text\nexact prescription text");
         assertThat(form.selectedDraftId()).isNull();
@@ -294,7 +296,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         committed.setId(18L);
         when(notes.saveNoteRevisionSimple(any())).thenReturn(committed);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getHeader("X-Carlos-Encounter-Note-Id")).isEqualTo("18");
         assertThat(submittedRevision().getNote()).isEqualTo("draft text\nexact prescription text");
@@ -313,7 +315,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         if ("retargeted".equals(state)) when(draft.getNoteId()).thenReturn(8);
         if (!"replaced".equals(state)) when(tmpDao.find(17)).thenReturn(draft);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -333,7 +335,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(notes).saveNoteSimple(any());
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         verify(notes, never()).getTmpSave(any(), any(), any());
         verify(notes, never()).getLastSaved(any(), any(), any());
@@ -351,7 +353,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         openClinicEditor(note, null);
         when(notes.getNote("7")).thenReturn(note);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(submittedRevision().getNote()).isEqualTo("existing text\nexact prescription text");
         verify(notes, never()).getLastSaved(any(), any(), any());
@@ -374,7 +376,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.getTmpSave("999998", "42", "7")).thenReturn(capturedDraft);
         when(notes.getNote("7")).thenReturn(note);
 
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
 
         verify(notes).getTmpSave("999998", "42", "7");
         verify(notes, never()).getTmpSave("999998", "42", "0");
@@ -390,7 +392,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         ChartProgramContext.remember(request, "7");
         registerMock(ProgramManager.class, mock(ProgramManager.class));
 
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
 
         verify(notes).saveNoteSimple(argThat(saved -> "7".equals(saved.getProgram_no())
                 && "42".equals(saved.getDemographic_no())
@@ -404,7 +406,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("case_program_id", "99");
         request.getSession().setAttribute("user", "different-session-provider");
 
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
 
         verify(program.constructed().getFirst()).getProgram("999998");
         assertThat(ChartProgramContext.resolve(request)).isEqualTo("0");
@@ -429,7 +431,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.getTmpSave("999998", "42", "0")).thenReturn(tmp);
         when(notes.getNote("7")).thenReturn(note);
 
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
 
         assertThat(submittedRevision().getNote()).isEqualTo("draft text\n" + prescriptionText);
         assertThat(note.getNote()).isEqualTo("existing text");
@@ -445,7 +447,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
         when(notes.getNote("7")).thenReturn(note);
 
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -459,7 +461,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         CaseManagementTmpSave draft = referencedDraft();
         when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
 
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -475,7 +477,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
         when(notes.getNote("7")).thenReturn(note);
 
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
 
         CaseManagementNote revision = submittedRevision();
         assertThat(revision.getProgram_no()).isEqualTo("8");
@@ -493,7 +495,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
         when(notes.getNote("7")).thenReturn(note);
 
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -519,7 +521,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         note.setId(9L);
         if (!unsignedVisitNote) when(notes.getLastSaved("0", "42", "999998")).thenReturn(null);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("written");
         if (unsignedVisitNote) {
@@ -540,7 +542,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
         when(notes.getNote("7")).thenReturn(note);
 
-        assertThat(new RxWriteToEncounterController().execute()).isEqualTo("none");
+        assertThat(newController(RxWriteToEncounterController.class).execute()).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -556,7 +558,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
         when(notes.getNote("7")).thenReturn(note);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(submittedRevision().getNote()).isEqualTo("draft text\nexact prescription text");
         assertThat(note.getNote()).isEqualTo("existing text");
@@ -569,7 +571,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectBeforeAnyClinicalAccess_whenPatientChartWriteIsDenied(String object) throws Exception {
         when(security.hasPrivilege(login, object, "w", "42")).thenReturn(false);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -580,7 +582,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectBeforeReadingDraft_whenProgramGrantsReadOnlyNotes() throws Exception {
         when(notes.hasAccessRight("note-read-only", "access", "999998", "42", "0")).thenReturn(true);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -599,7 +601,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.filterNotes(eq(login), eq("999998"), anyCollection(), eq("7")))
                 .thenReturn(new ArrayList<>());
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -614,7 +616,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         protectNote(state);
         registerMock(ProgramManager.class, mock(ProgramManager.class));
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(note.getNote()).isEqualTo("existing text");
         verify(notes).saveNoteSimple(argThat(saved -> saved != note
@@ -636,7 +638,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         }
         when(notes.saveNoteRevisionSimple(any())).thenThrow(new StaleNoteRevisionException());
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -660,7 +662,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         });
         when(tmpDao.removeCaptured(anyInt())).thenAnswer(invocation -> persistedDrafts.remove(invocation.getArgument(0)) == null ? 0 : 1);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("written");
@@ -676,7 +678,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(draft.getId()).thenReturn(null);
         when(notes.getTmpSave("999998", "42", "0")).thenReturn(draft);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isEqualTo("not-written");
@@ -688,7 +690,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     void shouldPropagateUnrelatedRevisionFailure_withoutClaimingSafeRetry() {
         when(notes.saveNoteRevisionSimple(any())).thenThrow(new IllegalStateException("database unavailable"));
 
-        assertThatThrownBy(() -> new RxWriteToEncounterController().execute())
+        assertThatThrownBy(() -> newController(RxWriteToEncounterController.class).execute())
                 .isInstanceOf(IllegalStateException.class).hasMessage("database unavailable");
 
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isNull();
@@ -702,7 +704,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     void shouldRetainLegacyRevisionCompatibility_withoutMutatingHistoricalSource(String revisionNumber) throws Exception {
         note.setRevision(revisionNumber);
 
-        new RxWriteToEncounterController().execute();
+        newController(RxWriteToEncounterController.class).execute();
 
         assertThat(submittedRevision().getRevision()).isEqualTo("1");
         assertThat(note.getRevision()).isEqualTo(revisionNumber);
@@ -763,7 +765,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
         when(notes.getNote("7")).thenReturn(note);
         doThrow(new IllegalStateException("cleanup failed after commit"))
                 .when(tmpDao).removeCaptured(17);
-        RxWriteToEncounterController action = new RxWriteToEncounterController();
+        RxWriteToEncounterController action = newController(RxWriteToEncounterController.class);
         assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
         assertThat(submittedRevision().getNote()).isEqualTo("draft text\nexact prescription text");
         assertThat(response.getHeader("X-Carlos-Encounter-Write")).isNull();

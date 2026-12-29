@@ -88,6 +88,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Regression suite proving 100% compatibility with migrated OSCAR 19 historical HRM records:
  * basename-only and relocated {@code DOCUMENT_DIR} paths, legacy OSCAR 19 MD5 digests,
@@ -234,7 +236,7 @@ class HrmOscar19HistoricalCompatibilityUnitTest extends CarlosUnitTestBase {
             ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
             ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
 
-            new HrmInboxListAndCategoryController(sec, docDao, catDao, toDemoDao, toProvDao).execute();
+            new HrmInboxListAndCategoryController(sec, docDao, catDao, toDemoDao, toProvDao, registered(HrmReportMutationService.class)).execute();
             assertThat(resp.getStatus()).isEqualTo(200);
             JsonNode listJson = JSON.readTree(resp.getContentAsString());
             assertThat(listJson.path("data")).hasSize(1);

@@ -37,9 +37,9 @@ import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -47,6 +47,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -79,44 +81,31 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
     /** Length of {@code oneid_security_audit.detail_summary}, in characters. */
     private static final int MAX_AUDIT_DETAIL_LENGTH = 512;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdProfileRuntimeLoader runtimeLoader;
-    private final transient OneIdUaoAuthorityDao uaoAuthorityDao;
-    private final transient OneIdSecurityAuditService auditService;
-    private final transient OneIdBrowserGrantDao browserGrantDao;
-    private final transient OneIdTokenCleanupQueueDao cleanupQueueDao;
-    private final transient ProviderDao providerDao;
-    private final transient SecurityDao securityDao;
-    private transient io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator smartGrantRevocationCollaborator;
+    private final OneIdFeatureAvailability availability;
+    private final SecurityInfoManager securityInfoManager;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader;
+    private final ObjectProvider<OneIdUaoAuthorityDao> uaoAuthorityDao;
+    private final ObjectProvider<OneIdSecurityAuditService> auditService;
+    private final ObjectProvider<OneIdBrowserGrantDao> browserGrantDao;
+    private final ObjectProvider<OneIdTokenCleanupQueueDao> cleanupQueueDao;
+    private final ProviderDao providerDao;
+    private final SecurityDao securityDao;
+    private final ObjectProvider<SmartGrantRevocationCollaborator> smartGrantRevocationCollaborator;
+    private final PlatformTransactionManager transactionManager;
 
-    /** Default Struts constructor using lazy Spring bean resolution. */
-    public OneIdAdminUaoController() {
-        this(new OneIdFeatureAvailability(), null, null, null, null, null, null, null, null);
-    }
-
-    /** Constructor for deterministic unit testing. */
     public OneIdAdminUaoController(
             OneIdFeatureAvailability availability,
             SecurityInfoManager securityInfoManager,
-            OneIdProfileRuntimeLoader runtimeLoader,
-            OneIdUaoAuthorityDao uaoAuthorityDao,
-            OneIdSecurityAuditService auditService) {
-        this(availability, securityInfoManager, runtimeLoader, uaoAuthorityDao, auditService, null, null, null, null);
-    }
-
-    /** Full constructor including the DAOs the revocation, the provider check and the audit record need. */
-    public OneIdAdminUaoController(
-            OneIdFeatureAvailability availability,
-            SecurityInfoManager securityInfoManager,
-            OneIdProfileRuntimeLoader runtimeLoader,
-            OneIdUaoAuthorityDao uaoAuthorityDao,
-            OneIdSecurityAuditService auditService,
-            OneIdBrowserGrantDao browserGrantDao,
-            OneIdTokenCleanupQueueDao cleanupQueueDao,
+            ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader,
+            ObjectProvider<OneIdUaoAuthorityDao> uaoAuthorityDao,
+            ObjectProvider<OneIdSecurityAuditService> auditService,
+            ObjectProvider<OneIdBrowserGrantDao> browserGrantDao,
+            ObjectProvider<OneIdTokenCleanupQueueDao> cleanupQueueDao,
             ProviderDao providerDao,
-            SecurityDao securityDao) {
-        this.availability = availability != null ? availability : new OneIdFeatureAvailability();
+            SecurityDao securityDao,
+            ObjectProvider<SmartGrantRevocationCollaborator> smartGrantRevocationCollaborator,
+            PlatformTransactionManager transactionManager) {
+        this.availability = availability;
         this.securityInfoManager = securityInfoManager;
         this.runtimeLoader = runtimeLoader;
         this.uaoAuthorityDao = uaoAuthorityDao;
@@ -125,12 +114,8 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
         this.cleanupQueueDao = cleanupQueueDao;
         this.providerDao = providerDao;
         this.securityDao = securityDao;
-    }
-
-    /** Injects the transactional SMART/ONE ID UAO deactivation collaborator (primarily for tests). */
-    public void setSmartGrantRevocationCollaborator(
-            io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator collaborator) {
-        this.smartGrantRevocationCollaborator = collaborator;
+        this.smartGrantRevocationCollaborator = smartGrantRevocationCollaborator;
+        this.transactionManager = transactionManager;
     }
 
     @RequestMapping(path = "/admin/oneId/uao", method = {RequestMethod.GET, RequestMethod.POST})
@@ -142,8 +127,7 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
         boolean isGet = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
         boolean isPost = "POST".equalsIgnoreCase(method);
 
-        SecurityInfoManager sim = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        LoggedInInfo info = requirePrivilege(sim, req, OneIdPrivileges.ADMIN_CONFIG, isPost ? "w" : "r");
+        LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_CONFIG, isPost ? "w" : "r");
 
         applySensitiveHeaders(resp);
 
@@ -161,8 +145,8 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdUaoAuthorityDao dao = resolveBean(uaoAuthorityDao, OneIdUaoAuthorityDao.class);
-        OneIdProfileRuntimeLoader loader = resolveBean(runtimeLoader, OneIdProfileRuntimeLoader.class);
+        OneIdUaoAuthorityDao dao = uaoAuthorityDao.getObject();
+        OneIdProfileRuntimeLoader loader = runtimeLoader.getObject();
         String deploymentId = loader.getTrustRoots().getDeploymentId();
         byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(deploymentId);
         Integer actorSecNo = info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null;
@@ -207,7 +191,7 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
                 }
                 AssignmentState before = existingOpt.map(AssignmentState::of).orElse(null);
                 Integer subjectSecNo = onlyLoginOf(providerNo);
-                OneIdSecurityAuditService aud = resolveBean(auditService, OneIdSecurityAuditService.class);
+                OneIdSecurityAuditService aud = auditService.getObject();
                 String[] refBox = new String[1];
                 boolean[] deactivatedBox = {false};
                 Runnable persistAndRevoke = () -> {
@@ -244,11 +228,10 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
                         after = AssignmentState.of(row);
                     }
                     if (deactivatedBox[0]) {
-                        OneIdBrowserGrantDao gDao = resolveOptionalBean(browserGrantDao, OneIdBrowserGrantDao.class);
-                        OneIdTokenCleanupQueueDao qDao =
-                                resolveOptionalBean(cleanupQueueDao, OneIdTokenCleanupQueueDao.class);
-                        io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator smartRevoke =
-                                resolveRequiredSmartCollaboratorIfAvailable(smartGrantRevocationCollaborator);
+                        OneIdBrowserGrantDao gDao = browserGrantDao.getIfAvailable();
+                        OneIdTokenCleanupQueueDao qDao = cleanupQueueDao.getIfAvailable();
+                        SmartGrantRevocationCollaborator smartRevoke =
+                                smartGrantRevocationCollaborator.getIfAvailable();
                         if (smartRevoke != null) {
                             smartRevoke.revokeOnUaoDeactivation(gDao, qDao, deployBytes, providerNo, uaoUpi);
                         } else {
@@ -269,7 +252,7 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
                             deactivate ? "deactivate" : "save", subjectSecNo, actorSecNo, null,
                             req.getRemoteAddr(), null, describeChange(providerNo, uaoUpi, before, after));
                 };
-                runInTransactionIfAvailable(persistAndRevoke);
+                runInTransaction(persistAndRevoke);
                 req.setAttribute("oneIdUaoSuccess", Boolean.TRUE);
                 req.setAttribute("oneIdSupportRef", refBox[0]);
             }
@@ -282,7 +265,7 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
     /** Checks what an administrator typed for a save; the page names the first value it cannot store. */
     private boolean isRefused(HttpServletRequest req, String providerNo, String uaoUpi, String friendlyName) {
         String error;
-        if (resolveBean(providerDao, ProviderDao.class).getProvider(providerNo) == null) {
+        if (providerDao.getProvider(providerNo) == null) {
             error = "providerUnknown";
         } else if (OneIdExactBytes.toUtf8Bytes(uaoUpi).length > MAX_UAO_UPI_BYTES) { // NOSONAR javabugs:S2259 - execute refuses a missing identifier before this
             error = "uaoUpiTooLong";
@@ -300,7 +283,7 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
      * have several logins or none: the record then names the provider only.
      */
     private Integer onlyLoginOf(String providerNo) {
-        List<Security> logins = resolveBean(securityDao, SecurityDao.class).findByProviderNo(providerNo);
+        List<Security> logins = securityDao.findByProviderNo(providerNo);
         return logins != null && logins.size() == 1 ? logins.get(0).getSecurityNo() : null;
     }
 
@@ -356,46 +339,9 @@ public class OneIdAdminUaoController extends OneIdControllerSupport {
                 .findFirst();
     }
 
-    private static void runInTransactionIfAvailable(Runnable work) {
-        org.springframework.transaction.PlatformTransactionManager txManager =
-                resolveOptionalBean(null, org.springframework.transaction.PlatformTransactionManager.class);
-        if (txManager == null) {
-            work.run();
-            return;
-        }
-        new org.springframework.transaction.support.TransactionTemplate(txManager)
+    private void runInTransaction(Runnable work) {
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> work.run());
-    }
-
-    private static io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator
-            resolveRequiredSmartCollaboratorIfAvailable(
-                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator explicit) {
-        if (explicit != null) {
-            return explicit;
-        }
-        if (SpringUtils.getBeanFactory() == null) {
-            return null;
-        }
-        try {
-            return SpringUtils.getBean(
-                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
-        } catch (org.springframework.beans.factory.NoSuchBeanDefinitionException notRegistered) {
-            return null;
-        }
-    }
-
-    private static <T> T resolveOptionalBean(T explicit, Class<T> type) {
-        if (explicit != null) {
-            return explicit;
-        }
-        if (SpringUtils.getBeanFactory() == null) {
-            return null;
-        }
-        try {
-            return SpringUtils.getBean(type);
-        } catch (org.springframework.beans.factory.NoSuchBeanDefinitionException ignored) {
-            return null;
-        }
     }
 
     private static String trimToNull(String raw) {

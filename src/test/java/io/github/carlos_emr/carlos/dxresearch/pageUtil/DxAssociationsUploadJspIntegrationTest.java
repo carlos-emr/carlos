@@ -30,6 +30,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** The page that manages the associations of issues with diagnoses, and the upload of a list of them. */
 @Tag("integration")
 @Tag("dxresearch")
@@ -46,7 +48,7 @@ class DxAssociationsUploadJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(DxResearchLoadAssociationsController.class, DxResearchLoadAssociationsController::new)
+                .controller(DxResearchLoadAssociationsController.class, () -> newController(DxResearchLoadAssociationsController.class))
                 .grantRole("doctor", "x", security)
                 .bean(DxDao.class, ASSOCIATIONS)
                 .start();

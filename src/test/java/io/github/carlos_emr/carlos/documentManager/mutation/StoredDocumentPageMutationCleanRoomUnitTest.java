@@ -92,6 +92,8 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Clean-room unit tests for stored-document page split, rotation, first-page removal,
  * PDFBox 3.x staging, lock-scoped REQUIRES_NEW/READ_COMMITTED transactional publication,
@@ -194,7 +196,7 @@ class StoredDocumentPageMutationCleanRoomUnitTest extends CarlosUnitTestBase {
             ctx.when(CurrentRequest::getRequest).thenReturn(request);
             ctx.when(CurrentRequest::getResponse).thenReturn(response);
 
-            StoredDocumentPageMutationController action = new StoredDocumentPageMutationController();
+            StoredDocumentPageMutationController action = newController(StoredDocumentPageMutationController.class);
             action.execute();
 
             assertThat(response.getStatus()).isEqualTo(409);

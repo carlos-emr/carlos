@@ -63,6 +63,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Exercises CML upload authorization, key validation, and the real archive writer.
  * @since 2026-09-20
  */
@@ -446,7 +448,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            LabUploadController action = new LabUploadController();
+            LabUploadController action = newController(LabUploadController.class);
             if (uploaded != null && originalName != null) {
                 var multipart = mock(UploadedFile.class);
                 when(multipart.getContent()).thenReturn(uploaded.toFile());

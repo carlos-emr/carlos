@@ -12,6 +12,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ProEditPrinterControllerUnitTest extends CarlosWebTestBase {
     private UserPropertyDAO properties;
@@ -22,7 +24,7 @@ class ProEditPrinterControllerUnitTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(UserPropertyDAO.class, properties);
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(allowed);
-        return new ProEditPrinterController();
+        return newController(ProEditPrinterController.class);
     }
 
     @Test void shouldPreservePrinterSettings_whenOpeningPreferences() throws Exception {

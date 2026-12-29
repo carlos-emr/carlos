@@ -4,8 +4,10 @@ package io.github.carlos_emr.carlos.form.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -31,6 +33,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Real bound ownership queries; clinical prefill and persistence must remain unreachable on rejection. */
 @Tag("integration")
@@ -80,7 +84,7 @@ public class FrmFormRecordOwnershipIntegrationTest {
     @ParameterizedTest
     @CsvSource({"101,88,62.3,Synthetic A <text>", "202,99,88.5,Synthetic B <text>"})
     void shouldReadOnlyTheOwnedRecord_whenPatientAndFormMatch(String patient, String id, String value, String comments) throws SQLException {
-        var row = FrmSetupFormController.loadFormRecord("VTForm", id, patient);
+        var row = newController(SetupFormPageService.class).loadFormRecord("VTForm", id, patient);
         assertThat(row.getProperty("ID")).isEqualTo(id);
         assertThat(row.getProperty("demographic_no")).isEqualTo(patient);
         assertThat(row.getProperty("WTValue")).isEqualTo(value);
@@ -104,10 +108,14 @@ public class FrmFormRecordOwnershipIntegrationTest {
         otherChart.setDemographicNo("202");
         request.getSession().setAttribute("EctSessionBean", otherChart);
         MockHttpServletResponse response = new MockHttpServletResponse();
+        MeasurementDao measurements = mock(MeasurementDao.class);
+        DemographicManager patients = mock(DemographicManager.class);
+        spring.when(() -> SpringUtils.getBean(MeasurementDao.class)).thenReturn(measurements);
+        spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(setup ? new FrmSetupFormController().execute() : new FrmFormController().execute())
+            assertThat(setup ? newController(FrmSetupFormController.class).execute() : newController(FrmFormController.class).execute())
                     .isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(400);
@@ -116,8 +124,7 @@ public class FrmFormRecordOwnershipIntegrationTest {
         assertThat(jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID")).isEqualTo(before);
         assertThat(request.getSession().getAttribute("EctSessionBean")).isSameAs(otherChart);
         assertThat(otherChart.getDemographicNo()).isEqualTo("202");
-        // No clinical bean is made available: the rejected actions must not request one.
-        spring.verify(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class), never());
-        spring.verify(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class), never());
+        // The rejected actions must not touch any other clinical data.
+        verifyNoInteractions(measurements, patients);
     }
 }

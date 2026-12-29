@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -57,7 +58,7 @@ public class ResumeOlisSearchController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
+    private final ObjectProvider<OlisConfigDao> configDao;
 
     /**
      * Constructs the OLIS ONE ID resume action.
@@ -69,7 +70,7 @@ public class ResumeOlisSearchController extends PageSupport {
     public ResumeOlisSearchController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao) {
+            ObjectProvider<OlisConfigDao> configDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -98,7 +99,7 @@ public class ResumeOlisSearchController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        OlisConfig config = configDao.findSingleton().orElse(null);
+        OlisConfig config = configDao.getObject().findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

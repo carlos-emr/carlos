@@ -35,6 +35,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("measurement")
 class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
@@ -269,9 +271,9 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             PageSupport action = switch (endpoint) {
-                case HISTORY -> new EctSetupDisplayHistoryController();
-                case INDEX -> new EctSetupHistoryIndexController();
-                case SETUP -> new EctSetupMeasurementsController();
+                case HISTORY -> newController(EctSetupDisplayHistoryController.class);
+                case INDEX -> newController(EctSetupHistoryIndexController.class);
+                case SETUP -> newController(EctSetupMeasurementsController.class);
             };
             return PageRequests.call(action, "execute");
         }
@@ -282,7 +284,7 @@ class MeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            EctDeleteDataController action = new EctDeleteDataController();
+            EctDeleteDataController action = newController(EctDeleteDataController.class);
             action.setType(type);
             action.setDeleteCheckbox(ids);
             return action.execute();

@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.dao.CaseManagementTmpSaveDao;
 import io.github.carlos_emr.carlos.commn.model.CaseManagementTmpSave;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 
@@ -64,6 +63,7 @@ import java.util.Objects;
 
 import java.util.Locale;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -72,9 +72,22 @@ public class RxWriteToEncounterController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     private RxSessionBean rxSessionBean = null;
+    private final CaseManagementManager caseManagementMgr;
+    private final CaseManagementTmpSaveDao caseManagementTmpSaveDao;
+    private final ProgramManager programManager;
+
+    public RxWriteToEncounterController(SecurityInfoManager securityInfoManager,
+            CaseManagementManager caseManagementMgr,
+            @Qualifier("caseManagementTmpSaveDao") CaseManagementTmpSaveDao caseManagementTmpSaveDao,
+            ProgramManager programManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.caseManagementMgr = caseManagementMgr;
+        this.caseManagementTmpSaveDao = caseManagementTmpSaveDao;
+        this.programManager = programManager;
+    }
 
 
     /**
@@ -127,8 +140,6 @@ public class RxWriteToEncounterController extends PageSupport {
         }
 
 
-        CaseManagementManager caseManagementMgr = SpringUtils.getBean(CaseManagementManager.class);
-        CaseManagementTmpSaveDao caseManagementTmpSaveDao = SpringUtils.getBean(CaseManagementTmpSaveDao.class);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", demographicNo)
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "w", demographicNo)
                 || caseManagementMgr.hasAccessRight("note-read-only", "access",
@@ -317,7 +328,6 @@ public class RxWriteToEncounterController extends PageSupport {
         note.setIncludeissue(false);
         String role = "0";
         if (!"0".equals(programNo)) {
-            ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
             try {
                 role = String.valueOf(programManager.getProgramProvider(note.getProviderNo(), programNo).getRole().getId());
             } catch (Exception _) {

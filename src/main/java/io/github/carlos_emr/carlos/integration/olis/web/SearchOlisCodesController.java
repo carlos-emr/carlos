@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -41,8 +42,8 @@ public class SearchOlisCodesController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
-    private final transient OlisNomenclatureLoaderService nomenclatureService;
+    private final ObjectProvider<OlisConfigDao> configDao;
+    private final ObjectProvider<OlisNomenclatureLoaderService> nomenclatureService;
 
     /**
      * Constructs the OLIS code lookup action.
@@ -55,8 +56,8 @@ public class SearchOlisCodesController extends PageSupport {
     public SearchOlisCodesController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao,
-            OlisNomenclatureLoaderService nomenclatureService) {
+            ObjectProvider<OlisConfigDao> configDao,
+            ObjectProvider<OlisNomenclatureLoaderService> nomenclatureService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -81,7 +82,7 @@ public class SearchOlisCodesController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        OlisConfig config = featureAvailability.isAvailable() ? configDao.findSingleton().orElse(null) : null;
+        OlisConfig config = featureAvailability.isAvailable() ? configDao.getObject().findSingleton().orElse(null) : null;
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -91,10 +92,10 @@ public class SearchOlisCodesController extends PageSupport {
         String table = request.getParameter("table");
         List<Map<String, String>> codes;
         if ("REQUEST".equals(table)) {
-            codes = nomenclatureService.searchRequestCodes(query, MAX_LISTED_CODES).stream()
+            codes = nomenclatureService.getObject().searchRequestCodes(query, MAX_LISTED_CODES).stream()
                     .map(entry -> Map.of("code", entry.getCode(), "name", entry.getName())).toList();
         } else if ("RESULT".equals(table)) {
-            codes = nomenclatureService.searchResultCodes(query, MAX_LISTED_CODES).stream()
+            codes = nomenclatureService.getObject().searchResultCodes(query, MAX_LISTED_CODES).stream()
                     .map(entry -> Map.of("code", entry.getCode(), "name", entry.getName())).toList();
         } else {
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,

@@ -39,19 +39,14 @@ import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
-import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Drug;
-import io.github.carlos_emr.carlos.commn.model.DrugReason;
-import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.CodingSystemManager;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxManager;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
@@ -65,13 +60,13 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.Strings;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.DoseText;
@@ -87,8 +82,6 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -103,7 +96,7 @@ public final class RxWriteScriptController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_WRITE = "w";
@@ -122,23 +115,10 @@ public final class RxWriteScriptController extends PageSupport {
     static final String STAGE_LOAD_FAILED_KEY = "SearchDrug.msgStageLoadFailed";
     /** Prefix of every {@code action} that rewrites or saves the staged item. */
     private static final String ACTION_UPDATE_PREFIX = "update";
-    /**
-     * Request fields that may differ between two posts of an unchanged form: cache busting, the
-     * session's CSRF token, the Save / Save And Print cleanup flag and the drug search box. None
-     * is stored by a save, so none belongs to the evidence of what a save stored.
-     */
-    private static final Set<String> RECEIPT_TRANSPORT_FIELDS = Set.of("rand", "CSRF-TOKEN", "clearSaved", "searchString");
-    /**
-     * SearchDrug3's search-filter radios, posted with its cards but never read by its save. The
-     * legacy form's {@code method} is the drug's own method, so there it stays part of the content.
-     */
-    private static final Set<String> SEARCH_FILTER_FIELDS = Set.of("method", "wildcard");
     private static final String HEADER_ALLOW = "Allow";
     private static final String POST_REQUIRED = "POST required";
     /** One to nine digits: an id or count that fits an int. */
     private static final String UP_TO_NINE_DIGITS = "\\d{1,9}";
-    /** Medication audit-log content prefix, followed by the drug id. */
-    private static final String AUDIT_DRUG_ID = "drugid=";
     private static final String FIELD_TAKE_MIN = "takeMin";
     private static final String FIELD_TAKE_MAX = "takeMax";
     private static final String FIELD_QUANTITY_NOTICE = "quantityNotice";
@@ -150,17 +130,31 @@ public final class RxWriteScriptController extends PageSupport {
     private static final Set<String> RE_RX_ACTIONS =
             Set.of("addToReRxDrugIdList", "removeFromReRxDrugIdList", "clearReRxDrugIdList");
 
-    private final DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    private final RxManager rxManager = SpringUtils.getBean(RxManager.class);
+    private final RxManager rxManager;
     private final PrescriptionSignatureStampService signatureStampService;
+    private final RxSubmissionReceiptService rxSubmissionReceiptService;
+    private final UserPropertyDAO userPropertyDAO;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final RxSourceVersionValidator rxSourceVersionValidator;
+    private final DrugDao drugDao;
+    private final PartialDateDao partialDateDao;
+    private final RxStashSaveService stashSaves;
 
-    /** Struts-created router: resolves collaborators from the Spring context. */
-    public RxWriteScriptController() {
-        this(SpringUtils.getBean(PrescriptionSignatureStampService.class));
-    }
-
-    RxWriteScriptController(PrescriptionSignatureStampService signatureStampService) {
+    RxWriteScriptController(PrescriptionSignatureStampService signatureStampService,
+            SecurityInfoManager securityInfoManager, RxManager rxManager,
+            RxSubmissionReceiptService rxSubmissionReceiptService, UserPropertyDAO userPropertyDAO,
+            PlatformTransactionManager platformTransactionManager, RxSourceVersionValidator rxSourceVersionValidator,
+            DrugDao drugDao, PartialDateDao partialDateDao, RxStashSaveService stashSaves) {
         this.signatureStampService = signatureStampService;
+        this.securityInfoManager = securityInfoManager;
+        this.rxManager = rxManager;
+        this.rxSubmissionReceiptService = rxSubmissionReceiptService;
+        this.userPropertyDAO = userPropertyDAO;
+        this.platformTransactionManager = platformTransactionManager;
+        this.rxSourceVersionValidator = rxSourceVersionValidator;
+        this.drugDao = drugDao;
+        this.partialDateDao = partialDateDao;
+        this.stashSaves = stashSaves;
     }
 
     String removeExtraChars(String s) {
@@ -236,7 +230,8 @@ public final class RxWriteScriptController extends PageSupport {
             if (selectors.length == 1 && "updateAndPrint".equals(selectors[0]) && StringUtils.isNullOrEmpty(method)) {
                 return reconcileRetiredSave(info);
             }
-            return reportLegacyRecovery("SearchDrug.js.saveRefused");
+            RxSaveRefusals.reportLegacyRecovery(request, response, "SearchDrug.js.saveRefused");
+            return NONE;
         }
 
         String dispatchResult = switch (method != null ? method : "") {
@@ -296,15 +291,15 @@ public final class RxWriteScriptController extends PageSupport {
             request.setAttribute("rxSubmittedReceiptToken", token);
             if (patient > 0 && token != null) {
                 RxRequestedPatientAccess.requirePatient(securityInfoManager, loggedInInfo, patient, "_rx", "w");
-                var receipt = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class)
-                        .find(loggedInInfo.getLoggedInProviderNo(), patient, token);
+                var receipt = rxSubmissionReceiptService.find(loggedInInfo.getLoggedInProviderNo(), patient, token);
                 if (receipt != null) {
                     if ("SAVED".equals(receipt.outcome())) {
                         var savedBean = RxSessionBeanResolver.resolve(request);
                         if (savedBean != null && savedBean.getDemographicNo() == patient) savedBean.retirePendingCards(token);
                     }
-                    return reportReceipt(receipt,
+                    RxSaveRefusals.reportReceipt(request, response, true, receipt,
                             storedSubmittedContent(loggedInInfo.getLoggedInProviderNo(), patient, receipt, token), null);
+                    return NONE;
                 }
             }
         }
@@ -326,8 +321,9 @@ public final class RxWriteScriptController extends PageSupport {
             synchronized (bean) {
                 fwd = updateSelectedCardLocked(bean, loggedInInfo);
             }
-        } catch (PrescriptionSaveException e) {
-            return reportIncompleteSave();
+        } catch (RxStashSaveService.PrescriptionSaveException e) {
+            RxSaveRefusals.reportIncompleteSave(request, response);
+            return NONE;
         }
         if ("viewScript".equals(fwd)) {
             RxReprintWorkspace.pinForRequest(request, null);
@@ -349,11 +345,11 @@ public final class RxWriteScriptController extends PageSupport {
             String[] revisions = request.getParameterValues("draftRevision");
             if (rx == null || revisions == null || revisions.length != 1
                     || !Objects.equals(rx.getDraftRevision(), revisions[0])
-                    || !matchesCalculationAcknowledgement(rx, Long.toString(rx.getRandomId()))) {
-                refuseStaleStash();
+                    || !RxStashSaveService.matchesCalculationAcknowledgement(request, rx, Long.toString(rx.getRandomId()))) {
+                RxSaveRefusals.refuseStaleStash(response);
                 return NONE;
             }
-            if ("updateAndPrint".equals(this.getAction()) && !validateRenderedStash(bean)) {
+            if (legacyForm() && !stashSaves.validateRenderedStash(request, response, bean, true)) {
                 return NONE;
             }
             Date submittedRxDate;
@@ -374,9 +370,13 @@ public final class RxWriteScriptController extends PageSupport {
             try {
                 Drug.requireOrderableDose(submittedMinimum, submittedMaximum);
                 if (submittedMinimum > 0 && submittedMaximum == 0
-                        && !(rx.getTakeMin() > 0 && rx.getTakeMax() == 0)) return reportInvalidDoseRange();
+                        && !(rx.getTakeMin() > 0 && rx.getTakeMax() == 0)) {
+                    RxSaveRefusals.reportInvalidDoseRange(request, response, false);
+                    return NONE;
+                }
             } catch (Drug.InvalidDoseRangeException invalid) {
-                return reportInvalidDoseRange();
+                RxSaveRefusals.reportInvalidDoseRange(request, response, false);
+                return NONE;
             }
             RxPrescriptionData.Prescription current = rx;
             rx = current.copyForCalculation();
@@ -478,7 +478,10 @@ public final class RxWriteScriptController extends PageSupport {
                     rx.clearProductSpecificDetails();
                 }
                 StagedSigCalculator.recordProductChange(current, rx);
-                if (legacyNeedsProductReview(current, rx)) return reportLegacyRecovery("oscarRx.draftReviewRequired");
+                if (legacyNeedsProductReview(current, rx)) {
+                    RxSaveRefusals.reportLegacyRecovery(request, response, "oscarRx.draftReviewRequired");
+                    return NONE;
+                }
             }
 
             if (rx.getSpecial() == null) {
@@ -495,7 +498,10 @@ public final class RxWriteScriptController extends PageSupport {
                     if (!isUnchangedRenewalSubmission(current, rx, null)) {
                         // Only the directions, without the legacy heading and footer, go to the parser.
                         String blocker = StagedSigNoticeFormatter.saveBlockerMessage(RxUtil.trimSpecial(rx), rx, request);
-                        if (blocker != null) return reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST, blocker);
+                        if (blocker != null) {
+                            RxSaveRefusals.reportLegacyHtmlError(request, response, HttpServletResponse.SC_BAD_REQUEST, blocker);
+                            return NONE;
+                        }
                     }
                 }
                 if ("updateAndPrint".equals(getAction())) {
@@ -513,15 +519,20 @@ public final class RxWriteScriptController extends PageSupport {
                             if (!other.isUnchangedIssuedRenewal()) {
                                 String blocker = StagedSigNoticeFormatter.saveBlockerMessage(
                                         RxUtil.trimSpecial(other), other, request);
-                                if (blocker != null) return reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST, blocker);
+                                if (blocker != null) {
+                                    RxSaveRefusals.reportLegacyHtmlError(request, response, HttpServletResponse.SC_BAD_REQUEST, blocker);
+                                    return NONE;
+                                }
                             }
                         }
                     }
                 }
             } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
-                return reportDispensingConflict(conflict);
+                RxSaveRefusals.reportDispensingConflict(response, conflict);
+                return NONE;
             } catch (Drug.InvalidDoseRangeException invalid) {
-                return reportInvalidDoseRange("updateAndPrint".equals(getAction()));
+                RxSaveRefusals.reportInvalidDoseRange(request, response, legacyForm());
+                return NONE;
             }
             rx.clearStaleFeedbackForStructuredUpdate();
             rx.markStructuredDirectionsEdited();
@@ -838,7 +849,7 @@ public final class RxWriteScriptController extends PageSupport {
         }
         RxPrescriptionData.Prescription rx = bean.getStashItem2(cardId);
         if (!currentCardForRename(rx)) {
-            refuseStaleStash();
+            RxSaveRefusals.refuseStaleStash(response);
             return NONE;
         }
         if (!rx.usesCustomNameEditor()) {
@@ -897,8 +908,7 @@ public final class RxWriteScriptController extends PageSupport {
         try {
             String provider = (String) request.getSession().getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
             if (provider != null) {
-                UserProperty prop = SpringUtils.getBean(UserPropertyDAO.class)
-                        .getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
+                UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_DEFAULT_QUANTITY);
                 quantity = prop == null ? null : prop.getValue();
             } else {
                 logger.error("Provider is null", new NullPointerException());
@@ -1180,7 +1190,7 @@ public final class RxWriteScriptController extends PageSupport {
         if (randomId != null && customDrugName != null) {
             RxPrescriptionData.Prescription normalRx = stagedCard(bean, randomId);
             if (!currentCardForRename(normalRx)) {
-                refuseStaleStash();
+                RxSaveRefusals.refuseStaleStash(response);
                 return NONE;
             }
             if (!validCustomName(customDrugName, false)) return reportInvalidDraft();
@@ -1191,7 +1201,7 @@ public final class RxWriteScriptController extends PageSupport {
             }
             int stashIndex = bean.getIndexFromRx((int) normalRx.getRandomId());
             if (stashIndex < 0) {
-                refuseStaleStash();
+                RxSaveRefusals.refuseStaleStash(response);
                 return NONE;
             }
             customRx.copyDraftFieldsTo(normalRx);
@@ -1467,7 +1477,7 @@ public final class RxWriteScriptController extends PageSupport {
         // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
         if (bean == null) {
-            refuseStaleStash();
+            RxSaveRefusals.refuseStaleStash(response);
             return NONE;
         }
 
@@ -1485,7 +1495,7 @@ public final class RxWriteScriptController extends PageSupport {
         }
         RxPrescriptionData.Prescription current = stagedCard(bean, request.getParameter("randomId"));
         if (current == null || current.getPendingSubmission() != null) {
-            refuseStaleStash();
+            RxSaveRefusals.refuseStaleStash(response);
             return NONE;
         }
         String revision = request.getParameter("draftRevision");
@@ -1494,7 +1504,7 @@ public final class RxWriteScriptController extends PageSupport {
             return NONE;
         }
         if (!current.getDraftRevision().equals(revision)) {
-            refuseStaleStash();
+            RxSaveRefusals.refuseStaleStash(response);
             return NONE;
         }
         // Older requests without a sequence may only update an untouched draft.
@@ -1516,7 +1526,7 @@ public final class RxWriteScriptController extends PageSupport {
         }
         if (!current.canCalculateFrom(acknowledged, calculationWindow)
                 || sequence <= current.getCalculationSequence()) {
-            refuseStaleStash();
+            RxSaveRefusals.refuseStaleStash(response);
             return NONE;
         }
         String input = request.getParameter(parseInstructions ? "instruction" : "quantity");
@@ -1628,7 +1638,7 @@ public final class RxWriteScriptController extends PageSupport {
 
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
         if (bean == null) {
-            refuseStaleStash();
+            RxSaveRefusals.refuseStaleStash(response);
             return NONE;
         }
 
@@ -1638,7 +1648,7 @@ public final class RxWriteScriptController extends PageSupport {
             if (current == null || current.getPendingSubmission() != null
                     || revision == null || revision.isBlank()
                     || !Objects.equals(current.getDraftRevision(), revision)) {
-                refuseStaleStash();
+                RxSaveRefusals.refuseStaleStash(response);
                 return NONE;
             }
             LegacySigPreviewService.LegacyQuantityPreview preview;
@@ -1804,7 +1814,7 @@ public final class RxWriteScriptController extends PageSupport {
                     || !current.getDraftRevision().equals(revision)
                     || acknowledgement == null || !acknowledgement.matches(UP_TO_NINE_DIGITS)
                     || Integer.parseInt(acknowledgement) != current.getCalculationSequence()) {
-                refuseStaleStash();
+                RxSaveRefusals.refuseStaleStash(response);
                 return NONE;
             }
             RxPrescriptionData.Prescription rx = current.copyForCalculation();
@@ -1851,7 +1861,10 @@ public final class RxWriteScriptController extends PageSupport {
                     Float dose = parseDoseAmount(trimmed, current.getTakeMax(), current.getTakeMin());
                     if (dose == null) return reportInvalidDose();
                     clinicalFieldUpdated = Float.compare(dose, current.getTakeMax()) != 0;
-                    if (clinicalFieldUpdated && dose < rx.getTakeMin()) return reportInvalidDoseRange();
+                    if (clinicalFieldUpdated && dose < rx.getTakeMin()) {
+                        RxSaveRefusals.reportInvalidDoseRange(request, response, false);
+                        return NONE;
+                    }
                     if (clinicalFieldUpdated) rx.setTakeMax(dose);
                 }
             } else if (elem.equals("duration_" + num)) {
@@ -1910,7 +1923,7 @@ public final class RxWriteScriptController extends PageSupport {
                 if (!previous.equals(val)) {
                     String prefix = previous + " LU Code: ";
                     if (!val.startsWith(prefix) || val.substring(prefix.length()).isBlank()) {
-                        refuseStaleStash();
+                        RxSaveRefusals.refuseStaleStash(response);
                         return NONE;
                     }
                     rx.setSpecial(val);
@@ -2000,7 +2013,7 @@ public final class RxWriteScriptController extends PageSupport {
         if (receiptPatient > 0 && receiptToken != null) {
             LoggedInInfo receiptInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
             RxRequestedPatientAccess.requirePatient(securityInfoManager, receiptInfo, receiptPatient, "_rx", PRIVILEGE_WRITE);
-            var saved = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class)
+            var saved = rxSubmissionReceiptService
                     .find(receiptInfo.getLoggedInProviderNo(), receiptPatient, receiptToken);
             if (saved != null) {
                 // The receipt names the rendered cards, not what was typed into them: only a
@@ -2019,7 +2032,8 @@ public final class RxWriteScriptController extends PageSupport {
                         }
                     }
                 }
-                return reportReceipt(saved, sameContent, acknowledged);
+                RxSaveRefusals.reportReceipt(request, response, legacyForm(), saved, sameContent, acknowledged);
+                return NONE;
             }
         }
         RxSessionBean bean = RxSessionBeanResolver.resolve(request);
@@ -2056,8 +2070,9 @@ public final class RxWriteScriptController extends PageSupport {
                     }
                 }
             }
-        } catch (PrescriptionSaveException e) {
-            return reportIncompleteSave();
+        } catch (RxStashSaveService.PrescriptionSaveException e) {
+            RxSaveRefusals.reportIncompleteSave(request, response);
+            return NONE;
         }
         if ("refresh".equals(result)) {
             // Acquire the session mutex only after releasing the bean monitor: opening Rx takes
@@ -2117,7 +2132,8 @@ public final class RxWriteScriptController extends PageSupport {
             }
         }
 
-        if (!validateSubmittedStash(bean, randNum, renderedDraftKeys().size())) {
+        if (!stashSaves.validateSubmittedStash(request, response, bean, randNum,
+                RxStashSaveService.renderedDraftKeys(request).size(), legacyForm())) {
             return NONE;
         }
         // Reject malformed numeric fields before changing any card. Previously a parse failure
@@ -2137,7 +2153,7 @@ public final class RxWriteScriptController extends PageSupport {
                 // alongside an unacknowledged product, or silently replace them during a save.
                 if (!card.isCustomNote() && (card.hasParsedDose() || card.isQuantitySuggested() || card.hasCarriedDirections())
                         && !matchesProductCalculation(card, key, submittedName)) {
-                    refuseStaleStash();
+                    RxSaveRefusals.refuseStaleStash(response);
                     return NONE;
                 }
                 for (String field : List.of("repeats_", "refillDuration_", "refillQuantity_")) {
@@ -2176,7 +2192,8 @@ public final class RxWriteScriptController extends PageSupport {
             String pharmacy = request.getParameter("rxPharmacyId");
             if (pharmacy != null && !pharmacy.isBlank()) Integer.parseInt(pharmacy.trim());
         } catch (Drug.InvalidDoseRangeException invalid) {
-            return reportInvalidDoseRange();
+            RxSaveRefusals.reportInvalidDoseRange(request, response, false);
+            return NONE;
         } catch (NumberFormatException e) {
             return reportInvalidDraft();
         } catch (RuntimeException e) {
@@ -2299,8 +2316,8 @@ public final class RxWriteScriptController extends PageSupport {
                             if ((val == null) || (val.equals(""))) {
                                 rx.setRxDate(RxUtil.StringToDate("0000-00-00", "yyyy-MM-dd"));
                             } else {
-                                rx.setRxDateFormat(getPartialDateDao().getFormat(val));
-                                rx.setRxDate(getPartialDateDao().StringToDate(val));
+                                rx.setRxDateFormat(partialDateDao.getFormat(val));
+                                rx.setRxDate(partialDateDao.StringToDate(val));
                             }
                         } else if (elem.equals("pickupDate_" + num)) {
                             if ((val != null) && (!val.equals(""))) {
@@ -2314,8 +2331,8 @@ public final class RxWriteScriptController extends PageSupport {
                             if (val == null || (val.equals(""))) {
                                 rx.setWrittenDate(RxUtil.StringToDate("0000-00-00", "yyyy-MM-dd"));
                             } else {
-                                rx.setWrittenDateFormat(getPartialDateDao().getFormat(val));
-                                rx.setWrittenDate(getPartialDateDao().StringToDate(val));
+                                rx.setWrittenDateFormat(partialDateDao.getFormat(val));
+                                rx.setWrittenDate(partialDateDao.StringToDate(val));
                             }
 
                         } else if (elem.equals("outsideProviderName_" + num)) {
@@ -2438,7 +2455,10 @@ public final class RxWriteScriptController extends PageSupport {
                         if (!footer.isEmpty()) special += newline + footer;
                         if (!isUnchangedRenewalSubmission(current, rx, special)) {
                             String blocker = StagedSigNoticeFormatter.saveBlockerMessage(rx.getSpecial(), rx, request);
-                            if (blocker != null) return reportDirectionClarification(blocker);
+                            if (blocker != null) {
+                                RxSaveRefusals.reportDirectionClarification(response, blocker);
+                                return NONE;
+                            }
                         }
                     }
 
@@ -2454,9 +2474,11 @@ public final class RxWriteScriptController extends PageSupport {
                     validatedCards.put(current, rx);
                 }
             } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
-                return reportDispensingConflict(conflict);
+                RxSaveRefusals.reportDispensingConflict(response, conflict);
+                return NONE;
             } catch (Drug.InvalidDoseRangeException invalid) {
-                return reportInvalidDoseRange();
+                RxSaveRefusals.reportInvalidDoseRange(request, response, false);
+                return NONE;
             } catch (Exception e) {
                 logger.error("Prescription draft validation failed ({})", e.getClass().getSimpleName());
                 return reportInvalidDraft();
@@ -2476,25 +2498,45 @@ public final class RxWriteScriptController extends PageSupport {
         return "refresh";
     }
 
+    /** Saves the staged cards as one prescription; see {@link RxStashSaveService#persistStash}. */
+    String persistStash(LoggedInInfo loggedInInfo, RxSessionBean bean) {
+        return stashSaves.persistStash(request, loggedInInfo, bean, legacyForm());
+    }
+
+    /** Whether the full-page form asked for a save, which no page posts any more, not the cards of SearchDrug3. */
+    private boolean legacyForm() {
+        return "updateAndPrint".equals(getAction());
+    }
+
     /** A pre-upgrade save may have committed before its reply was lost. Never dispatch the submitted edits. */
     private String reconcileRetiredSave(LoggedInInfo info) throws IOException {
         int patient = RxSessionBeanResolver.requestedDemographicNo(request);
         String token = submittedReceiptToken();
-        if (patient <= 0 || token == null) return reportLegacyRecovery("SearchDrug.js.saveUncertain");
+        if (patient <= 0 || token == null) {
+            RxSaveRefusals.reportLegacyRecovery(request, response, "SearchDrug.js.saveUncertain");
+            return NONE;
+        }
         RxRequestedPatientAccess.requirePatient(securityInfoManager, info, patient, "_rx", PRIVILEGE_WRITE);
         String provider = info.getLoggedInProviderNo();
-        var receipts = SpringUtils.getBean(RxSubmissionReceiptService.class);
-        var receipt = receipts.find(provider, patient, token);
-        if (receipt == null) return reportLegacyRecovery("SearchDrug.js.saveRefused");
-        if (!"SAVED".equals(receipt.outcome())) return reportLegacyRecovery("oscarRx.pendingSubmission");
-        boolean exact = receipts.storedContent(provider, patient, receipt, submittedContentToken(token, true));
+        var receipt = rxSubmissionReceiptService.find(provider, patient, token);
+        if (receipt == null) {
+            RxSaveRefusals.reportLegacyRecovery(request, response, "SearchDrug.js.saveRefused");
+            return NONE;
+        }
+        if (!"SAVED".equals(receipt.outcome())) {
+            RxSaveRefusals.reportLegacyRecovery(request, response, "oscarRx.pendingSubmission");
+            return NONE;
+        }
+        boolean exact = rxSubmissionReceiptService.storedContent(provider, patient, receipt,
+                RxStashSaveService.submittedContentToken(request, token, true));
         // A lost commit acknowledgement can leave the saved cards marked unresolved.
         // Only this provider's confirmed receipt can retire its own pending cards.
         RxSessionBean workspace = RxSessionBeanResolver.resolve(request);
         if (workspace != null && workspace.getDemographicNo() == patient && provider.equals(workspace.getProviderNo())) {
             workspace.retirePendingCards(token);
         }
-        return reportLegacyRecovery(exact ? "oscarRx.saveAlreadySaved" : "oscarRx.saveEarlierVersionSaved");
+        RxSaveRefusals.reportLegacyRecovery(request, response, exact ? "oscarRx.saveAlreadySaved" : "oscarRx.saveEarlierVersionSaved");
+        return NONE;
     }
 
     private String submittedReceiptToken() {
@@ -2510,37 +2552,13 @@ public final class RxWriteScriptController extends PageSupport {
         return io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.fingerprint(versions);
     }
 
-    /**
-     * Evidence of what this request asks to store, for the draft it names.
-     * {@link #submittedReceiptToken} identifies the rendered cards only: a card edited after a lost
-     * reply is posted with the same revisions as the save that consumed them, and must not be
-     * answered as a replay of that save.
-     *
-     * @param draftToken the submitted draft's receipt token, possibly {@code null}
-     * @return the content token, or {@code null} without a draft token
-     */
-    private String submittedContentToken(String draftToken) {
-        return submittedContentToken(draftToken, "updateAndPrint".equals(getAction()));
-    }
-
-    private String submittedContentToken(String draftToken, boolean legacyForm) {
-        if (draftToken == null) return null;
-        Map<String, String[]> fields = new java.util.TreeMap<>();
-        Enumeration<String> names = request.getParameterNames();
-        while (names.hasMoreElements()) {
-            String name = names.nextElement();
-            if (RECEIPT_TRANSPORT_FIELDS.contains(name) || !legacyForm && SEARCH_FILTER_FIELDS.contains(name)) continue;
-            fields.put(name, request.getParameterValues(name));
-        }
-        return io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.contentFingerprint(draftToken, fields);
-    }
-
     /** Whether the saved draft stored exactly the fields this request carries. */
     private boolean storedSubmittedContent(String provider, int patient,
             io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.Receipt receipt, String draftToken) {
         return "SAVED".equals(receipt.outcome())
-                && SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class)
-                        .storedContent(provider, patient, receipt, submittedContentToken(draftToken));
+                && rxSubmissionReceiptService
+                        .storedContent(provider, patient, receipt,
+                                RxStashSaveService.submittedContentToken(request, draftToken, legacyForm()));
     }
 
     /**
@@ -2579,205 +2597,6 @@ public final class RxWriteScriptController extends PageSupport {
             return null;
         }
         return revisions;
-    }
-
-    /** Answers a submission that is waiting on a save whose outcome is not yet known. */
-    private String reportReceipt(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.Receipt receipt) throws IOException {
-        return reportReceipt(receipt, false, null);
-    }
-
-    /**
-     * Answers a request whose rendered draft already has a durable receipt. Nothing is written.
-     * A saved draft is reported as already saved only to a request carrying the very fields that
-     * save stored. The same draft with other fields is an edit the earlier save never saw: telling
-     * the prescriber it is saved would drop the correction, so it gets its own refusal, which says
-     * that the earlier version was saved and the changes were not.
-     *
-     * @param receipt      the draft's receipt
-     * @param sameContent  whether the saved draft stored exactly what this request carries
-     * @param acknowledged the saved cards' current revisions when the page keeps them, else {@code null}
-     */
-    private String reportReceipt(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.Receipt receipt,
-            boolean sameContent, Map<String, String> acknowledged) throws IOException {
-        response.setStatus(HttpServletResponse.SC_CONFLICT);
-        boolean saved = "SAVED".equals(receipt.outcome());
-        if ("updateAndPrint".equals(getAction())) {
-            return reportLegacyRecovery(!saved ? "oscarRx.pendingSubmission"
-                    : sameContent ? "oscarRx.saveAlreadySaved" : "oscarRx.saveEarlierVersionSaved");
-        }
-        Map<String, Object> answer = new java.util.LinkedHashMap<>();
-        answer.put("error", !saved ? "RX_SAVE_OUTCOME_UNKNOWN" : sameContent ? "RX_ALREADY_SAVED" : "RX_SAVED_EARLIER_VERSION");
-        if (saved) answer.put("scriptId", receipt.scriptId());
-        if (saved && sameContent && acknowledged != null && !acknowledged.isEmpty()) answer.put("draftRevisions", acknowledged);
-        response.setContentType("application/json");
-        OBJECT_MAPPER.writeValue(response.getWriter(), answer);
-        return NONE;
-    }
-
-    private String reportLegacyRecovery(String messageKey) throws IOException {
-        var messages = java.util.ResourceBundle.getBundle("oscarResources",
-                io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
-        return reportLegacyHtmlError(HttpServletResponse.SC_CONFLICT, messages.getString(messageKey));
-    }
-
-    private String reportLegacyHtmlError(int status, String message) throws IOException {
-        response.setStatus(status);
-        response.setContentType("text/html;charset=UTF-8");
-        var messages = java.util.ResourceBundle.getBundle("oscarResources",
-                io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
-        int patient = RxSessionBeanResolver.requestedDemographicNo(request);
-        // A missing or conflicting identifier cannot safely lead back to a patient pad.
-        String back = "";
-        if (patient > 0) {
-            String link = request.getContextPath() + CarlosRxFilter.route(request, "/rx/choosePatient", "/carlosrx/prescribe") + "?demographicNo=" + patient;
-            back = "<a href=\"" + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(link) + "\">"
-                    + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(messages.getString("oscarRx.groups.back"))
-                    + "</a>";
-        }
-        response.getWriter().write("<!doctype html><html><meta charset=\"UTF-8\"><body><p role=\"alert\">" // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss -- SafeEncode applies null-safe OWASP encoding to every dynamic value in its HTML context.
-                + io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlContent(message)
-                + "</p>" + back + "</body></html>");
-        return NONE;
-    }
-
-    /** Validates the complete workspace rendered by a legacy save or preview form. Call under its lock. */
-    boolean validateRenderedStash(RxSessionBean bean) throws IOException {
-        List<String> keys = renderedDraftKeys();
-        if (keys.isEmpty()) return refuseStaleStash();
-        return validateSubmittedStash(bean, keys, keys.size());
-    }
-
-    private List<String> renderedDraftKeys() {
-        List<String> keys = new ArrayList<>();
-        Enumeration<String> names = request.getParameterNames();
-        while (names.hasMoreElements()) {
-            String name = names.nextElement();
-            if (name.startsWith("draftRevision_")) {
-                keys.add(name.substring("draftRevision_".length()));
-            }
-        }
-        return keys;
-    }
-
-    /**
-     * Validates both workspace revision/acknowledgement and clinical direction save blockers
-     * before direct persistence paths ({@link RxViewScriptController} and {@link #saveDrug}) write
-     * the staged cards without re-parsing submitted form text.
-     *
-     * @param bean RxSessionBean the locked patient workspace
-     * @return boolean {@code true} when every staged card is safe to persist
-     * @throws IOException if writing an error response fails
-     */
-    boolean validateStashForDirectPersist(RxSessionBean bean) throws IOException {
-        return validateStashForDirectPersist(bean, false);
-    }
-
-    /**
-     * Validates both workspace revision/acknowledgement and clinical direction save blockers,
-     * formatting direction blocker refusals as HTML alerts for browser page views or JSON for AJAX callers.
-     *
-     * @param bean         RxSessionBean the locked patient workspace
-     * @param htmlResponse boolean {@code true} for HTML page/form responses, {@code false} for JSON responses
-     * @return boolean {@code true} when every staged card is safe to persist
-     * @throws IOException if writing an error response fails
-     */
-    boolean validateStashForDirectPersist(RxSessionBean bean, boolean htmlResponse) throws IOException {
-        if (!validateRenderedStash(bean)) return false;
-        for (int i = 0; i < bean.getStashSize(); i++) {
-            RxPrescriptionData.Prescription card = bean.getStashItem(i);
-            if (card == null || card.isCustomNote()) continue;
-            try {
-                card.requireOrderedDose();
-                PrescriptionDispensingFooter.requireConsistentDispensing(card.getSpecial(), card.getRecordedQuantity(),
-                        card.getRecordedUnitName(), card.getRecordedRepeat());
-            } catch (PrescriptionDispensingFooter.ConflictingInstructionsException conflict) {
-                reportDispensingConflict(conflict);
-                return false;
-            } catch (Drug.InvalidDoseRangeException invalid) {
-                reportInvalidDoseRange(htmlResponse);
-                return false;
-            }
-            if (card.isUnchangedIssuedRenewal()) continue;
-            String blocker = StagedSigNoticeFormatter.saveBlockerMessage(RxUtil.trimSpecial(card), card, request);
-            if (blocker != null) {
-                if (htmlResponse) {
-                    reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST, blocker);
-                } else {
-                    reportDirectionClarification(blocker);
-                }
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Checks the whole submitted card set before any draft is changed. A missing form field is
-     * not a close: another window may have staged that card after this form was rendered.
-     * Explicit close requests remove cards from the shared stash before acknowledging the UI.
-     * Called while holding the bean monitor, together with the subsequent updates and save.
-     */
-    private boolean validateSubmittedStash(RxSessionBean bean, List<String> submittedKeys, int renderedCount)
-            throws IOException {
-        for (var card : bean.getStash()) {
-            String pending = card.getPendingSubmission();
-            if (pending == null) continue;
-            LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
-            if (info == null) throw new SecurityException("missing required sec object (_rx)");
-            var receipt = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class)
-                    .find(info.getLoggedInProviderNo(), bean.getDemographicNo(), pending);
-            if (receipt != null && "SAVED".equals(receipt.outcome())) {
-                // Retire consumed cards permanently, preserving another window's new drafts.
-                bean.retirePendingCards(pending);
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
-                if ("updateAndPrint".equals(getAction())) { reportLegacyRecovery("oscarRx.draftReviewRequired"); return false; }
-                response.setContentType("application/json");
-                OBJECT_MAPPER.writeValue(response.getWriter(), Map.of("error", "RX_DRAFT_REVIEW_REQUIRED"));
-                return false;
-            }
-            reportReceipt(receipt == null
-                    ? new io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.Receipt(null, "PENDING") : receipt);
-            return false;
-        }
-        Set<Integer> submittedIndexes = new HashSet<>();
-        for (String key : submittedKeys) {
-            try {
-                int index = bean.getIndexFromRx(Integer.parseInt(key));
-                if (index >= 0) {
-                    RxPrescriptionData.Prescription card = bean.getStashItem(index);
-                    String[] revisions = request.getParameterValues("draftRevision_" + key);
-                    if (revisions == null || revisions.length != 1
-                            || !card.getDraftRevision().equals(revisions[0])) {
-                        return refuseStaleStash();
-                    }
-                    if (!matchesCalculationAcknowledgement(card, key)) {
-                        return refuseStaleStash();
-                    }
-                    submittedIndexes.add(index);
-                }
-            } catch (NumberFormatException _) {
-                // A closed or malformed drug-name key does not name a current staged card.
-                // The original request token is retained for the exact replay identity.
-            }
-        }
-        if (submittedIndexes.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return false;
-        }
-        // Each match above consumed one distinct draftRevision field. Check both directions:
-        // a card closed in another tab still appears in the submitting tab's rendered set.
-        // Legacy forms can also include leftover drugName fields without a card revision.
-        if (submittedIndexes.size() != bean.getStashSize() || submittedIndexes.size() != renderedCount) {
-            return refuseStaleStash();
-        }
-        return true;
-    }
-
-    private boolean matchesCalculationAcknowledgement(RxPrescriptionData.Prescription card, String key) {
-        String[] acknowledgements = request.getParameterValues("calculationAck_" + key);
-        int sequence = card.getCalculationSequence();
-        return acknowledgements == null ? sequence == 0
-                : acknowledgements.length == 1 && Integer.toString(sequence).equals(acknowledgements[0]);
     }
 
     /**
@@ -2877,23 +2696,6 @@ public final class RxWriteScriptController extends PageSupport {
         return NONE;
     }
 
-    private String reportInvalidDoseRange() throws IOException {
-        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        response.setContentType("application/json");
-        response.getWriter().write("{\"error\":\"INVALID_RX_DOSE_RANGE\"}");
-        return NONE;
-    }
-
-    private String reportInvalidDoseRange(boolean htmlResponse) throws IOException {
-        if (htmlResponse) {
-            var messages = java.util.ResourceBundle.getBundle("oscarResources",
-                    io.github.carlos_emr.carlos.utility.LocaleUtils.resolveBundleLocale(request));
-            return reportLegacyHtmlError(HttpServletResponse.SC_BAD_REQUEST,
-                    messages.getString("SearchDrug.js.doseRangeInvalid"));
-        }
-        return reportInvalidDoseRange();
-    }
-
     /** As {@link #reportInvalidDose()}, for an inline repeats value that is not a whole number. */
     private String reportInvalidRepeats() throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -2918,54 +2720,11 @@ public final class RxWriteScriptController extends PageSupport {
         response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- Jackson-encoded JSON consumed as textContent
     }
 
-    private String reportDispensingConflict(PrescriptionDispensingFooter.ConflictingInstructionsException conflict) throws IOException {
-        response.setHeader("X-Carlos-Rx-Review", "dispensing");
-        response.sendError(HttpServletResponse.SC_CONFLICT, conflict.getMessage());
-        return NONE;
-    }
-
-    private String reportDirectionClarification(String message) throws IOException {
-        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        response.setContentType("application/json; charset=UTF-8");
-        OBJECT_MAPPER.writeValue(response.getWriter(), Map.of("error", "AMBIGUOUS_RX_DIRECTIONS", "message", message));
-        return NONE;
-    }
-
     private String reportInvalidDraft() throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json");
         response.getWriter().write("{\"error\":\"INVALID_RX_DRAFT\"}");
         return NONE;
-    }
-
-    String reportIncompleteSave() throws IOException {
-        if (Boolean.TRUE.equals(request.getAttribute("RX_SOURCE_CHANGED"))) {
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"RX_SOURCE_CHANGED\"}");
-            return NONE;
-        }
-        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        response.setContentType("application/json");
-        // Only a failed callback with confirmed rollback and a released durable intent is retryable.
-        // COMMIT failures retain PENDING or SAVED evidence and always require profile reconciliation.
-        response.getWriter().write(Boolean.TRUE.equals(request.getAttribute("RX_SAVE_OUTCOME_UNKNOWN"))
-                ? "{\"error\":\"RX_SAVE_OUTCOME_UNKNOWN\"}"
-                : "{\"error\":\"INCOMPLETE_RX_SAVE\"}");
-        return NONE;
-    }
-
-    static final class PrescriptionSaveException extends RuntimeException {
-        PrescriptionSaveException(Throwable cause) {
-            super("Prescription save did not complete; review the chart before retrying", cause);
-        }
-    }
-
-    private boolean refuseStaleStash() throws IOException {
-        response.setStatus(HttpServletResponse.SC_CONFLICT);
-        response.setContentType("application/json");
-        response.getWriter().write("{\"error\":\"STALE_RX_STASH\"}");
-        return false;
     }
 
     /**
@@ -3034,16 +2793,16 @@ public final class RxWriteScriptController extends PageSupport {
                 hm.put("error", "TREATMENT_TYPE_REQUIRES_REVIEW");
             } else {
                 var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                        SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                        platformTransactionManager);
                 try {
                     boolean saveStatus = Boolean.TRUE.equals(transaction.execute(status -> {
                         if (oldRx.getCdsCurrentness() != null) {
-                            SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
+                            rxSourceVersionValidator
                                     .updateImportedLongTerm(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(),
                                             drugId, displayedVersion, isLongTerm);
                             return true;
                         }
-                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
+                        rxSourceVersionValidator
                                 .checkSources(bean.getDemographicNo(), java.util.Collections.singletonMap(drugId, oldRx.getSourceRowVersion()));
                         oldRx.setLongTerm(isLongTerm);
                         if (isLongTerm) oldRx.setShortTerm(false);
@@ -3055,7 +2814,7 @@ public final class RxWriteScriptController extends PageSupport {
                             status.setRollbackOnly();
                             return false;
                         }
-                        SpringUtils.getBean(DrugDao.class).copyVersionDetails(drugId, oldRx.getDrugId(), true, true);
+                        drugDao.copyVersionDetails(drugId, oldRx.getDrugId(), true, true);
                         return true;
                     }));
                     hm.put("success", saveStatus);
@@ -3096,11 +2855,11 @@ public final class RxWriteScriptController extends PageSupport {
 
         String token = submittedReceiptToken();
         if (token != null) {
-            var receipt = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class)
+            var receipt = rxSubmissionReceiptService
                     .find(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(), token);
             if (receipt != null) {
                 try {
-                    reportReceipt(receipt, storedSubmittedContent(loggedInInfo.getLoggedInProviderNo(),
+                    RxSaveRefusals.reportReceipt(request, response, legacyForm(), receipt, storedSubmittedContent(loggedInInfo.getLoggedInProviderNo(),
                             bean.getDemographicNo(), receipt, token), null);
                 } catch (IOException failure) { throw new java.io.UncheckedIOException(failure); }
                 return;
@@ -3118,279 +2877,12 @@ public final class RxWriteScriptController extends PageSupport {
 
         synchronized (bean) {
             try {
-                if (!validateStashForDirectPersist(bean)) return;
+                if (!stashSaves.validateStashForDirectPersist(request, response, bean, legacyForm(), false)) return;
             } catch (IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }
             persistStash(loggedInInfo, bean);
         }
-    }
-
-    /**
-     * Persists the stash as one prescription and settles its re-prescriptions: every staged item
-     * is written under the new script, the sources whose replacement was just written are
-     * archived as REPRESCRIBED, and the ReRx list is cleared so a later save cannot archive them
-     * again. Every path that writes the stash (updateSaveAllDrugs, updateAndPrint and the
-     * write-script fallback in RxViewScriptController) goes through here, so the ReRx invariant -- a
-     * source is archived exactly when its replacement is saved -- holds on all of them (#3908).
-     * Runs under the bean's monitor: a card closed from another window of the same patient
-     * mid-save can neither shift the indexes being written nor be half-saved.
-     *
-     * @param loggedInInfo the prescriber
-     * @param bean         the patient's Rx bean, already authorised for write and non-empty
-     * @return the new script id, or null when no staged cards remain
-     */
-    // The shared session bean is the lock used by all synchronized stash accessors. A separate
-    // action-local monitor would not serialize operations from two windows of the same patient.
-    @SuppressWarnings("java:S2445")
-    String persistStash(LoggedInInfo loggedInInfo, RxSessionBean bean) {
-        synchronized (bean) {
-            if (bean.getStashSize() == 0) {
-                return null;
-            }
-            try {
-                return persistStashTransaction(loggedInInfo, bean);
-            } catch (RuntimeException e) {
-                logger.error("Prescription save did not complete ({})", e.getClass().getSimpleName());
-                throw new PrescriptionSaveException(e);
-            }
-        }
-    }
-
-    /** Every save, its reasons/dates and archival must commit together, including the staged identities. */
-    private String persistStashTransaction(LoggedInInfo loggedInInfo, RxSessionBean bean) {
-        record PreviousIdentity(RxPrescriptionData.Prescription card, int drugId, String scriptNo, String revision,
-                int calculationSequence, Long sourceVersion, String pendingSubmission) {
-            void restore() {
-                card.restoreSavedIdentity(drugId, scriptNo, revision, calculationSequence);
-                card.setSourceRowVersion(sourceVersion);
-                card.setPendingSubmission(pendingSubmission);
-            }
-        }
-        List<PreviousIdentity> previous = Arrays.stream(bean.getStash())
-                .map(card -> new PreviousIdentity(card, card.getDrugId(), card.getScript_no(), card.getDraftRevision(),
-                        card.getCalculationSequence(), card.getSourceRowVersion(), card.getPendingSubmission())).toList();
-        if (previous.stream().anyMatch(old -> old.pendingSubmission() != null)) {
-            request.setAttribute("RX_SAVE_OUTCOME_UNKNOWN", Boolean.TRUE);
-            throw new IllegalStateException("Prescription submission requires reconciliation");
-        }
-        Map<String, String> receiptVersions = new java.util.TreeMap<>();
-        for (var old : previous) receiptVersions.put(Long.toString(old.card().getRandomId()), old.revision());
-        String receiptToken = request.getAttribute("rxSubmittedReceiptToken") instanceof String submittedToken
-                ? submittedToken : io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.fingerprint(receiptVersions);
-        // What this request stores, so the same draft posted later with other fields is not
-        // mistaken for a replay of this save.
-        String contentToken = submittedContentToken(receiptToken);
-        String attempt = java.util.UUID.randomUUID().toString();
-        HashMap previousPairs = new HashMap(bean.getRandomIdDrugIdPair());
-        var previousReRx = new java.util.concurrent.CopyOnWriteArrayList<>(bean.getReRxDrugIdList());
-        var completion = new java.util.concurrent.atomic.AtomicInteger(
-                org.springframework.transaction.support.TransactionSynchronization.STATUS_UNKNOWN);
-        var callbackStarted = new java.util.concurrent.atomic.AtomicBoolean();
-        var callbackCompleted = new java.util.concurrent.atomic.AtomicBoolean();
-        var receipts = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class);
-        try {
-            if (!receipts.start(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(), receiptToken, attempt, loggedInInfo.getIp())) {
-                request.setAttribute("RX_SAVE_OUTCOME_UNKNOWN", Boolean.TRUE);
-                for (var card : bean.getStash()) card.setPendingSubmission(receiptToken);
-                throw new IllegalStateException("Prescription submission already in progress or saved");
-            }
-        } catch (RuntimeException intentFailure) {
-            // This invocation has not begun a clinical transaction. Release only its own
-            // intent; never release an identical request currently owned by another process.
-            if (!Boolean.TRUE.equals(request.getAttribute("RX_SAVE_OUTCOME_UNKNOWN"))) {
-                try { receipts.failed(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(), receiptToken, attempt); }
-                catch (RuntimeException releaseFailure) { intentFailure.addSuppressed(releaseFailure); }
-            }
-            throw intentFailure;
-        }
-        try {
-            var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
-            transaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            String result = transaction.execute(status -> {
-                callbackStarted.set(true);
-                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                        new org.springframework.transaction.support.TransactionSynchronization() {
-                            @Override
-                            public void afterCompletion(int outcome) {
-                                completion.set(outcome);
-                            }
-                        });
-                Map<Integer, Long> sourceVersions = new java.util.TreeMap<>();
-                for (var card : bean.getStash()) {
-                    int source = card.sourceDrugId();
-                    if (source > 0 && card.getSourceRowVersion() != null) {
-                        Long earlier = sourceVersions.putIfAbsent(source, card.getSourceRowVersion());
-                        if (earlier != null && !earlier.equals(card.getSourceRowVersion())) {
-                            request.setAttribute("RX_SOURCE_CHANGED", Boolean.TRUE);
-                            throw new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict();
-                        }
-                    }
-                }
-                if (!sourceVersions.isEmpty()) {
-                    try {
-                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
-                                .checkSources(bean.getDemographicNo(), sourceVersions);
-                    } catch (io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict conflict) {
-                        request.setAttribute("RX_SOURCE_CHANGED", Boolean.TRUE);
-                        throw conflict;
-                    }
-                }
-                String savedScript = persistStashLocked(loggedInInfo, bean);
-                receipts.record(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(), receiptToken,
-                                Integer.parseInt(savedScript));
-                if (contentToken != null) {
-                    receipts.recordContent(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(), contentToken,
-                            Integer.parseInt(savedScript));
-                }
-                // Flush errors are definite failures before COMMIT. A later exception may
-                // be a durable commit whose JDBC acknowledgement was lost.
-                status.flush();
-                callbackCompleted.set(true);
-                return savedScript;
-            });
-            for (var card : bean.getStash()) card.setPendingSubmission(null);
-            return result;
-        } catch (RuntimeException e) {
-            request.setAttribute("RX_SAVE_OUTCOME_UNKNOWN", Boolean.TRUE);
-            if (!callbackStarted.get() || e instanceof org.springframework.transaction.UnexpectedRollbackException
-                    || !callbackCompleted.get()
-                    && completion.get() == org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK) {
-                // Only a confirmed rollback makes the old rendered version safe to retry. JPA does not
-                // restore these session objects, so restore their IDs and revisions along with its rows.
-                previous.forEach(PreviousIdentity::restore);
-                bean.setRandomIdDrugIdPair(previousPairs);
-                bean.setReRxDrugIdList(previousReRx);
-                try {
-                    receipts.failed(loggedInInfo.getLoggedInProviderNo(), bean.getDemographicNo(), receiptToken, attempt);
-                    request.removeAttribute("RX_SAVE_OUTCOME_UNKNOWN");
-                } catch (RuntimeException receiptFailure) {
-                    // The clinical rollback is known, but the durable intent cannot safely be released.
-                    request.setAttribute("RX_SAVE_OUTCOME_UNKNOWN", Boolean.TRUE);
-                    e.addSuppressed(receiptFailure);
-                }
-            }
-            if (callbackCompleted.get() && !(e instanceof org.springframework.transaction.UnexpectedRollbackException)) {
-                request.setAttribute("RX_SAVE_OUTCOME_UNKNOWN", Boolean.TRUE);
-            }
-            if (Boolean.TRUE.equals(request.getAttribute("RX_SAVE_OUTCOME_UNKNOWN"))) {
-                for (var card : bean.getStash()) card.setPendingSubmission(receiptToken);
-            }
-            // An uncertain commit keeps both its consumed revision and its original pending identity.
-            // Reopening must not discard this draft or turn its advanced revision into a fresh save.
-            request.removeAttribute("scriptId");
-            throw e;
-        }
-    }
-
-    /** Resolves the current context's DAO without retaining it in the serializable action. */
-    private static PartialDateDao getPartialDateDao() {
-        return SpringUtils.getBean(PartialDateDao.class);
-    }
-
-    private String persistStashLocked(LoggedInInfo loggedInInfo, RxSessionBean bean) {
-        // Consume every rendered card version before any database write. Committed or uncertain
-        // saves cannot be replayed; persistStashTransaction restores these only on confirmed rollback.
-        for (RxPrescriptionData.Prescription card : bean.getStash()) {
-            card.advanceDraftRevision();
-        }
-        RxPrescriptionData.Prescription rx = null;
-        RxPrescriptionData prescription = new RxPrescriptionData();
-        String scriptId = prescription.saveScript(loggedInInfo, bean);
-        if (scriptId == null || !scriptId.matches("[1-9][0-9]{0,9}")) {
-            throw new IllegalStateException("Prescription header write did not return an identifier");
-        }
-        // What the audit rows of this save carry in `data`: the ids of the medication rows written,
-        // never the drug names or instructions (clinical text; the rows themselves hold it).
-        StringBuilder auditStr = new StringBuilder("drugIds=");
-        // Source drug ids actually re-prescribed by this save. A staged re-prescription carries
-        // its source drug id in drugReferenceId, set by the re-prescribe newPrescription overload,
-        // and only those sources may be archived as REPRESCRIBED.
-        Set<Integer> represcribedSourceIds = new HashSet<>();
-        // Each replaced row is archived at its replacement's create_date, so CDS renewal history
-        // can pair them by second however long the rest of the batch takes (#6480).
-        Map<Integer, Date> replacedAt = new HashMap<>();
-        // Rows an earlier save of these same cards wrote. Save And Print keeps its acknowledged
-        // cards staged so the prescriber can correct them; saving a corrected card again writes a
-        // new row, and the row it replaces must stop being an active medication (#5005).
-        Set<Integer> supersededDrugIds = new LinkedHashSet<>();
-        for (int i = 0; i < bean.getStashSize(); i++) {
-            try {
-                rx = bean.getStashItem(i);
-                // drugId is 0 until Prescription.Save writes the card's row (see
-                // RxSessionBean#removePersistedStashItems), so > 0 means "saved before".
-                int earlierSave = rx.getDrugId();
-                if (!rx.Save(scriptId)) {
-                    throw new IllegalStateException("Prescription drug write was refused");
-                } // new drug id available after this line
-                rx.setScript_no(scriptId);
-                Date created = rx.getSavedCreateDate();
-                if (earlierSave > 0 && earlierSave != rx.getDrugId()) {
-                    supersededDrugIds.add(earlierSave);
-                    if (created != null) replacedAt.put(earlierSave, created);
-                }
-                if (rx.getDrugReferenceId() > 0) {
-                    represcribedSourceIds.add(rx.getDrugReferenceId());
-                    if (created != null) replacedAt.putIfAbsent(rx.getDrugReferenceId(), created);
-                }
-                bean.addRandomIdDrugIdPair(rx.getRandomId(), rx.getDrugId());
-                auditStr.append(i == 0 ? "" : ",").append(rx.getDrugId());
-
-                // save drug reason. Method borrowed from
-                // RxReasonController.
-                int reasonSource = earlierSave > 0 ? earlierSave : rx.getDrugReferenceId();
-                if (reasonSource > 0) {
-                    SpringUtils.getBean(DrugDao.class).copyVersionDetails(reasonSource, rx.getDrugId(), false, false);
-                }
-                if (!StringUtils.isNullOrEmpty(rx.getDrugReasonCode())) {
-                    addDrugReason(rx.getDrugReasonCodeSystem(),
-                            "false", "", rx.getDrugReasonCode(),
-                            rx.getDrugId() + "", rx.getDemographicNo() + "",
-                            rx.getProviderNo(), request);
-                }
-
-                //write partial date
-                if (StringUtils.filled(rx.getWrittenDateFormat()))
-                    getPartialDateDao().setPartialDate(PartialDate.DRUGS, rx.getDrugId(), PartialDate.DRUGS_WRITTENDATE, rx.getWrittenDateFormat());
-
-                if (StringUtils.filled(rx.getRxDateFormat()))
-                    getPartialDateDao().setPartialDate(PartialDate.DRUGS, rx.getDrugId(), PartialDate.DRUGS_STARTDATE, rx.getRxDateFormat());
-            } catch (Exception e) {
-                // Abort the entire batch, including its header and any earlier medications.
-                // Never print or clear an unsuccessful prescription.
-                throw new PrescriptionSaveException(e);
-            }
-
-            rx = null;
-        }
-
-        String ip = request.getRemoteAddr();
-        request.setAttribute("scriptId", scriptId);
-
-        // The stamp is NOT applied here. saveDrug is a separate AJAX request whose response is JSON,
-        // so the RX_STAMP_SIGNATURE_APPLIED signal it would set could not reach the ViewScript2
-        // render that follows (opened by popForm2 -> RxViewScriptController), and the pad would be
-        // hidden. The stamp is applied by the CSRF-protected POST to RxViewScriptController,
-        // which reuses this same script row and renders the page — keeping the pad available
-        // to override the stamp. Ordinary GET/HEAD preview navigation never stamps or saves.
-
-        // The rows of the medications this save replaces name the script that replaced them.
-        String replacedBy = "scriptNo=" + scriptId;
-        if (!archiveReRxDrugs(loggedInInfo, bean, represcribedSourceIds, replacedAt, ip, replacedBy)) {
-            throw new PrescriptionSaveException(null);
-        }
-        // The sources are settled: a later save from this window (Edit Rx after Save & Print)
-        // must not archive them again with a second audit trail.
-        bean.clearReRxDrugIdList();
-        if (!archiveSupersededSaves(loggedInInfo, bean, supersededDrugIds, replacedAt, ip, replacedBy)) {
-            throw new PrescriptionSaveException(null);
-        }
-
-        LogAction.addLogStrict(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD,
-                LogConst.CON_PRESCRIPTION, scriptId, ip, "" + bean.getDemographicNo(), auditStr.toString());
-
-        return scriptId;
     }
 
     /**
@@ -3541,175 +3033,12 @@ public final class RxWriteScriptController extends PageSupport {
         }
     }
 
-    /**
-     * Archives the source drugs of the re-prescriptions this save actually wrote. More than one
-     * entry point appends to the staged list, so ownership is re-checked here rather than trusted
-     * from staging time.
-     *
-     * <p>A staged re-Rx id is archived only when a saved stash item was re-prescribed from it
-     * ({@code savedSourceIds}). Ticking a ReRx box records the id before any card is staged, and
-     * the card can then be closed or never staged at all; archiving on the staged id alone
-     * removed the patient's active medication with nothing written to replace it (#3869).</p>
-     *
-     * <p>Each source is checked independently, including unchecked failures from
-     * {@link RxManager#archiveDrug}. A malformed, refused or failed source makes this method
-     * return false, so the enclosing stash transaction rolls back the entire prescription.</p>
-     *
-     * <p>A source with no saved replacement is left active. One bad entry does not prevent
-     * checking the remaining staged sources before reporting the batch outcome.</p>
-     *
-     * <p>Package-private for the re-prescribe regression tests.</p>
-     *
-     * @param loggedInInfo   the provider performing the re-prescribe, used for the archival
-     *                       authorization check and the audit entries
-     * @param bean           the Rx session supplying both the staged drug ids and the demographic
-     *                       they are validated against
-     * @param savedSourceIds source drug ids of the re-prescriptions persisted by this save
-     * @param replacedAt     each source's replacement {@code create_date}, used as its archive
-     *                       time; a source without one is archived at the current time
-     * @param ip             caller address recorded on the re-prescribe audit entry
-     * @param auditStr       audit detail string shared with the enclosing save
-     * @since 2026-08-16
-     */
-    boolean archiveReRxDrugs(LoggedInInfo loggedInInfo, RxSessionBean bean, Set<Integer> savedSourceIds,
-                          Map<Integer, Date> replacedAt, String ip, String auditStr) {
-        // Drug ids and demographic numbers correlate to patient records (CLAUDE.md PHI policy), so
-        // skipped entries are only counted by reason and summarised once below.
-        int malformed = 0;
-        int notReprescribed = 0;
-        int failed = 0;
-        int refused = 0;
-        for (String item : bean.getReRxDrugIdList()) {
-            switch (archiveReRxSource(item, loggedInInfo, bean, savedSourceIds, replacedAt, ip, auditStr)) {
-                case MALFORMED -> malformed++;
-                case NOT_REPRESCRIBED -> notReprescribed++;
-                case FAILED -> failed++;
-                case REFUSED -> refused++;
-                default -> { /* ARCHIVED: nothing to count */ }
-            }
-        }
-        if (malformed + failed + refused > 0) {
-            logger.warn("Skipped re-Rx archival: {} malformed staged id(s), {} archive failure(s), "
-                    + "{} not found or not owned by the Rx patient", malformed, failed, refused);
-        }
-        if (notReprescribed > 0) {
-            logger.info("Skipped re-Rx archival: {} staged source(s) not re-prescribed in this save", notReprescribed);
-        }
-        return malformed + failed + refused == 0;
-    }
-
-    /**
-     * Archives, as {@link Drug#REPRESCRIBED}, the rows that an earlier save of the same staged
-     * cards wrote and that this save has just replaced (#5005). Save And Print leaves its cards
-     * staged; correcting one and saving again used to leave the original and the corrected
-     * medication both active. The original stays in the history, archived like any other
-     * replaced prescription, and a separately staged new prescription is unaffected because its
-     * card has never been saved.
-     *
-     * <p>A row that is gone, or that was already archived (deleted or discontinued from the
-     * profile in the meantime), is left as it is: its own archive reason stands.</p>
-     *
-     * @return {@code false} when a row could not be archived, so the caller reports the save as
-     *         incomplete instead of leaving two active copies silently
-     */
-    boolean archiveSupersededSaves(LoggedInInfo loggedInInfo, RxSessionBean bean, Set<Integer> supersededDrugIds,
-                                   Map<Integer, Date> replacedAt, String ip, String auditStr) {
-        if (supersededDrugIds.isEmpty()) {
-            return true;
-        }
-        DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
-        int failed = 0;
-        for (int earlierId : supersededDrugIds) {
-            // The primitive selects AbstractDao#find(int), the overload the other Rx actions use.
-            Drug earlier = drugDao.find(earlierId);
-            if (earlier != null && !earlier.isArchived()) {
-                if (archiveReplacedRow(loggedInInfo, bean, earlierId, replacedAt.get(earlierId))) {
-                    LogAction.addLogStrict(loggedInInfo.getLoggedInProviderNo(), LogConst.REPRESCRIBE,
-                            LogConst.CON_MEDICATION, AUDIT_DRUG_ID + earlierId, ip, "" + bean.getDemographicNo(), auditStr);
-                } else {
-                    failed++;
-                }
-            }
-        }
-        if (failed > 0) {
-            // Drug ids correlate to patient records: count only.
-            logger.warn("Could not archive {} medication(s) replaced by a corrected save", failed);
-        }
-        return failed == 0;
-    }
-
-    /** Archives one replaced row; {@code false} when it was refused or the archive failed. */
-    private boolean archiveReplacedRow(LoggedInInfo loggedInInfo, RxSessionBean bean, int earlierId, Date replacedAt) {
-        try {
-            return rxManager.archiveDrug(loggedInInfo, earlierId, bean.getDemographicNo(), Drug.REPRESCRIBED, replacedAt);
-        } catch (RuntimeException _) {
-            return false;
-        }
-    }
-
     /** The staged card carrying the request's key, or {@code null} for a malformed or unknown key. */
     private static RxPrescriptionData.Prescription stagedCard(RxSessionBean bean, String rawKey) {
         if (rawKey == null || !rawKey.trim().matches(UP_TO_NINE_DIGITS)) {
             return null;
         }
         return bean.getStashItem2(Integer.parseInt(rawKey.trim()));
-    }
-
-    /** Why one staged re-Rx source was, or was not, archived by {@link #archiveReRxDrugs}. */
-    private enum ArchiveOutcome { ARCHIVED, ALREADY_ARCHIVED, MALFORMED, NOT_REPRESCRIBED, FAILED, REFUSED }
-
-    /**
-     * Archives one staged re-Rx source as REPRESCRIBED and writes its audit entries, or says why
-     * it was left alone. The caller counts the outcomes: ids correlate to patient records, so they
-     * are not logged individually.
-     */
-    private ArchiveOutcome archiveReRxSource(String item, LoggedInInfo loggedInInfo, RxSessionBean bean,
-                                             Set<Integer> savedSourceIds, Map<Integer, Date> replacedAt,
-                                             String ip, String auditStr) {
-        // The list permits nulls; classify them so every staged source is checked and the
-        // enclosing transaction receives the failed batch outcome.
-        if (item == null) {
-            return ArchiveOutcome.MALFORMED;
-        }
-        int sourceId;
-        try {
-            sourceId = Integer.parseInt(item.trim());
-        } catch (NumberFormatException _) {
-            return ArchiveOutcome.MALFORMED;
-        }
-        if (!savedSourceIds.contains(sourceId)) {
-            // Ticked but never staged (or its card was closed): the source medication stays
-            // active because no replacement was written.
-            return ArchiveOutcome.NOT_REPRESCRIBED;
-        }
-        boolean archived;
-        try {
-            archived = this.rxManager.archiveDrug(loggedInInfo, sourceId, bean.getDemographicNo(), Drug.REPRESCRIBED,
-                    replacedAt.get(sourceId));
-        } catch (RuntimeException _) {
-            return ArchiveOutcome.FAILED;
-        }
-        if (!archived) {
-            DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
-            Drug source = drugDao != null ? drugDao.find(sourceId) : null;
-            if (source != null && Integer.valueOf(bean.getDemographicNo()).equals(source.getDemographicId())
-                    && source.isArchived()) {
-                // Already-archived source (e.g., renewed from history): keep its original archive
-                // reason and date, record the renewal link, and let the save succeed.
-                LogAction.addLogStrict(loggedInInfo.getLoggedInProviderNo(), LogConst.REPRESCRIBE,
-                        LogConst.CON_MEDICATION, AUDIT_DRUG_ID + sourceId, ip, "" + bean.getDemographicNo(), auditStr);
-                return ArchiveOutcome.ALREADY_ARCHIVED;
-            }
-            // Missing row, cross-patient drug id, or active row whose archival was refused.
-            return ArchiveOutcome.REFUSED;
-        }
-        //log that this med is being re-prescribed
-        LogAction.addLogStrict(loggedInInfo.getLoggedInProviderNo(), LogConst.REPRESCRIBE,
-                LogConst.CON_MEDICATION, AUDIT_DRUG_ID + sourceId, ip, "" + bean.getDemographicNo(), auditStr);
-        //log that the med is being discontinued buy the system
-        LogAction.addLogStrict("-1", LogConst.DISCONTINUE, LogConst.CON_MEDICATION,
-                AUDIT_DRUG_ID + sourceId, "", "" + bean.getDemographicNo(), auditStr);
-        return ArchiveOutcome.ARCHIVED;
     }
 
     /**
@@ -3758,7 +3087,6 @@ public final class RxWriteScriptController extends PageSupport {
             return false;
         }
 
-        DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
         Drug drug = drugDao.find(parsedDrugId);
         if (drug == null) {
             logger.warn("Blocked re-Rx staging: drug not found");
@@ -3773,55 +3101,6 @@ public final class RxWriteScriptController extends PageSupport {
         }
 
         return true;
-    }
-
-    private void addDrugReason(String codingSystem,
-                               String primaryReasonFlagStr, String comments,
-                               String code, String drugIdStr, String demographicNo,
-                               String providerNo, HttpServletRequest request) {
-        DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
-        Integer drugId = Integer.parseInt(drugIdStr);
-
-        // should this be instantiated with the Spring Utilities?
-        CodingSystemManager codingSystemManager = new CodingSystemManager();
-
-        if (!codingSystemManager.isCodeAvailable(codingSystem, code)) {
-            // Recheck after validation: the code catalogue may have changed during the save.
-            // A request-only message would be invisible to the AJAX client and omit the reason.
-            throw new IllegalArgumentException("Prescription reason code is unavailable");
-        }
-
-        if (drugReasonDao.hasReason(drugId, codingSystem, code, true)) {
-            request.setAttribute("message", getText("SelectReason.error.duplicateCode"));
-            return;
-        }
-
-        boolean primaryReasonFlag = true;
-        if (!"true".equals(primaryReasonFlagStr)) {
-            primaryReasonFlag = false;
-        }
-
-        DrugReason dr = new DrugReason();
-
-        dr.setDrugId(drugId);
-        dr.setProviderNo(providerNo);
-        dr.setDemographicNo(Integer.parseInt(demographicNo));
-
-        dr.setCodingSystem(codingSystem);
-        dr.setCode(code);
-        dr.setComments(comments);
-        dr.setPrimaryReasonFlag(primaryReasonFlag);
-        dr.setArchivedFlag(false);
-        dr.setDateCoded(new Date());
-
-        if (!drugReasonDao.addNewDrugReason(dr)) {
-            throw new IllegalStateException("Prescription reason write was refused");
-        }
-
-        String ip = request.getRemoteAddr();
-        LogAction.addLogStrict(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(),
-                LogConst.ADD, LogConst.CON_DRUGREASON, "" + dr.getId(), ip, demographicNo, "drugId=" + dr.getDrugId());
-
     }
 
     private String action = "";

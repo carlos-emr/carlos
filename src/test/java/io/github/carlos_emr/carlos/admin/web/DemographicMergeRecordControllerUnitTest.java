@@ -20,6 +20,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("security")
 class DemographicMergeRecordControllerUnitTest extends CarlosUnitTestBase {
@@ -48,7 +50,7 @@ class DemographicMergeRecordControllerUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            return new DemographicMergeRecordController().execute();
+            return newController(DemographicMergeRecordController.class).execute();
         }
     }
 

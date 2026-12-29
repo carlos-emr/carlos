@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Read-only view gate for document-manager JSPs that render document lists,
@@ -45,15 +44,19 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  */
 public class ViewDocumentReadController extends PageSupport {
 
+    private final SecurityInfoManager securityInfoManager;
+    public ViewDocumentReadController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
+
     public final String execute() throws Exception {
         HttpServletRequest request = CurrentRequest.getRequest();
         HttpServletResponse response = CurrentRequest.getResponse();
-        SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !sim.hasPrivilege(loggedInInfo, "_edoc", "r", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", null)) {
             throw new SecurityException("missing required sec object (_edoc r)");
         }
-        return afterPrivilegeGranted(request, response, sim, loggedInInfo);
+        return afterPrivilegeGranted(request, response, securityInfoManager, loggedInInfo);
     }
 
     /**

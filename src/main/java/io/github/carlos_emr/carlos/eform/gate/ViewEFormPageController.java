@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
  * Shared explicit gate for moved eForm page entrypoints.
@@ -34,6 +35,10 @@ import io.github.carlos_emr.carlos.app.mvc.PagePath;
 public class ViewEFormPageController extends BaseEFormViewController {
     private static final String FIELDNOTE_SELECTION = "eform/fieldNoteReport/fieldnoteselect";
     private static final String FORM_EDITOR = "eform/efmformmanageredit";
+
+    public ViewEFormPageController(SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+    }
 
     @Override
     protected boolean isMethodAllowed(HttpServletRequest request) {

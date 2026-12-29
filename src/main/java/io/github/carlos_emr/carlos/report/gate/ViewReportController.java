@@ -33,8 +33,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -56,8 +54,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewReportController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+
+    public ViewReportController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/oscarReport/ViewManageDemographicQueryFavourites",
             method = {RequestMethod.GET, RequestMethod.POST})
@@ -298,27 +299,8 @@ public final class ViewReportController extends PageSupport {
         return result;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private String view(boolean allowTemplateAuthor) throws Exception {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        HttpServletResponse response = CurrentRequest.getResponse();
-
-        String method = request.getMethod();
-        if (!"GET".equalsIgnoreCase(method)
-                && !"HEAD".equalsIgnoreCase(method)
-                && !"POST".equalsIgnoreCase(method)) {
-            response.setHeader("Allow", "GET, HEAD, POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
-                    "GET, HEAD, or POST required");
-            return NONE;
-        }
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)
-                || (allowTemplateAuthor && ReportTemplateAuthoring.isAllowed(securityInfoManager, loggedInInfo)))) {
-            throw new SecurityException("missing required sec object (_report r)");
-        }
-        return SUCCESS;
+        return ReportPageAccess.granted(securityInfoManager, allowTemplateAuthor,
+                CurrentRequest.getRequest(), CurrentRequest.getResponse()) ? SUCCESS : NONE;
     }
 }

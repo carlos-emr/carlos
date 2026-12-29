@@ -7,7 +7,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.NoSuchElementException;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,6 +15,15 @@ import org.springframework.web.bind.annotation.RequestMethod;
 /** Same-origin CSRF-protected POST; success changes no unsaved clinical form fields. */
 @PageController
 public class ConsultationHrmDetachController extends PageSupport {
+
+    private final SecurityInfoManager securityInfoManager;
+    private final ConsultationHrmAttachmentPersister persister;
+    public ConsultationHrmDetachController(SecurityInfoManager securityInfoManager,
+            ConsultationHrmAttachmentPersister persister) {
+        this.securityInfoManager = securityInfoManager;
+        this.persister = persister;
+    }
+
     @RequestMapping(path = "/encounter/DetachConsultationHrm", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
         var request = CurrentRequest.getRequest();
@@ -26,15 +34,13 @@ public class ConsultationHrmDetachController extends PageSupport {
             return NONE;
         }
         var info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        var security = SpringUtils.getBean(SecurityInfoManager.class);
         // The common exception interceptor records the entry refusal and returns 403.
-        if (!security.hasPrivilege(info, "_con", SecurityInfoManager.READ, (String) null)) {
+        if (!securityInfoManager.hasPrivilege(info, "_con", SecurityInfoManager.READ, (String) null)) {
             throw new SecurityException("missing required sec object (_con)");
         }
         try {
             int requestId = positiveId(request.getParameter("requestId"));
             int associationId = positiveId(request.getParameter("associationId"));
-            var persister = SpringUtils.getBean(ConsultationHrmAttachmentPersister.class);
             String version = request.getParameter(ConsultationEditVersion.PARAMETER);
             if (version == null) {
                 persister.detach(info, requestId, associationId);

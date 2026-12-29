@@ -35,6 +35,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Exercises fax handoff authorization and refusal paths using actual file containment checks.
  * @since 2026-09-20
  */
@@ -280,7 +282,7 @@ class FaxDocumentControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            return new FaxDocumentController().execute();
+            return newController(FaxDocumentController.class).execute();
         }
     }
 

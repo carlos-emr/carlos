@@ -35,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Removing an eForm from a group must end on a GET of the group page, not on a forward of
  * the POST: the groups page gate refuses POST, so a successful removal used to land the
@@ -55,7 +57,7 @@ class RemoveFromGroupControllerIntegrationTest extends CarlosWebTestBase {
     void setUp() {
         mockRequest.setMethod("POST");
         mockRequest.setParameter("fid", "7");
-        action = new RemoveFromGroupController();
+        action = newController(RemoveFromGroupController.class);
     }
 
     @Test

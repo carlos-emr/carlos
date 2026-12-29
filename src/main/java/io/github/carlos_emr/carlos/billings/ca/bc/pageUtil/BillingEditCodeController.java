@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -63,13 +62,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class BillingEditCodeController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
-    private final BillingServiceDao billingServiceDao = SpringUtils.getBean(BillingServiceDao.class);
+    private final BillingServiceDao billingServiceDao;
+
+    public BillingEditCodeController(SecurityInfoManager securityInfoManager, BillingServiceDao billingServiceDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingServiceDao = billingServiceDao;
+    }
 
     public String ajaxCodeUpdate() throws IOException {
         String id = request.getParameter("id");

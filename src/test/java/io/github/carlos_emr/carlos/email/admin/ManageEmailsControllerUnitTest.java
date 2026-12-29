@@ -67,6 +67,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Manage Emails dispatches status updates and stages patient-bound resend attachments. */
 @Tag("unit")
 @Tag("security")
@@ -129,7 +131,7 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("logId", String.valueOf(logId));
         servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-        String result = new ManageEmailsController().execute();
+        String result = newController(ManageEmailsController.class).execute();
         assertThat(result).isEqualTo("compose");
         return request;
     }
@@ -208,7 +210,7 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new ManageEmailsController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ManageEmailsController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("may still be sending", "15 minutes");
@@ -317,7 +319,7 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-        assertThat(new ManageEmailsController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ManageEmailsController.class).execute()).isEqualTo(PageSupport.NONE);
         return response;
     }
 

@@ -40,6 +40,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -58,7 +59,7 @@ public class ViewOlisTransactionLogController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisTransactionLogDao transactionLogDao;
+    private final ObjectProvider<OlisTransactionLogDao> transactionLogDao;
 
     /**
      * Constructs the OLIS transaction audit log view action.
@@ -70,7 +71,7 @@ public class ViewOlisTransactionLogController extends PageSupport {
     public ViewOlisTransactionLogController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisTransactionLogDao transactionLogDao) {
+            ObjectProvider<OlisTransactionLogDao> transactionLogDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.transactionLogDao = Objects.requireNonNull(transactionLogDao, "transactionLogDao");
@@ -107,8 +108,8 @@ public class ViewOlisTransactionLogController extends PageSupport {
         Integer demoFilter = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
 
         List<OlisTransactionLog> entries = demoFilter != null
-                ? transactionLogDao.findByDemographicNo(demoFilter, limit)
-                : transactionLogDao.findRecent(limit);
+                ? transactionLogDao.getObject().findByDemographicNo(demoFilter, limit)
+                : transactionLogDao.getObject().findRecent(limit);
 
         LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_OLIS, "transactionLog", null,
                 demoFilter != null ? "transactionLog filtered" : "transactionLog");

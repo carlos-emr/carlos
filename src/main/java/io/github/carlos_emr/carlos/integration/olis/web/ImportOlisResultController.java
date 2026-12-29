@@ -59,6 +59,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -79,11 +80,11 @@ public class ImportOlisResultController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
-    private final transient OlisInboxIngestionService ingestionService;
-    private final transient OlisConsentOverrideCoordinator consentCoordinator;
+    private final ObjectProvider<OlisConfigDao> configDao;
+    private final ObjectProvider<OlisInboxIngestionService> ingestionService;
+    private final ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator;
     private final transient DemographicDao demographicDao;
-    private final transient OlisPatientResolver patientResolver;
+    private final ObjectProvider<OlisPatientResolver> patientResolver;
 
     /**
      * Constructs the OLIS result import action.
@@ -99,11 +100,11 @@ public class ImportOlisResultController extends PageSupport {
     public ImportOlisResultController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao,
-            OlisInboxIngestionService ingestionService,
-            OlisConsentOverrideCoordinator consentCoordinator,
+            ObjectProvider<OlisConfigDao> configDao,
+            ObjectProvider<OlisInboxIngestionService> ingestionService,
+            ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator,
             DemographicDao demographicDao,
-            OlisPatientResolver patientResolver) {
+            ObjectProvider<OlisPatientResolver> patientResolver) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -140,7 +141,7 @@ public class ImportOlisResultController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        OlisConfig config = configDao.findSingleton().orElse(null);
+        OlisConfig config = configDao.getObject().findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -152,7 +153,7 @@ public class ImportOlisResultController extends PageSupport {
         }
 
         // The results go into the chart that remains after a merge.
-        Integer remainingChart = demographicNo == null ? null : patientResolver.remainingChart(demographicNo);
+        Integer remainingChart = demographicNo == null ? null : patientResolver.getObject().remainingChart(demographicNo);
         boolean merged = !Objects.equals(remainingChart, demographicNo);
         if (merged) {
             OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "w", remainingChart);
@@ -172,7 +173,7 @@ public class ImportOlisResultController extends PageSupport {
         boolean needsOverride = Boolean.parseBoolean(request.getParameter("overrideApplied")) || stored.overrideVerified();
         boolean verifiedOverride = false;
         if (needsOverride) {
-            verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
+            verifiedOverride = consentCoordinator.getObject().hasVerifiedActiveOverride(
                     providerNo, demographicNo, stored.transport());
             if (!verifiedOverride) {
                 refuseOverride(response, loggedInInfo, demographicNo);
@@ -188,7 +189,7 @@ public class ImportOlisResultController extends PageSupport {
             return NONE;
         }
         Predicate<PatientSnapshot> conflicts = demographicNo == null
-                ? patient -> false : patientResolver.conflictsWithCardHistory(demographicNo);
+                ? patient -> false : patientResolver.getObject().conflictsWithCardHistory(demographicNo);
         List<OlisNormalizedReport> reports = demographicNo == null ? stored.reports() : stored.reports().stream()
                 .filter(report -> !OlisPatientIdentity.compare(chart, report.patient()).namesAnotherPatient())
                 .filter(report -> !merged || !OlisPatientIdentity.compare(destination, report.patient()).namesAnotherPatient())
@@ -227,8 +228,8 @@ public class ImportOlisResultController extends PageSupport {
             for (int i = 0; i < reports.size(); i++) {
                 OlisNormalizedReport report = reports.get(i).withOverrideApplied(verifiedOverride);
                 OlisIngestionResult r = demographicNo == null
-                        ? ingestionService.ingestNormalizedReport(report, null, providerNo, providerNo)
-                        : ingestionService.importIntoChart(report, demographicNo, remainingChart, providerNo);
+                        ? ingestionService.getObject().ingestNormalizedReport(report, null, providerNo, providerNo)
+                        : ingestionService.getObject().importIntoChart(report, demographicNo, remainingChart, providerNo);
                 String confirmed = open.get(i).isEmpty() ? "" : ", patient confirmed by the user: "
                         + open.get(i).stream().map(Element::name).collect(Collectors.joining(", "));
                 // At once, because a later report of the same import can still fail.

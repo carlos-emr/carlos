@@ -34,6 +34,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Actual Hibernate rows, Spring JPA transactions and database locks; only authentication,
  * servlet transport and the Spring bean lookup are substituted. Like FrmDataShortcutLatestIntegrationTest,
  * this intentionally uses a self-contained isolated harness instead of the full CarlosTestBase
@@ -118,7 +120,7 @@ class PregnancyTransactionIntegrationTest {
             PageRequests.open(request, response);
             List<?> patientsBefore = patientRows();
             try {
-                PregnancyController action = new PregnancyController();
+                PregnancyController action = newController(PregnancyController.class);
                 String result = action.execute();
                 // This calls the controller only. Native Playwright verifies that the page servlet
                 // turns a successful commit into an actual HTTP 302 redirect.

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
+import io.github.carlos_emr.carlos.test.support.ControllerFactory;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -89,13 +90,9 @@ public final class PageRoutes {
             }
         }
 
-        /** The controller, built with its public constructor without arguments. */
+        /** The controller, built with the mocks that the test has registered. */
         public Object newController() {
-            try {
-                return controllerType().getConstructor().newInstance();
-            } catch (ReflectiveOperationException failure) {
-                throw new AssertionError("The controller of " + address + " could not be built", failure);
-            }
+            return ControllerFactory.newController(controllerType());
         }
 
         /** Lets a controller answer the current request with the handler of this address; returns the outcome. */

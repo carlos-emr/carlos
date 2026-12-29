@@ -23,13 +23,14 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgramReferral;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -50,6 +51,13 @@ public class EctDisplayProgramsController extends EctDisplayController {
 
     private static final long serialVersionUID = 1L;
     private static final String CMD = "clinicalPrograms";
+    private final ProgramReferralManager referralManager;
+
+    public EctDisplayProgramsController(ProgramReferralManager referralManager, SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
+        this.referralManager = referralManager;
+    }
 
     @Override
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
@@ -76,7 +84,6 @@ public class EctDisplayProgramsController extends EctDisplayController {
             dao.setRightPopup(640, 760, "ReferProgram" + demographicNo, referUrl);
         }
 
-        ProgramReferralManager referralManager = SpringUtils.getBean(ProgramReferralManager.class);
         List<PatientProgramSummary> summaries =
                 referralManager.getPatientProgramSummaries(loggedInInfo, demographicNo);
 

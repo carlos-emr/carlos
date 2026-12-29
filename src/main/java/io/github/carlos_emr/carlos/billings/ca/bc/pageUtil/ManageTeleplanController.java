@@ -64,7 +64,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -128,7 +127,7 @@ public class ManageTeleplanController extends PageSupport {
     private static final Set<String> SUPERUSER_METHODS =
             Set.of(SET_SEQUENCE_NUMBER, GET_SEQUENCE_NUMBER, SET_USER_NAME, SET_PASS, CHANGE_PASS);
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -161,11 +160,24 @@ public class ManageTeleplanController extends PageSupport {
      */
     static final String NO_SEQUENCE_ANSWER = "Teleplan did not answer, so the sequence number stored here was not "
             + "changed. Please try again or contact support.";
+    private final DiagnosticCodeDao diagnosticCodeDao;
+    private final TeleplanBatchSendService teleplanBatchSendService;
+    private final ProviderDataDao providerDataDao;
+    private final BillActivityDao billActivityDao;
+    private final DemographicManager demographicManager;
 
     /**
      * Creates a new instance of ManageTeleplanController
      */
-    public ManageTeleplanController() {
+    public ManageTeleplanController(SecurityInfoManager securityInfoManager, DiagnosticCodeDao diagnosticCodeDao,
+            TeleplanBatchSendService teleplanBatchSendService, ProviderDataDao providerDataDao,
+            BillActivityDao billActivityDao, DemographicManager demographicManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.diagnosticCodeDao = diagnosticCodeDao;
+        this.teleplanBatchSendService = teleplanBatchSendService;
+        this.providerDataDao = providerDataDao;
+        this.billActivityDao = billActivityDao;
+        this.demographicManager = demographicManager;
     }
 
     @RequestMapping(path = "/billing/CA/BC/ManageTeleplan", method = {RequestMethod.GET, RequestMethod.POST})
@@ -330,8 +342,6 @@ public class ManageTeleplanController extends PageSupport {
     public String updateteleplanICDCodesList()
             throws Exception {
 
-        DiagnosticCodeDao bDx = SpringUtils.getBean(DiagnosticCodeDao.class);
-
         log.debug("UPDATE ICD  CODE WITH PARSING");
         TeleplanAPI tAPI = logOn(new TeleplanService());
         if (tAPI == null) {
@@ -383,7 +393,7 @@ public class ManageTeleplanController extends PageSupport {
             String code = (String) dxKeys.nextElement();
             String desc = dxProp.getProperty(code);
 
-            List<DiagnosticCode> dxList = bDx.getByDxCode(code);
+            List<DiagnosticCode> dxList = diagnosticCodeDao.getByDxCode(code);
             if (dxList == null || dxList.size() == 0) { //New Code
                 DiagnosticCode dxCode = new DiagnosticCode();
                 log.debug("Adding new code {} desc : {}", LogSafe.sanitize(code), LogSafe.sanitize(desc));
@@ -391,7 +401,7 @@ public class ManageTeleplanController extends PageSupport {
                 dxCode.setDescription(desc);
                 dxCode.setRegion("BC");
                 dxCode.setStatus("A");
-                bDx.persist(dxCode);
+                diagnosticCodeDao.persist(dxCode);
             }
 
 
@@ -601,14 +611,13 @@ public class ManageTeleplanController extends PageSupport {
             return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendFileMissing");
         }
 
-        TeleplanBatchSendService sender = SpringUtils.getBean(TeleplanBatchSendService.class);
         AtomicReference<Exception> loginFailure = new AtomicReference<>();
         AtomicBoolean uploadStarted = new AtomicBoolean(false);
         // This Send's upload number, once its records are committed: a failure after that settles this upload only.
         AtomicReference<Long> recordedAttempt = new AtomicReference<>();
         TeleplanBatchSendService.SendResult sent;
         try {
-            sent = sender.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")),
+            sent = teleplanBatchSendService.sendOnce(batchId, parseAttempt(request.getParameter("reconciledAttempt")),
                     loginAndUpload(f, loginFailure, uploadStarted), recordedAttempt::set);
         } catch (TeleplanBatchSendService.BatchBusyException _) {
             // Another Send holds the batch or another batch naming its claim file (a double click, another window):
@@ -625,7 +634,7 @@ public class ManageTeleplanController extends PageSupport {
                     LogSafe.exceptionTrace(e));
             Long attempt = recordedAttempt.get();
             if (attempt != null) {
-                settleFailedSend(sender, batchId, attempt, uploadStarted.get());
+                settleFailedSend(teleplanBatchSendService, batchId, attempt, uploadStarted.get());
             }
             if (uploadStarted.get()) {
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendOutcomeUnknown");
@@ -694,14 +703,14 @@ public class ManageTeleplanController extends PageSupport {
                 if (sent.teleplanMessages() != null && !sent.teleplanMessages().isBlank()) {
                     // Teleplan's own reason, as before; the page encodes it.
                     request.setAttribute(ERROR_MESSAGE, sent.teleplanMessages());
-                    GenerateTeleplanFileController.publishPageScopes(request, securityInfoManager, loggedInInfo);
+                    TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
                     return "submission";
                 }
                 return sendFinished(loggedInInfo, "billing.bc.manageTeleplan.sendRefused");
             case NOT_SENT:
                 if (loginFailure instanceof TeleplanLogOnException logOn && logOn.isRefusal()) {
                     request.setAttribute(ERROR_MESSAGE, logOnFailure(logOn));
-                    GenerateTeleplanFileController.publishPageScopes(request, securityInfoManager, loggedInInfo);
+                    TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
                     return "submission";
                 }
                 return sendFinished(loggedInInfo, loginFailure != null
@@ -749,7 +758,7 @@ public class ManageTeleplanController extends PageSupport {
         if (messageKey != null) {
             request.setAttribute(ERROR_MESSAGE, LocaleUtils.getMessage(request, messageKey));
         }
-        GenerateTeleplanFileController.publishPageScopes(request, securityInfoManager, loggedInInfo);
+        TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
         return "submission";
     }
 
@@ -760,11 +769,11 @@ public class ManageTeleplanController extends PageSupport {
      */
     private void requireSendScope(LoggedInInfo loggedInInfo, String filename) {
         BcTeleplanAccessValidator.Scope writeScope = BcTeleplanAccessValidator.resolveGenerateScope(
-                securityInfoManager, loggedInInfo, SpringUtils.getBean(ProviderDataDao.class), null, null);
+                securityInfoManager, loggedInInfo, providerDataDao, null, null);
         if (writeScope.unrestricted()) {
             return;
         }
-        List<BillActivity> batches = SpringUtils.getBean(BillActivityDao.class).findCurrentByFilename(filename);
+        List<BillActivity> batches = billActivityDao.findCurrentByFilename(filename);
         if (!BcTeleplanAccessValidator.permitsDownload(filename, batches, BcTeleplanAccessValidator.ReportType.MSP,
                 writeScope)) {
             throw new SecurityException("missing required sec object (_admin.billing)");
@@ -874,7 +883,6 @@ public class ManageTeleplanController extends PageSupport {
         log.debug("checkElig");
         String demographicNo = request.getParameter("demographic");
         CarlosProperties prop = CarlosProperties.getInstance();
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
         Demographic demo = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
 
         Date billingDate = new Date();

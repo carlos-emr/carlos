@@ -72,6 +72,8 @@ import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * BDD unit tests for the OntarioMD HRM v4.3 administration and fetch actions enforcing HTTP method
  * discipline (POST-only 405 on mutators + {@link HttpMethodGuardFilter}), RBAC
@@ -143,24 +145,24 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
     void shouldRejectGetWith405_onAllHrmMutatorActionsAndFilter() throws Exception {
         request.setMethod("GET");
 
-        new SaveHrmConfigController(securityInfoManager, ontarioAvailable, vaultService, pollRunDao, alertEventDao).execute();
+        saveConfig().execute();
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         resetResponse();
-        new TriggerHrmPollController(securityInfoManager, ontarioAvailable, orchestrator).execute();
+        new TriggerHrmPollController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)).execute();
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
-        new AcknowledgeHrmAlertController(securityInfoManager, ontarioAvailable, orchestrator).execute();
+        new AcknowledgeHrmAlertController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)).execute();
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
-        new SaveHrmCategoryController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository).execute();
+        new SaveHrmCategoryController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository, categoryModels()).execute();
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
-        new SaveHrmSubClassMappingController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository).execute();
+        new SaveHrmSubClassMappingController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository, categoryModels()).execute();
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
@@ -168,7 +170,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(405);
 
         resetResponse();
-        new FetchHrmReportsController(securityInfoManager, ontarioAvailable, orchestrator).execute();
+        new FetchHrmReportsController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)).execute();
         assertThat(response.getStatus()).isEqualTo(405);
 
         // Verify HttpMethodGuardFilter also blocks GET on TriggerHrmPoll and AcknowledgeHrmAlert
@@ -193,16 +195,14 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm.administrator", "r", null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.hrm", "r", null)).thenReturn(false);
 
-        ViewHrmConfigController denied = new ViewHrmConfigController(
-                securityInfoManager, ontarioAvailable, vaultService, pollRunDao, alertEventDao);
+        ViewHrmConfigController denied = viewConfig(ontarioAvailable);
         assertThatThrownBy(denied::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_hrm.administrator)");
 
         // Non-Ontario install -> 404 without querying vault
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm.administrator", "r", null)).thenReturn(true);
-        ViewHrmConfigController bcAction = new ViewHrmConfigController(
-                securityInfoManager, nonOntario, vaultService, pollRunDao, alertEventDao);
+        ViewHrmConfigController bcAction = viewConfig(nonOntario);
         assertThat(bcAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         verify(vaultService, never()).getStatus(any());
@@ -226,8 +226,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         when(alertEventDao.countUnacknowledged()).thenReturn(1L);
         when(alertEventDao.findUnacknowledged(0, 50)).thenReturn(List.of(alert));
 
-        ViewHrmConfigController onAction = new ViewHrmConfigController(
-                securityInfoManager, ontarioAvailable, vaultService, pollRunDao, alertEventDao);
+        ViewHrmConfigController onAction = viewConfig(ontarioAvailable);
         assertThat(onAction.execute()).isEqualTo(PageSupport.SUCCESS);
         HrmAdminConfigViewModel model = (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfigController.VIEW_MODEL_ATTR);
         assertThat(model).isNotNull();
@@ -253,8 +252,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoMatchingMode", "TWO_WAY");
         request.setParameter("deleteRemoteAfterCommit", "true");
 
-        SaveHrmConfigController saveAction = new SaveHrmConfigController(
-                securityInfoManager, ontarioAvailable, vaultService, pollRunDao, alertEventDao);
+        SaveHrmConfigController saveAction = saveConfig();
         assertThat(saveAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/ViewHrmConfig?outcome=SAVED");
@@ -279,7 +277,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         HrmPollRun pollRun = new HrmPollRun();
         pollRun.setStatus("SUCCESS");
         when(orchestrator.triggerManualPoll(loggedInInfo)).thenReturn(pollRun);
-        assertThat(new TriggerHrmPollController(securityInfoManager, ontarioAvailable, orchestrator).execute())
+        assertThat(new TriggerHrmPollController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)).execute())
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location"))
@@ -289,7 +287,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         resetResponse();
         request.setParameter("alertId", "9");
         when(orchestrator.acknowledgeAlert(loggedInInfo, 9L)).thenReturn(true);
-        assertThat(new AcknowledgeHrmAlertController(securityInfoManager, ontarioAvailable, orchestrator).execute())
+        assertThat(new AcknowledgeHrmAlertController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)).execute())
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/ViewHrmConfig?outcome=ALERT_ACKED");
@@ -297,7 +295,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         // The administrator stays on the page of alerts he is working through
         resetResponse();
         request.setParameter("alertsPage", "3");
-        new AcknowledgeHrmAlertController(securityInfoManager, ontarioAvailable, orchestrator).execute();
+        new AcknowledgeHrmAlertController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)).execute();
         assertThat(response.getHeader("Location"))
                 .isEqualTo("/carlos/admin/ViewHrmConfig?outcome=ALERT_ACKED&alertsPage=3");
     }
@@ -369,7 +367,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
 
     private String fetchReports(HrmFeatureAvailability availability) throws Exception {
         resetResponse();
-        assertThat(new FetchHrmReportsController(securityInfoManager, availability, orchestrator).execute())
+        assertThat(new FetchHrmReportsController(securityInfoManager, availability, providerOf(orchestrator)).execute())
                 .isEqualTo(PageSupport.NONE);
         return response.getHeader("Location");
     }
@@ -418,7 +416,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
 
     private HrmFetchReportsViewModel fetchPage() throws Exception {
         assertThat(new ViewFetchHrmReportsController(
-                securityInfoManager, ontarioAvailable, orchestrator, pollRunDao, configDao).execute())
+                securityInfoManager, ontarioAvailable, providerOf(orchestrator), providerOf(pollRunDao), providerOf(configDao)).execute())
                 .isEqualTo(PageSupport.SUCCESS);
         return (HrmFetchReportsViewModel) request.getAttribute(ViewFetchHrmReportsController.VIEW_MODEL_ATTR);
     }
@@ -441,7 +439,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         pollRun.setStatus("PARTIAL");
         when(orchestrator.retrySkippedFiles(loggedInInfo)).thenReturn(pollRun);
 
-        assertThat(new TriggerHrmPollController(securityInfoManager, ontarioAvailable, orchestrator).execute())
+        assertThat(new TriggerHrmPollController(securityInfoManager, ontarioAvailable, providerOf(orchestrator)).execute())
                 .isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(303);
@@ -473,7 +471,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         // View categories
         request.setMethod("GET");
         ViewHrmCategoriesController viewAction = new ViewHrmCategoriesController(
-                securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository);
+                securityInfoManager, ontarioAvailable, categoryModels());
         assertThat(viewAction.execute()).isEqualTo(PageSupport.SUCCESS);
         HrmAdminCategoriesViewModel catVm =
                 (HrmAdminCategoriesViewModel) request.getAttribute(ViewHrmCategoriesController.VIEW_MODEL_ATTR);
@@ -485,7 +483,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("categoryName", "FAKE-Imaging");
         request.setParameter("subClassNameMnemonic", "DI");
-        assertThat(new SaveHrmCategoryController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository).execute())
+        assertThat(new SaveHrmCategoryController(securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository, categoryModels()).execute())
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         verify(categoryDao).persist(any(HRMCategory.class));
@@ -497,7 +495,7 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
         request.setParameter("sendingFacilityId", "FAKE-HOSP");
         request.setParameter("hrmCategoryId", "11");
         assertThat(new SaveHrmSubClassMappingController(
-                securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository).execute())
+                securityInfoManager, ontarioAvailable, categoryDao, subClassRuleRepository, categoryModels()).execute())
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         verify(subClassRuleRepository).persist(any(HrmFacilitySubClassRule.class));
@@ -511,6 +509,23 @@ class HrmAdminWebActionsUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/ViewHrmCategories?outcome=MAPPING_DELETED");
+    }
+
+    private ViewHrmConfigController viewConfig(HrmFeatureAvailability availability) {
+        return new ViewHrmConfigController(securityInfoManager, availability, providerOf(configModels()));
+    }
+
+    private SaveHrmConfigController saveConfig() {
+        return new SaveHrmConfigController(
+                securityInfoManager, ontarioAvailable, providerOf(vaultService), providerOf(configModels()));
+    }
+
+    private HrmAdminConfigViewModelAssembler configModels() {
+        return new HrmAdminConfigViewModelAssembler(providerOf(vaultService), pollRunDao, alertEventDao);
+    }
+
+    private HrmAdminCategoriesViewModelAssembler categoryModels() {
+        return new HrmAdminCategoriesViewModelAssembler(categoryDao, subClassRuleRepository);
     }
 
     private void resetResponse() {

@@ -30,6 +30,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -43,6 +44,7 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -59,6 +61,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Clean-room unit tests for the superseded OTN eConsult classes
@@ -145,7 +150,10 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
     void shouldEnforcePrivilegesAndRedirectThroughContextualLaunchAndOneIdStepUp() throws Exception {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         ContextualLaunchService launch = mock(ContextualLaunchService.class);
-        EConsultController action = new EConsultController(sec, launch, mock(DemographicDao.class));
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
+        EConsultController action = new EConsultController(sec, new SmartFeatureAvailability(() -> "ON"), providerOf(launch),
+                programs, mock(DemographicDao.class));
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/econsult");
         req.setContextPath("/carlos");
@@ -272,7 +280,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         PageRequests.request(req);
         PageRequests.response(new MockHttpServletResponse());
 
-        EctDisplayEconsultController action = new EctDisplayEconsultController(sec, consultMgr);
+        EctDisplayEconsultController action = newController(EctDisplayEconsultController.class, sec, consultMgr);
         EctSessionBean bean = new EctSessionBean();
         bean.demographicNo = "1001";
 

@@ -48,6 +48,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests verifying Ontario-only report endpoints return HTTP 404 under BC billing profiles (#6912 W3B-D02-03).
  *
@@ -100,7 +102,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenViewReportOntarioOnlyRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = new ViewReportController().ontarioOnly();
+        String result = newController(ViewReportController.class).ontarioOnly();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -111,7 +113,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenViewReportOntarioOnlyRequestedInOntarioRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "ON");
 
-        String result = new ViewReportController().ontarioOnly();
+        String result = newController(ViewReportController.class).ontarioOnly();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -122,7 +124,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenRptFluBillingRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = new RptFluBillingController().execute();
+        String result = newController(RptFluBillingController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -133,7 +135,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenObecRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = new ObecController().execute();
+        String result = newController(ObecController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

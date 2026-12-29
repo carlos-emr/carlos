@@ -14,6 +14,7 @@ package io.github.carlos_emr.carlos.prevention.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -32,6 +33,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public final class ViewPreventionIndexController extends AbstractPreventionGateController {
+
+    public ViewPreventionIndexController(SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+    }
 
     @Override
     protected String privilegeType() {

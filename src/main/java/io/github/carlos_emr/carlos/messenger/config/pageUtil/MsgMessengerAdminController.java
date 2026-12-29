@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MsgAddressBookMaker;
 import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
@@ -98,22 +97,6 @@ public class MsgMessengerAdminController extends PageSupport {
     private final transient GroupsDao groupsDao;
     private final transient SecurityInfoManager securityInfoManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MsgMessengerAdminController() {
-        this(SpringUtils.getBean(MessengerGroupManager.class),
-                SpringUtils.getBean(GroupsDao.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param messengerGroupManager MessengerGroupManager the injected collaborator
-     * @param groupsDao GroupsDao the injected collaborator
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
     public MsgMessengerAdminController(MessengerGroupManager messengerGroupManager,
             GroupsDao groupsDao,
             SecurityInfoManager securityInfoManager) {

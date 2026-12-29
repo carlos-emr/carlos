@@ -26,20 +26,12 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HrmFacilitySubClassRule;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminCategoriesViewModel.CategoryRow;
-import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminCategoriesViewModel.SubClassRuleRow;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -65,32 +57,15 @@ public class ViewHrmCategoriesController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmFeatureAvailability featureAvailability;
-    private final transient HRMCategoryDao hrmCategoryDao;
-    private final transient HrmFacilitySubClassRuleRepository subClassRuleRepository;
+    private final HrmAdminCategoriesViewModelAssembler viewModelAssembler;
 
-    /**
-     * Public no-argument constructor resolving Spring-managed collaborators lazily.
-     */
-    public ViewHrmCategoriesController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                HrmAdminSupport.optionalBean(HrmFeatureAvailability.class),
-                SpringUtils.getBean(HRMCategoryDao.class),
-                HrmAdminSupport.optionalBean(HrmFacilitySubClassRuleRepository.class));
-    }
-
-    /**
-     * Explicit constructor for dependency injection and unit testing.
-     */
     public ViewHrmCategoriesController(
             SecurityInfoManager securityInfoManager,
             HrmFeatureAvailability featureAvailability,
-            HRMCategoryDao hrmCategoryDao,
-            HrmFacilitySubClassRuleRepository subClassRuleRepository) {
+            HrmAdminCategoriesViewModelAssembler viewModelAssembler) {
         this.securityInfoManager = securityInfoManager;
-        this.featureAvailability = featureAvailability != null ? featureAvailability : new HrmFeatureAvailability();
-        this.hrmCategoryDao = hrmCategoryDao;
-        this.subClassRuleRepository = subClassRuleRepository;
+        this.featureAvailability = featureAvailability;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     @RequestMapping(path = "/admin/ViewHrmCategories", method = {RequestMethod.GET, RequestMethod.POST})
@@ -115,56 +90,7 @@ public class ViewHrmCategoriesController extends PageSupport {
         String outcomeCode = ALLOWED_OUTCOMES.contains(normalizedOutcome) ? normalizedOutcome : "";
 
         HrmAdminSupport.applyNoStoreHeaders(response);
-        request.setAttribute(VIEW_MODEL_ATTR, assembleModel(canWrite, outcomeCode, List.of()));
+        request.setAttribute(VIEW_MODEL_ATTR, viewModelAssembler.assemble(canWrite, outcomeCode, List.of()));
         return SUCCESS;
-    }
-
-    HrmAdminCategoriesViewModel assembleModel(boolean canWrite, String outcomeCode, List<String> errors) {
-        List<CategoryRow> categoryRows = new ArrayList<>();
-        if (hrmCategoryDao != null) {
-            List<HRMCategory> cats = hrmCategoryDao.listAllOrdered();
-            if (cats != null) {
-                for (HRMCategory cat : cats) {
-                    if (cat == null || cat.getId() == null) {
-                        continue;
-                    }
-                    categoryRows.add(new CategoryRow(
-                            cat.getId().intValue(),
-                            HrmAdminSupport.trimToEmpty(cat.getCategoryName()),
-                            HrmAdminSupport.trimToEmpty(cat.getSubClassNameMnemonic()),
-                            HrmAdminSupport.trimToEmpty(cat.getSendingFacilityId())));
-                }
-            }
-        }
-
-        List<SubClassRuleRow> ruleRows = new ArrayList<>();
-        if (subClassRuleRepository != null) {
-            List<HrmFacilitySubClassRule> rules = subClassRuleRepository.findAllOrdered();
-            if (rules != null) {
-                for (HrmFacilitySubClassRule rule : rules) {
-                    if (rule == null || rule.getId() == null) {
-                        continue;
-                    }
-                    HRMCategory linked = rule.getHrmCategory();
-                    ruleRows.add(new SubClassRuleRow(
-                            rule.getId().intValue(),
-                            HrmAdminSupport.trimToEmpty(rule.getSendingFacilityId()),
-                            HrmAdminSupport.trimToEmpty(rule.getClassName()),
-                            HrmAdminSupport.trimToEmpty(rule.getSubClassName()),
-                            HrmAdminSupport.trimToEmpty(rule.getSubClassMnemonic()),
-                            HrmAdminSupport.trimToEmpty(rule.getSubClassDescription()),
-                            linked != null ? linked.getId() : null,
-                            linked != null ? HrmAdminSupport.trimToEmpty(linked.getCategoryName()) : ""));
-                }
-            }
-        }
-
-        return new HrmAdminCategoriesViewModel(
-                canWrite,
-                outcomeCode,
-                errors,
-                categoryRows,
-                ruleRows,
-                HrmAdminCategoriesViewModel.ONTARIOMD_REPORT_CLASSES);
     }
 }

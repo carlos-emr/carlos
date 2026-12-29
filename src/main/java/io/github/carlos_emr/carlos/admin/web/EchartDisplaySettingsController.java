@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartClinicSettingsPersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -91,12 +90,6 @@ public class EchartDisplaySettingsController extends PageSupport {
     private final transient SystemPreferencesDao systemPreferencesDao;
     private final transient ChartSpaceLayoutService layoutService;
     private final transient EchartClinicSettingsPersister persister;
-
-    /** Struts object-factory constructor. */
-    public EchartDisplaySettingsController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(SystemPreferencesDao.class),
-                SpringUtils.getBean(ChartSpaceLayoutService.class), SpringUtils.getBean(EchartClinicSettingsPersister.class));
-    }
 
     EchartDisplaySettingsController(SecurityInfoManager securityInfoManager, SystemPreferencesDao systemPreferencesDao,
                                  ChartSpaceLayoutService layoutService, EchartClinicSettingsPersister persister) {

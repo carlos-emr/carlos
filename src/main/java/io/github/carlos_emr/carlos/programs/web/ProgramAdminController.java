@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto;
 import io.github.carlos_emr.carlos.programs.service.ClinicalProgramManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -63,12 +62,10 @@ public class ProgramAdminController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
-    private final ClinicalProgramManager clinicalProgramManager =
-            SpringUtils.getBean(ClinicalProgramManager.class);
-    private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    private final SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ClinicalProgramManager clinicalProgramManager;
+    private final ProviderDao providerDao;
+    private final SiteDao siteDao;
 
     @FormField
     private String method;
@@ -80,6 +77,14 @@ public class ProgramAdminController extends PageSupport {
     private boolean staffIsLead;
     @FormField
     private ClinicalProgramFormDto programForm = new ClinicalProgramFormDto();
+
+    public ProgramAdminController(SecurityInfoManager securityInfoManager,
+            ClinicalProgramManager clinicalProgramManager, ProviderDao providerDao, SiteDao siteDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.clinicalProgramManager = clinicalProgramManager;
+        this.providerDao = providerDao;
+        this.siteDao = siteDao;
+    }
 
     @RequestMapping(path = "/programs/ProgramAdmin", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programAdminList.jsp")

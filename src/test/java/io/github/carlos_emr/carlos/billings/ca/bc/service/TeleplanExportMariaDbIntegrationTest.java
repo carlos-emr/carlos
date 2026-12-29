@@ -41,6 +41,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** File writer, scoped publication, rollback and database generation lock contracts. @since 2026-11-09 */
 @Tag("integration") @Tag("dao") @Tag("mariadb-native")
 @EnabledIfEnvironmentVariable(named="CARLOS_TEST_MARIADB_DAO", matches="true")
@@ -150,7 +152,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         var generated = new MockHttpServletResponse();
         PageRequests.open(generate, generated);
         try {
-            var action = new GenerateTeleplanFileController();
+            var action = newController(GenerateTeleplanFileController.class);
             ReflectionTestUtils.setField(action, "securityInfoManager", security);
             assertThat(action.execute()).isEqualTo("success");
             assertThat(generated.getStatus()).isEqualTo(200);
@@ -161,7 +163,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
             assertThat(batch).containsEntry("teleplan_msp_practitioners", "91234");
             assertThat(batch).containsEntry("teleplan_html_practitioners", "91234");
 
-            var downloads = new DownloadBillingController(security, SpringUtils.getBean(BillActivityDao.class),
+            var downloads = newController(DownloadBillingController.class, security, SpringUtils.getBean(BillActivityDao.class),
                     SpringUtils.getBean(ProviderDataDao.class));
             for (String type : java.util.List.of("msp", "html")) {
                 var request = new MockHttpServletRequest("GET", "/billing/CA/BC/DownloadBilling");
@@ -445,7 +447,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         io.github.carlos_emr.carlos.utility.LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);
         PageRequests.open(request, response);
         try {
-            var action=new io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController();
+            var action=newController(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController.class);
             var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
             when(security.hasPrivilege(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("_billing"),
                     org.mockito.ArgumentMatchers.eq("w"),org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
@@ -582,7 +584,7 @@ class TeleplanExportMariaDbIntegrationTest extends CarlosTestBase {
         when(patients.getDemographic(login, "985560")).thenReturn(worker);
         PageRequests.open(request, response);
         try {
-            var action = new TeleplanCorrectionWcbController();
+            var action = newController(TeleplanCorrectionWcbController.class);
             ReflectionTestUtils.setField(action, "securityInfoManager", security);
             ReflectionTestUtils.setField(action, "demographicManager", patients);
             action.setStatus("W");

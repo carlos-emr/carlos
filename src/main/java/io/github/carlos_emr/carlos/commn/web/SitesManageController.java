@@ -43,7 +43,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -59,19 +58,24 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class SitesManageController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
+    private final SiteDao siteDao;
 
     /** The result that renders the site form (sitesAdminDetail.jsp). */
     private static final String DETAILS = "details";
 
     /** Bundle keys of the labels of the required fields a save found empty; the form names each one. */
     private final List<String> missingFields = new ArrayList<>();
+
+    public SitesManageController(SecurityInfoManager securityInfoManager, SiteDao siteDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.siteDao = siteDao;
+    }
 
     @RequestMapping(path = "/admin/ManageSites", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")

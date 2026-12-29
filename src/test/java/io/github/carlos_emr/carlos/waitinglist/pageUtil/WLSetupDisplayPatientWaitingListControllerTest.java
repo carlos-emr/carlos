@@ -39,6 +39,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Test suite for {@link WLSetupDisplayPatientWaitingListController}.
  *
@@ -81,13 +83,7 @@ class WLSetupDisplayPatientWaitingListControllerTest extends CarlosWebTestBase {
         // WaitingListDao: return empty list by default so the handler does not NPE
         when(mockWaitingListDao.findByDemographic(any())).thenReturn(Collections.emptyList());
 
-        action = new WLSetupDisplayPatientWaitingListController();
-
-        // Inject securityInfoManager mock via reflection — field is initialised at declaration time
-        java.lang.reflect.Field secField =
-                WLSetupDisplayPatientWaitingListController.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
+        action = newController(WLSetupDisplayPatientWaitingListController.class, mockSecurityInfoManager);
     }
 
     // -------------------------------------------------------------------------

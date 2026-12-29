@@ -25,6 +25,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The eChart eForms panel lists a patient's stored eForms. A copy whose eForm carries a role type
  * ({@code _eform.<roleType>}) is listed only when the login's role holds that right, as the patient's eForm lists
@@ -77,7 +79,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {false, true})
     @DisplayName("should list a role-restricted copy only when the login's role holds its right")
     void shouldListRestrictedCopy_onlyWithTheRoleRight(boolean granted) {
-        var action = spy(new EctDisplayEFormController());
+        var action = spy(newController(EctDisplayEFormController.class));
         doReturn("eForms").when(action).getText(anyString());
         var open = storedForm(201, "FAKE open form", null);
         var restricted = storedForm(202, "FAKE restricted form", "FAKE_ROLE");
@@ -130,7 +132,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
         when(security.getRoles(user)).thenReturn(List.of(doctorRole));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
 
-        var action = spy(new EctDisplayEFormController());
+        var action = spy(newController(EctDisplayEFormController.class));
         doReturn("eForms").when(action).getText(anyString());
         var open = storedForm(201, "FAKE open form", null);
         var secret = storedForm(202, "FAKE secret form", "SECRET");
@@ -211,7 +213,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.api.Test
     @DisplayName("should filter showLatestFormOnly eForms using batched winning ids and fall back when batch returns null")
     void shouldFilterShowLatestFormOnly_usingBatchedIdsAndFallback() {
-        var action = spy(new EctDisplayEFormController());
+        var action = spy(newController(EctDisplayEFormController.class));
         doReturn("eForms").when(action).getText(anyString());
         var winning = storedForm(301, "FAKE latest", null);
         winning.setShowLatestFormOnly(true);

@@ -45,7 +45,8 @@
         appNo       - String appointment number (optional, for multisite)
 
     Actions:
-        EctViewRequestController    - prepares form data (execute + fillFormValues)
+        EctViewRequestController    - opens the form
+        ConsultationFormValuesLoader - prepares form data (fillFormValues)
         EctConsultationFormRequestController - processes submit/update/print/fax
 
     Security: Requires "_con" read privilege for viewing. Write-only controls are gated separately.
@@ -78,7 +79,7 @@
 <%@page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequest2Form" %>
 <%@page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestUtil" %>
 <%@page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewRequestController" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFormValuesLoader" %>
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils,io.github.carlos_emr.carlos.clinic.ClinicData" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.DigitalSignatureUtils" %>
@@ -2571,7 +2572,7 @@ if (userAgent != null) {
                     //  new request
                     if (demo != null) {
                         RxInformation RxInfo = new RxInformation();
-                        EctViewRequestController.fillFormValues(thisForm, consultUtil);
+                        ConsultationFormValuesLoader.fillFormValues(thisForm, consultUtil);
 
                         if ("true".equalsIgnoreCase(props.getProperty("CONSULTATION_AUTO_INCLUDE_ALLERGIES", "true"))) {
                             String allergies = RxInfo.getAllergies(loggedInInfo, demo);

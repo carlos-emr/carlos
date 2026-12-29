@@ -66,6 +66,8 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("eForm upload filename validation")
 @Tag("unit")
 @Tag("security")
@@ -120,7 +122,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
     @DisplayName("image upload should reject hidden filename before writing")
     void shouldRejectImageUpload_whenFilenameIsHidden() throws Exception {
         Path upload = Files.createTempFile(tempDir, "image-upload", ".png");
-        ImageUploadController action = new ImageUploadController();
+        ImageUploadController action = newController(ImageUploadController.class);
         action.setImage(upload.toFile());
         action.setImageFileName(".hidden.png");
 
@@ -136,7 +138,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
     void shouldRejectHtmlUpload_whenFilenameIsHidden() throws Exception {
         Path upload = Files.createTempFile(tempDir, "html-upload", ".html");
         Files.writeString(upload, "<html></html>");
-        HtmlUploadController action = new HtmlUploadController();
+        HtmlUploadController action = newController(HtmlUploadController.class);
         action.setFormName("FAKE form");
         action.setFormHtml(upload.toFile());
         action.setFormHtmlFileName(".hidden.html");
@@ -158,7 +160,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         when(uploadedFile.getContentType()).thenReturn("text/html");
         when(uploadedFile.getOriginalName()).thenReturn("report.pdf.jsp");
 
-        HtmlUploadController action = new HtmlUploadController();
+        HtmlUploadController action = newController(HtmlUploadController.class);
         action.setFormName("FAKE form");
         action.withUploadedFiles(List.of(uploadedFile));
 
@@ -180,7 +182,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         when(uploadedFile.getContentType()).thenReturn("text/html");
         when(uploadedFile.getOriginalName()).thenReturn(null);
 
-        HtmlUploadController action = new HtmlUploadController();
+        HtmlUploadController action = newController(HtmlUploadController.class);
         action.setFormName("FAKE form");
         action.withUploadedFiles(List.of(uploadedFile));
 
@@ -208,7 +210,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         when(uploadedFile.getContentType()).thenReturn("image/png");
         when(uploadedFile.getOriginalName()).thenReturn("diagram.png");
 
-        ImageUploadController action = new ImageUploadController();
+        ImageUploadController action = newController(ImageUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.getImage()).isNotNull();
@@ -228,7 +230,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         when(properties.getEformImageDirectory()).thenReturn(images.toString());
         try (var configurations = mockStatic(CarlosProperties.class)) {
             configurations.when(CarlosProperties::getInstance).thenReturn(properties);
-            ImageUploadController action = new ImageUploadController();
+            ImageUploadController action = newController(ImageUploadController.class);
             action.withUploadedFiles(List.of(uploadedFile));
 
             assertThat(action.execute()).isEqualTo("success");
@@ -247,7 +249,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         when(uploadedFile.getContentType()).thenReturn("image/png");
         when(uploadedFile.getOriginalName()).thenReturn(".hidden.png");
 
-        ImageUploadController action = new ImageUploadController();
+        ImageUploadController action = newController(ImageUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
         String result = action.execute();
@@ -275,7 +277,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
             org.springframework.test.util.ReflectionTestUtils.setField(
                     io.github.carlos_emr.carlos.utility.PathValidationUtils.class, "allowedTempDirectories",
                     java.util.Set.of(allowedDir.toRealPath().toString()));
-            ImageUploadController action = new ImageUploadController();
+            ImageUploadController action = newController(ImageUploadController.class);
             List<UploadedFile> uploadedFiles = List.of(uploadedFile);
 
             assertThatThrownBy(() -> action.withUploadedFiles(uploadedFiles))
@@ -303,7 +305,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
             folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
             files.when(() -> Files.readAttributes(existing, PosixFileAttributes.class,
                     java.nio.file.LinkOption.NOFOLLOW_LINKS)).thenReturn(original);
-            var action = new ImageUploadController();
+            var action = newController(ImageUploadController.class);
             action.setImage(upload.toFile());
             action.setImageFileName("diagram.png");
 
@@ -342,7 +344,7 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
                         Files.createSymbolicLink(alias, outside);
                         return destination;
                     });
-            ImageUploadController action = new ImageUploadController();
+            ImageUploadController action = newController(ImageUploadController.class);
             action.setImage(alias.toFile());
             action.setImageFileName("diagram.png");
 

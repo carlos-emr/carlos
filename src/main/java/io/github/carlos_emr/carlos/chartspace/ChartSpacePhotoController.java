@@ -38,7 +38,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
@@ -90,7 +89,6 @@ public class ChartSpacePhotoController extends PageSupport implements UploadRece
 
     private transient File photo;
 
-    @Autowired
     public ChartSpacePhotoController(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
                                   ChartSpacePhotoPersister persister) {
         this.validator = validator;

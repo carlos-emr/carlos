@@ -27,6 +27,8 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Isolated
 class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
@@ -50,7 +52,7 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             MeasurementTypes measurementTypes = mock(MeasurementTypes.class);
             types.when(MeasurementTypes::getInstance).thenReturn(measurementTypes);
-            var action = spy(new EctAddMeasurementTypeController());
+            var action = spy(newController(EctAddMeasurementTypeController.class));
             action.setType("id");
             action.setTypeDesc("Test");
             action.setTypeDisplayName("Test");
@@ -88,7 +90,7 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
              var sessions = mockStatic(LoggedInInfo.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-            var action = spy(new EctAddMeasurementTypeController());
+            var action = spy(newController(EctAddMeasurementTypeController.class));
             action.setType(code);
             action.setTypeDesc("Description!");
             action.setTypeDisplayName("Display name!");

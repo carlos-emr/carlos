@@ -34,12 +34,10 @@ import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.util.Optional;
-import java.util.function.BiFunction;
 
 /**
  * Gate action for the read-only ChartSpace page ({@code encounter/chartspace}).
@@ -72,25 +70,15 @@ public class ViewChartSpaceController extends PageSupport {
     private final transient ChartSpaceLayoutService layoutService;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ChartSpaceViewModelAssembler pages;
-    private final transient BiFunction<HttpServletRequest, LoggedInInfo, String> chartContexts;
 
-    @Autowired
     public ViewChartSpaceController(ChartSpaceRequestValidator validator, DemographicManager demographicManager,
                                  ChartSpaceLayoutService layouts, SecurityInfoManager security,
                                  ChartSpaceViewModelAssembler pages) {
-        this(validator, demographicManager, layouts, security, pages, ViewChartSpaceController::issueChartContext);
-    }
-
-    ViewChartSpaceController(ChartSpaceRequestValidator validator, DemographicManager demographicManager,
-                          ChartSpaceLayoutService layouts, SecurityInfoManager security,
-                          ChartSpaceViewModelAssembler pages,
-                          BiFunction<HttpServletRequest, LoggedInInfo, String> chartContexts) {
         this.validator = validator;
         this.demographicManager = demographicManager;
         this.layoutService = layouts;
         this.securityInfoManager = security;
         this.pages = pages;
-        this.chartContexts = chartContexts;
     }
 
     @RequestMapping(path = "/encounter/chartspace", method = {RequestMethod.GET, RequestMethod.POST})
@@ -121,7 +109,7 @@ public class ViewChartSpaceController extends PageSupport {
         // they read under this window's program, not whichever chart window chose a program last.
         String chartContext;
         try {
-            chartContext = chartContexts.apply(request, validated.get().loggedInInfo());
+            chartContext = issueChartContext(request, validated.get().loggedInInfo());
         } catch (SecurityException unavailableProgram) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Unavailable chart program selection");
             return NONE;
@@ -158,7 +146,7 @@ public class ViewChartSpaceController extends PageSupport {
      * @throws SecurityException if the program asked for is not one of the provider's, or a carried
      *         context is not this login's or this patient's
      */
-    static String issueChartContext(HttpServletRequest request, LoggedInInfo loggedIn) {
+    String issueChartContext(HttpServletRequest request, LoggedInInfo loggedIn) {
         String provider = loggedIn.getLoggedInProviderNo();
         // A chart opened from another provider's schedule keeps that provider's default program, as
         // the legacy chart's entry bean does; membership is still checked against the caller.

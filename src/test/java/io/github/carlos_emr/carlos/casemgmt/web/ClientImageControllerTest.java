@@ -63,6 +63,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ClientImageController Unit Tests")
 @Tag("unit")
 @Tag("casemgmt")
@@ -113,7 +115,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", "123")).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 123)).thenReturn(true);
 
-        action = new ClientImageController();
+        action = newController(ClientImageController.class);
     }
 
     @AfterEach

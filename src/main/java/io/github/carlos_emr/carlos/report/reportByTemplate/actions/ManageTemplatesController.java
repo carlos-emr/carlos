@@ -40,7 +40,6 @@ package io.github.carlos_emr.carlos.report.reportByTemplate.actions;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Set;
-import java.util.function.Supplier;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -54,7 +53,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -76,18 +74,16 @@ public class ManageTemplatesController extends PageSupport {
     private static final Set<String> MUTATING_ACTIONS = Set.of("add", "edit", "delete");
 
     private final SecurityInfoManager securityInfoManager;
-    private final Supplier<ReportManager> reportManagerFactory;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    public ManageTemplatesController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), ReportManager::new);
+    public ManageTemplatesController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
-    ManageTemplatesController(SecurityInfoManager securityInfoManager, Supplier<ReportManager> reportManagerFactory) {
-        this.securityInfoManager = securityInfoManager;
-        this.reportManagerFactory = reportManagerFactory;
+    ReportManager reportManager() {
+        return new ReportManager();
     }
 
     /**
@@ -127,7 +123,7 @@ public class ManageTemplatesController extends PageSupport {
         String uuid = request.getParameter("uuid");
         String message = "Error: Improper request - Action param missing";
         if ("delete".equals(action)) {
-            ReportManager manager = reportManagerFactory.get();
+            ReportManager manager = reportManager();
             message = manager.deleteTemplate(templateId, loggedInInfo);
             if (message.isEmpty()) {
                 if (securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)) {
@@ -138,9 +134,9 @@ public class ManageTemplatesController extends PageSupport {
                 return SUCCESS;
             }
         } else if ("add".equals(action)) {
-            message = reportManagerFactory.get().addTemplate(uuid, xmltext, loggedInInfo);
+            message = reportManager().addTemplate(uuid, xmltext, loggedInInfo);
         } else if ("edit".equals(action)) {
-            message = reportManagerFactory.get().updateTemplate(uuid, templateId, xmltext, loggedInInfo);
+            message = reportManager().updateTemplate(uuid, templateId, xmltext, loggedInInfo);
         }
         String outcome = message.toLowerCase(Locale.ROOT);
         boolean failed = outcome.startsWith("error") || outcome.startsWith("exception");

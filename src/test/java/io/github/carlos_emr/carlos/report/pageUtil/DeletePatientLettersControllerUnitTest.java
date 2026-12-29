@@ -55,6 +55,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link DeletePatientLettersController}: Manage Letters' Delete archives a letter
  * template only on a POST from a user who may write reports, and says so when nothing was archived.
@@ -118,7 +120,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         ReportLetters letter = template("0");
         when(reportLettersDao.find(7)).thenReturn(letter);
 
-        assertThat(new DeletePatientLettersController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(letter.getArchive()).isEqualTo("1");
         verify(reportLettersDao).merge(letter);
@@ -132,7 +134,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_whenMethodIsNotPost(String method) {
         request.setMethod(method);
 
-        assertThat(new DeletePatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -147,7 +149,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("w"), isNull())).thenReturn(true);
 
-        var action = new DeletePatientLettersController();
+        var action = newController(DeletePatientLettersController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess.DENIED_MESSAGE);
@@ -163,7 +165,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.removeParameter("reportID");
         request.addParameter("reportID", reportId);
 
-        assertThat(new DeletePatientLettersController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);
@@ -175,7 +177,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowFailure_whenTemplateIdIsAbsent() {
         request.removeParameter("reportID");
 
-        assertThat(new DeletePatientLettersController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);
@@ -187,7 +189,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowFailure_whenTemplateIsUnknown() {
         when(reportLettersDao.find(7)).thenReturn(null);
 
-        assertThat(new DeletePatientLettersController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);
@@ -201,7 +203,7 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(reportLettersDao.find(7)).thenReturn(letter);
         doThrow(new IllegalStateException("FAKE database failure")).when(reportLettersDao).merge(letter);
 
-        assertThat(new DeletePatientLettersController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(DeletePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         assertThat(request.getAttribute("letterDeleteFailed")).isEqualTo(Boolean.TRUE);

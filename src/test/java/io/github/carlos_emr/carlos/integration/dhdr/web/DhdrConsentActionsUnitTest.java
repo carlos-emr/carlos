@@ -100,6 +100,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * The five consent step routes of the DHDR page (plan section 6): each checks the user's right to
  * read the patient's prescriptions before anything else, refuses anything but POST, hides itself
@@ -286,7 +288,7 @@ class DhdrConsentActionsUnitTest {
     class Decision {
 
         private final RecordDhdrConsentDecisionController action = new RecordDhdrConsentDecisionController(security,
-                availabilityResolver, new DhdrConsentDecisionValidator(), consentService, searchService, assembler);
+                providerOf(availabilityResolver), providerOf(new DhdrConsentDecisionValidator()), providerOf(consentService), providerOf(searchService), providerOf(assembler));
 
         private void decided(DhdrConsentStep step) {
             when(consentService.decide(any(), any(), any(), any(), any())).thenReturn(step);
@@ -489,7 +491,7 @@ class DhdrConsentActionsUnitTest {
     class Context {
 
         private final SubmitDhdrConsentContextController action = new SubmitDhdrConsentContextController(security,
-                availabilityResolver, stepValidator, consentService, searchService, assembler);
+                providerOf(availabilityResolver), providerOf(stepValidator), providerOf(consentService), providerOf(searchService), providerOf(assembler));
 
         private void continued(DhdrConsentStep step) {
             when(consentService.continueContext(any(), any(), any(), any(), any())).thenReturn(step);
@@ -623,7 +625,7 @@ class DhdrConsentActionsUnitTest {
     class Attempt {
 
         private final RecordDhdrViewletAttemptController action = new RecordDhdrViewletAttemptController(security,
-                availabilityResolver, stepValidator, consentService, searchService, assembler);
+                providerOf(availabilityResolver), providerOf(stepValidator), providerOf(consentService), providerOf(searchService), providerOf(assembler));
 
         private void recorded(DhdrConsentStep step) {
             when(consentService.recordAttempt(any(), any())).thenReturn(step);
@@ -735,7 +737,7 @@ class DhdrConsentActionsUnitTest {
         private final DhdrConsentStepValidator validator =
                 mock(DhdrConsentStepValidator.class, delegatesTo(stepValidator));
         private final RecordDhdrViewletOutcomeController action = new RecordDhdrViewletOutcomeController(security,
-                availabilityResolver, validator, consentService, searchService, assembler);
+                providerOf(availabilityResolver), providerOf(validator), providerOf(consentService), providerOf(searchService), providerOf(assembler));
 
         private void recorded(DhdrConsentStep step) {
             when(consentService.recordOutcome(any(), any(), any(), any())).thenReturn(step);
@@ -873,7 +875,7 @@ class DhdrConsentActionsUnitTest {
     class Session {
 
         private final CheckDhdrConsentSessionController action = new CheckDhdrConsentSessionController(security,
-                availabilityResolver, stepValidator, consentService, searchService, assembler);
+                providerOf(availabilityResolver), providerOf(stepValidator), providerOf(consentService), providerOf(searchService), providerOf(assembler));
 
         private void checked(DhdrConsentStep step) {
             when(consentService.checkSession(any(), any())).thenReturn(step);

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -37,6 +38,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -48,6 +50,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
@@ -113,15 +116,14 @@ class CaseManagementViewGroupNoteAccessIntegrationTest extends CaseManagementNot
         Secrole reporter = new Secrole();
         reporter.setRoleName("doctor");
         when(reporters.getRole("1")).thenReturn(reporter);
-        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
-        action.request = request;
-        action.response = new MockHttpServletResponse();
-        action.caseManagementMgr = manager;
-        action.securityInfoManager = security;
-        ReflectionTestUtils.setField(action, "groupNoteDao", groups);
-        ReflectionTestUtils.setField(action, "caseManagementNoteDao", caseManagementNoteDAO);
-        ReflectionTestUtils.setField(action, "secUserRoleDao", assignments);
-        ReflectionTestUtils.setField(action, "roleMgr", reporters);
+        PageRequests.open(request, new MockHttpServletResponse());
+        action = newController(CaseManagementViewController.class, manager, security, groups, caseManagementNoteDAO, assignments,
+                reporters);
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     private List<Object> storedRow() {

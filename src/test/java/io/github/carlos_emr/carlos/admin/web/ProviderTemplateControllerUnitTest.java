@@ -45,6 +45,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link ProviderTemplateController} covering CRUD operations,
  * privilege checks, POST enforcement, and error handling.
@@ -97,7 +99,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
     private ProviderTemplateController createActionWithPrivilege() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_newCasemgmt.templates"), eq("w"), isNull()))
             .thenReturn(true);
-        return new ProviderTemplateController();
+        return newController(ProviderTemplateController.class);
     }
 
     @Nested
@@ -110,7 +112,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_newCasemgmt.templates"), eq("w"), isNull()))
                 .thenReturn(false);
 
-            ProviderTemplateController action = new ProviderTemplateController();
+            ProviderTemplateController action = newController(ProviderTemplateController.class);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             verifyNoInteractions(mockEncounterTemplateDao);
         }

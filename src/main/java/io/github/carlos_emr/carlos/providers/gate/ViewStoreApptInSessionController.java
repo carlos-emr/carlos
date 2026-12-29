@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Remembers which appointment a patient was opened for from the day sheet. The day sheet posts
@@ -54,11 +53,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 public final class ViewStoreApptInSessionController extends BaseProviderViewGateController {
 
     private final OscarAppointmentDao appointmentDao;
-
-    /** Struts object-factory constructor. */
-    public ViewStoreApptInSessionController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(OscarAppointmentDao.class));
-    }
 
     ViewStoreApptInSessionController(SecurityInfoManager securityInfoManager, OscarAppointmentDao appointmentDao) {
         super(securityInfoManager);

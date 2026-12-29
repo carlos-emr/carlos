@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
@@ -47,7 +46,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -88,12 +86,11 @@ public class ViewOnInrBillingGenerationController extends PageSupport {
     public ViewOnInrBillingGenerationController(SecurityInfoManager securityInfoManager,
                                   BillingInrDao billingInrDao,
                                   BillingOnClaimPersister persistenceService,
-                                  BillingInrReportViewModelAssembler assembler,
-                                  PlatformTransactionManager transactionManager) {
+                                  InrBatchBillingService batches) {
         this.securityInfoManager = securityInfoManager;
         this.billingInrDao = billingInrDao;
         this.persistenceService = persistenceService;
-        this.batches = new InrBatchBillingService(billingInrDao, assembler, transactionManager);
+        this.batches = batches;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

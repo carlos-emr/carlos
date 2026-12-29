@@ -33,6 +33,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit coverage for logout cleanup that is security-sensitive but independent of the page shown afterwards.
  */
@@ -70,7 +72,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute(PendingMfaChallenges.TOKEN_ATTR, token);
 
         try {
-            String result = new LogoutController().logout();
+            String result = newController(LogoutController.class).logout();
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(session.isInvalid()).isTrue();
@@ -89,7 +91,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setDomain("example.test");
         request.setCookies(session, new Cookie("drawdata", "x"));
 
-        new LogoutController().logout();
+        newController(LogoutController.class).logout();
 
         assertThat(response.getCookies())
                 .extracting(Cookie::getName, Cookie::getPath, Cookie::getValue, Cookie::getMaxAge)
@@ -115,7 +117,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         request.setContextPath("");
         request.setCookies(new Cookie("JSESSIONID", "session-id"));
 
-        new LogoutController().logout();
+        newController(LogoutController.class).logout();
 
         assertThat(response.getCookies())
                 .extracting(Cookie::getName, Cookie::getPath, Cookie::getMaxAge, Cookie::getSecure,
@@ -134,7 +136,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-handle");
         session.setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, "step-up-handle");
 
-        String result = new LogoutController().logout();
+        String result = newController(LogoutController.class).logout();
 
         assertThat(result).isEqualTo("brokerLogoutDeferred");
         assertThat(session.isInvalid()).isTrue();
@@ -152,7 +154,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute("user", "999998");
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "direct-handle");
 
-        new LogoutController().logout();
+        newController(LogoutController.class).logout();
 
         verify(logoutService).handleFullCarlosLogout(
                 eq("direct-handle"), isNull(), any(), eq(request), eq(response), any());
@@ -175,7 +177,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
         session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, sec);
         session.setAttribute("user", "999998");
 
-        assertThat(new LogoutController().logout()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogoutController.class).logout()).isEqualTo(PageSupport.SUCCESS);
         org.mockito.Mockito.verifyNoInteractions(smartRevocation);
     }
 
@@ -187,7 +189,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new IllegalStateException("FAKE database failure"));
         MockHttpSession session = oneIdSession();
 
-        assertThat(new LogoutController().logout()).isEqualTo("brokerLogoutDeferred");
+        assertThat(newController(LogoutController.class).logout()).isEqualTo("brokerLogoutDeferred");
 
         assertThat(session.isInvalid()).isTrue();
         assertThat(request.getAttribute("logoutCompleted")).isEqualTo(Boolean.TRUE);
@@ -202,7 +204,7 @@ class LogoutControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(new OneIdLogoutService.FullLogoutOutcome(true, null, false, "REVOKED"));
         oneIdSession();
 
-        assertThat(new LogoutController().logout()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(LogoutController.class).logout()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("oneIdBrokerLogoutDeferred")).isNull();
     }
 

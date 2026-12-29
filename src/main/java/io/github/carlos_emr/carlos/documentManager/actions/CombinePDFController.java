@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -55,7 +56,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
@@ -72,21 +72,14 @@ public class CombinePDFController extends PageSupport {
 
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final DocumentDao documentDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public CombinePDFController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public CombinePDFController(SecurityInfoManager securityInfoManager) {
+    public CombinePDFController(SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager, @Qualifier("documentDao") DocumentDao documentDao) {
         this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.documentDao = documentDao;
     }
 
     @RequestMapping(path = "/documentManager/combinePDFs", method = {RequestMethod.GET, RequestMethod.POST})
@@ -111,7 +104,7 @@ public class CombinePDFController extends PageSupport {
         try {
             tempPdf = PathValidationUtils.createSecureTempFile("combinedPDF" + System.currentTimeMillis(), ".pdf");
             File output = tempPdf;
-            var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+            var transaction = new TransactionTemplate(platformTransactionManager);
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             // Hold the same document locks as refile until all bytes are in the private snapshot.
             // Release them before a potentially slow response to the browser.
@@ -168,9 +161,8 @@ public class CombinePDFController extends PageSupport {
     }
 
     private int mergeLocked(LoggedInInfo actor, String[] files, File output) {
-        DocumentDao documents = SpringUtils.getBean(DocumentDao.class);
         for (int id : java.util.Arrays.stream(files).mapToInt(Integer::parseInt).distinct().sorted().toArray()) {
-            if (documents.findForPageMutation(id) == null) return -1;
+            if (documentDao.findForPageMutation(id) == null) return -1;
             IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(securityInfoManager, actor, id);
         }
         EDocUtil docData = new EDocUtil();

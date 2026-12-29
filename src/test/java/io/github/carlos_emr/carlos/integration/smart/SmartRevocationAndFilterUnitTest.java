@@ -79,6 +79,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Unit tests for Batch 11a Tier 1 {@link FhirSmartProtocolFilter}, {@link SmartBrowser}, and
  * {@link SmartGrantRevocationCollaborator} (including the regional ONE ID guard and atomic
@@ -649,7 +651,7 @@ class SmartRevocationAndFilterUnitTest {
             service.setRevocationCollaborator(collab);
             for (String scope : new String[]{null, "unknown", "provider", "client"}) {
                 for (String value : new String[]{null, "", "   ", "9".repeat(129)}) {
-                    var invalid = new RevokeSmartGrantsController(sec, service);
+                    var invalid = new RevokeSmartGrantsController(sec, providerOf(service));
                     invalid.setScope(scope);
                     if ("client".equals(scope)) {
                         invalid.setTargetClientId(value);
@@ -662,7 +664,7 @@ class SmartRevocationAndFilterUnitTest {
                     assertThat(invalidRes.getStatus()).isEqualTo(400);
                 }
             }
-            var conflict = new RevokeSmartGrantsController(sec, service);
+            var conflict = new RevokeSmartGrantsController(sec, providerOf(service));
             conflict.setTargetProviderNo("999998");
             conflict.setScope("all");
             PageRequests.response(bulkRes);
@@ -670,7 +672,7 @@ class SmartRevocationAndFilterUnitTest {
             assertThat(bulkRes.getStatus()).isEqualTo(400);
             for (String field : new String[]{"targetClientId", "targetProviderNo"}) {
                 bulkReq.setParameter(field, "");
-                var ambiguous = new RevokeSmartGrantsController(sec, service);
+                var ambiguous = new RevokeSmartGrantsController(sec, providerOf(service));
                 ambiguous.setScope("all");
                 MockHttpServletResponse rejected = new MockHttpServletResponse();
                 PageRequests.response(rejected);
@@ -679,7 +681,7 @@ class SmartRevocationAndFilterUnitTest {
                 bulkReq.removeParameter(field);
             }
             bulkReq.setMethod("GET");
-            var guarded = new RevokeSmartGrantsController(sec, service);
+            var guarded = new RevokeSmartGrantsController(sec, providerOf(service));
             guarded.setScope("all");
             var getResponse = new MockHttpServletResponse();
             PageRequests.response(getResponse);
@@ -687,7 +689,7 @@ class SmartRevocationAndFilterUnitTest {
             assertThat(getResponse.getStatus()).isEqualTo(405);
             bulkReq.setMethod("POST");
             var unprivileged = new RevokeSmartGrantsController(
-                    mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), service);
+                    mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class), providerOf(service));
             unprivileged.setScope("all");
             assertThatThrownBy(unprivileged::execute).isInstanceOf(SecurityException.class);
             assertThatThrownBy(() -> service.revokeGrants(admin, null, null, false))
@@ -700,7 +702,7 @@ class SmartRevocationAndFilterUnitTest {
 
             bulkRes = new MockHttpServletResponse();
             PageRequests.response(bulkRes);
-            var bulkAction = new RevokeSmartGrantsController(sec, service);
+            var bulkAction = new RevokeSmartGrantsController(sec, providerOf(service));
             bulkAction.setScope("all");
             bulkAction.execute();
             assertThat(bulkRes.getStatus()).isEqualTo(303);
@@ -709,7 +711,7 @@ class SmartRevocationAndFilterUnitTest {
 
             MockHttpServletResponse provRes = new MockHttpServletResponse();
             PageRequests.response(provRes);
-            var provAction = new RevokeSmartGrantsController(sec, service);
+            var provAction = new RevokeSmartGrantsController(sec, providerOf(service));
             provAction.setScope("provider");
             provAction.setTargetProviderNo(" 999998 ");
             provAction.execute();

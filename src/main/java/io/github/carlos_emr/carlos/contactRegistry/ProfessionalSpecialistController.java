@@ -10,7 +10,6 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.utility.JsonUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.JSONUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,8 +30,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
  *
  * <p>This class follows the 2Action migration pattern, extending Struts2's ActionSupport and providing both
  * backwards-compatible dispatch routing via the execute() method and direct method-based routing for modern
- * integrations. The action integrates with Spring-managed business services through SpringUtils and maintains
- * healthcare context through LoggedInInfo session tracking.</p>
+ * integrations. It maintains healthcare context through LoggedInInfo session tracking.</p>
  *
  * <p><strong>Rights:</strong> {@link #get()} serves the consultation request form and needs {@code _con} read;
  * {@link #search()} returns whole directory records and needs {@code _admin} read.</p>
@@ -44,12 +42,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ProfessionalSpecialistController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private final ProfessionalSpecialistsManager professionalSpecialistsManager = SpringUtils.getBean(ProfessionalSpecialistsManager.class);
+    private final ProfessionalSpecialistsManager professionalSpecialistsManager;
+
+    public ProfessionalSpecialistController(SecurityInfoManager securityInfoManager,
+            ProfessionalSpecialistsManager professionalSpecialistsManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.professionalSpecialistsManager = professionalSpecialistsManager;
+    }
 
     /**
      * Main execution entry point for backwards-compatible action routing.

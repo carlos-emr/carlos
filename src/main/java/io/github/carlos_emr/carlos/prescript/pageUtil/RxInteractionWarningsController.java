@@ -16,7 +16,6 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
-import java.util.function.BiFunction;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -32,8 +31,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
@@ -47,7 +44,6 @@ import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService.St
 import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService.Warning;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * {@code GET rx/interactionWarnings?demographicNo=N}: the drug-drug interaction warnings for the
@@ -86,33 +82,18 @@ public final class RxInteractionWarningsController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient RxInteractionWarningLevelResolver levelResolver;
     private final transient RxInteractionWarningService warningService;
-    private final transient BiFunction<LoggedInInfo, Integer, Collection<CurrentDrug>> currentMedications;
-
-    /**
-     * Struts creates the action through this constructor.
-     */
-    public RxInteractionWarningsController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                new RxInteractionWarningLevelResolver(SpringUtils.getBean(UserPropertyDAO.class),
-                        SpringUtils.getBean(DemographicExtDao.class)),
-                new RxInteractionWarningService(),
-                RxInteractionWarningsController::activeMedications);
-    }
 
     /**
      * @param securityInfoManager authorisation service
      * @param levelResolver       resolves the facility/provider/patient warning level
      * @param warningService      checks the staged drugs against DrugRef
-     * @param currentMedications the patient's active medications
      */
-    RxInteractionWarningsController(SecurityInfoManager securityInfoManager,
+    public RxInteractionWarningsController(SecurityInfoManager securityInfoManager,
                                  RxInteractionWarningLevelResolver levelResolver,
-                                 RxInteractionWarningService warningService,
-                                 BiFunction<LoggedInInfo, Integer, Collection<CurrentDrug>> currentMedications) {
+                                 RxInteractionWarningService warningService) {
         this.securityInfoManager = securityInfoManager;
         this.levelResolver = levelResolver;
         this.warningService = warningService;
-        this.currentMedications = currentMedications;
     }
 
     /**
@@ -121,7 +102,7 @@ public final class RxInteractionWarningsController extends PageSupport {
      * long-term row and any row whose end date has not passed, so a drug discontinued minutes ago
      * would go on warning.
      */
-    private static Collection<CurrentDrug> activeMedications(LoggedInInfo caller, int demographicNo) {
+    Collection<CurrentDrug> activeMedications(LoggedInInfo caller, int demographicNo) {
         return Arrays.stream(new RxPrescriptionData().getActivePrescriptionsForReview(caller, demographicNo))
                 .filter(rx -> !rx.isCustomNote())
                 .map(rx -> new CurrentDrug(rx.getAtcCode(), rx.getPrescribingName()))
@@ -169,7 +150,7 @@ public final class RxInteractionWarningsController extends PageSupport {
         try {
             setting = levelResolver.resolveWithSource(loggedInInfo, demographicNo);
             Collection<CurrentDrug> current = staged.isEmpty() || setting.level() == RxInteractionWarningLevelResolver.NONE
-                    ? List.of() : currentMedications.apply(loggedInInfo, demographicNo);
+                    ? List.of() : activeMedications(loggedInInfo, demographicNo);
             result = warningService.check(setting.level(), staged, current);
         } catch (RuntimeException e) {
             // Reading the level or the current medications failed: the check did not run.

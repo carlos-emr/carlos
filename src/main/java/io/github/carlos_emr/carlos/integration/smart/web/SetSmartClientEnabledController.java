@@ -19,6 +19,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -34,7 +35,7 @@ public class SetSmartClientEnabledController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartAdminService adminService;
+    private final ObjectProvider<SmartAdminService> adminService;
 
     @FormField
     private String clientId;
@@ -43,7 +44,7 @@ public class SetSmartClientEnabledController extends PageSupport {
 
     public SetSmartClientEnabledController(
             SecurityInfoManager securityInfoManager,
-            SmartAdminService adminService) {
+            ObjectProvider<SmartAdminService> adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
@@ -71,7 +72,7 @@ public class SetSmartClientEnabledController extends PageSupport {
             return NONE;
         }
 
-        adminService.setClientEnabled(loggedInInfo, clientId, enabled);
+        adminService.getObject().setClientEnabled(loggedInInfo, clientId, enabled);
 
         redirectToClients(request, response);
         return NONE;

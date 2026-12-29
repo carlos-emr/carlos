@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.messenger.docxfer.send.MsgSendDocument;
 import io.github.carlos_emr.carlos.messenger.docxfer.util.MsgCommxml;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -66,21 +65,11 @@ public final class MsgTransferPostItemsController extends PageSupport {
     private static final Logger logger = MiscUtils.getLogger();
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final ProviderManager2 providerManager2;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MsgTransferPostItemsController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public MsgTransferPostItemsController(SecurityInfoManager securityInfoManager) {
+    public MsgTransferPostItemsController(SecurityInfoManager securityInfoManager, ProviderManager2 providerManager2) {
         this.securityInfoManager = securityInfoManager;
+        this.providerManager2 = providerManager2;
     }
 
     /**
@@ -171,7 +160,7 @@ public final class MsgTransferPostItemsController extends PageSupport {
         HttpSession session = request.getSession();
         MsgSessionBean bean = (MsgSessionBean) session.getAttribute("msgSessionBean");
         if (bean == null || !providerNo.equals(bean.getProviderNo())) {
-            Provider provider = SpringUtils.getBean(ProviderManager2.class).getProvider(loggedInInfo, providerNo);
+            Provider provider = providerManager2.getProvider(loggedInInfo, providerNo);
             if (provider == null) {
                 throw new SecurityException("Unable to initialize messaging session: provider record not found");
             }

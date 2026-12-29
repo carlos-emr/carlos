@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.text.MessageFormat;
@@ -32,6 +33,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * A Disease Registry onset date is a date and its precision (year, year and month, or full date).
@@ -155,7 +158,7 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
         addRequestParameter("status", status);
         addRequestParameter("startdate", startDate);
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            return executeAction(new DxResearchUpdateController() {
+            return executeAction(new DxResearchUpdateController(registered(PartialDateDao.class), registered(SecurityInfoManager.class), registered(DxresearchDAO.class)) {
                 @Override
                 public String getText(String key, String[] args) {
                     return text(key, Locale.ENGLISH, args);

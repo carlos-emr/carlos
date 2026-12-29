@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
@@ -47,7 +48,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -61,37 +61,18 @@ public class EctDisplayContactsController extends EctDisplayController {
 
     private static final String cmd = "contacts";
 
-    final transient DemographicContactDao demographicContactDao;
-    final transient ContactDao contactDao;
-    final transient ProviderDao providerDao;
-    final transient ProfessionalSpecialistDao professionalSpecialistDao;
+    private final transient DemographicContactDao demographicContactDao;
+    private final transient ContactDao contactDao;
+    private final transient ProviderDao providerDao;
+    private final transient ProfessionalSpecialistDao professionalSpecialistDao;
 
-    /**
-     * Constructs an {@code EctDisplayContactsController} resolving collaborators via {@link SpringUtils}.
-     */
-    public EctDisplayContactsController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(DemographicContactDao.class),
-                SpringUtils.getBean(ContactDao.class),
-                SpringUtils.getBean(ProviderDao.class),
-                SpringUtils.getBean(ProfessionalSpecialistDao.class));
-    }
-
-    /**
-     * Constructs an {@code EctDisplayContactsController} with explicit collaborator dependencies.
-     *
-     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
-     * @param demographicContactDao DemographicContactDao for demographic contact lookups
-     * @param contactDao ContactDao for contact lookups
-     * @param providerDao ProviderDao for provider lookups
-     * @param professionalSpecialistDao ProfessionalSpecialistDao for specialist lookups
-     */
     public EctDisplayContactsController(SecurityInfoManager securityInfoManager,
             DemographicContactDao demographicContactDao,
             ContactDao contactDao,
             ProviderDao providerDao,
-            ProfessionalSpecialistDao professionalSpecialistDao) {
-        super(securityInfoManager);
+            ProfessionalSpecialistDao professionalSpecialistDao,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
         this.demographicContactDao = demographicContactDao;
         this.contactDao = contactDao;
         this.providerDao = providerDao;

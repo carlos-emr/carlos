@@ -66,6 +66,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pins the OneId administrator UAO action ({@code OneIdAdminUaoController}): the privilege it asks
  * for by method (read for a GET, write for a POST), which methods it answers and what a GET may
@@ -105,7 +107,7 @@ class OneIdAdminUaoControllerUnitTest {
     }
 
     private OneIdAdminUaoController action(OneIdActionScenario scenario) {
-        return new OneIdAdminUaoController(OneIdActionScenario.ontario(), scenario.securityInfoManager,
+        return newController(OneIdAdminUaoController.class, OneIdActionScenario.ontario(), scenario.securityInfoManager,
                 runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao);
     }
 
@@ -271,7 +273,7 @@ class OneIdAdminUaoControllerUnitTest {
             scenario.grantOnly(CONFIG, "w");
             post(scenario, "save", "999997", "fake-upi", "FAKE Clinic");
 
-            String result = new OneIdAdminUaoController(OneIdActionScenario.notOntario(), scenario.securityInfoManager,
+            String result = newController(OneIdAdminUaoController.class, OneIdActionScenario.notOntario(), scenario.securityInfoManager,
                     runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);

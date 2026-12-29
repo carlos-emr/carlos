@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -104,22 +103,16 @@ public class AppointmentTypeController extends PageSupport {
             AppointmentTypeController.class.getName() + ".flashMessage";
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final AppointmentTypeDao appointmentTypeDao;
+    private final SiteDao siteDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public AppointmentTypeController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public AppointmentTypeController(SecurityInfoManager securityInfoManager) {
+    public AppointmentTypeController(SecurityInfoManager securityInfoManager, AppointmentTypeDao appointmentTypeDao,
+            SiteDao siteDao) {
         this.securityInfoManager = securityInfoManager;
+        this.appointmentTypeDao = appointmentTypeDao;
+        this.siteDao = siteDao;
     }
+
     private List<Site> activeSites;
 
     HttpServletRequest request = CurrentRequest.getRequest();
@@ -165,7 +158,7 @@ public class AppointmentTypeController extends PageSupport {
         }
 
         if (sOper != null) {
-            AppointmentTypeDao appDao = getAppointmentTypeDao();
+            AppointmentTypeDao appDao = appointmentTypeDao;
 
             if (EDIT.equals(sOper)) {
                 AppointmentType dbBean = appDao.find(typeNo);
@@ -387,7 +380,7 @@ public class AppointmentTypeController extends PageSupport {
 
     private List<Site> getActiveSites() {
         if (activeSites == null) {
-            activeSites = getSiteDao().getAllActiveSites();
+            activeSites = siteDao.getAllActiveSites();
         }
         return activeSites;
     }
@@ -403,14 +396,6 @@ public class AppointmentTypeController extends PageSupport {
 
     private String normalize(String value) {
         return value == null ? null : value.trim();
-    }
-
-    protected AppointmentTypeDao getAppointmentTypeDao() {
-        return SpringUtils.getBean(AppointmentTypeDao.class);
-    }
-
-    protected SiteDao getSiteDao() {
-        return SpringUtils.getBean(SiteDao.class);
     }
 
     protected boolean isMultisitesEnabled() {

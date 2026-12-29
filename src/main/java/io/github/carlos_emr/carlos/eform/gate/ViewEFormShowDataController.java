@@ -13,6 +13,8 @@
 package io.github.carlos_emr.carlos.eform.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import java.io.IOException;
@@ -34,6 +36,12 @@ public class ViewEFormShowDataController extends BaseEFormViewController {
 
     private static final String INTERNAL_VIEW =
             "/WEB-INF/jsp/eform/efmshowform_data.jsp";
+    private final EFormDataDao eFormDataDao;
+
+    public ViewEFormShowDataController(EFormDataDao eFormDataDao, SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+        this.eFormDataDao = eFormDataDao;
+    }
 
     @Override
     protected String executeView(
@@ -48,8 +56,7 @@ public class ViewEFormShowDataController extends BaseEFormViewController {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            var form = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                    io.github.carlos_emr.carlos.commn.dao.EFormDataDao.class).find(Integer.parseInt(fdid));
+            var form = eFormDataDao.find(Integer.parseInt(fdid));
             if (form == null || form.getDemographicId() == null || form.getDemographicId() <= 0) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;

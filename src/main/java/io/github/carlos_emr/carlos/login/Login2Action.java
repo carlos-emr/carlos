@@ -54,8 +54,6 @@ import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
-import org.springframework.context.ApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.PasswordPolicy;
 import io.github.carlos_emr.carlos.utility.password.PasswordHashHelper;
@@ -281,22 +279,7 @@ public final class Login2Action extends PageSupport {
     private ObjectMapper objectMapper = new ObjectMapper();
 
     /**
-     * Constructs a {@code Login2Action} resolving collaborators via {@link SpringUtils}.
-     */
-    public Login2Action() {
-        this(SpringUtils.getBean(ProviderManager.class),
-                SpringUtils.getBean(ProviderPreferenceDao.class),
-                SpringUtils.getBean(ProviderDao.class),
-                SpringUtils.getBean(UserPropertyDAO.class),
-                SpringUtils.getBean(SecurityManager.class),
-                SpringUtils.getBean(SecurityDao.class),
-                SpringUtils.getBean(UserSessionManager.class),
-                SpringUtils.getBean(MfaManager.class),
-                SpringUtils.getBean(AccountAccessRevocationService.class));
-    }
-
-    /**
-     * Constructs a {@code Login2Action} with explicit collaborator dependencies.
+     * Creates the controller with its collaborators.
      *
      * @param providerManager ProviderManager service for provider management
      * @param providerPreferenceDao ProviderPreferenceDao for provider preferences
@@ -2084,19 +2067,6 @@ public final class Login2Action extends PageSupport {
     private boolean persistNewPassword(LoginCredentialCache.LoginCredentials credentials, String newPassword) {
         return accountAccessRevocationService.resetPasswordAndRevoke(credentials.getSecurityNo(),
                 credentials.getCredentialVersion(), securityManager.encodePassword(newPassword));
-    }
-
-    /**
-     * Retrieves the Spring ApplicationContext from the servlet context.
-     *
-     * <p>This method provides access to the Spring application context for
-     * programmatic bean lookup and dependency injection outside of normal
-     * Spring-managed components.
-     *
-     * @return ApplicationContext the Spring application context for this web application
-     */
-    public ApplicationContext getAppContext() {
-        return WebApplicationContextUtils.getWebApplicationContext(CurrentRequest.getServletContext());
     }
 
     // ===== Struts2 Action Properties (populated from form parameters) =====

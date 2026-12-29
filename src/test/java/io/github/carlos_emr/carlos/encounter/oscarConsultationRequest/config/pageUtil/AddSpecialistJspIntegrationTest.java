@@ -35,6 +35,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Renders the page that adds and edits a consultation specialist. */
 @Tag("integration")
 @Tag("consultation")
@@ -57,7 +59,7 @@ class AddSpecialistJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .controller(EctConAddSpecialistController.class, EctConAddSpecialistController::new)
+                .controller(EctConAddSpecialistController.class, () -> newController(EctConAddSpecialistController.class))
                 .grantRole("admin", "x", security)
                 .bean(ProfessionalSpecialistDao.class, SPECIALISTS)
                 .bean(ProfessionalSpecialistsManager.class, mock(ProfessionalSpecialistsManager.class))

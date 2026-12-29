@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 
@@ -59,7 +58,7 @@ public class DemographicSetEditController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     @RequestMapping(path = "/report/DemographicSetEdit", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/demographicSetEdit.jsp")
@@ -79,7 +78,8 @@ public class DemographicSetEditController extends PageSupport {
         return SUCCESS;
     }
 
-    public DemographicSetEditController() {
+    public DemographicSetEditController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
 }

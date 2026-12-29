@@ -38,6 +38,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
@@ -85,6 +87,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -93,6 +96,10 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Adversarial multi-agent security remediation tests for PR #7562 covering eReferral retry
@@ -441,7 +448,7 @@ class Pr7562EReferralRemediationUnitTest {
             MockHttpServletResponse r1 = new MockHttpServletResponse();
             PageRequests.response(r1);
             ConvertEConsultToReferralController conv = new ConvertEConsultToReferralController(
-                    sec, onAvail, reqDao, workflow);
+                    sec, onAvail, providerOf(reqDao), providerOf(workflow), registered(CaseManagementManager.class));
             conv.setServiceRequestId("FAKE-sr-mut");
             conv.execute();
             assertThat(r1.getStatus()).isEqualTo(303);
@@ -457,9 +464,9 @@ class Pr7562EReferralRemediationUnitTest {
             // ReconcileEReferralCorrectionController runs locked TX and skips staging for non-https URL.
             MockHttpServletResponse r2 = new MockHttpServletResponse();
             PageRequests.response(r2);
-            ReconcileEReferralCorrectionController rec = new ReconcileEReferralCorrectionController(sec, onAvail, reqDao,
-                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class),
-                    null, workflow);
+            ReconcileEReferralCorrectionController rec = new ReconcileEReferralCorrectionController(sec, onAvail, providerOf(reqDao),
+                    providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class)),
+                    providerOf(mock(SmartAuditService.class)), providerOf(workflow), registered(CaseManagementManager.class));
             reqRow.beginCorrectionReview();
             reqRow.setPayloadJson("""
                     {"resourceType":"Bundle","type":"message","entry":[
@@ -480,9 +487,8 @@ class Pr7562EReferralRemediationUnitTest {
             MockHttpServletResponse r3 = new MockHttpServletResponse();
             PageRequests.response(r3);
             EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
-            SendEReferralMessageController send = new SendEReferralMessageController(
-                    sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock);
-            send.setTransactionManager(txMgr);
+            SendEReferralMessageController send = newController(SendEReferralMessageController.class,
+                    sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock, txMgr);
             send.setServiceRequestId("FAKE-sr-mut");
             send.setMessageText("FAKE clinician message");
             send.execute();
@@ -546,13 +552,13 @@ class Pr7562EReferralRemediationUnitTest {
         PageRequests.request(req);
         try {
             PageRequests.response(resp1);
-            EConsultController econsult = new EConsultController(sec, launch, bcAvail);
+            EConsultController econsult = newController(EConsultController.class, sec, launch, bcAvail);
             econsult.setDemographicNo("1001");
             econsult.execute();
             assertThat(resp1.getStatus()).isEqualTo(404);
 
             PageRequests.response(resp2);
-            EConsultResumeController resume = new EConsultResumeController(sec, launch, bcAvail);
+            EConsultResumeController resume = new EConsultResumeController(sec, bcAvail, providerOf(launch));
             resume.execute();
             assertThat(resp2.getStatus()).isEqualTo(404);
         } finally {
@@ -578,14 +584,14 @@ class Pr7562EReferralRemediationUnitTest {
             // Invalid demographicNo -> 400
             MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
             PageRequests.response(badDemoResp);
-            EConsultController badDemo = new EConsultController(sec, null, onAvail);
+            EConsultController badDemo = newController(EConsultController.class, sec, onAvail);
             badDemo.setDemographicNo("not-a-number");
             badDemo.execute();
             assertThat(badDemoResp.getStatus()).isEqualTo(400);
 
             // Missing per-patient _demographic/_con privilege -> SecurityException
             when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
-            EConsultController deniedChart = new EConsultController(sec, null, onAvail);
+            EConsultController deniedChart = newController(EConsultController.class, sec, onAvail);
             deniedChart.setDemographicNo("1001");
             assertThatThrownBy(deniedChart::execute).isInstanceOf(SecurityException.class);
 
@@ -595,36 +601,27 @@ class Pr7562EReferralRemediationUnitTest {
             when(sec.isAllowedAccessToPatientRecord(clinician, 1001)).thenReturn(true);
             MockHttpServletResponse unavailResp = new MockHttpServletResponse();
             PageRequests.response(unavailResp);
-            EConsultController unavail = new EConsultController(sec, null, onAvail);
+            CaseManagementManager programs = mock(CaseManagementManager.class);
+            when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
+            EConsultController unavail = new EConsultController(sec, onAvail, providerOf(null), programs, mock(DemographicDao.class));
             unavail.setDemographicNo("1001");
             unavail.execute();
             assertThat(unavailResp.getStatus()).isEqualTo(503);
 
-            // Default no-arg constructor resolves availability eagerly and ContextualLaunchService lazily via SpringUtils.
-            try (var springUtils = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
-                springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
-                        .thenReturn(sec);
-                springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SmartFeatureAvailability.class))
-                        .thenReturn(onAvail);
-                springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
-                                io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class))
-                        .thenReturn(null);
-                ContextualLaunchService lazyLaunch = mock(ContextualLaunchService.class);
-                springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ContextualLaunchService.class))
-                        .thenReturn(lazyLaunch);
-                when(lazyLaunch.prepareLaunch(any(), eq(clinician), any()))
-                        .thenReturn(io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult.unavailable("UNAVAILABLE"));
-
-                EConsultController lazyAction = new EConsultController();
-                // Launch bean must NOT have been fetched during constructor.
-                springUtils.verify(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ContextualLaunchService.class), never());
-                lazyAction.setDemographicNo("1001");
-                MockHttpServletResponse lazyResp = new MockHttpServletResponse();
-                PageRequests.response(lazyResp);
-                assertThat(lazyAction.execute()).isEqualTo(PageSupport.NONE);
-                assertThat(lazyResp.getStatus()).isEqualTo(503);
-                springUtils.verify(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ContextualLaunchService.class));
-            }
+            // The launch service is asked for only when a launch is wanted, not together with the controller.
+            ContextualLaunchService lazyLaunch = mock(ContextualLaunchService.class);
+            when(lazyLaunch.prepareLaunch(any(), eq(clinician), any()))
+                    .thenReturn(io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult.unavailable("UNAVAILABLE"));
+            ObjectProvider<ContextualLaunchService> launchProvider = mock();
+            when(launchProvider.getIfAvailable()).thenReturn(lazyLaunch);
+            EConsultController lazyAction = new EConsultController(sec, onAvail, launchProvider, programs, mock(DemographicDao.class));
+            verifyNoInteractions(launchProvider);
+            lazyAction.setDemographicNo("1001");
+            MockHttpServletResponse lazyResp = new MockHttpServletResponse();
+            PageRequests.response(lazyResp);
+            assertThat(lazyAction.execute()).isEqualTo(PageSupport.NONE);
+            assertThat(lazyResp.getStatus()).isEqualTo(503);
+            verify(launchProvider).getIfAvailable();
         } finally {
             PageRequests.clear();
         }

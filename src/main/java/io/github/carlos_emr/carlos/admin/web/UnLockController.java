@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -70,20 +69,6 @@ public class UnLockController extends PageSupport {
 
     private final transient SecurityDao securityDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public UnLockController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(SecurityDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param securityDao SecurityDao the injected collaborator
-     */
     public UnLockController(SecurityInfoManager securityInfoManager, SecurityDao securityDao) {
         this.securityInfoManager = securityInfoManager;
         this.securityDao = securityDao;

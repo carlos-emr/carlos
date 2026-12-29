@@ -28,7 +28,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -58,7 +58,6 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -84,46 +83,33 @@ public class ViewEReferralDetailController extends PageSupport {
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = MiscUtils.getLogger();
 
-    private transient CaseManagementManager caseManagementManager;
+    private final CaseManagementManager caseManagementManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralRequestDao requestDao;
-    private final transient EReferralCommunicationDao communicationDao;
-    private final transient EReferralQuestionnaireResponseDao qrDao;
-    private final transient EReferralMessageLogDao messageLogDao;
-    private transient ConsultationRequestDao consultationRequestDao;
+    private final ObjectProvider<EReferralRequestDao> requestDao;
+    private final ObjectProvider<EReferralCommunicationDao> communicationDao;
+    private final ObjectProvider<EReferralQuestionnaireResponseDao> qrDao;
+    private final ObjectProvider<EReferralMessageLogDao> messageLogDao;
+    private final ConsultationRequestDao consultationRequestDao;
     private final transient DemographicDao demographicDao;
-    private final transient EReferralConfigDao configDao;
-    private final transient SdcQuestionnaireService sdcService;
+    private final ObjectProvider<EReferralConfigDao> configDao;
+    private final ObjectProvider<SdcQuestionnaireService> sdcService;
 
     @FormField
     private String serviceRequestId;
 
-    public ViewEReferralDetailController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(SmartFeatureAvailability.class),
-                SpringUtils.getBean(EReferralRequestDao.class),
-                SpringUtils.getBean(EReferralCommunicationDao.class),
-                SpringUtils.getBean(EReferralQuestionnaireResponseDao.class),
-                SpringUtils.getBean(EReferralMessageLogDao.class),
-                SpringUtils.getBean(DemographicDao.class),
-                SpringUtils.getBean(EReferralConfigDao.class),
-                SpringUtils.getBean(SdcQuestionnaireService.class));
-        this.consultationRequestDao = SpringUtils.getBean(ConsultationRequestDao.class);
-        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
-    }
-
     public ViewEReferralDetailController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralRequestDao requestDao,
-            EReferralCommunicationDao communicationDao,
-            EReferralQuestionnaireResponseDao qrDao,
-            EReferralMessageLogDao messageLogDao,
+            ObjectProvider<EReferralRequestDao> requestDao,
+            ObjectProvider<EReferralCommunicationDao> communicationDao,
+            ObjectProvider<EReferralQuestionnaireResponseDao> qrDao,
+            ObjectProvider<EReferralMessageLogDao> messageLogDao,
             DemographicDao demographicDao,
-            EReferralConfigDao configDao,
-            SdcQuestionnaireService sdcService) {
+            ObjectProvider<EReferralConfigDao> configDao,
+            ObjectProvider<SdcQuestionnaireService> sdcService,
+            ConsultationRequestDao consultationRequestDao,
+            CaseManagementManager caseManagementManager) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
@@ -133,10 +119,8 @@ public class ViewEReferralDetailController extends PageSupport {
         this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.sdcService = Objects.requireNonNull(sdcService, "sdcService");
-    }
-
-    public void setConsultationRequestDao(ConsultationRequestDao consultationRequestDao) {
         this.consultationRequestDao = consultationRequestDao;
+        this.caseManagementManager = caseManagementManager;
     }
 
     public String getServiceRequestId() {
@@ -174,7 +158,7 @@ public class ViewEReferralDetailController extends PageSupport {
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -197,9 +181,9 @@ public class ViewEReferralDetailController extends PageSupport {
                 ? demographicDao.getDemographicById(entity.getDemographicNo()) : null;
 
         List<EReferralCommunication> comms = entity.isRevoked()
-                ? List.of() : communicationDao.findByEReferralRequestId(entity.getId());
+                ? List.of() : communicationDao.getObject().findByEReferralRequestId(entity.getId());
         List<EReferralQuestionnaireResponse> qrs = entity.isRevoked()
-                ? List.of() : qrDao.findByEReferralRequestId(entity.getId());
+                ? List.of() : qrDao.getObject().findByEReferralRequestId(entity.getId());
 
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("ereferralRequest", entity);
@@ -213,12 +197,12 @@ public class ViewEReferralDetailController extends PageSupport {
                 EReferralCommunication::getFhirCommunicationId,
                 message -> EReferralEarlierTexts.read(message.getEarlierTextsJson()))));
         request.setAttribute("ereferralNeedsToBeSeen", !entity.isRevoked()
-                && !communicationDao.findNeedsToBeSeen(List.of(entity.getId())).isEmpty());
+                && !communicationDao.getObject().findNeedsToBeSeen(List.of(entity.getId())).isEmpty());
         request.setAttribute("ereferralDeliveryStates", deliveryStates(comms));
-        EReferralConfig config = configDao.findSingleton().orElse(null);
+        EReferralConfig config = configDao.getObject().findSingleton().orElse(null);
         request.setAttribute("ereferralMessagesDelivered", config != null && config.isMessageDeliveryConfigured());
         request.setAttribute("ereferralPartnerNotTold", entity.isRevoked() && EReferralRevocationService
-                .isPartnerNotTold(messageLogDao.findByServiceRequestRef(serviceRequestId), config));
+                .isPartnerNotTold(messageLogDao.getObject().findByServiceRequestRef(serviceRequestId), config));
         showForms(request, qrs, entity.getDemographicNo());
         request.setAttribute("ereferralQuestionnaires", qrs);
         String demoStr = String.valueOf(entity.getDemographicNo());
@@ -256,12 +240,12 @@ public class ViewEReferralDetailController extends PageSupport {
                 continue;
             }
             try {
-                var response = sdcService.parseQuestionnaireResponse(form.getResponseJson());
+                var response = sdcService.getObject().parseQuestionnaireResponse(form.getResponseJson());
                 if (!SdcQuestionnaireService.hasCompatibleSubject(response, demographicNo)) {
                     unreadable = true;
                     continue;
                 }
-                List<SdcQuestionnaireService.ExtractedAnswer> answers = sdcService.extractAnswers(response);
+                List<SdcQuestionnaireService.ExtractedAnswer> answers = sdcService.getObject().extractAnswers(response);
                 if (!answers.isEmpty()) {
                     answersByForm.add(answers);
                 }
@@ -279,7 +263,7 @@ public class ViewEReferralDetailController extends PageSupport {
     /** Text key of the delivery state of each message this clinic wrote, by the FHIR id of the message. */
     private Map<String, String> deliveryStates(List<EReferralCommunication> messages) {
         Map<String, EReferralMessageLog> deliveries = new HashMap<>();
-        for (EReferralMessageLog entry : messageLogDao.findByServiceRequestRef(serviceRequestId)) {
+        for (EReferralMessageLog entry : messageLogDao.getObject().findByServiceRequestRef(serviceRequestId)) {
             if (EReferralMessageLog.DIRECTION_OUTBOUND.equals(entry.getDirection())) {
                 deliveries.put(entry.getMessageHeaderId(), entry);
             }
@@ -303,18 +287,5 @@ public class ViewEReferralDetailController extends PageSupport {
             case EReferralMessageLog.OUTCOME_CANCELLED -> "notSent";
             default -> "failed";
         };
-    }
-
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
-        this.caseManagementManager = caseManagementManager;
-    }
-
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
     }
 }

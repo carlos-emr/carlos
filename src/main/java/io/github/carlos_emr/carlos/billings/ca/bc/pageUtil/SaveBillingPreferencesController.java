@@ -38,11 +38,11 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.model.Property;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -76,10 +76,19 @@ import java.util.List;
 @PageController
 public class SaveBillingPreferencesController
         extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
+    private final BillingPreferencesDAO billingPreferencesDAO;
+    private final PropertyDao propertyDao;
+
+    public SaveBillingPreferencesController(SecurityInfoManager securityInfoManager,
+            @Qualifier("billingPreferencesDAO") BillingPreferencesDAO billingPreferencesDAO, PropertyDao propertyDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingPreferencesDAO = billingPreferencesDAO;
+        this.propertyDao = propertyDao;
+    }
 
     /**
      * Saves British Columbia billing preferences for the specified provider.
@@ -117,8 +126,6 @@ public class SaveBillingPreferencesController
         // form never filled it, and an empty one stored the preferences as clinic-wide settings (issue #4936).
         this.providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        BillingPreferencesDAO dao = SpringUtils.getBean(BillingPreferencesDAO.class);
-        PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
 
         List<Property> defaultBillingFormPropertyList = propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.default_billing_form, this.getProviderNo());
         Property defaultBillingFormProperty = defaultBillingFormPropertyList.isEmpty() ? null : defaultBillingFormPropertyList.get(0);
@@ -212,17 +219,17 @@ public class SaveBillingPreferencesController
             propertyDao.merge(invoiceDisplayClinicInfo);
         }
 
-        BillingPreference pref = dao.getUserBillingPreference(this.getProviderNo());
+        BillingPreference pref = billingPreferencesDAO.getUserBillingPreference(this.getProviderNo());
         if (pref == null) {
             pref = new BillingPreference();
             pref.setProviderNo(this.getProviderNo());
             pref.setReferral(Integer.parseInt(this.getReferral()));
             pref.setDefaultPayeeNo(this.getPayeeProviderNo());
-            dao.persist(pref);
+            billingPreferencesDAO.persist(pref);
         } else {
             pref.setReferral(Integer.parseInt(this.getReferral()));
             pref.setDefaultPayeeNo(this.getPayeeProviderNo());
-            dao.merge(pref);
+            billingPreferencesDAO.merge(pref);
         }
         request.setAttribute("providerNo", this.getProviderNo());
         return SUCCESS;

@@ -35,6 +35,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The Ontario billing review JSON lookup ({@code /BillingONReview}): its clinic answer is billing
  * metadata, so it requires a session with billing read access before the clinic row is read.
@@ -82,7 +84,7 @@ class BillingONReviewControllerUnitTest extends CarlosUnitTestBase {
         // A signed-in caller would be granted; the anonymous request still must not be.
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull())).thenReturn(true);
 
-        assertThatThrownBy(() -> new BillingONReviewController().execute())
+        assertThatThrownBy(() -> newController(BillingONReviewController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
 
@@ -94,7 +96,7 @@ class BillingONReviewControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse the clinic lookup for a caller without billing read access")
     void shouldRefuseClinic_whenBillingReadIsDenied() {
-        assertThatThrownBy(() -> new BillingONReviewController().execute())
+        assertThatThrownBy(() -> newController(BillingONReviewController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
 
@@ -111,7 +113,7 @@ class BillingONReviewControllerUnitTest extends CarlosUnitTestBase {
         clinic.setClinicName("FAKE Clinic");
         when(clinics.getClinic()).thenReturn(clinic);
 
-        assertThat(new BillingONReviewController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingONReviewController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("FAKE Clinic");

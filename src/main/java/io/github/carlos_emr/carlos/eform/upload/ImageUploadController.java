@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -83,7 +82,11 @@ public class ImageUploadController extends PageSupport implements UploadReceiver
 
     private static final String INVALID_FILENAME_MESSAGE_KEY = "dms.error.invalidFilename";
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+
+    public ImageUploadController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/eform/imageUpload", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/eform/partials/upload_image.jsp")

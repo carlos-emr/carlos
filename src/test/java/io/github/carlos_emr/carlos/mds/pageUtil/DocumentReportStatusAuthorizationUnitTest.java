@@ -23,6 +23,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Document ACK/comments must not bypass the same source boundary as metadata and queue filing. */
 @Tag("unit")
 class DocumentReportStatusAuthorizationUnitTest extends CarlosUnitTestBase {
@@ -60,7 +62,7 @@ class DocumentReportStatusAuthorizationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            if (comment) new ReportStatusUpdateController().addComment(); else new ReportStatusUpdateController().executemain();
+            if (comment) newController(ReportStatusUpdateController.class).addComment(); else newController(ReportStatusUpdateController.class).executemain();
         }
     }
 

@@ -73,6 +73,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Every Query by Example run leaves exactly one row in the {@code log} audit table, whatever its
  * outcome, written by the signed-in user in a transaction of its own (finding 357: the only
@@ -208,7 +210,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldWriteOneRejectedRow_whenNoSqlIsSubmitted() throws Exception {
-        RptByExampleController action = new RptByExampleController(securityInfoManager);
+        RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
         action.setSql("   ");
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -221,7 +223,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldWriteOneDisabledRow_whenQueryByExampleIsTurnedOff() throws Exception {
         CarlosProperties.getInstance().setProperty(RptByExampleController.ENABLED_PROPERTY, "false");
-        RptByExampleController action = new RptByExampleController(securityInfoManager);
+        RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
         action.setSql(SQL);
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
@@ -252,7 +254,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldWriteNoRow_whenThePageIsOnlyOpened() throws Exception {
         request.setMethod("GET");
-        RptByExampleController action = new RptByExampleController(securityInfoManager);
+        RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
 
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class)) {
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -265,7 +267,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
     void shouldRejectBareReportReadPrivilege_whenAdminReportingIsMissing() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.READ, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(true);
-        RptByExampleController action = new RptByExampleController(securityInfoManager);
+        RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
         action.setSql(SQL);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
@@ -274,7 +276,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
     }
 
     private String runReturning(RptByExampleData.QueryResult queryResult) throws Exception {
-        RptByExampleController action = new RptByExampleController(securityInfoManager);
+        RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
         action.setSql(SQL);
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class,
                 (mock, context) -> when(mock.execute(eq(SQL), any(Properties.class), eq("999998"))).thenReturn(queryResult))) {
@@ -285,7 +287,7 @@ class RptByExampleControllerAuditUnitTest extends CarlosUnitTestBase {
     }
 
     private String runThrowing(Exception failure) throws Exception {
-        RptByExampleController action = new RptByExampleController(securityInfoManager);
+        RptByExampleController action = new RptByExampleController(securityInfoManager, registered(ReportByExamplesDao.class));
         action.setSql(SQL);
         try (MockedConstruction<RptByExampleData> reportData = mockConstruction(RptByExampleData.class,
                 (mock, context) -> when(mock.execute(eq(SQL), any(Properties.class), eq("999998"))).thenThrow(failure))) {

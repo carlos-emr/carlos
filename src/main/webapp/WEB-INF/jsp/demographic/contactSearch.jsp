@@ -41,7 +41,8 @@ Parameters: form, elementId and elementName identify opener fields; keyword,
 <%@ page import="java.util.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.web.ContactController" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.service.ContactDirectoryService" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Contact" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -75,9 +76,9 @@ Parameters: form, elementId and elementName identify opener fields; keyword,
         List<Contact> contacts;
 
         if ("all".equalsIgnoreCase(list)) {
-            contacts = ContactController.searchAllContacts(search_mode, orderBy, keyword);
+            contacts = SpringUtils.getBean(ContactDirectoryService.class).searchAllContacts(search_mode, orderBy, keyword);
         } else {
-            contacts = ContactController.searchContacts(search_mode, orderBy, keyword);
+            contacts = SpringUtils.getBean(ContactDirectoryService.class).searchContacts(search_mode, orderBy, keyword);
         }
 
         nItems = contacts.size();

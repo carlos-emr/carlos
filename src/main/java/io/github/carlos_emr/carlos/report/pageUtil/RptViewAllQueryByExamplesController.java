@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 
 import io.github.carlos_emr.carlos.util.DateUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -57,10 +56,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RptViewAllQueryByExamplesController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
+
+    public RptViewAllQueryByExamplesController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
 
     @RequestMapping(path = "/oscarReport/RptViewAllQueryByExamples", method = {RequestMethod.GET, RequestMethod.POST})

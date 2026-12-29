@@ -42,8 +42,8 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
+import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author marc
@@ -57,7 +57,13 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class CodeSearchServiceController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final CodeSystemDaoResolver codeSystemDaos;
+
+    public CodeSearchServiceController(SecurityInfoManager securityInfoManager, CodeSystemDaoResolver codeSystemDaos) {
+        this.securityInfoManager = securityInfoManager;
+        this.codeSystemDaos = codeSystemDaos;
+    }
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -95,14 +101,13 @@ public class CodeSearchServiceController extends PageSupport {
     }
 
     /** The table of a coding system that CARLOS knows, or {@code null}. */
-    private static AbstractCodeSystemDao<?> codeTable(String codingSystem) {
+    private AbstractCodeSystemDao<?> codeTable(String codingSystem) {
         if (codingSystem == null) {
             return null;
         }
         try {
             // The configured list of systems (dxResearch_coding_sys) may hold a space after a comma.
-            return (AbstractCodeSystemDao<?>) SpringUtils.getBean(AbstractCodeSystemDao.getDaoName(
-                    AbstractCodeSystemDao.codingSystem.valueOf(codingSystem.trim())));
+            return codeSystemDaos.resolve(codingSystem.trim());
         } catch (IllegalArgumentException unknownSystem) {
             return null;
         }

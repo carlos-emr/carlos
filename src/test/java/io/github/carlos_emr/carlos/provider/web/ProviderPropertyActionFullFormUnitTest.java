@@ -49,7 +49,6 @@ import jakarta.persistence.PersistenceException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.web.context.WebApplicationContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -72,6 +71,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * The yes/no preferences are saved only from the full Preferences form (issue #6911).
@@ -317,9 +318,6 @@ class ProviderPropertyActionFullFormUnitTest {
         when(security.hasPrivilege(viewer, "_rx", "r", null)).thenReturn(true);
         when(security.hasPrivilege(viewer, "_rx", "r", 2)).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(viewer, 2)).thenReturn(true);
-        var context = mock(WebApplicationContext.class);
-        when(context.getBean(UserPropertyDAO.class)).thenReturn(dao);
-        request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         request.getSession().setAttribute("user", "999998");
 
         for (boolean enabled : new boolean[] {true, false}) {
@@ -357,7 +355,7 @@ class ProviderPropertyActionFullFormUnitTest {
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             var patient = mock(RxPatientData.Patient.class);
             patients.when(() -> RxPatientData.getPatient(viewer, 2)).thenReturn(patient);
-            var action = new RxChoosePatientController();
+            var action = newController(RxChoosePatientController.class);
             assertThat(action.execute()).isEqualTo("success");
             assertThat(action.getDemographicNo()).isEqualTo("2");
         }

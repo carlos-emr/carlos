@@ -38,7 +38,7 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenc
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+
 
 /**
  * The legacy schedule sends a provider who chose the Schedule Workspace there, and only for a plain
@@ -470,24 +470,5 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         assertThat(execute()).isEqualTo(PageSupport.NONE);
         assertThat(String.valueOf(response.getRedirectedUrl())).doesNotContain("/schedule/workspace");
         verify(preferences, never()).resolve(any());
-    }
-
-    @Test
-    @DisplayName("the action Struts creates takes its privileges and the workspace choice from Spring")
-    void shouldReadSpringBeans_whenCreatedByStruts() throws Exception {
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
-            spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            spring.when(() -> SpringUtils.getBean(ScheduleWorkspacePreferenceResolver.class)).thenReturn(preferences);
-
-            assertThat(new ViewProviderControlController().execute()).isEqualTo(PageSupport.NONE);
-        }
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=1");
-    }
-
-    @Test
-    @DisplayName("an action built without a resolver (the test constructor) never redirects")
-    void shouldRenderLegacy_whenNoResolver() throws Exception {
-        assertThat(new ViewProviderControlController(security).execute()).isEqualTo(PageSupport.SUCCESS);
-        assertThat(response.getRedirectedUrl()).isNull();
     }
 }

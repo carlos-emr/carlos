@@ -21,31 +21,18 @@
  */
 package io.github.carlos_emr.carlos.struts;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatusController;
-import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
-import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
-import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
-import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
-import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
-import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPregnancyController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.messenger.tld.MsgNewMessageTag;
 import io.github.carlos_emr.carlos.prevention.gate.AbstractPreventionGateController;
-import io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideService;
-import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -54,13 +41,15 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
+import org.springframework.beans.factory.UnsatisfiedDependencyException;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletContext;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,9 +61,10 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+
 /**
- * Verifies constructor injection binding and no-arg SpringUtils delegation across all 146 classes
- * migrated under issue #3043.
+ * Verifies constructor injection binding across the classes migrated under issue #3043, and the SpringUtils
+ * delegation of the two that are created without arguments.
  *
  * @since 2026-12-04
  */
@@ -84,10 +74,6 @@ import static org.mockito.Mockito.when;
 class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
 
     private static final class TestPreventionGate2Action extends AbstractPreventionGateController {
-        TestPreventionGate2Action() {
-            super();
-        }
-
         TestPreventionGate2Action(SecurityInfoManager securityInfoManager) {
             super(securityInfoManager);
         }
@@ -95,33 +81,6 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
         @Override
         protected String privilegeType() {
             return "r";
-        }
-    }
-
-    private static final class TestCaseManagementViewController extends CaseManagementViewController {
-        TestCaseManagementViewController(IssueDAO issueDao,
-                CaseManagementNoteDAO caseManagementNoteDao,
-                SecUserRoleDao secUserRoleDao,
-                GroupNoteDao groupNoteDao,
-                DemographicDao demographicDao,
-                CaseManagementIssueNotesDao cmeIssueNotesDao,
-                BillingONCHeader1Dao billingONCHeader1Dao,
-                NoteService noteService,
-                TicklerManager ticklerManager,
-                CaseManagementManager caseManagementMgr,
-                ClientImageManager clientImageMgr,
-                RolesManager roleMgr,
-                ProgramManager programMgr,
-                SecurityInfoManager securityInfoManager) {
-            super(issueDao, caseManagementNoteDao, secUserRoleDao, groupNoteDao,
-                    demographicDao, cmeIssueNotesDao, billingONCHeader1Dao, noteService,
-                    ticklerManager, caseManagementMgr, clientImageMgr, programMgr,
-                    roleMgr, securityInfoManager);
-        }
-
-        void callAddLocalIssues(String providerNo, ArrayList<io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean> list,
-                Integer demographicNo, boolean hideInactiveIssues, Integer programId) {
-            addLocalIssues(providerNo, list, demographicNo, hideInactiveIssues, programId);
         }
     }
 
@@ -176,12 +135,9 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
     @Test
     @SuppressWarnings({"unchecked", "rawtypes"})
     void shouldResolveCollaboratorsFromSpringUtils_whenConstructedWithNoArgs() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
         Map<Class<?>, Object> registry = new LinkedHashMap<>();
 
-        for (String className : Consolidated3043FieldShimRegressionUnitTest.MIGRATED_CLASS_NAMES) {
-            Class<?> clazz = Class.forName(className);
+        for (Class<?> clazz : Consolidated3043FieldShimRegressionUnitTest.CREATED_WITHOUT_ARGUMENTS) {
             Constructor<?> ctor = Consolidated3043FieldShimRegressionUnitTest.findParameterizedConstructor(clazz);
             for (Class<?> paramType : ctor.getParameterTypes()) {
                 registry.computeIfAbsent(paramType, key -> {
@@ -192,85 +148,44 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
             }
         }
 
-        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
-            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
+        for (Class<?> clazz : Consolidated3043FieldShimRegressionUnitTest.CREATED_WITHOUT_ARGUMENTS) {
+            Object instance = clazz.getDeclaredConstructor().newInstance();
 
-            for (String className : Consolidated3043FieldShimRegressionUnitTest.MIGRATED_CLASS_NAMES) {
-                Class<?> clazz = Class.forName(className);
-                Object instance;
-                if (Modifier.isAbstract(clazz.getModifiers())) {
-                    assertThat(clazz).isEqualTo(AbstractPreventionGateController.class);
-                    instance = new TestPreventionGate2Action();
-                } else {
-                    Constructor<?> noArg = clazz.getDeclaredConstructor();
-                    instance = noArg.newInstance();
-                }
+            if (instance instanceof MsgNewMessageTag tag) {
+                Field countField = MsgNewMessageTag.class.getDeclaredField("numNewMessages");
+                countField.setAccessible(true);
+                assertThat(countField.getInt(tag)).isZero();
+                Field demoCountField = MsgNewMessageTag.class.getDeclaredField("numNewDemographicMessages");
+                demoCountField.setAccessible(true);
+                assertThat(demoCountField.getInt(tag)).isZero();
+                continue;
+            }
 
-                if (instance instanceof MsgNewMessageTag tag) {
-                    Field countField = MsgNewMessageTag.class.getDeclaredField("numNewMessages");
-                    countField.setAccessible(true);
-                    assertThat(countField.getInt(tag)).isZero();
-                    Field demoCountField = MsgNewMessageTag.class.getDeclaredField("numNewDemographicMessages");
-                    demoCountField.setAccessible(true);
-                    assertThat(demoCountField.getInt(tag)).isZero();
-                    continue;
-                }
-
-                Constructor<?> paramCtor = Consolidated3043FieldShimRegressionUnitTest.findParameterizedConstructor(clazz);
-                for (Class<?> paramType : paramCtor.getParameterTypes()) {
-                    if (instance instanceof io.github.carlos_emr.carlos.schedule.web.ScheduleDateSaveController
-                            && paramType.equals(ScheduleDateOverrideService.class)) {
-                        continue;
-                    }
-                    Field field = Consolidated3043FieldShimRegressionUnitTest.findDeclaredCollaboratorField(clazz, paramType);
-                    assertThat(field).isNotNull();
-                    field.setAccessible(true);
-                    assertThat(field.get(instance))
-                            .as("%s#%s resolved from SpringUtils", className, field.getName())
-                            .isSameAs(registry.get(paramType));
-                }
+            Constructor<?> paramCtor = Consolidated3043FieldShimRegressionUnitTest.findParameterizedConstructor(clazz);
+            for (Class<?> paramType : paramCtor.getParameterTypes()) {
+                Field field = Consolidated3043FieldShimRegressionUnitTest.findDeclaredCollaboratorField(clazz, paramType);
+                assertThat(field).isNotNull();
+                field.setAccessible(true);
+                assertThat(field.get(instance))
+                        .as("%s#%s resolved from SpringUtils", clazz.getName(), field.getName())
+                        .isSameAs(registry.get(paramType));
             }
         }
     }
 
     @Test
-    void shouldPropagateMissingAppointmentStatusManager_whenSpringBeanIsUnavailable() {
-        registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
-        var missing = new NoSuchBeanDefinitionException(AppointmentStatusMgr.class);
-        springUtilsMock.when(() -> SpringUtils.getBean(AppointmentStatusMgr.class)).thenThrow(missing);
-
-        assertThatThrownBy(AppointmentStatusController::new).isSameAs(missing);
-    }
-
-    @Test
-    void shouldQueryCaseManagementMgr_whenAddingLocalIssuesInCaseManagementViewController() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        CaseManagementManager caseManagementMgr = mock(CaseManagementManager.class);
-        when(caseManagementMgr.getIssues(101, false)).thenReturn(List.of());
-        when(caseManagementMgr.getIssues(101, null)).thenReturn(List.of());
-
-        try (MockedStatic<CurrentRequest> servletContext = mockStatic(CurrentRequest.class)) {
-            servletContext.when(CurrentRequest::getRequest).thenReturn(request);
-            servletContext.when(CurrentRequest::getResponse).thenReturn(response);
-
-            TestCaseManagementViewController action = new TestCaseManagementViewController(
-                    mock(IssueDAO.class), mock(CaseManagementNoteDAO.class),
-                    mock(SecUserRoleDao.class), mock(GroupNoteDao.class),
-                    mock(DemographicDao.class), mock(CaseManagementIssueNotesDao.class),
-                    mock(BillingONCHeader1Dao.class), mock(NoteService.class),
-                    mock(TicklerManager.class), caseManagementMgr,
-                    mock(ClientImageManager.class), mock(RolesManager.class),
-                    mock(ProgramManager.class),
-                    mock(SecurityInfoManager.class));
-
-            action.callAddLocalIssues("999998", new ArrayList<>(), 101, true, 1);
-            action.callAddLocalIssues("999998", new ArrayList<>(), 101, false, 1);
+    void shouldFailToBuildAppointmentStatusController_whenStatusManagerIsMissing() {
+        try (var beans = new GenericApplicationContext()) {
+            beans.registerBean(SecurityInfoManager.class, () -> mock(SecurityInfoManager.class));
+            beans.refresh();
+            try (var pages = PageServletFixture.createContext(
+                    new MockServletContext(), beans, List.of(AppointmentStatusController.class))) {
+                assertThatThrownBy(() -> pages.getBean(AppointmentStatusController.class))
+                        .isInstanceOf(UnsatisfiedDependencyException.class)
+                        .hasRootCauseInstanceOf(NoSuchBeanDefinitionException.class)
+                        .hasMessageContaining(AppointmentStatusMgr.class.getName());
+            }
         }
-
-        verify(caseManagementMgr).getIssues(101, false);
-        verify(caseManagementMgr).getIssues(101, null);
         springUtilsMock.verifyNoInteractions();
     }
 
@@ -290,7 +205,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
             servletContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            EctDisplayPregnancyController action = new EctDisplayPregnancyController(secMock, episodeDao);
+            EctDisplayPregnancyController action = new EctDisplayPregnancyController(secMock, episodeDao, mock(OscarAppointmentDao.class));
             NavBarDisplayDAO panel = new NavBarDisplayDAO();
             boolean result = action.getInfo(new EctSessionBean(), request, panel);
 

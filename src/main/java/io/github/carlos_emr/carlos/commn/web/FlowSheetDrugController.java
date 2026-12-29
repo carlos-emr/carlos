@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.FlowSheetDrug;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetDx;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -76,9 +75,16 @@ public class FlowSheetDrugController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private FlowSheetDrugDao flowSheetDrugDao = SpringUtils.getBean(FlowSheetDrugDao.class);
-    private FlowSheetDxDao flowSheetDxDao = SpringUtils.getBean(FlowSheetDxDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final FlowSheetDrugDao flowSheetDrugDao;
+    private final FlowSheetDxDao flowSheetDxDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public FlowSheetDrugController(FlowSheetDrugDao flowSheetDrugDao, FlowSheetDxDao flowSheetDxDao,
+            SecurityInfoManager securityInfoManager) {
+        this.flowSheetDrugDao = flowSheetDrugDao;
+        this.flowSheetDxDao = flowSheetDxDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /**
      * Links a diagnosis or a current drug to a flowsheet for one patient, then returns to the flowsheet.

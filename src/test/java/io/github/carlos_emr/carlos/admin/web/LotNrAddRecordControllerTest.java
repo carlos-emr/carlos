@@ -41,6 +41,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link LotNrAddRecordController} covering privilege checks,
  * POST enforcement, soft-delete restore, duplicate detection, new record creation,
@@ -93,7 +95,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull()))
             .thenReturn(true);
         mockRequest.setMethod("POST");
-        return new LotNrAddRecordController();
+        return newController(LotNrAddRecordController.class);
     }
 
     @Nested
@@ -106,7 +108,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(false);
 
-            LotNrAddRecordController action = new LotNrAddRecordController();
+            LotNrAddRecordController action = newController(LotNrAddRecordController.class);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         }
     }
@@ -122,7 +124,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
                 .thenReturn(true);
             mockRequest.setMethod("GET");
 
-            LotNrAddRecordController action = new LotNrAddRecordController();
+            LotNrAddRecordController action = newController(LotNrAddRecordController.class);
             String result = action.execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);

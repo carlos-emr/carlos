@@ -72,7 +72,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCapacityResponse;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.JSONUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -124,6 +123,22 @@ public class FaxController extends PageSupport {
     // way a prior prepareFax() call would, without driving the full render pipeline.
     static final String CLAIMED_FAX_FILE_PATHS_SESSION_KEY =
             "io.github.carlos_emr.carlos.fax.action.Fax2Action.boundFaxFilePaths.v3";
+    private final FaxConfigDao faxConfigDao;
+    private final CtlDocumentDao ctlDocumentDao;
+
+    public FaxController(FaxManager faxManager, DocumentAttachmentManager documentAttachmentManager,
+            SecurityInfoManager securityInfoManager, NioFileManager nioFileManager,
+            EFormRenderApprovalService renderApprovalService, EFormDataDao eFormDataDao, FaxConfigDao faxConfigDao,
+            CtlDocumentDao ctlDocumentDao) {
+        this.faxManager = faxManager;
+        this.documentAttachmentManager = documentAttachmentManager;
+        this.securityInfoManager = securityInfoManager;
+        this.nioFileManager = nioFileManager;
+        this.renderApprovalService = renderApprovalService;
+        this.eFormDataDao = eFormDataDao;
+        this.faxConfigDao = faxConfigDao;
+        this.ctlDocumentDao = ctlDocumentDao;
+    }
 
     record FaxPreviewClaim(TransactionType type, Integer eformId, Integer demographicId,
                            String providerNo, boolean cancelled) implements java.io.Serializable {
@@ -145,12 +160,12 @@ public class FaxController extends PageSupport {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final Logger logger = MiscUtils.getLogger();
-    private final FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
-    private final DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private transient NioFileManager nioFileManager;
-    private transient EFormRenderApprovalService renderApprovalService;
-    private transient EFormDataDao eFormDataDao;
+    private final FaxManager faxManager;
+    private final DocumentAttachmentManager documentAttachmentManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final NioFileManager nioFileManager;
+    private final EFormRenderApprovalService renderApprovalService;
+    private final EFormDataDao eFormDataDao;
 
 
     /**
@@ -296,7 +311,7 @@ public class FaxController extends PageSupport {
             sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Invalid eForm fax approval");
             return;
         }
-        renderApprovalService().cancelStagedFaxPreview(
+        renderApprovalService.cancelStagedFaxPreview(
                 request, loggedInInfo, transactionId, String.valueOf(demographicNo),
                 request.getParameter("renderApproval"));
         // The same redirect is returned for an already-consumed, expired, or mismatched token so
@@ -399,7 +414,7 @@ public class FaxController extends PageSupport {
         }
         // Check provider compatibility while the issued preview can still be corrected.
         if (StringUtils.isNotBlank(senderFaxNumber)) {
-            FaxConfig account = SpringUtils.getBean(FaxConfigDao.class).getActiveConfigByNumber(senderFaxNumber);
+            FaxConfig account = faxConfigDao.getActiveConfigByNumber(senderFaxNumber);
             if (account == null) {
                 throw new FaxProviderException("Selected fax account is unavailable.");
             }
@@ -563,7 +578,7 @@ public class FaxController extends PageSupport {
             throw new SecurityException("This fax endpoint does not accept that transaction type");
         }
         if (transactionId == null) throw new SecurityException("An eForm fax requires a saved eForm");
-        EFormData eFormAtPromotion = eFormDataDao().find(transactionId.intValue());
+        EFormData eFormAtPromotion = eFormDataDao.find(transactionId.intValue());
         String promotionDemographicNo = eFormAtPromotion == null || eFormAtPromotion.getDemographicId() == null
                 ? null : String.valueOf(eFormAtPromotion.getDemographicId());
         // Consumed here regardless of outcome: THIS queue() call resolves this session's claim on
@@ -833,9 +848,9 @@ public class FaxController extends PageSupport {
                 request.setAttribute("demographicId", String.valueOf(demographicNo));
 
                 String approvalToken = request.getParameter("renderApproval");
-                EFormData currentEForm = eFormDataDao().find(transactionId.intValue());
+                EFormData currentEForm = eFormDataDao.find(transactionId.intValue());
                 if (currentEForm == null || currentEForm.getDemographicId() == null) {
-                    renderApprovalService().cancelStagedFaxPreview(request, loggedInInfo, transactionId,
+                    renderApprovalService.cancelStagedFaxPreview(request, loggedInInfo, transactionId,
                             String.valueOf(demographicNo), approvalToken);
                     sendErrorQuietly(HttpServletResponse.SC_NOT_FOUND, "The eForm is no longer available");
                     return NONE;
@@ -844,7 +859,7 @@ public class FaxController extends PageSupport {
                 if (!storedDemographicNo.equals(String.valueOf(demographicNo))) {
                     // The saved eForm moved to another patient after staging. Revoke the old tuple
                     // before returning so neither its token nor its PHI-bearing PDF survives.
-                    renderApprovalService().cancelStagedFaxPreview(request, loggedInInfo, transactionId,
+                    renderApprovalService.cancelStagedFaxPreview(request, loggedInInfo, transactionId,
                             String.valueOf(demographicNo), approvalToken);
                     sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN,
                             "The eForm no longer belongs to this patient");
@@ -852,13 +867,13 @@ public class FaxController extends PageSupport {
                 }
                 if (!securityInfoManager.hasPrivilege(
                         loggedInInfo, "_eform", SecurityInfoManager.READ, storedDemographicNo)) {
-                    renderApprovalService().cancelStagedFaxPreview(request, loggedInInfo, transactionId,
+                    renderApprovalService.cancelStagedFaxPreview(request, loggedInInfo, transactionId,
                             storedDemographicNo, approvalToken);
                     sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN, ACCESS_DENIED);
                     return NONE;
                 }
                 EFormRenderApprovalService.StagedFaxPreview stagedPreview =
-                        renderApprovalService().consumeStagedFaxPreview(request, loggedInInfo, transactionId,
+                        renderApprovalService.consumeStagedFaxPreview(request, loggedInInfo, transactionId,
                                 storedDemographicNo, approvalToken);
                 if (approvalToken != null && stagedPreview == null) {
                     sendErrorQuietly(HttpServletResponse.SC_FORBIDDEN,
@@ -869,7 +884,7 @@ public class FaxController extends PageSupport {
                     // The stored eForm can be reassigned while the one-time preview is being
                     // claimed. Re-read its patient binding before the claimed PDF enters the fax
                     // pipeline; on a mismatch the preview is caller-owned and must be deleted.
-                    EFormData claimedEForm = eFormDataDao().find(transactionId.intValue());
+                    EFormData claimedEForm = eFormDataDao.find(transactionId.intValue());
                     if (claimedEForm == null || claimedEForm.getDemographicId() == null
                             || !storedDemographicNo.equals(String.valueOf(claimedEForm.getDemographicId()))) {
                         deleteUnownedStagedFaxPreview(stagedPreview.path());
@@ -887,13 +902,13 @@ public class FaxController extends PageSupport {
                 } else try {
                     EformDataManager.EformPdfRender rendered =
                             documentAttachmentManager.stageEFormPacketForFaxPreview(request, response,
-                                    renderApprovalService().stagedFaxPreviewApproval(request, loggedInInfo,
+                                    renderApprovalService.stagedFaxPreviewApproval(request, loggedInInfo,
                                             transactionId, storedDemographicNo));
                     if (rendered.completeness().hasBlockingOmissions()) {
                         String token;
                         boolean ownershipTransferred = false;
                         try {
-                            token = renderApprovalService().issueStagedFaxPreview(request, loggedInInfo,
+                            token = renderApprovalService.issueStagedFaxPreview(request, loggedInInfo,
                                     transactionId, storedDemographicNo, rendered.formCompleteness(),
                                     rendered.completeness().advisoryIssueCount(), rendered.path());
                             ownershipTransferred = true;
@@ -1014,32 +1029,6 @@ public class FaxController extends PageSupport {
         logger.debug("prepareFax end: transactionId={} actionForward={} responseCommitted={}",
                 transactionId, actionForward, response.isCommitted());
         return actionForward;
-    }
-
-    /**
-     * Resolved on first use rather than in a field initialiser. Only the DOCUMENT fax path
-     * needs it, and eagerly pulling the bean would force every test that constructs this
-     * action to register a mock it has no interest in.
-     */
-    private NioFileManager nioFileManager() {
-        if (nioFileManager == null) {
-            nioFileManager = SpringUtils.getBean(NioFileManager.class);
-        }
-        return nioFileManager;
-    }
-
-    private EFormDataDao eFormDataDao() {
-        if (eFormDataDao == null) {
-            eFormDataDao = SpringUtils.getBean(EFormDataDao.class);
-        }
-        return eFormDataDao;
-    }
-
-    private EFormRenderApprovalService renderApprovalService() {
-        if (renderApprovalService == null) {
-            renderApprovalService = SpringUtils.getBean(EFormRenderApprovalService.class);
-        }
-        return renderApprovalService;
     }
 
     /**
@@ -1175,7 +1164,7 @@ public class FaxController extends PageSupport {
             return ownedPath;
         }
         if (claim.type() != TransactionType.EFORM) return null;
-        EFormData eform = eFormDataDao().find(claim.eformId().intValue());
+        EFormData eform = eFormDataDao.find(claim.eformId().intValue());
         if (eform == null || !claim.demographicId().equals(eform.getDemographicId())
                 || !securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ,
                         String.valueOf(claim.demographicId()))
@@ -1186,7 +1175,7 @@ public class FaxController extends PageSupport {
     /** Re-check all current patient links at staging, preview reads, and final promotion. */
     private void requireDocumentPatientAccess(LoggedInInfo info, int documentNo) {
         DocumentPatientLink.requireAccess(info, documentNo, securityInfoManager,
-                SpringUtils.getBean(CtlDocumentDao.class));
+                ctlDocumentDao);
     }
 
     private static void deleteUnownedStagedFaxPreview(Path path) {
@@ -1261,7 +1250,7 @@ public class FaxController extends PageSupport {
 
         // Streamed file-to-file. Buffering the document first cost twice its size in heap per
         // concurrent preview, which repeated previews of large scans can exhaust.
-        return nioFileManager().createTempFileFrom(doc.getFileName(), stored.toPath());
+        return nioFileManager.createTempFileFrom(doc.getFileName(), stored.toPath());
     }
 
     /**

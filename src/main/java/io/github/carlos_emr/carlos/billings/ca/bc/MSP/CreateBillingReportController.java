@@ -76,12 +76,11 @@ import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
  * @version 1.0
  */
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public class CreateBillingReportController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -107,9 +106,10 @@ public class CreateBillingReportController extends PageSupport {
         return report;
     }
 
-    public CreateBillingReportController() {
+    public CreateBillingReportController(SecurityInfoManager securityInfoManager) {
         this.cfgReports();
 
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**

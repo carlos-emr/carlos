@@ -27,17 +27,18 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrust
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLaunchNonceValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import java.net.URI;
-import java.time.Clock;
 import java.util.Locale;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -58,36 +59,20 @@ public final class OneIdLoginController extends OneIdControllerSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdAuthorizationFlowService authFlowService;
-    private final transient OneIdKeyring keyring;
-    private final transient OneIdDeploymentTrustRoots trustRoots;
-    private final transient Clock clock;
-
-    /**
-     * Default Struts constructor using lazy Spring resolution.
-     */
-    public OneIdLoginController() {
-        this(null, null, null, null, null);
-    }
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
+    private final ObjectProvider<OneIdLaunchNonceValidator> launchNonceValidator;
+    private final ObjectProvider<OneIdDeploymentTrustRoots> trustRoots;
 
     OneIdLoginController(
             OneIdFeatureAvailability availability,
-            OneIdAuthorizationFlowService authFlowService) {
-        this(availability, authFlowService, null, null, null);
-    }
-
-    OneIdLoginController(
-            OneIdFeatureAvailability availability,
-            OneIdAuthorizationFlowService authFlowService,
-            OneIdKeyring keyring,
-            OneIdDeploymentTrustRoots trustRoots,
-            Clock clock) {
+            ObjectProvider<OneIdAuthorizationFlowService> authFlowService,
+            ObjectProvider<OneIdLaunchNonceValidator> launchNonceValidator,
+            ObjectProvider<OneIdDeploymentTrustRoots> trustRoots) {
         this.availability = availability;
         this.authFlowService = authFlowService;
-        this.keyring = keyring;
+        this.launchNonceValidator = launchNonceValidator;
         this.trustRoots = trustRoots;
-        this.clock = clock;
     }
 
     @RequestMapping(path = "/oneId/login", method = {RequestMethod.GET, RequestMethod.POST})
@@ -99,9 +84,8 @@ public final class OneIdLoginController extends OneIdControllerSupport {
             return rejectMethod(resp, "POST");
         }
 
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
 
         // Refuse Direct Login launch when an authenticated primary session already exists.
@@ -132,9 +116,9 @@ public final class OneIdLoginController extends OneIdControllerSupport {
             return NONE;
         }
 
-        OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+        OneIdAuthorizationFlowService flow = authFlowService.getIfAvailable();
         if (flow == null) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
         OneIdAuthorizationFlowService.LaunchOutcome outcome = flow.launchAuthorization(
@@ -150,7 +134,7 @@ public final class OneIdLoginController extends OneIdControllerSupport {
         if (!outcome.launched()) {
             if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())
                     || "DIRECT_LOGIN_DISABLED".equals(outcome.reasonCode())) {
-                return sendUnavailable(resp, avail);
+                return sendUnavailable(resp, availability);
             }
             if ("RATE_LIMITED".equals(outcome.reasonCode())) {
                 return sendTooManyRequests(resp);
@@ -165,23 +149,10 @@ public final class OneIdLoginController extends OneIdControllerSupport {
         if (token == null || token.isBlank()) {
             return OneIdKeyring.LaunchNonceCheck.INVALID;
         }
-        OneIdDeploymentTrustRoots roots = resolveBean(trustRoots, OneIdDeploymentTrustRoots.class);
-        OneIdKeyring effectiveKeyring = keyring != null ? keyring : resolveKeyringBean();
-        if (roots == null || effectiveKeyring == null) {
-            return OneIdKeyring.LaunchNonceCheck.INVALID;
-        }
-        Clock effectiveClock = clock != null ? clock : Clock.systemUTC();
-        return effectiveKeyring.checkLaunchNonce(
-                roots.getDeploymentId(), token, effectiveClock.instant(), OneIdLoginPageBootstrap.LAUNCH_TOKEN_TTL);
-    }
-
-    private static OneIdKeyring resolveKeyringBean() {
-        try {
-            Object bean = SpringUtils.getBean("oneIdKeyring");
-            return bean instanceof OneIdKeyring kr ? kr : null;
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
+        String deploymentId = trustRoots.getObject().getDeploymentId();
+        // Without a readable key file this server cannot have issued the token.
+        OneIdLaunchNonceValidator validator = OptionalBean.orNull(launchNonceValidator);
+        return validator == null ? OneIdKeyring.LaunchNonceCheck.INVALID : validator.check(deploymentId, token);
     }
 
     static boolean isSameOriginNavigation(HttpServletRequest req) {

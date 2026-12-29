@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTokenLoader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -49,7 +48,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewManageLettersController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PatientLetterTokenLoader patientLetterTokenLoader;
+
+    public ViewManageLettersController(SecurityInfoManager securityInfoManager,
+            PatientLetterTokenLoader patientLetterTokenLoader) {
+        this.securityInfoManager = securityInfoManager;
+        this.patientLetterTokenLoader = patientLetterTokenLoader;
+    }
 
     /**
      * Verifies the logged-in user has reporting administration write privileges
@@ -67,7 +73,7 @@ public final class ViewManageLettersController extends PageSupport {
 
         PatientLetterTemplateAccess.requireManage(securityInfoManager, loggedInInfo);
 
-        List<String> letterTokens = SpringUtils.getBean(PatientLetterTokenLoader.class)
+        List<String> letterTokens = patientLetterTokenLoader
                 .knownTokens()
                 .stream()
                 .sorted()

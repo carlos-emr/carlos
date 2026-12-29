@@ -58,6 +58,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The chart's HRM Documents popup lists one patient's reports. Its gate refuses a patient the
  * provider is locked out of before the page reads anything.
@@ -105,7 +107,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", Integer.toString(PATIENT));
         permitPatient();
 
-        assertThat(new ViewHRMDocListController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         Object vmAttr = request.getAttribute(ViewHRMDocListController.VIEW_MODEL_ATTR);
         assertThat(vmAttr).isInstanceOf(io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.class);
         var vm = (io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel) vmAttr;
@@ -146,7 +148,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
             hrmUtilMock.when(() -> io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil.listHRMDocumentsWithUnreadable(
                     user, "time_received", true, Integer.toString(PATIENT))).thenReturn(docs);
 
-            assertThat(new ViewHRMDocListController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         var vm = (io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel)
@@ -189,7 +191,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
             documents.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(
                             user, "report_date", false, Integer.toString(PATIENT)))
                     .thenReturn(docs);
-            assertThat(new ViewHRMDocListController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         var view = (HrmDocumentListViewModel) request.getAttribute(ViewHRMDocListController.VIEW_MODEL_ATTR);
@@ -211,7 +213,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
         permitPatient();
         when(security.isAllowedAccessToPatientRecord(user, PATIENT)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewHRMDocListController().execute())
+        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required patient read access");
     }
@@ -224,15 +226,15 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
         permitPatient();
         when(security.hasPrivilege(user, object, "r", Integer.toString(PATIENT))).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewHRMDocListController().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute()).isInstanceOf(SecurityException.class);
     }
 
     @Test
     @DisplayName("should leave a request that names no patient to the page, as before")
     void shouldForwardToList_whenNoPatientIsNamed() throws Exception {
-        assertThat(new ViewHRMDocListController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         request.setParameter("demographic_no", "0");
-        assertThat(new ViewHRMDocListController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewHRMDocListController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         verify(security, never()).isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt());
     }
@@ -244,7 +246,7 @@ class ViewHRMDocListControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", Integer.toString(PATIENT));
         permitPatient();
 
-        assertThatThrownBy(() -> new ViewHRMDocListController().execute())
+        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_hrm r)");
     }

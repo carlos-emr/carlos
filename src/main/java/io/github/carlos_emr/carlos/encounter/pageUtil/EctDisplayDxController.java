@@ -32,11 +32,11 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.util.DateUtils;
@@ -60,25 +60,12 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class EctDisplayDxController extends EctDisplayController {
     private String cmd = "Dx";
 
-    final transient PartialDateDao partialDateDao;
+    private final transient PartialDateDao partialDateDao;
 
-    /**
-     * Constructs an {@code EctDisplayDxController} resolving collaborators via {@link SpringUtils}.
-     */
-    public EctDisplayDxController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(PartialDateDao.class));
-    }
-
-    /**
-     * Constructs an {@code EctDisplayDxController} with explicit collaborator dependencies.
-     *
-     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
-     * @param partialDateDao PartialDateDao for partial date formatting lookups
-     */
     public EctDisplayDxController(SecurityInfoManager securityInfoManager,
-            PartialDateDao partialDateDao) {
-        super(securityInfoManager);
+            PartialDateDao partialDateDao,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
         this.partialDateDao = partialDateDao;
     }
 

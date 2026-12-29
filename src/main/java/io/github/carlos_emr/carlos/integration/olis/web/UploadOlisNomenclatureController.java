@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -68,7 +69,7 @@ public class UploadOlisNomenclatureController extends PageSupport implements Upl
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisNomenclatureLoaderService nomenclatureService;
+    private final ObjectProvider<OlisNomenclatureLoaderService> nomenclatureService;
 
     private transient File uploadedNomenclatureFile;
 
@@ -82,7 +83,7 @@ public class UploadOlisNomenclatureController extends PageSupport implements Upl
     public UploadOlisNomenclatureController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisNomenclatureLoaderService nomenclatureService) {
+            ObjectProvider<OlisNomenclatureLoaderService> nomenclatureService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.nomenclatureService = Objects.requireNonNull(nomenclatureService, "nomenclatureService");
@@ -150,9 +151,9 @@ public class UploadOlisNomenclatureController extends PageSupport implements Upl
             byte[] payload = readBoundedPayload(request);
             OlisNomenclatureImportResult imported;
             if ("RESULT".equals(tableType)) {
-                imported = nomenclatureService.importResultNomenclature(loggedInInfo, payload, version);
+                imported = nomenclatureService.getObject().importResultNomenclature(loggedInInfo, payload, version);
             } else if ("REQUEST".equals(tableType)) {
-                imported = nomenclatureService.importRequestNomenclature(loggedInInfo, payload, version);
+                imported = nomenclatureService.getObject().importRequestNomenclature(loggedInInfo, payload, version);
             } else {
                 throw new OlisValidationException("tableType must be REQUEST or RESULT");
             }

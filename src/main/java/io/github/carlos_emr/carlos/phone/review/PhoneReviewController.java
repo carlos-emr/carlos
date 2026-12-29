@@ -14,7 +14,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModel.ListName;
 import io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModel.Query;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -30,11 +29,6 @@ public class PhoneReviewController extends PageSupport {
     private final transient SecurityInfoManager security;
     private final transient PhoneReviewDao dao;
     private final transient ClinicDAO clinics;
-
-    public PhoneReviewController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(PhoneReviewDao.class),
-                SpringUtils.getBean(ClinicDAO.class));
-    }
 
     PhoneReviewController(SecurityInfoManager security, PhoneReviewDao dao, ClinicDAO clinics) {
         this.security = security;

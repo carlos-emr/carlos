@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -536,8 +537,8 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
             ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
             ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
-            SaveHrmConfigController action = new SaveHrmConfigController(
-                    sec, new HrmFeatureAvailability(() -> "ON"), mockVault, null, null);
+            SaveHrmConfigController action = newController(SaveHrmConfigController.class,
+                    sec, new HrmFeatureAvailability(() -> "ON"), mockVault);
             action.execute();
         }
 
@@ -580,8 +581,8 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> ctxMock = mockStatic(CurrentRequest.class)) {
             ctxMock.when(CurrentRequest::getRequest).thenReturn(req);
             ctxMock.when(CurrentRequest::getResponse).thenReturn(resp);
-            ViewHrmConfigController action = new ViewHrmConfigController(
-                    sec, new HrmFeatureAvailability(() -> "ON"), null, null, null);
+            ViewHrmConfigController action = newController(ViewHrmConfigController.class,
+                    sec, new HrmFeatureAvailability(() -> "ON"), mock(HrmPollRunDao.class), mock(HrmAlertEventDao.class));
             assertThat(action.execute()).isEqualTo("success");
         }
 

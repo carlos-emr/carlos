@@ -179,7 +179,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
 
     private ViewInrBillingGenerationController newAction() {
         return new ViewInrBillingGenerationController(securityInfoManager, billingInrDao, billingDao,
-                billingDetailDao, assembler, transactions);
+                billingDetailDao, new InrBatchBillingService(billingInrDao, assembler, transactions));
     }
 
     /** Commits one patient and one INR row for them, and selects the row on the posted form. */
@@ -281,7 +281,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
         if (ontario) {
             var claimWriter = beans.createBean(BillingOnClaimPersister.class);
             return new ViewOnInrBillingGenerationController(securityInfoManager, billingInrDao, claimWriter,
-                    assembler, transactions).execute();
+                    new InrBatchBillingService(billingInrDao, assembler, transactions)).execute();
         }
         return newAction().execute();
     }
@@ -434,7 +434,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
             return null;
         }).when(failing).addItemRecord(org.mockito.ArgumentMatchers.anyList(), org.mockito.ArgumentMatchers.anyInt());
         var action = new ViewOnInrBillingGenerationController(securityInfoManager, billingInrDao,
-                failing, assembler, transactions);
+                failing, new InrBatchBillingService(billingInrDao, assembler, transactions));
 
         assertThatThrownBy(action::execute).hasMessage("synthetic failure on the second Ontario claim");
         assertOntarioClaims(0);
@@ -462,7 +462,7 @@ class ViewInrBillingGenerationControllerIntegrationTest extends CarlosTestBase {
             return null;
         }).when(failingOnSecondRow).persist(any(BillingDetail.class));
         ViewInrBillingGenerationController action = new ViewInrBillingGenerationController(securityInfoManager,
-                billingInrDao, billingDao, failingOnSecondRow, assembler, transactions);
+                billingInrDao, billingDao, failingOnSecondRow, new InrBatchBillingService(billingInrDao, assembler, transactions));
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(IllegalStateException.class)

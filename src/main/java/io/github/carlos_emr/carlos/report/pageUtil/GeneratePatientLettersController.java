@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.report.data.PatientLetterBatchService;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Generates a complete letter batch before filing documents and follow-ups. */
 @PageController
@@ -53,12 +52,20 @@ public class GeneratePatientLettersController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
     private static final Logger log = MiscUtils.getLogger();
+    private final SecurityInfoManager securityInfoManager;
+    private final PatientLetterBatchService patientLetterBatchService;
+
+    public GeneratePatientLettersController(SecurityInfoManager securityInfoManager,
+            PatientLetterBatchService patientLetterBatchService) {
+        this.securityInfoManager = securityInfoManager;
+        this.patientLetterBatchService = patientLetterBatchService;
+    }
 
     @RequestMapping(path = "/report/GenerateLetters", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "input", view = "/WEB-INF/jsp/report/GenerateLetters.jsp")
     public String execute() {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(info, "_report", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(info, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
         }
         if (!"POST".equals(request.getMethod())) {
@@ -73,7 +80,7 @@ public class GeneratePatientLettersController extends PageSupport {
         }
         byte[] pdf;
         try {
-            pdf = SpringUtils.getBean(PatientLetterBatchService.class).generate(info,
+            pdf = patientLetterBatchService.generate(info,
                     request.getParameter("reportLetter"), demos, "ON".equals(request.getParameter("addFollowUp")),
                     request.getParameter("followupType"), request.getParameter("followupValue"),
                     request.getParameter("message"));

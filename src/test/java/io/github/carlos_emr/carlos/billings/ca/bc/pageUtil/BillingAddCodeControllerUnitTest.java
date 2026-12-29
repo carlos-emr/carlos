@@ -35,6 +35,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Adding a BC service code: a price that is not an amount would make every bill with that code fail. */
 @DisplayName("BC billing code add checks the price")
 @Tag("unit")
@@ -89,7 +91,7 @@ class BillingAddCodeControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String add(String whereTo, String price) {
-        BillingAddCodeController action = spy(new BillingAddCodeController());
+        BillingAddCodeController action = spy(newController(BillingAddCodeController.class));
         doReturn("FAKE price message").when(action).getText("billing.bc.fee.invalidPrice");
         action.setWhereTo(whereTo);
         action.setCode("FAKE1");

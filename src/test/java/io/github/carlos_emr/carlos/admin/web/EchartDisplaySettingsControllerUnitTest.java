@@ -27,6 +27,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class EchartDisplaySettingsControllerUnitTest {
     private MockHttpServletRequest request;
@@ -78,7 +80,7 @@ class EchartDisplaySettingsControllerUnitTest {
     @CsvSource({"GET,r", "HEAD,r", "POST,w"})
     void shouldCheckRequiredPrivilege_beforeRenderingSettings(String method, String privilege) {
         request.setMethod(method);
-        var action = new EchartDisplaySettingsController();
+        var action = newController(EchartDisplaySettingsController.class);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(ocean, preferences, layouts, persister);
         when(security.hasPrivilege(loggedInInfo, "_admin", privilege, null)).thenReturn(true);
@@ -90,7 +92,7 @@ class EchartDisplaySettingsControllerUnitTest {
     @ValueSource(strings = {"PUT", "DELETE", "PATCH", "OPTIONS"})
     void shouldRejectUnsupportedMethods_withoutAccessingSettings(String method) {
         request.setMethod(method);
-        assertThat(new EchartDisplaySettingsController().execute()).isEqualTo("none");
+        assertThat(newController(EchartDisplaySettingsController.class).execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(security, ocean, preferences, persister);
@@ -105,7 +107,7 @@ class EchartDisplaySettingsControllerUnitTest {
         request.setParameter("chartspace_default_layout", "eyeCare");
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
-        assertThat(new EchartDisplaySettingsController().execute()).isEqualTo("success");
+        assertThat(newController(EchartDisplaySettingsController.class).execute()).isEqualTo("success");
         // Ocean and the ChartSpace default layout are saved together, in one transaction.
         verify(persister).save(enabled, ChartSpacePreset.EYE_CARE, "1001");
         assertThat(request.getAttribute("csDefaultLayout")).isEqualTo("eyeCare");
@@ -116,7 +118,7 @@ class EchartDisplaySettingsControllerUnitTest {
     @Test
     void shouldDefaultVisible_whenViewingWithoutSaveIntent() {
         when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
-        new EchartDisplaySettingsController().execute();
+        newController(EchartDisplaySettingsController.class).execute();
         assertThat(request.getAttribute("displayOceanUI")).isEqualTo(true);
         assertThat(request.getAttribute("saved")).isEqualTo(false);
         verifyNoInteractions(ocean);
@@ -127,7 +129,7 @@ class EchartDisplaySettingsControllerUnitTest {
     void shouldRejectSaveIntent_onReadMethodsWithoutDaoAccess(String method) {
         request.setMethod(method);
         request.setParameter("dboperation", "Save");
-        assertThat(new EchartDisplaySettingsController().execute()).isEqualTo("none");
+        assertThat(newController(EchartDisplaySettingsController.class).execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(ocean, preferences, security, persister);
@@ -144,7 +146,7 @@ class EchartDisplaySettingsControllerUnitTest {
         request.setParameter("calculator", "SIMPLE");
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
 
-        assertThat(new EchartDisplaySettingsController().execute()).isEqualTo("success");
+        assertThat(newController(EchartDisplaySettingsController.class).execute()).isEqualTo("success");
 
         verifyNoInteractions(persister, ocean);
         verify(preferences, never()).upsertPreferences(any());
@@ -164,7 +166,7 @@ class EchartDisplaySettingsControllerUnitTest {
         when(preferences.findPreferenceByName(SystemPreferences.ECHART_PREFERENCE_KEYS.echart_show_ocean))
                 .thenReturn(new SystemPreferences("echart_show_ocean", "true"));
 
-        new EchartDisplaySettingsController().execute();
+        newController(EchartDisplaySettingsController.class).execute();
 
         verifyNoInteractions(persister);
         assertThat(request.getAttribute("csLayoutInvalid")).isEqualTo(true);
@@ -185,7 +187,7 @@ class EchartDisplaySettingsControllerUnitTest {
         when(layouts.clinicDefault()).thenReturn(
                 new ChartSpaceLayoutService.ClinicDefault(ChartSpacePreset.EYE_CARE, true, false));
 
-        assertThat(new EchartDisplaySettingsController().execute()).isEqualTo("success");
+        assertThat(newController(EchartDisplaySettingsController.class).execute()).isEqualTo("success");
 
         verify(persister).save(true, null, "1001");
         verify(preferences).upsertPreferences(any());
@@ -200,7 +202,7 @@ class EchartDisplaySettingsControllerUnitTest {
         when(layouts.clinicDefault()).thenReturn(
                 new ChartSpaceLayoutService.ClinicDefault(ChartSpacePreset.DEFAULT, false, true));
 
-        new EchartDisplaySettingsController().execute();
+        newController(EchartDisplaySettingsController.class).execute();
 
         assertThat(request.getAttribute("csDefaultLayout")).isEqualTo("familyPractice");
         assertThat(request.getAttribute("csDefaultLayoutStoredInvalid")).isEqualTo(true);
@@ -213,7 +215,7 @@ class EchartDisplaySettingsControllerUnitTest {
         when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
         when(preferences.findPreferenceByName(SystemPreferences.ECHART_PREFERENCE_KEYS.echart_show_ocean))
                 .thenReturn(new SystemPreferences("echart_show_ocean", "false"));
-        new EchartDisplaySettingsController().execute();
+        newController(EchartDisplaySettingsController.class).execute();
         assertThat(request.getAttribute("displayOceanUI")).isEqualTo(false);
     }
 
@@ -229,7 +231,7 @@ class EchartDisplaySettingsControllerUnitTest {
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
 
-        assertThat(new EchartDisplaySettingsController().execute()).isEqualTo("success");
+        assertThat(newController(EchartDisplaySettingsController.class).execute()).isEqualTo("success");
 
         ArgumentCaptor<Map<ECHART_CALCULATOR_KEYS, String>> saved = ArgumentCaptor.forClass(Map.class);
         verify(preferences).upsertPreferences(saved.capture());
@@ -252,7 +254,7 @@ class EchartDisplaySettingsControllerUnitTest {
         when(security.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("1001");
 
-        assertThat(new EchartDisplaySettingsController().execute()).isEqualTo("success");
+        assertThat(newController(EchartDisplaySettingsController.class).execute()).isEqualTo("success");
 
         ArgumentCaptor<Map<ECHART_CALCULATOR_KEYS, String>> saved = ArgumentCaptor.forClass(Map.class);
         verify(preferences).upsertPreferences(saved.capture());
@@ -273,7 +275,7 @@ class EchartDisplaySettingsControllerUnitTest {
         when(preferences.findByKeysAsMap(ECHART_CALCULATOR_KEYS.class))
                 .thenReturn(Map.of("echart_calculator_simple", false));
 
-        assertThat(new EchartDisplaySettingsController().execute()).isEqualTo("success");
+        assertThat(newController(EchartDisplaySettingsController.class).execute()).isEqualTo("success");
 
         verify(persister).save(true, ChartSpacePreset.EYE_CARE, "1001");
         verify(preferences, never()).upsertPreferences(any());
@@ -288,7 +290,7 @@ class EchartDisplaySettingsControllerUnitTest {
         when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
         when(preferences.findByKeysAsMap(ECHART_CALCULATOR_KEYS.class)).thenReturn(Map.of());
 
-        new EchartDisplaySettingsController().execute();
+        newController(EchartDisplaySettingsController.class).execute();
 
         Map<EchartCalculator, Boolean> shown = (Map<EchartCalculator, Boolean>) request.getAttribute("calculatorAvailability");
         assertThat(shown).containsOnlyKeys(EchartCalculator.values()).doesNotContainValue(false);
@@ -300,7 +302,7 @@ class EchartDisplaySettingsControllerUnitTest {
         request.setParameter("calculator", "BODY_MASS_INDEX");
         when(security.hasPrivilege(loggedInInfo, "_admin", "r", null)).thenReturn(true);
 
-        new EchartDisplaySettingsController().execute();
+        newController(EchartDisplaySettingsController.class).execute();
 
         verify(preferences, never()).upsertPreferences(any());
     }

@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportTemplateAuthoring;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -72,10 +71,6 @@ public class UploadTemplatesController extends PageSupport implements UploadRece
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
-
-    public UploadTemplatesController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
 
     UploadTemplatesController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;

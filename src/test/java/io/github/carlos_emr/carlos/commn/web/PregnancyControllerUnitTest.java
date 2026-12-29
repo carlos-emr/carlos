@@ -31,6 +31,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 class PregnancyControllerUnitTest extends CarlosUnitTestBase {
     private static final String SAVED = "redirect:/Pregnancy?demographicNo=101&saved=true";
 
@@ -80,7 +82,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
         stored = pregnancy(101);
         when(episodes.find(Integer.valueOf(7))).thenReturn(stored);
         when(em.find(Episode.class, 7, LockModeType.PESSIMISTIC_WRITE)).thenReturn(stored);
-        action = new PregnancyController();
+        action = newController(PregnancyController.class);
     }
 
     @AfterEach void releaseContext() {
@@ -260,7 +262,7 @@ class PregnancyControllerUnitTest extends CarlosUnitTestBase {
         request.setRequestURI(PageServletFixture.CONTEXT_PATH + "/Pregnancy");
         request.setParameter("method", operation);
 
-        try (PageServletFixture pages = new PageServletFixture(PregnancyController.class)) {
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(PregnancyController.class)) {
             response = pages.send(request);
         }
 

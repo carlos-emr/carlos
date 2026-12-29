@@ -55,6 +55,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link AddEditHtmlController}: the lowercase parameter alias, the validation-retry
  * form, and the Add Link URL handling (issue #3949).
@@ -130,7 +132,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest form = new MockHttpServletRequest();
             if (typed.length > 0) form.setParameter("functionId", typed);
             form.setParameter("functionid", "42");
-            AddEditHtmlController action = new AddEditHtmlController();
+            AddEditHtmlController action = newController(AddEditHtmlController.class);
 
             assertThat(FormBinder.bind(action, form, Locale.ENGLISH)).isEmpty();
 
@@ -141,7 +143,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should preserve every submitted field the retry form re-renders")
     void shouldPreserveSubmittedMetadata_whenBuildingRetryForm() {
-        AddEditHtmlController action = new AddEditHtmlController();
+        AddEditHtmlController action = newController(AddEditHtmlController.class);
         action.setFunction("demographic");
         action.setFunctionId("42");
         action.setDocType("Lab");
@@ -601,7 +603,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("functionid", "42");
         registerMock(ProgramManager2.class, mock(ProgramManager2.class));
 
-        AddEditHtmlController action = new AddEditHtmlController();
+        AddEditHtmlController action = newController(AddEditHtmlController.class);
         action.setMode("addLink");
         action.setFunction("demographic");
         action.setFunctionId("42");
@@ -631,7 +633,7 @@ class AddEditHtmlControllerUnitTest extends CarlosUnitTestBase {
         ProgramManager2 programManager = mock(ProgramManager2.class);
         registerMock(ProgramManager2.class, programManager);
 
-        AddEditHtmlController action = new AddEditHtmlController();
+        AddEditHtmlController action = newController(AddEditHtmlController.class);
         action.setMode("addLink");
         action.setFunction("demographic");
         action.setFunctionId("42");

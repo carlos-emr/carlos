@@ -44,6 +44,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("AddEFormController PDF warning")
 @Tag("unit")
 @Tag("fast")
@@ -95,7 +97,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
     void shouldCloseWithWarning_whenPreviewPdfGenerationFails() throws Exception {
         when(documentAttachmentManager.renderEFormWithAttachments(request, response))
                 .thenThrow(new PDFGenerationException("render failed"));
-        AddEFormController action = new AddEFormController();
+        AddEFormController action = newController(AddEFormController.class);
 
         String result = action.closeWithPdfPreview(loggedInInfo, "123", "42");
 
@@ -124,7 +126,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
         var failure = new io.github.carlos_emr.carlos.utility.EformContentUnavailableException("incomplete", 42,
                 new io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport(1, 0, 0, 0, false, false, false, false));
 
-        String result = org.springframework.test.util.ReflectionTestUtils.invokeMethod(new AddEFormController(),
+        String result = org.springframework.test.util.ReflectionTestUtils.invokeMethod(newController(AddEFormController.class),
                 "offerRenderApproval", loggedInInfo, failure, "not-a-number", "123", operation,
                 "unused", "eform/unused", "unused.key");
 
@@ -143,7 +145,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
     void shouldBoundEveryPdfDiagnosticWithoutChangingItsFailureContract(String operation) {
         var failure = new IllegalStateException("PRIVATE_RENDERER_PATH",
                 new IllegalArgumentException("PRIVATE_RENDERER_CAUSE"));
-        AddEFormController action = new AddEFormController();
+        AddEFormController action = newController(AddEFormController.class);
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(AddEFormController.class)) {
             if ("buildPdfPreviewName".equals(operation)) {
                 when(demographicManager.getDemographicFormattedName(loggedInInfo, 123)).thenThrow(failure);
@@ -167,7 +169,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
     void shouldUseFallbackPreviewFilename_whenDemographicNumberIsInvalid() throws Exception {
         when(documentAttachmentManager.renderEFormWithAttachments(request, response))
                 .thenThrow(new PDFGenerationException("render failed"));
-        AddEFormController action = new AddEFormController();
+        AddEFormController action = newController(AddEFormController.class);
 
         String result = action.closeWithPdfPreview(loggedInInfo, "abc", "42");
 
@@ -180,7 +182,7 @@ class AddEFormControllerPdfWarningTest extends CarlosUnitTestBase {
     @DisplayName("should close with warning when preview pdf path is missing")
     void shouldCloseWithWarning_whenPreviewPdfPathIsMissing() throws Exception {
         when(documentAttachmentManager.renderEFormWithAttachments(request, response)).thenReturn(null);
-        AddEFormController action = new AddEFormController();
+        AddEFormController action = newController(AddEFormController.class);
 
         String result = action.closeWithPdfPreview(loggedInInfo, "123", "42");
 

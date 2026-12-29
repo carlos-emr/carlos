@@ -22,7 +22,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -55,12 +55,8 @@ public class ViewVisualEFormEditorController extends BaseEFormViewController {
 
     private final EFormDao eFormDao;
 
-    /** Struts creates this action with no arguments; the DAO comes from the application context. */
-    public ViewVisualEFormEditorController() {
-        this(SpringUtils.getBean(EFormDao.class));
-    }
-
-    ViewVisualEFormEditorController(EFormDao eFormDao) {
+    ViewVisualEFormEditorController(EFormDao eFormDao, SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
         this.eFormDao = eFormDao;
     }
 

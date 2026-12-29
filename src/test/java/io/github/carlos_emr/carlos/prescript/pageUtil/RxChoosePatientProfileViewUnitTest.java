@@ -31,7 +31,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,6 +40,8 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Which drug profile links opening Rx gives the prescription page. SearchDrug3.jsp hides a link
@@ -79,10 +80,6 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         request.setParameter("demographicNo", "1001");
         request.getSession().setAttribute("user", PROVIDER);
-        WebApplicationContext context = mock(WebApplicationContext.class);
-        when(context.getBean(UserPropertyDAO.class)).thenReturn(properties);
-        request.getSession().getServletContext().setAttribute(
-                WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         servletActionContext = mockStatic(CurrentRequest.class);
         servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
@@ -139,7 +136,7 @@ class RxChoosePatientProfileViewUnitTest extends CarlosUnitTestBase {
 
     /** Opens Rx and reads the session as SearchDrug3.jsp does: no map means every link. */
     private List<String> shownLinks() throws Exception {
-        assertThat(new RxChoosePatientController().execute()).isEqualTo("success");
+        assertThat(newController(RxChoosePatientController.class).execute()).isEqualTo("success");
         Map<?, ?> links = (HashMap<?, ?>) request.getSession().getAttribute("profileViewSpec");
         return LINKS.stream().filter(link -> links == null || Boolean.TRUE.equals(links.get(link))).toList();
     }

@@ -79,6 +79,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * The two DHDR audit routes, {@code admin/dhdr/consentReport} (DHDR13.02) and
  * {@code admin/dhdr/transactionLog} (DHDR15.01, CM07.01): each checks the audit right before
@@ -176,7 +178,7 @@ class DhdrAuditActionsUnitTest {
         private final DhdrConsentReportLoader loader = mock(DhdrConsentReportLoader.class);
         private final DhdrConsentReportViewModelAssembler assembler = mock(DhdrConsentReportViewModelAssembler.class);
         private final ViewDhdrConsentReportController action =
-                new ViewDhdrConsentReportController(security, availabilityResolver, validator, loader, assembler);
+                new ViewDhdrConsentReportController(security, providerOf(availabilityResolver), providerOf(validator), providerOf(loader), providerOf(assembler));
         private final DhdrConsentReportViewModel model =
                 new DhdrConsentReportViewModel(Map.of(), Map.of(), null, false, List.of(), PAGER);
 
@@ -381,7 +383,7 @@ class DhdrAuditActionsUnitTest {
         private final DhdrTransactionLogViewModelAssembler assembler =
                 mock(DhdrTransactionLogViewModelAssembler.class);
         private final ViewDhdrTransactionLogController action =
-                new ViewDhdrTransactionLogController(security, availabilityResolver, validator, loader, assembler);
+                new ViewDhdrTransactionLogController(security, providerOf(availabilityResolver), providerOf(validator), providerOf(loader), providerOf(assembler));
         private final DhdrTransactionLogViewModel model = new DhdrTransactionLogViewModel(Map.of(), Map.of(), null,
                 "", List.of(), PAGER, List.of(), PAGER);
         private final DhdrTransactionLogCommand expected = new DhdrTransactionLogCommand(LocalDate.of(2026, 12, 1),

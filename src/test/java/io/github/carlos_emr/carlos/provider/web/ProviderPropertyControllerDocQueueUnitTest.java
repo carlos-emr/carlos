@@ -20,6 +20,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
@@ -49,7 +51,7 @@ class ProviderPropertyControllerDocQueueUnitTest extends CarlosUnitTestBase {
         when(login.getLoggedInProviderNo()).thenReturn("owner");
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-        action = new ProviderPropertyController();
+        action = newController(ProviderPropertyController.class);
         UserProperty newQueue = new UserProperty();
         newQueue.setValue("Mine");
         action.setNewDefaultDocQueueProperty(newQueue);

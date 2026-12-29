@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.*;
@@ -68,12 +69,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.context.WebApplicationContext;
 
 import java.io.IOException;
 import java.sql.Clob;
 import java.util.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.*;
@@ -233,15 +234,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         readGrants.put("read stored doctor notes", allowed);
         access.when(() -> ProgramAccessCache.getAccessMap(7L)).thenReturn(readGrants);
 
-        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
-        action.caseManagementMgr = manager;
-        ReflectionTestUtils.setField(action, "caseManagementIssueDao", caseManagementIssueDAO);
-        ReflectionTestUtils.setField(action, "issueDao", issueDAO);
-        ReflectionTestUtils.setField(action, "caseManagementNoteDao", caseManagementNoteDAO);
         request.setParameter("demographicNo", "1");
         request.setParameter("nId", originalId.toString());
         request.setParameter("noteTxt", submittedText);
@@ -260,9 +254,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(security.hasPrivilege(login, "_eChart", "w", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", "1")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 1)).thenReturn(true);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
         locks = mock(CasemgmtNoteLockDao.class);
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
         ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", locks);
         when(locks.lockOwnedNote(any(), any(), any(), any(), any())).thenReturn(true);
         lock = new CasemgmtNoteLock();
@@ -291,19 +283,33 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         form.setIssueCheckList(new ArrayList<>(List.of(checkbox)));
         request.setParameter("renderedIssueIdentity", "", renderedIdentity(checkbox));
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
-        WebApplicationContext spring = mock(WebApplicationContext.class);
-        when(spring.getBean(AdmissionManager.class)).thenReturn(admissions);
-        doReturn(spring).when(action).getSpringContext();
         Admission admission = new Admission();
         admission.setTeamId(73);
         when(admissions.getAdmission("7", 1)).thenReturn(admission);
         Admission storedAdmission = new Admission();
         storedAdmission.setTeamId(83);
         when(admissions.getAdmission("8", 1)).thenReturn(storedAdmission);
+        action = editor(request, response, locks);
+    }
+
+    private CaseManagementEntryController editor(MockHttpServletRequest request, MockHttpServletResponse response,
+            CasemgmtNoteLockDao locks, Object... replaced) {
+        List<Object> collaborators = new ArrayList<>(List.of(manager, security, locks, caseManagementIssueDAO, issueDAO,
+                caseManagementNoteDAO, programs, admissions));
+        collaborators.addAll(List.of(replaced));
+        PageRequests.open(request, response);
+        return spy(newController(CaseManagementEntryController.class, collaborators.toArray()));
+    }
+
+    /** The editor and the save take the note lock from its table instead of a mock. */
+    private void useStoredLocks() {
+        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        action = editor(request, response, storedLocks);
     }
 
     @AfterEach
     void removeOnlyOwnedFixtures() {
+        PageRequests.clear();
         if (configuration != null) configuration.close();
         if (access != null) access.close();
         if (roles != null) roles.close();
@@ -733,10 +739,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     /** A save that rolled back stored nothing, so the next click has to store the note; the one after that must not. */
     @Test
     void shouldStoreOneNote_whenTheFirstOfThreeSignAndSaveClicksRollsBack() throws Exception {
+        useStoredLocks();
         prepareFullIssueSave(true, false);
         lock = storeLock(originalId, "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
         request.getSession().setAttribute("casemgmtNoteLock1", lock);
         String page = UUID.randomUUID().toString();
         form.setPageId(page);
@@ -1342,8 +1347,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         MockHttpServletRequest otherRequest = otherProgramEditor(other);
         lock = storeLock(originalId, "999998", request.getSession().getId());
         CasemgmtNoteLock otherLock = storeLock(other.getId(), "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", otherLock);
         request.setParameter("numIssues", "0");
         form.setIssueCheckList(new ArrayList<>());
@@ -1391,8 +1395,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     @ValueSource(strings = {"compact", "full"})
     void shouldStoreNothingAndReportALostLock_whenAnotherProviderIsHandedTheLockAfterTheSaveWasAdmitted(String path) throws Exception {
         lock = storeLock(originalId, "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", lock);
         if ("full".equals(path)) {
             prepareFullSave(submittedText);
@@ -1439,8 +1442,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 "other-provider".equals(boundary) ? "999997" : "999998",
                 "other-session".equals(boundary) ? "another-login" : request.getSession().getId());
         CasemgmtNoteLock otherLock = storeLock(other.getId(), "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", otherLock);
         Snapshot before = snapshot();
         List<List<String>> locksBefore = storedLockRows(ownedLockIds.toArray(Long[]::new));
@@ -1472,8 +1474,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         foreignPatientCache.setNoteId(originalId);
         foreignPatientCache.setSessionId(request.getSession().getId());
         foreignPatientCache.setLockAcquired(new java.util.Date());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         Object cached = switch (cache) {
             case "missing" -> null;
             case "matching" -> selected;
@@ -1550,8 +1551,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         // Newer rows this login holds for another patient or as another provider are not the chart's.
         storeLock(2, originalId, "999998", session, new Date(now + 60_000));
         storeLock(1, other.getId(), "999997", session, new Date(now + 60_000));
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", taken);
         request.setParameter("noteId", originalId.toString());
         List<List<String>> openBefore = storedLockRows(olderOpen.getId(), open.getId());
@@ -1580,8 +1580,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             case "another-session" -> storeLock(1, 0L, "999998", "foreign-login-session", later);
             default -> null;
         };
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", taken);
         request.setParameter("noteId", originalId.toString());
         List<List<String>> controlBefore = control == null ? List.of() : storedLockRows(control.getId());
@@ -1602,8 +1601,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getSession().setAttribute("casemgmtNoteLock1", foreignSession);
         request.setParameter("noteId", originalId.toString());
         if (force) request.setParameter("force", "true");
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         Snapshot before = snapshot();
         List<List<String>> locksBefore = storedLockRows(foreignSession.getId(), foreignProvider.getId());
 
@@ -1621,8 +1619,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CasemgmtNoteLock selected = storeLock(noteId, "999998", request.getSession().getId());
         request.getSession().setAttribute("casemgmtNoteLock1", selected);
         request.setParameter("noteId", Long.toString(noteId));
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         Snapshot before = snapshot();
 
         String result = tx().execute(status -> action.releaseNoteLock());
@@ -1640,8 +1637,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CasemgmtNoteLock cached = storeLock(cachedId, "999998", request.getSession().getId());
         request.getSession().setAttribute("casemgmtNoteLock1", cached);
         request.setParameter("noteId", Long.toString(selectedId));
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         List<List<String>> cachedBefore = storedLockRows(cached.getId());
         Snapshot before = snapshot();
 
@@ -1659,8 +1655,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
     void shouldPreserveEveryLockAndCache_whenSuppliedReleaseContextIsUnauthorized(String boundary) {
         CasemgmtNoteLock selected = storeLock(originalId, "999998", request.getSession().getId());
         request.getSession().setAttribute("casemgmtNoteLock1", selected);
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         String context = ChartProgramContext.token(request);
         if ("foreign-patient".equals(boundary)) {
             MockHttpServletRequest otherPatient = new MockHttpServletRequest("POST", "/CaseManagementEntry");
@@ -1697,8 +1692,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.setMethod(verb);
         request.setParameter("method", "releaseNoteLock");
         request.setParameter("noteId", originalId.toString());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
@@ -1734,8 +1728,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         request.getSession().setAttribute("casemgmtNoteLock1", other);
         request.setParameter("method", "releaseNoteLock");
         request.setParameter("noteId", originalId.toString());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
@@ -1776,8 +1769,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         CaseManagementNote other = anotherStoredNote();
         lock = storeLock(originalId, "999998", request.getSession().getId());
         CasemgmtNoteLock otherLock = storeLock(other.getId(), "999998", request.getSession().getId());
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         request.getSession().setAttribute("casemgmtNoteLock1", lock);
         request.getSession().setAttribute("newCaseManagement", "true");
         request.setParameter("ajax", "true");
@@ -1801,15 +1793,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         next.setParameter("ajax", "true");
         next.setParameter(ChartProgramContext.PARAMETER, token);
         assertThat(ChartProgramContext.formKey(next, "1")).isEqualTo(key);
-        CaseManagementEntryController editor = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
-        editor.request = next;
         MockHttpServletResponse nextResponse = new MockHttpServletResponse();
-        editor.response = nextResponse;
-        editor.caseManagementMgr = manager;
-        SecurityInfoManager security = (SecurityInfoManager) ReflectionTestUtils.getField(action, "securityInfoManager");
-        ReflectionTestUtils.setField(editor, "securityInfoManager", security);
-        ReflectionTestUtils.setField(editor, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        // The page's issue list has tests of its own.
+        CaseManagementEntryController editor = editor(next, nextResponse, storedLocks, mock(CaseManagementIssueListLoader.class));
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
         when(security.hasPrivilege(login, "_eChart", "r", "1")).thenReturn(true);
         when(security.hasPrivilege(login, "_casemgmt.notes", "r", "1")).thenReturn(true);
@@ -1834,9 +1820,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
                 stateWithB.set(snapshot());
                 return null;
             }
-            try (var views = mockConstruction(CaseManagementViewController.class)) {
-                assertThat(editor.edit()).isEqualTo("issueList_ajax");
-            }
+            assertThat(editor.edit()).isEqualTo("issueList_ajax");
             opened.set((CaseManagementEntryFormBean) next.getSession().getAttribute(key));
             assertThat(opened.get()).isNotSameAs(form);
             assertThat(opened.get().getCaseNote().getId()).isEqualTo(other.getId());
@@ -1997,8 +1981,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
         when(security.hasPrivilege(login, "_demographic", "w", (String) null)).thenReturn(true);
         target.setAdmissionManager(admissions);
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         beans.when(() -> SpringUtils.getBean(CasemgmtNoteLockDao.class)).thenReturn(storedLocks);
         long selectedId = originalId;
         if ("foreign-note".equals(boundary)) {
@@ -2149,8 +2132,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         when(security.hasPrivilege(login, "_demographic", "r", (String) null)).thenReturn(true);
         when(security.hasPrivilege(login, "_demographic", "w", (String) null)).thenReturn(true);
         target.setAdmissionManager(admissions);
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", storedLocks);
-        ReflectionTestUtils.setField(target, "casemgmtNoteLockDao", storedLocks);
+        useStoredLocks();
         beans.when(() -> SpringUtils.getBean(CasemgmtNoteLockDao.class)).thenReturn(storedLocks);
         boolean newNote = "held-new-note".equals(boundary);
         long selectedId = newNote ? 0L : originalId;

@@ -41,6 +41,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewEFormPageController Tests")
 @Tag("unit")
 @Tag("eform")
@@ -82,7 +84,7 @@ class ViewEFormPageControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/eform/efmformmanager.jsp"))
                 .thenReturn(mockDispatcher);
 
-        action = new ViewEFormPageController();
+        action = newController(ViewEFormPageController.class);
     }
 
     @AfterEach

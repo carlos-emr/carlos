@@ -51,6 +51,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Tests the appointment utility through the real patient-search JSON action. */
 // @Isolated because the workflow_enhance switch this contract turns on lives in the process-wide
 // CarlosProperties singleton. If JUnit in-process parallelism is enabled, a concurrent test
@@ -114,7 +116,7 @@ class SearchDemographicNextAppointmentUnitTest extends CarlosUnitTestBase {
     }
 
     private List<Map<String, Object>> search() throws Exception {
-        new SearchDemographicAutoCompleteController().execute();
+        newController(SearchDemographicAutoCompleteController.class).execute();
         assertThat(response.getContentType()).startsWith("application/json");
         return new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<>() { });
     }

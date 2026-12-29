@@ -39,6 +39,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for the eConsult tile on the encounter's left navigation bar,
  * {@link EctDisplayEconsultController#getInfo(EctSessionBean, jakarta.servlet.http.HttpServletRequest, NavBarDisplayDAO)}.
@@ -87,7 +89,7 @@ class EctDisplayEconsultControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private EctDisplayEconsultController tile(SecurityInfoManager securityManager, ConsultationManager manager) {
-        EctDisplayEconsultController action = spy(new EctDisplayEconsultController(securityManager, manager));
+        EctDisplayEconsultController action = spy(newController(EctDisplayEconsultController.class, securityManager, manager));
         doReturn("FAKE eConsult heading").when(action).getText(anyString());
         return action;
     }
@@ -228,35 +230,11 @@ class EctDisplayEconsultControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldShowTheTileWithoutItems_whenNoConsultationManagerCanBeFound() {
-        springUtilsMock.when(() -> SpringUtils.getBean(ConsultationManager.class)).thenReturn(null);
-        NavBarDisplayDAO panel = new NavBarDisplayDAO();
-
-        assertThat(tile(security, null).getInfo(bean, request, panel)).isTrue();
-
-        assertThat(panel.getLeftHeading()).isEqualTo("FAKE eConsult heading");
-        assertThat(panel.numItems()).isZero();
-    }
-
-    @Test
-    void shouldLookUpTheConsultationManager_whenNoneWasGiven() {
-        springUtilsMock.when(() -> SpringUtils.getBean(ConsultationManager.class)).thenReturn(consultations);
-        when(consultations.getEconsultDocuments(user, 1001))
-                .thenReturn(List.of(document(91, "FAKE looked-up reply", new Date(0), null)));
-        NavBarDisplayDAO panel = new NavBarDisplayDAO();
-
-        assertThat(tile(security, null).getInfo(bean, request, panel)).isTrue();
-
-        assertThat(panel.numItems()).isEqualTo(1);
-    }
-
-    @Test
-    void shouldRefuseTheTile_withoutALoginASessionBeanOrASecurityManager() {
+    void shouldRefuseTheTile_withoutALoginOrASessionBean() {
         MockHttpServletRequest anonymous = new MockHttpServletRequest();
 
         assertThat(tile(security, consultations).getInfo(bean, anonymous, new NavBarDisplayDAO())).isFalse();
         assertThat(tile(security, consultations).getInfo(null, request, new NavBarDisplayDAO())).isFalse();
-        assertThat(tile(null, consultations).getInfo(bean, request, new NavBarDisplayDAO())).isFalse();
 
         verify(consultations, never()).getEconsultDocuments(any(), anyInt());
     }
@@ -303,7 +281,7 @@ class EctDisplayEconsultControllerUnitTest extends CarlosUnitTestBase {
     void shouldUseTheDefaultHeading_whenTheBundleHasNoUsableText() {
         when(consultations.getEconsultDocuments(eq(user), anyInt())).thenReturn(List.of());
         for (String text : Arrays.asList(null, "  ", HEADING_KEY)) {
-            EctDisplayEconsultController action = spy(new EctDisplayEconsultController(security, consultations));
+            EctDisplayEconsultController action = spy(newController(EctDisplayEconsultController.class, security, consultations));
             doReturn(text).when(action).getText(HEADING_KEY);
             NavBarDisplayDAO panel = new NavBarDisplayDAO();
 
@@ -312,7 +290,7 @@ class EctDisplayEconsultControllerUnitTest extends CarlosUnitTestBase {
             assertThat(panel.getLeftHeading()).as("bundle text %s", text).isEqualTo("eConsult");
         }
 
-        EctDisplayEconsultController failing = spy(new EctDisplayEconsultController(security, consultations));
+        EctDisplayEconsultController failing = spy(newController(EctDisplayEconsultController.class, security, consultations));
         doThrow(new IllegalStateException("FAKE missing text provider")).when(failing).getText(HEADING_KEY);
         NavBarDisplayDAO panel = new NavBarDisplayDAO();
 

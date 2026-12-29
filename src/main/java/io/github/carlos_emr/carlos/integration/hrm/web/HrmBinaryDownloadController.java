@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -82,17 +81,7 @@ public class HrmBinaryDownloadController extends PageSupport {
     private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
 
     /**
-     * Public no-argument constructor resolving Spring-managed collaborators lazily.
-     */
-    public HrmBinaryDownloadController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(HRMDocumentDao.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class));
-    }
-
-    /**
-     * Explicit constructor for dependency injection and unit testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager         SecurityInfoManager privilege evaluator
      * @param hrmDocumentDao              HRMDocumentDao HRM report DAO

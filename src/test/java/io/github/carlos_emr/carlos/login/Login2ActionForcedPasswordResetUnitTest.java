@@ -99,6 +99,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Regression coverage for the forced-password-reset security contract.
  *
@@ -3763,7 +3765,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     }
 
     private Login2Action newAction(String oldPassword, String newPassword, String confirmPassword) {
-        Login2Action action = new Login2Action();
+        Login2Action action = newController(Login2Action.class);
         action.setOldPassword(oldPassword);
         action.setNewPassword(newPassword);
         action.setConfirmPassword(confirmPassword);

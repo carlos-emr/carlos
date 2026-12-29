@@ -23,7 +23,9 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
@@ -31,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -41,7 +44,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.web.context.WebApplicationContext;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -50,6 +52,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.UUID;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -86,11 +89,8 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         request.setParameter("demographicNo", "101");
         request.setParameter("nId", "501");
         request.setParameter("noteId", "501");
@@ -111,12 +111,9 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         var permissions = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         when(permissions.hasPrivilege(eq(user), anyString(), anyString(), any())).thenReturn(true);
         when(permissions.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
-        injectDependency(action, "securityInfoManager", permissions);
         manager = mock(CaseManagementManager.class);
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
-        action.caseManagementMgr = manager;
         locks = mock(CasemgmtNoteLockDao.class);
-        injectDependency(action, "casemgmtNoteLockDao", locks);
         OwnedNoteLockSaves.runWhileHeld(manager, locks);
         lock = new CasemgmtNoteLock();
         lock.setId(10L);
@@ -143,13 +140,18 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         form.setCaseNote(note);
         form.setIssueCheckList(new ArrayList<>());
         request.getSession().setAttribute("caseManagementEntryForm101", form);
-        WebApplicationContext context = mock(WebApplicationContext.class);
-        when(context.getBean(ProgramManager.class)).thenReturn(mock(ProgramManager.class));
-        when(context.getBean(AdmissionManager.class)).thenReturn(mock(AdmissionManager.class));
-        doReturn(context).when(action).getSpringContext();
+        createAndRegisterMock(ProgramManager.class);
+        createAndRegisterMock(AdmissionManager.class);
+        PageRequests.open(request, response);
+        action = spy(newController(CaseManagementEntryController.class, manager, permissions, locks));
         doReturn("Edited FAKE note").when(action).getCaseNote_note();
         doReturn("Note saved").when(action).getText("note.saved");
         doNothing().when(action).addActionMessage(anyString());
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     private static Date at(int year, int month, int day, int hour, int minute) {
@@ -495,7 +497,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         when(manager.canWriteIssue(any(), same(issue), eq(7))).thenReturn(true);
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(71L)).thenReturn(issue);
-        injectDependency(action, "caseManagementIssueDao", issues);
+        registerMock(CaseManagementIssueDAO.class, issues);
         var display = new CaseManagementViewAction.IssueDisplay();
         display.setAcute("chronic");
         display.setCertain("uncertain");

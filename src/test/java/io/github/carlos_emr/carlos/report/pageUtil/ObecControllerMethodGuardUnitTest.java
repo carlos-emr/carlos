@@ -53,6 +53,8 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Create Report on the OBEC page (oscarReport/obec) writes an OBEC file, so a request carrying a Begin Date comes
  * only as the page's POST form; opening the page with no date stays open to GET.
@@ -89,7 +91,7 @@ class ObecControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     private ObecController action(String begin) {
-        ObecController action = new ObecController();
+        ObecController action = newController(ObecController.class);
         action.setXml_vdate(begin);
         action.setNumDays(7);
         return action;

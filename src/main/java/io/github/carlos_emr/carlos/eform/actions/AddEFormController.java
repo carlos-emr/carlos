@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderPdfHtmlComposer;
 import io.github.carlos_emr.carlos.eform.util.EFormSavedRenderResponse;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
-import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
@@ -59,7 +58,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.EFormOpenerLinks;
 import io.github.carlos_emr.carlos.eform.EFormChoiceState;
@@ -85,6 +83,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.regex.Pattern;
 
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -127,6 +126,23 @@ public class AddEFormController extends PageSupport {
      * (see {@link io.github.carlos_emr.carlos.eform.EFormLoader#getOpenEform}).</p>
      */
     static final Pattern EFORM_LINK_PATTERN = EFormOpenerLinks.LINK_PATTERN;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final EFormFollowUpTicklerService eFormFollowUpTicklerService;
+    private final DemographicManager demographicManager;
+    private final EFormRenderApprovalService approvalService;
+
+    public AddEFormController(SecurityInfoManager securityInfoManager, EformDataManager eformDataManager,
+            DocumentAttachmentManager documentAttachmentManager, PlatformTransactionManager platformTransactionManager,
+            EFormFollowUpTicklerService eFormFollowUpTicklerService, DemographicManager demographicManager,
+            EFormRenderApprovalService approvalService) {
+        this.securityInfoManager = securityInfoManager;
+        this.eformDataManager = eformDataManager;
+        this.documentAttachmentManager = documentAttachmentManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.eFormFollowUpTicklerService = eFormFollowUpTicklerService;
+        this.demographicManager = demographicManager;
+        this.approvalService = approvalService;
+    }
 
     /**
      * Validates an eform_link value against the expected key format.
@@ -152,10 +168,9 @@ public class AddEFormController extends PageSupport {
         return PathValidationUtils.validateFileName(rawFileName);
     }
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private EformDataManager eformDataManager = SpringUtils.getBean(EformDataManager.class);
-    private DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
-    private EmailManager emailManager = SpringUtils.getBean(EmailManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final EformDataManager eformDataManager;
+    private final DocumentAttachmentManager documentAttachmentManager;
 
     /**
      * The workflow step a submission runs once its eForm may be stored, by the name the clinician
@@ -567,7 +582,7 @@ public class AddEFormController extends PageSupport {
         String fdid;
         try {
             fdid = new org.springframework.transaction.support.TransactionTemplate(
-                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).execute(tx -> {
+                    platformTransactionManager).execute(tx -> {
                 claim.storageStarted();
                 var retained = documentAttachmentManager.prepareLabCopy(loggedInInfo, claim.copySource(),
                         patientId, formId, attachedLabs);
@@ -776,10 +791,9 @@ public class AddEFormController extends PageSupport {
                     LocalDate.now().toString());
             var followUp = new EFormFollowUpTicklerService.FollowUp(patientId, fdid,
                     source == null ? null : source.fdid(), ticklerWeeks(), message);
-            EFormFollowUpTicklerService ticklers = SpringUtils.getBean(EFormFollowUpTicklerService.class);
             if (previewOnly) {
-                ticklers.keepPendingTickler(loggedInInfo, followUp);
-            } else if (ticklers.ensureTickler(loggedInInfo, followUp) == EFormFollowUpTicklerService.Outcome.NO_PROVIDER) {
+                eFormFollowUpTicklerService.keepPendingTickler(loggedInInfo, followUp);
+            } else if (eFormFollowUpTicklerService.ensureTickler(loggedInInfo, followUp) == EFormFollowUpTicklerService.Outcome.NO_PROVIDER) {
                 addWarning(EFormRenderMessage.FOLLOW_UP_NO_PROVIDER.text(request));
             }
         } catch (RuntimeException e) {
@@ -875,7 +889,6 @@ public class AddEFormController extends PageSupport {
     }
 
 	private String generateFileName(LoggedInInfo loggedInInfo, int demographicNo) {
-		DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
 		// Null-tolerant: getDemographicFormattedName returns null when the demographic row is
 		// missing, and this runs after the eForm has already been saved and rendered — an NPE here
 		// would discard a completed save over a filename.
@@ -980,7 +993,6 @@ public class AddEFormController extends PageSupport {
             String message, String approvalAction, String approvalButtonLabelKey) {
         logger.warn("eForm render incomplete: offering exact-issue approval (operation={} issues={})",
                 operation, e.getIssueCount());
-        EFormRenderApprovalService approvalService = SpringUtils.getBean(EFormRenderApprovalService.class);
         int requestFdid;
         try {
             requestFdid = Integer.parseInt(fdid);
@@ -1004,7 +1016,7 @@ public class AddEFormController extends PageSupport {
     private String offerSavedRenderCapacity(LoggedInInfo user, String fdid, String patient,
             EFormRenderApprovalService.Operation operation, boolean autoClose) {
         return EFormSavedRenderResponse.busy(request, response,
-                SpringUtils.getBean(EFormRenderApprovalService.class), user, Integer.parseInt(fdid),
+                approvalService, user, Integer.parseInt(fdid),
                 patient, operation, null, autoClose);
     }
 
@@ -1097,7 +1109,7 @@ public class AddEFormController extends PageSupport {
 
     private void attachToEForm(LoggedInInfo loggedInInfo, String[] attachedEForms, String[] attachedDocuments, String[] attachedLabs, String[] attachedHRMDocuments, String[] attachedForms, int fdid, int patientId, String providerNo) {
         new org.springframework.transaction.support.TransactionTemplate(
-                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class)).executeWithoutResult(tx -> {
+                platformTransactionManager).executeWithoutResult(tx -> {
             documentAttachmentManager.attachToEForm(loggedInInfo, DocumentType.DOC, attachedDocuments, providerNo, fdid, patientId);
             documentAttachmentManager.attachToEForm(loggedInInfo, DocumentType.LAB, attachedLabs, providerNo, fdid, patientId);
             documentAttachmentManager.attachToEForm(loggedInInfo, DocumentType.FORM, attachedForms, providerNo, fdid, patientId);

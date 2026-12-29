@@ -43,23 +43,26 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public final class RxRxPageSizeInfoController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static Logger logger = MiscUtils.getLogger();
+    private final UserPropertyDAO userPropertyDAO;
+
+    public RxRxPageSizeInfoController(SecurityInfoManager securityInfoManager, UserPropertyDAO userPropertyDAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.userPropertyDAO = userPropertyDAO;
+    }
 
     @RequestMapping(path = "/carlosrx/GetRxPageSizeInfo", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/ViewScript2.jsp")
@@ -86,10 +89,7 @@ public final class RxRxPageSizeInfoController extends PageSupport {
         long start = System.currentTimeMillis();
         String provider = (String) request.getSession().getAttribute("user");
 
-        WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(CurrentRequest.getServletContext());
-        UserPropertyDAO propDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);
-
-        UserProperty prop = propDAO.getProp(provider, UserProperty.RX_PAGE_SIZE);
+        UserProperty prop = userPropertyDAO.getProp(provider, UserProperty.RX_PAGE_SIZE);
         String rxPageSize = null;
         if (prop != null) {
             rxPageSize = prop.getValue();

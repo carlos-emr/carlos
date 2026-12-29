@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReport;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportFactory;
@@ -82,18 +81,6 @@ public class PreventionReportController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public PreventionReportController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
     public PreventionReportController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }

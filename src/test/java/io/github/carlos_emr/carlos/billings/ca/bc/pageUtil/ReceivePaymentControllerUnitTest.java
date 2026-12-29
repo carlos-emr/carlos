@@ -63,6 +63,9 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * BC Receive Payment (#4551): the form must reach receivePayment.jsp through the
  * {@code receivePaymentActionForm} request attribute, and a payment is recorded only by a
@@ -126,7 +129,7 @@ class ReceivePaymentControllerUnitTest extends CarlosUnitTestBase {
         }
 
         private RecordingAction(RecordingPayments payments, RecordingTransactionManager transactions) {
-            super(payments, transactions);
+            super(payments, transactions, registered(SecurityInfoManager.class), registered(BillingDao.class));
             this.payments = payments;
         }
     }
@@ -237,7 +240,7 @@ class ReceivePaymentControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("lineNo", "77");
         request.setParameter("billNo", "55");
 
-        ViewReceivePaymentController action = new ViewReceivePaymentController();
+        ViewReceivePaymentController action = newController(ViewReceivePaymentController.class);
         String result = action.execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -269,7 +272,7 @@ class ReceivePaymentControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("lineNo", "77");
         request.setParameter("billNo", "55");
-        new ViewReceivePaymentController().execute();
+        newController(ViewReceivePaymentController.class).execute();
         String token = (String) request.getAttribute("formSubmissionToken");
         assertThat(token).isNotBlank();
         request.setParameter(FormSubmissionGuard.PARAMETER, token);

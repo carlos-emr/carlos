@@ -83,6 +83,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for the one-patient-per-rendering guard of {@link DemographicAddRecordController}
  * (issue #4225): reloading the Add Record result page, or submitting the form twice, registers
@@ -161,6 +163,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         waitingLists.when(WaitingList::getInstance).thenReturn(noWaitingList);
 
         when(mergeResolver.findHead(anyInt())).thenAnswer(inv -> inv.getArgument(0, Integer.class));
+        when(mergeResolver.isMergedAway(any(Demographic.class))).thenCallRealMethod();
         when(info.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull())).thenReturn(true);
         when(consents.getActiveConsentTypes()).thenReturn(List.of());
@@ -206,7 +209,7 @@ class DemographicAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
         fields.forEach(request::setParameter);
         response = new MockHttpServletResponse();
         try {
-            return new DemographicAddRecordController().execute();
+            return newController(DemographicAddRecordController.class).execute();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

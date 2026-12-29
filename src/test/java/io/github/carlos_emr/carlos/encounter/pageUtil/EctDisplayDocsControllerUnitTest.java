@@ -31,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class EctDisplayDocsControllerUnitTest {
     @ParameterizedTest
@@ -73,7 +75,7 @@ class EctDisplayDocsControllerUnitTest {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
-            EctDisplayDocsController action = spy(new EctDisplayDocsController());
+            EctDisplayDocsController action = spy(newController(EctDisplayDocsController.class));
             doAnswer(call -> call.getArgument(0)).when(action).getText(anyString());
             NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
@@ -116,7 +118,7 @@ class EctDisplayDocsControllerUnitTest {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
-            EctDisplayDocsController action = spy(new EctDisplayDocsController());
+            EctDisplayDocsController action = spy(newController(EctDisplayDocsController.class));
             doAnswer(call -> call.getArgument(0)).when(action).getText(anyString());
             NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
@@ -171,7 +173,7 @@ class EctDisplayDocsControllerUnitTest {
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
             docs.when(() -> EDocUtil.getDocUrgentFlag("1")).thenReturn(true);
-            EctDisplayDocsController action = spy(new EctDisplayDocsController());
+            EctDisplayDocsController action = spy(newController(EctDisplayDocsController.class));
             doAnswer(call -> call.getArgument(0)).when(action).getText(anyString());
             NavBarDisplayDAO dao = new NavBarDisplayDAO();
 

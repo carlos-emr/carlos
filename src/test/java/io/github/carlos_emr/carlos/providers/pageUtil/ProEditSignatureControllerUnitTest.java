@@ -12,6 +12,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ProEditSignatureControllerUnitTest extends CarlosWebTestBase {
     private ProviderExtDao register() {
@@ -27,7 +29,7 @@ class ProEditSignatureControllerUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull()))
                 .thenReturn(false);
         mockRequest.setMethod("POST");
-        ProEditSignatureController action = new ProEditSignatureController();
+        ProEditSignatureController action = newController(ProEditSignatureController.class);
         action.setSignature("Must not be persisted");
 
         assertThatThrownBy(action::execute)
@@ -39,7 +41,7 @@ class ProEditSignatureControllerUnitTest extends CarlosWebTestBase {
     @Test void shouldPreserveSignature_whenRequestIsGet() throws Exception {
         ProviderExtDao dao = register();
         mockRequest.setMethod("GET");
-        assertThat(new ProEditSignatureController().execute()).isEqualTo("none");
+        assertThat(newController(ProEditSignatureController.class).execute()).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(dao);
     }

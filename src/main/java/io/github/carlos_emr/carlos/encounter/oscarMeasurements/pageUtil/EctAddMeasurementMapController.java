@@ -55,7 +55,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementMapConfig;
 
@@ -70,13 +69,14 @@ public class EctAddMeasurementMapController extends PageSupport {
 
 
     Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
 
     /**
      * Creates a new instance of EctEditMeasurementMapAction
      */
-    public EctAddMeasurementMapController() {
+    public EctAddMeasurementMapController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasurementMap",

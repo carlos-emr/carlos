@@ -49,7 +49,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.UserDSMessagePrefsDao;
 import io.github.carlos_emr.carlos.commn.model.UserDSMessagePrefs;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Creates a providers notification record.
@@ -58,7 +57,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public class ProviderNotificationController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -66,10 +65,16 @@ public class ProviderNotificationController extends PageSupport {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private UserDSMessagePrefsDao userDsMessagePrefsDao = SpringUtils.getBean(UserDSMessagePrefsDao.class);
+    private final UserDSMessagePrefsDao userDsMessagePrefsDao;
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    public ProviderNotificationController(SecurityInfoManager securityInfoManager,
+            UserDSMessagePrefsDao userDsMessagePrefsDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.userDsMessagePrefsDao = userDsMessagePrefsDao;
+    }
 
     @RequestMapping(path = "/notification/create", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {

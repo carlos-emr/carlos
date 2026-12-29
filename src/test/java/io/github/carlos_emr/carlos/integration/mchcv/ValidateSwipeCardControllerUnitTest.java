@@ -25,6 +25,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     private static final String TRACK = "%b6100549267294685^FOX/AMANDA                ^1501799219800407DKJACOB10010101?5";
@@ -50,7 +52,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
         factory.when(HCValidationFactory::getHCValidator).thenReturn(validator);
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(true);
         when(request.getMethod()).thenReturn("POST");
-        action = new ValidateSwipeCardController();
+        action = newController(ValidateSwipeCardController.class);
     }
 
     @AfterEach

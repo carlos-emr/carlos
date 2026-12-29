@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
@@ -66,7 +65,16 @@ public class EctDeleteDataController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final MeasurementsDeletedDao measurementsDeletedDao;
+    private final MeasurementDao measurementDao;
+
+    public EctDeleteDataController(SecurityInfoManager securityInfoManager,
+            MeasurementsDeletedDao measurementsDeletedDao, MeasurementDao measurementDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.measurementsDeletedDao = measurementsDeletedDao;
+        this.measurementDao = measurementDao;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteData", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayHistory")
@@ -112,11 +120,7 @@ public class EctDeleteDataController extends PageSupport {
             }
         }
 
-        MeasurementsDeletedDao measurementsDeletedDao = (MeasurementsDeletedDao) SpringUtils.getBean(MeasurementsDeletedDao.class);
-        MeasurementDao measurementDao = SpringUtils.getBean(MeasurementDao.class);
         if (deleteCheckbox != null) {
-
-            MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
 
             // Authorize every row before removing any of them. The ids are
             // client-supplied and name rows directly, so the chart-wide privilege
@@ -130,7 +134,7 @@ public class EctDeleteDataController extends PageSupport {
             for (int i = 0; i < deleteCheckbox.length; i++) {
                 MiscUtils.getLogger().debug(deleteCheckbox[i]);
 
-                Measurement m = dao.find(ConversionUtils.fromIntString(deleteCheckbox[i]));
+                Measurement m = measurementDao.find(ConversionUtils.fromIntString(deleteCheckbox[i]));
                 if (m == null) {
                     continue;
                 }

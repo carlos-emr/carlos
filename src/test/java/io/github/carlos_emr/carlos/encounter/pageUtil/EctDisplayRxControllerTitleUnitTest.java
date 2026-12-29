@@ -51,6 +51,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The E-Chart Medications panel prints each title as built, so the stored drug text inside the
  * colour span is encoded once there; the drug name is stored raw (#3952).
@@ -83,7 +85,7 @@ class EctDisplayRxControllerTitleUnitTest extends CarlosUnitTestBase {
                     when(mock.getEnable()).thenReturn("on");when(mock.getMedicationStartDate()).thenReturn("on");when(mock.getMedicationEndDate()).thenReturn("on");
                 })) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action=spy(new EctDisplayRxController(new CdsTemporalReadService(dates)));
+            var action=spy(newController(EctDisplayRxController.class, new CdsTemporalReadService(dates)));
             doReturn("Medications").when(action).getText(anyString());
             var display=new NavBarDisplayDAO();assertThat(action.getInfo(bean,request,display)).isTrue();
             assertThat(display.getItem(0).getTitle()).contains("Start Date:2024","End Date:Unknown")
@@ -117,7 +119,7 @@ class EctDisplayRxControllerTitleUnitTest extends CarlosUnitTestBase {
                      when(source.getUniquePrescriptionsByPatient(11)).thenReturn(new RxPrescriptionData.Prescription[0]));
              var preferences = mockConstruction(CppPreferencesUIBean.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = spy(new EctDisplayRxController(mock(CdsTemporalReadService.class)));
+            var action = spy(newController(EctDisplayRxController.class, mock(CdsTemporalReadService.class)));
             doReturn("Medications").when(action).getText(anyString());
             var display = new NavBarDisplayDAO();
             assertThat(action.getInfo(bean, request, display)).isTrue();
@@ -129,7 +131,7 @@ class EctDisplayRxControllerTitleUnitTest extends CarlosUnitTestBase {
             var patient = mock(RxPatientData.Patient.class);
             patients.when(() -> RxPatientData.getPatient(actor, 11)).thenReturn(patient);
             when(patient.getActiveAllergies()).thenReturn(new Allergy[0]);
-            var allergyAction = spy(new EctDisplayAllergyController());
+            var allergyAction = spy(newController(EctDisplayAllergyController.class));
             doReturn("Allergies").when(allergyAction).getText(anyString());
             var allergies = new NavBarDisplayDAO();
             assertThat(allergyAction.getInfo(bean, request, allergies)).isTrue();

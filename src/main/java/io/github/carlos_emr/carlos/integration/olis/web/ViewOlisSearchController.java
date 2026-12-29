@@ -43,6 +43,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -63,10 +64,10 @@ public class ViewOlisSearchController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
+    private final ObjectProvider<OlisConfigDao> configDao;
     private final transient DemographicDao demographicDao;
-    private final transient OlisNomenclatureLoaderService nomenclatureService;
-    private final transient PcoiFramePolicyResolver framePolicyResolver;
+    private final ObjectProvider<OlisNomenclatureLoaderService> nomenclatureService;
+    private final ObjectProvider<PcoiFramePolicyResolver> framePolicyResolver;
 
     /**
      * Constructs the OLIS search page action.
@@ -81,10 +82,10 @@ public class ViewOlisSearchController extends PageSupport {
     public ViewOlisSearchController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao,
+            ObjectProvider<OlisConfigDao> configDao,
             DemographicDao demographicDao,
-            OlisNomenclatureLoaderService nomenclatureService,
-            @Qualifier("pcoiFramePolicyResolver") PcoiFramePolicyResolver framePolicyResolver) {
+            ObjectProvider<OlisNomenclatureLoaderService> nomenclatureService,
+            @Qualifier("pcoiFramePolicyResolver") ObjectProvider<PcoiFramePolicyResolver> framePolicyResolver) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -119,7 +120,7 @@ public class ViewOlisSearchController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        OlisConfig config = configDao.findSingleton().orElse(null);
+        OlisConfig config = configDao.getObject().findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -130,16 +131,16 @@ public class ViewOlisSearchController extends PageSupport {
             patient = demographicDao.getDemographicById(demographicNo);
         }
 
-        List<String> frameOrigins = framePolicyResolver.frameOrigins();
+        List<String> frameOrigins = framePolicyResolver.getObject().frameOrigins();
         OlisWebReplies.applySensitiveHeaders(response);
         OlisWebReplies.applyPagePolicy(request, response, frameOrigins);
 
         boolean canImport = securityInfoManager.hasPrivilege(
                 loggedInInfo, OlisPrivileges.LAB, "w", demoParam);
         List<OlisRequestNomenclature> requestCodes =
-                nomenclatureService.searchRequestCodes("", SearchOlisCodesController.MAX_LISTED_CODES);
+                nomenclatureService.getObject().searchRequestCodes("", SearchOlisCodesController.MAX_LISTED_CODES);
         List<OlisResultNomenclature> resultCodes =
-                nomenclatureService.searchResultCodes("", SearchOlisCodesController.MAX_LISTED_CODES);
+                nomenclatureService.getObject().searchResultCodes("", SearchOlisCodesController.MAX_LISTED_CODES);
 
         request.setAttribute("olisFhirEnabled", config.isFhirEnabled());
         request.setAttribute("olisHl7SoapEnabled",

@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -103,23 +102,18 @@ public class EctDisplayController extends PageSupport {
     private LoggedInInfo moduleLogin;
     private String moduleRoleNames;
 
-    protected transient SecurityInfoManager securityInfoManager;
-
-    /**
-     * Constructs an {@code EctDisplayController} resolving {@link SecurityInfoManager} via {@link SpringUtils}.
-     */
-    public EctDisplayController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
+    protected final SecurityInfoManager securityInfoManager;
+    private final OscarAppointmentDao oscarAppointmentDao;
 
     /**
      * Constructs an {@code EctDisplayController} with an explicit {@link SecurityInfoManager}.
      *
      * @param securityInfoManager SecurityInfoManager used for patient and privilege checks
      */
-    public EctDisplayController(SecurityInfoManager securityInfoManager) {
+    public EctDisplayController(SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao) {
         super();
         this.securityInfoManager = securityInfoManager;
+        this.oscarAppointmentDao = oscarAppointmentDao;
     }
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -246,7 +240,7 @@ public class EctDisplayController extends PageSupport {
         if (appointmentNo == null || "0".equals(appointmentNo)) {
             return null;
         }
-        Appointment appointment = SpringUtils.getBean(OscarAppointmentDao.class).find(Integer.valueOf(appointmentNo));
+        Appointment appointment = oscarAppointmentDao.find(Integer.valueOf(appointmentNo));
         return appointment != null && demographicNo.equals(String.valueOf(appointment.getDemographicNo()))
                 ? appointment : null;
     }

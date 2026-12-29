@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDaoImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 /**
@@ -95,16 +94,6 @@ public class EctViewConsultationRequestsController extends PageSupport {
     @FormField
     private String filterProviderNo;
 
-    /**
-     * Struts/Spring entry point: resolves the collaborators from the Spring context.
-     */
-    public EctViewConsultationRequestsController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), ConsultationListFilterResolver.fromSpringContext());
-    }
-
-    /**
-     * Test constructor.
-     */
     EctViewConsultationRequestsController(SecurityInfoManager securityInfoManager,
                                        ConsultationListFilterResolver filterResolver) {
         this.securityInfoManager = securityInfoManager;

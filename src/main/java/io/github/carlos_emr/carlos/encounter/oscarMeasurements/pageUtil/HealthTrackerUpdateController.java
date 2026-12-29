@@ -27,19 +27,14 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister.ValidationFailure;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerNoteComposer;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionParser;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionResult;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionService;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
@@ -48,7 +43,6 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -108,24 +102,7 @@ public class HealthTrackerUpdateController extends PageSupport {
     private final HealthTrackerSubmissionService submissionService;
     private final OscarAppointmentDao appointmentDao;
 
-    /**
-     * No-arg constructor for the Struts object factory. Resolves its collaborators
-     * through {@link SpringUtils} because Struts instantiates this class per
-     * request; see the package-private constructor for the test seam.
-     */
-    public HealthTrackerUpdateController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-             SpringUtils.getBean(FlowSheetCustomizationDao.class),
-             new HealthTrackerSubmissionService(
-                     new HealthTrackerSubmissionParser(),
-                     new HealthTrackerMeasurementPersister(SpringUtils.getBean(MeasurementDao.class)),
-                     new HealthTrackerNoteComposer(),
-                     SpringUtils.getBean(CaseManagementManager.class),
-                     SpringUtils.getBean(SecRoleDao.class), SpringUtils.getBean(SecurityInfoManager.class)),
-             SpringUtils.getBean(OscarAppointmentDao.class));
-    }
-
-    HealthTrackerUpdateController(SecurityInfoManager securityInfoManager,
+    public HealthTrackerUpdateController(SecurityInfoManager securityInfoManager,
                                FlowSheetCustomizationDao flowSheetCustomizationDao,
                                HealthTrackerSubmissionService submissionService,
                                OscarAppointmentDao appointmentDao) {

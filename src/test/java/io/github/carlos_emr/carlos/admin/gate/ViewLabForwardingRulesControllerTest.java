@@ -41,6 +41,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewLabForwardingRulesController Unit Tests")
 @Tag("unit")
 @Tag("admin")
@@ -71,7 +73,7 @@ class ViewLabForwardingRulesControllerTest extends CarlosUnitTestBase {
                 .thenReturn(loggedInInfo);
 
         registerMock(SecurityInfoManager.class, securityInfoManager);
-        action = new ViewLabForwardingRulesController();
+        action = newController(ViewLabForwardingRulesController.class);
     }
 
     @AfterEach

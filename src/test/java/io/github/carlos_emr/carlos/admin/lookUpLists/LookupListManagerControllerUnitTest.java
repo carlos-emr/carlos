@@ -24,6 +24,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Mutation guards reject read methods before lookup access while preserving authorized POSTs.
  * @since 2026-11-09
  */
@@ -51,7 +53,7 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
         login = mockStatic(LoggedInInfo.class);
         login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
         when(security.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
-        action = new LookupListManagerController();
+        action = newController(LookupListManagerController.class);
     }
 
     @AfterEach

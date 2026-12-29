@@ -57,7 +57,6 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.waitinglist.WaitingList;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -78,33 +77,18 @@ public final class AppointmentAddRecordController extends PageSupport {
     private final transient OscarAppointmentDao appointmentDao;
     private final transient WaitingListDao waitingListDao;
     private final transient EventService eventService;
+    private final PlatformTransactionManager platformTransactionManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public AppointmentAddRecordController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(OscarAppointmentDao.class),
-                SpringUtils.getBean(WaitingListDao.class),
-                SpringUtils.getBean(EventService.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param appointmentDao OscarAppointmentDao the injected collaborator
-     * @param waitingListDao WaitingListDao the injected collaborator
-     * @param eventService EventService the injected collaborator
-     */
     public AppointmentAddRecordController(SecurityInfoManager securityInfoManager,
             OscarAppointmentDao appointmentDao,
             WaitingListDao waitingListDao,
-            EventService eventService) {
+            EventService eventService,
+            PlatformTransactionManager platformTransactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.appointmentDao = appointmentDao;
         this.waitingListDao = waitingListDao;
         this.eventService = eventService;
+        this.platformTransactionManager = platformTransactionManager;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -207,7 +191,7 @@ public final class AppointmentAddRecordController extends PageSupport {
             String mcNumber = request.getParameter("appt_mc_number");
             // The appointment and its MC number commit together, so the claim learns whether
             // anything was stored and a failed booking can be retried from the same form.
-            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+            new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
                 if (claim != null) {
                     claim.storageStarted();
                 }

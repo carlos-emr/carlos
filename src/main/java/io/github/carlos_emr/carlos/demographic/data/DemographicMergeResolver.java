@@ -30,6 +30,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -59,6 +60,15 @@ public class DemographicMergeResolver {
      */
     public Integer findHead(int demographicNo) {
         return resolveHead(demographicNo, true);
+    }
+
+    /**
+     * Whether {@code patient} was merged into another chart. It keeps the health number, which the
+     * remaining chart usually holds too, so it does not count as another holder.
+     */
+    public boolean isMergedAway(Demographic patient) {
+        return "MERGED".equals(patient.getPatientStatus())
+                || !patient.getDemographicNo().equals(findHead(patient.getDemographicNo()));
     }
 
     /**

@@ -21,6 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
     @Override protected String input() { return "clinic.clinicPhone"; }
@@ -35,7 +37,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         var dao = bean(ClinicDAO.class);
         when(dao.getClinic()).thenReturn(stored);
         String posted = "  legacy  |604=555-0101||604=555-0102";
-        var action = new ClinicManageController();
+        var action = newController(ClinicManageController.class);
         request.setParameter("method", "update");
         request.setParameter("clinic.clinicDelimPhone", posted);
         action.getClinic().setClinicDelimPhone(posted);
@@ -68,7 +70,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         when(prefsDao.getReadIntPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.rx_interaction_warning_level, 0, 0, 4))
                 .thenReturn(3);
 
-        var action = new ClinicManageController();
+        var action = newController(ClinicManageController.class);
         request.setParameter("method", "update");
         request.setParameter("clinic.id", "37");
         action.getClinic().setClinicName("CARLOS Clinic");
@@ -87,7 +89,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         when(bean(ClinicDAO.class).getClinic()).thenReturn(stored);
         var prefsDao = bean(SystemPreferencesDao.class);
 
-        var action = new ClinicManageController();
+        var action = newController(ClinicManageController.class);
         request.setParameter("method", "update");
         request.setParameter("clinic.id", "37");
         action.setClinicSettingsSubmitted(true);
@@ -113,7 +115,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         var current = new Clinic();
         current.setId(10);
         when(dao.getClinic()).thenReturn(current);
-        var action = new ClinicManageController();
+        var action = newController(ClinicManageController.class);
         when(bean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class)
                 .hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
         request.setMethod("GET");
@@ -137,7 +139,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         current.setId(0);
         when(dao.getClinic()).thenReturn(current);
         request.setParameter("method", "update");
-        assertThat(new ClinicManageController().execute()).isEqualTo("none");
+        assertThat(newController(ClinicManageController.class).execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(409);
         verify(dao, never()).save(any());
     }
@@ -149,7 +151,7 @@ class ClinicManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         ReflectionTestUtils.setField(row, "clinicPhone", shown);
         when(dao.getClinic()).thenReturn(row);
         doAnswer(this::written).when(dao).save(any());
-        var action = new ClinicManageController();
+        var action = newController(ClinicManageController.class);
         request.setParameter("method", "update");
         request.setParameter(input(), typed);
         action.getClinic().setClinicPhone(typed);

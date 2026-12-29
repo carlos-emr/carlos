@@ -57,7 +57,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -94,13 +93,17 @@ public class RxUpdateDrugrefController extends PageSupport {
     private static final AtomicReference<VerifyCacheEntry> VERIFY_CACHE =
             new AtomicReference<>(new VerifyCacheEntry(0));
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    public RxUpdateDrugrefController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     /** A new entry invalidates outstanding probes. The count tracks overlapping admin calls. */
     private static VerifyCacheEntry beginRefresh() {

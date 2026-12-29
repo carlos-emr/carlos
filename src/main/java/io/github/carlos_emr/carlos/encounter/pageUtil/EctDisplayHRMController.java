@@ -25,12 +25,13 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -61,12 +62,12 @@ public class EctDisplayHRMController extends EctDisplayController {
     private static final String DUPLICATE_IDS_PARAM = "&duplicateLabIds=";
     private static final String DEFAULT_BG_COLOUR = "#FFFFFF";
     private static final String UNREAD_BG_COLOUR = "#FF6600";
+    private final OscarLogDao oscarLogDao;
 
-    /**
-     * Constructs the encounter HRM navbar action using the parent Spring security lookup.
-     */
-    public EctDisplayHRMController() {
-        super();
+    public EctDisplayHRMController(OscarLogDao oscarLogDao, SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
+        this.oscarLogDao = oscarLogDao;
     }
 
     /**
@@ -132,7 +133,6 @@ public class EctDisplayHRMController extends EctDisplayController {
             return true;
         }
 
-        OscarLogDao oscarLogDao = resolveOptionalOscarLogDao();
         String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
 
         List<QuickOpenEntry> quickOpenEntries = new ArrayList<>();
@@ -178,7 +178,7 @@ public class EctDisplayHRMController extends EctDisplayController {
             // The chart's style sheet paints over the row colour, so the mark is text, as for unread labs.
             String unreadMark = "";
             String bgColour = DEFAULT_BG_COLOUR;
-            if (oscarLogDao != null && providerNo != null && !providerNo.isEmpty()) {
+            if (providerNo != null && !providerNo.isEmpty()) {
                 try {
                     if (!oscarLogDao.hasRead(providerNo, "hrm", reportId)) {
                         unreadMark = "*";
@@ -206,14 +206,6 @@ public class EctDisplayHRMController extends EctDisplayController {
     }
 
     private record QuickOpenEntry(String key, String reportId, String popupInvocation, String bgColour) {
-    }
-
-    private static OscarLogDao resolveOptionalOscarLogDao() {
-        try {
-            return SpringUtils.getBean(OscarLogDao.class);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
     }
 
     private static String resolveDisplayName(HashMap<String, ? extends Object> doc) {

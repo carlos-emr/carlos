@@ -48,7 +48,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesFavoriteDao;
 import io.github.carlos_emr.carlos.commn.model.ReportByExamplesFavorite;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
 
@@ -58,13 +57,18 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class RptByExamplesFavoriteController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private ReportByExamplesFavoriteDao dao = SpringUtils.getBean(ReportByExamplesFavoriteDao.class);
+    private final ReportByExamplesFavoriteDao dao;
+
+    public RptByExamplesFavoriteController(SecurityInfoManager securityInfoManager, ReportByExamplesFavoriteDao dao) {
+        this.securityInfoManager = securityInfoManager;
+        this.dao = dao;
+    }
 
     /**
      * Handles the POST-only create, edit, update, and delete workflows for the

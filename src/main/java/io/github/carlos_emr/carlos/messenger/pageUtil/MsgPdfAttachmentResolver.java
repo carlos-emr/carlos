@@ -29,6 +29,7 @@ import java.util.ResourceBundle;
 
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.model.EChart;
+import org.springframework.stereotype.Service;
 
 /**
  * Resolves the chart items a clinician can attach to a Messenger message as PDFs into the
@@ -54,6 +55,7 @@ import io.github.carlos_emr.carlos.commn.model.EChart;
  *
  * @since 2026-10-01
  */
+@Service
 public class MsgPdfAttachmentResolver {
 
     /** Message bundle holding the chooser's labels. */

@@ -33,12 +33,12 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.ArrayList;
@@ -59,15 +59,28 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @PageController
 public class GroupNoteSelectController extends PageSupport {
-    private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-    private final CaseManagementManager notes = SpringUtils.getBean(CaseManagementManager.class);
-    private final DemographicDao demographics = SpringUtils.getBean(DemographicDao.class);
-    private final GroupNoteDao links = SpringUtils.getBean(GroupNoteDao.class);
+    private final SecurityInfoManager security;
+    private final CaseManagementManager notes;
+    private final DemographicDao demographics;
+    private final GroupNoteDao links;
     private String demographicNo;
     private String programId;
     private String chartContext;
     private String groupNoteId;
     private int groupNoteCharts;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final SystemPreferencesDao systemPreferencesDao;
+
+    public GroupNoteSelectController(SecurityInfoManager security, CaseManagementManager notes,
+            DemographicDao demographics, GroupNoteDao links, PlatformTransactionManager platformTransactionManager,
+            SystemPreferencesDao systemPreferencesDao) {
+        this.security = security;
+        this.notes = notes;
+        this.demographics = demographics;
+        this.links = links;
+        this.platformTransactionManager = platformTransactionManager;
+        this.systemPreferencesDao = systemPreferencesDao;
+    }
 
     /** @param earlierVersion the chart still shows a version older than the one open now */
     public record Member(String id, String name, boolean anonymous, boolean earlierVersion) { }
@@ -180,7 +193,7 @@ public class GroupNoteSelectController extends PageSupport {
     protected void saveGroupNote(LoggedInInfo login, CaseManagementEntryFormBean form, String program) {
         // Existing DAO/service REQUIRED transactions join this boundary: a failed
         // replacement must not leave the old recipients partially retired.
-        new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+        new TransactionTemplate(platformTransactionManager)
                 .executeWithoutResult(status -> {
                     if (!links.lockNoteForGroupUpdate(Integer.valueOf(form.getNoteId()))) {
                         throw new SecurityException("Group source note is unavailable");
@@ -218,9 +231,7 @@ public class GroupNoteSelectController extends PageSupport {
         programId = ChartProgramContext.resolve(request);
         if (programId == null) { refuse(response, 400, null); return null; }
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-        boolean groupNotesEnabled = prefs != null && prefs.isReadBooleanPreference(
+        boolean groupNotesEnabled = systemPreferencesDao.isReadBooleanPreference(
                 io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
         if (login == null || !groupNotesEnabled
                 || !security.hasPrivilege(login, "_eChart", "w", demographicNo)

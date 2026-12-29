@@ -32,6 +32,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @DisplayName("Ontario prevention report action")
 class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
@@ -66,7 +68,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should render the report form when opened without selections")
     void shouldRenderForm_whenOpenedWithoutSelections() {
-        assertThat(new PreventionReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(PreventionReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -75,7 +77,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("patientSet", "-1");
         request.addParameter("prevention", "-1");
 
-        assertThat(new PreventionReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(PreventionReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -84,7 +86,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("patientSet", "not-a-query-id");
         request.addParameter("prevention", "Flu");
 
-        assertThat(new PreventionReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(PreventionReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -93,7 +95,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("patientSet", "1");
         request.addParameter("prevention", "not-a-report");
 
-        assertThat(new PreventionReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(PreventionReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -114,7 +116,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new PreventionReportController().execute())
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(PreventionReportController.class).execute())
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Unknown demographic report column");
         }
         assertThat(request.getAttribute("returnReport")).isNull();
@@ -148,7 +150,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            assertThat(new PreventionReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(PreventionReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         // The page reads this to say, above the totals, that the report is incomplete.
@@ -183,7 +185,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            assertThat(new PreventionReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(PreventionReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         // Midnight at the start of today, as a typed date parses: the reports' cutoff days then fall on whole days.
@@ -231,7 +233,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
              MockedStatic<PreventionReportFactory> factory = mockStatic(PreventionReportFactory.class)) {
             factory.when(() -> PreventionReportFactory.getPreventionReport("Flu")).thenReturn(report);
 
-            assertThat(new PreventionReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(PreventionReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         // One from the report (103) and one whose patient record was not found (102).
@@ -249,7 +251,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null))
                 .thenReturn(false);
 
-        PreventionReportController action = new PreventionReportController();
+        PreventionReportController action = newController(PreventionReportController.class);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)

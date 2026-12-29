@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdKeyring;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
@@ -33,6 +34,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationF
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
+import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLaunchNonceValidator;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdLoginPageBootstrap;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -62,6 +64,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registeredProvider;
+
 /**
  * Unit tests for public Ontario ONE ID endpoints: {@link OneIdJwksController},
  * {@link OneIdLoginController}, {@link OneIdCallbackController}, {@link OneIdCallbackContinueController},
@@ -89,6 +94,12 @@ class OneIdPublicEndpointsControllerUnitTest {
         return new OneIdKeyring(1, Map.of(1, k1));
     }
 
+    private static OneIdLoginController login(OneIdFeatureAvailability availability, OneIdAuthorizationFlowService flow,
+            OneIdKeyring keyring, OneIdDeploymentTrustRoots roots) {
+        return new OneIdLoginController(availability, providerOf(flow),
+                providerOf(new OneIdLaunchNonceValidator(keyring, FIXED_CLOCK)), providerOf(roots));
+    }
+
     // ---- OneIdJwksController ----
 
     @Test
@@ -99,14 +110,14 @@ class OneIdPublicEndpointsControllerUnitTest {
         OneIdRateLimiter limiter = mock(OneIdRateLimiter.class);
 
         try (OneIdActionScenario post = new OneIdActionScenario("POST")) {
-            assertThat(new OneIdJwksController(OneIdActionScenario.ontario(), loader, ksAccess, limiter).execute())
+            assertThat(new OneIdJwksController(OneIdActionScenario.ontario(), providerOf(loader), providerOf(ksAccess), providerOf(limiter)).execute())
                     .isEqualTo(PageSupport.NONE);
             assertThat(post.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(post.response.getHeader("Allow")).isEqualTo("GET, HEAD");
         }
 
         try (OneIdActionScenario bc = new OneIdActionScenario("GET")) {
-            new OneIdJwksController(OneIdActionScenario.notOntario(), loader, ksAccess, limiter).execute();
+            new OneIdJwksController(OneIdActionScenario.notOntario(), providerOf(loader), providerOf(ksAccess), providerOf(limiter)).execute();
             assertThat(bc.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             verifyNoInteractions(limiter, loader, ksAccess);
         }
@@ -114,7 +125,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         when(limiter.tryAcquirePerMinute(eq("jwks"), anyString(), eq(OneIdRateLimiter.JWKS_PER_IP_PER_MINUTE)))
                 .thenReturn(false);
         try (OneIdActionScenario throttled = new OneIdActionScenario("GET")) {
-            new OneIdJwksController(OneIdActionScenario.ontario(), loader, ksAccess, limiter).execute();
+            new OneIdJwksController(OneIdActionScenario.ontario(), providerOf(loader), providerOf(ksAccess), providerOf(limiter)).execute();
             assertThat(throttled.response.getStatus()).isEqualTo(429);
             assertThat(throttled.response.getHeader("Retry-After")).isEqualTo("60");
             verifyNoInteractions(loader, ksAccess);
@@ -123,13 +134,13 @@ class OneIdPublicEndpointsControllerUnitTest {
         when(limiter.tryAcquirePerMinute(eq("jwks"), anyString(), anyInt())).thenReturn(true);
         when(ksAccess.getOrLoadPublishedJwksJson(loader)).thenReturn(Optional.empty());
         try (OneIdActionScenario disabled = new OneIdActionScenario("GET")) {
-            new OneIdJwksController(OneIdActionScenario.ontario(), loader, ksAccess, limiter).execute();
+            new OneIdJwksController(OneIdActionScenario.ontario(), providerOf(loader), providerOf(ksAccess), providerOf(limiter)).execute();
             assertThat(disabled.response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
 
         when(ksAccess.getOrLoadPublishedJwksJson(loader)).thenReturn(Optional.of("{\"keys\":[]}"));
         try (OneIdActionScenario getOk = new OneIdActionScenario("GET")) {
-            new OneIdJwksController(OneIdActionScenario.ontario(), loader, ksAccess, limiter).execute();
+            new OneIdJwksController(OneIdActionScenario.ontario(), providerOf(loader), providerOf(ksAccess), providerOf(limiter)).execute();
             assertThat(getOk.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(getOk.response.getContentType()).isEqualTo("application/jwk-set+json; charset=UTF-8");
             assertThat(getOk.response.getHeader("Cache-Control")).isEqualTo("public, max-age=300");
@@ -138,7 +149,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         }
 
         try (OneIdActionScenario headOk = new OneIdActionScenario("HEAD")) {
-            new OneIdJwksController(OneIdActionScenario.ontario(), loader, ksAccess, limiter).execute();
+            new OneIdJwksController(OneIdActionScenario.ontario(), providerOf(loader), providerOf(ksAccess), providerOf(limiter)).execute();
             assertThat(headOk.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(headOk.response.getContentAsString()).isEmpty();
         }
@@ -156,7 +167,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             if (from != null) page.request.addHeader("Sec-Fetch-Site", from);
             if (liveSession) page.request.getSession(true);
             page.request.setParameter("CSRF-TOKEN", "FAKE-OLD-SESSION-TOKEN");
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow).execute();
+            login(OneIdActionScenario.ontario(), flow, sampleKeyring(), mock(OneIdDeploymentTrustRoots.class)).execute();
             assertThat(page.response.getStatus()).isEqualTo(expected);
             assertThat(page.response.getHeader("Location"))
                     .isEqualTo(expected == 303 ? "/carlos/index?login=oneIdExpired" : null);
@@ -175,18 +186,18 @@ class OneIdPublicEndpointsControllerUnitTest {
         String validToken = keyring.mintLaunchNonce(DEPLOYMENT, NOW);
 
         try (OneIdActionScenario get = new OneIdActionScenario("GET")) {
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(get.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
         try (OneIdActionScenario bc = new OneIdActionScenario("POST")) {
-            new OneIdLoginController(OneIdActionScenario.notOntario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.notOntario(), flow, keyring, roots).execute();
             assertThat(bc.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         }
 
         try (OneIdActionScenario signedIn = new OneIdActionScenario("POST")) {
             signedIn.request.getSession(true).setAttribute("user", "999998");
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(signedIn.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(signedIn.response.getHeader("Location")).contains("ALREADY_AUTHENTICATED");
         }
@@ -200,7 +211,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             crossSite.request.addHeader("Origin", "https://emr.example.org");
             crossSite.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, validToken);
 
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(crossSite.response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
             verifyNoInteractions(flow);
         }
@@ -208,7 +219,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         // Missing origin and Fetch Metadata rejected with 403
         try (OneIdActionScenario missingOrigin = new OneIdActionScenario("POST")) {
             missingOrigin.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, validToken);
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(missingOrigin.response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         }
 
@@ -219,7 +230,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             badOrigin.request.setServerPort(443);
             badOrigin.request.addHeader("Origin", "https://evil.example.org");
             badOrigin.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, validToken);
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(badOrigin.response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         }
 
@@ -231,7 +242,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             badNonce.request.addHeader("Sec-Fetch-Site", "same-origin");
             badNonce.request.addHeader("Origin", "https://emr.example.org");
             badNonce.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, "1.123.deadbeef.bad");
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(badNonce.response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         }
 
@@ -249,7 +260,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             rateLimited.request.setServerPort(443);
             rateLimited.request.addHeader("Referer", "https://emr.example.org/carlos/index");
             rateLimited.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, validToken);
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(rateLimited.response.getStatus()).isEqualTo(429);
             assertThat(rateLimited.response.getHeader("Retry-After")).isEqualTo("60");
         }
@@ -260,7 +271,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             disabled.request.setServerPort(443);
             disabled.request.addHeader("Sec-Fetch-Site", "same-origin");
             disabled.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, validToken);
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(disabled.response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
 
@@ -270,7 +281,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             otherErr.request.setServerPort(443);
             otherErr.request.addHeader("Origin", "https://emr.example.org:443");
             otherErr.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, validToken);
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(otherErr.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(otherErr.response.getHeader("Location")).contains("reason=OTHER_ERROR");
         }
@@ -282,7 +293,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             launched.request.addHeader("Sec-Fetch-Site", "same-origin");
             launched.request.addHeader("Origin", "https://emr.example.org");
             launched.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, validToken);
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(launched.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(launched.response.getContentAsString()).contains("https://oneid.example.invalid/auth");
             assertThat(launched.request.getSession(false)).isNull();
@@ -299,7 +310,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             nullOriginSameSite.request.addHeader("Sec-Fetch-Site", "same-origin");
             nullOriginSameSite.request.addHeader("Origin", "null");
             nullOriginSameSite.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, validToken);
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(nullOriginSameSite.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         }
 
@@ -310,7 +321,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             nullOriginUntrusted.request.setServerPort(443);
             nullOriginUntrusted.request.addHeader("Origin", "null");
             nullOriginUntrusted.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, validToken);
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(nullOriginUntrusted.response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         }
 
@@ -325,7 +336,7 @@ class OneIdPublicEndpointsControllerUnitTest {
             expiredPage.request.addHeader("Sec-Fetch-Site", "same-origin");
             expiredPage.request.addHeader("Origin", "null");
             expiredPage.request.setParameter(OneIdLoginPageBootstrap.LAUNCH_TOKEN_PARAM, expiredToken);
-            new OneIdLoginController(OneIdActionScenario.ontario(), flow, keyring, roots, FIXED_CLOCK).execute();
+            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute();
             assertThat(expiredPage.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(expiredPage.response.getHeader("Location")).isEqualTo("/carlos/index?login=oneIdExpired");
             assertThat(expiredPage.request.getSession(false)).isNull();
@@ -340,12 +351,12 @@ class OneIdPublicEndpointsControllerUnitTest {
         OneIdAuthorizationFlowService flow = mock(OneIdAuthorizationFlowService.class);
 
         try (OneIdActionScenario put = new OneIdActionScenario("PUT")) {
-            new OneIdCallbackController(OneIdActionScenario.ontario(), flow).execute();
+            new OneIdCallbackController(OneIdActionScenario.ontario(), providerOf(flow)).execute();
             assertThat(put.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
         try (OneIdActionScenario bc = new OneIdActionScenario("GET")) {
-            new OneIdCallbackController(OneIdActionScenario.notOntario(), flow).execute();
+            new OneIdCallbackController(OneIdActionScenario.notOntario(), providerOf(flow)).execute();
             assertThat(bc.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         }
 
@@ -355,18 +366,18 @@ class OneIdPublicEndpointsControllerUnitTest {
                 .thenReturn(new OneIdAuthorizationFlowService.CallbackOutcome(true, "/carlos/oneId/callbackContinue?ct=abc", null, null));
 
         try (OneIdActionScenario unavail = new OneIdActionScenario("GET")) {
-            new OneIdCallbackController(OneIdActionScenario.ontario(), flow).execute();
+            new OneIdCallbackController(OneIdActionScenario.ontario(), providerOf(flow)).execute();
             assertThat(unavail.response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
 
         try (OneIdActionScenario throttled = new OneIdActionScenario("POST")) {
-            new OneIdCallbackController(OneIdActionScenario.ontario(), flow).execute();
+            new OneIdCallbackController(OneIdActionScenario.ontario(), providerOf(flow)).execute();
             assertThat(throttled.response.getStatus()).isEqualTo(429);
             assertThat(throttled.response.getHeader("Retry-After")).isEqualTo("60");
         }
 
         try (OneIdActionScenario ok = new OneIdActionScenario("POST")) {
-            new OneIdCallbackController(OneIdActionScenario.ontario(), flow).execute();
+            new OneIdCallbackController(OneIdActionScenario.ontario(), providerOf(flow)).execute();
             assertThat(ok.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(ok.response.getHeader("Location")).isEqualTo("/carlos/oneId/callbackContinue?ct=abc");
         }
@@ -378,19 +389,19 @@ class OneIdPublicEndpointsControllerUnitTest {
         OneIdAuthorizationFlowService flow = mock(OneIdAuthorizationFlowService.class);
 
         try (OneIdActionScenario post = new OneIdActionScenario("POST")) {
-            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), flow).execute();
+            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute();
             assertThat(post.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
         try (OneIdActionScenario bc = new OneIdActionScenario("GET")) {
-            new OneIdCallbackContinueController(OneIdActionScenario.notOntario(), flow).execute();
+            new OneIdCallbackContinueController(OneIdActionScenario.notOntario(), providerOf(flow)).execute();
             assertThat(bc.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         }
 
         when(flow.handleFormPostContinuation(any(), any(), eq("tok-from-setter"), anyString()))
                 .thenReturn(new OneIdAuthorizationFlowService.CallbackOutcome(false, "/carlos/oneId/status?code=RATE_LIMITED", "RATE_LIMITED", "ONEID-R"));
         try (OneIdActionScenario throttled = new OneIdActionScenario("GET")) {
-            OneIdCallbackContinueController action = new OneIdCallbackContinueController(OneIdActionScenario.ontario(), flow);
+            OneIdCallbackContinueController action = new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow));
             action.setCt("tok-from-setter");
             action.execute();
             assertThat(throttled.response.getStatus()).isEqualTo(429);
@@ -403,13 +414,13 @@ class OneIdPublicEndpointsControllerUnitTest {
 
         try (OneIdActionScenario unavail = new OneIdActionScenario("GET")) {
             unavail.request.setParameter("ct", "tok-from-query");
-            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), flow).execute();
+            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute();
             assertThat(unavail.response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         }
 
         try (OneIdActionScenario ok = new OneIdActionScenario("GET")) {
             ok.request.setParameter("ct", "tok-from-query");
-            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), flow).execute();
+            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute();
             assertThat(ok.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(ok.response.getHeader("Location")).isEqualTo("/carlos/provider/oneIdAccount");
         }
@@ -424,12 +435,12 @@ class OneIdPublicEndpointsControllerUnitTest {
         OneIdProfileRuntimeLoader loader = mock(OneIdProfileRuntimeLoader.class);
 
         try (OneIdActionScenario post = new OneIdActionScenario("POST")) {
-            new OneIdLogoutReturnController(OneIdActionScenario.ontario(), logoutService, loader).execute();
+            new OneIdLogoutReturnController(OneIdActionScenario.ontario(), providerOf(logoutService), providerOf(loader)).execute();
             assertThat(post.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
         try (OneIdActionScenario bc = new OneIdActionScenario("GET")) {
-            new OneIdLogoutReturnController(OneIdActionScenario.notOntario(), logoutService, loader).execute();
+            new OneIdLogoutReturnController(OneIdActionScenario.notOntario(), providerOf(logoutService), providerOf(loader)).execute();
             assertThat(bc.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             verifyNoInteractions(loader, logoutService);
         }
@@ -437,7 +448,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         // Inactive Ontario profile returns 503 without calling inspectLogoutReturn
         when(loader.loadActiveProfile()).thenReturn(Optional.empty());
         try (OneIdActionScenario inactive = new OneIdActionScenario("GET")) {
-            new OneIdLogoutReturnController(OneIdActionScenario.ontario(), logoutService, loader).execute();
+            new OneIdLogoutReturnController(OneIdActionScenario.ontario(), providerOf(logoutService), providerOf(loader)).execute();
             assertThat(inactive.response.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             verifyNoInteractions(logoutService);
         }
@@ -452,7 +463,7 @@ class OneIdPublicEndpointsControllerUnitTest {
 
         try (OneIdActionScenario active = new OneIdActionScenario("GET")) {
             active.request.setParameter("state", "state-123");
-            String result = new OneIdLogoutReturnController(OneIdActionScenario.ontario(), logoutService, loader).execute();
+            String result = new OneIdLogoutReturnController(OneIdActionScenario.ontario(), providerOf(logoutService), providerOf(loader)).execute();
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(active.request.getAttribute("oneIdLogoutState")).isSameAs(state);
             assertThat(active.request.getSession(false)).isNull();
@@ -463,7 +474,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         try (OneIdActionScenario compat = new OneIdActionScenario("HEAD");
              MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(OneIdProfileRuntimeLoader.class)).thenReturn(loader);
-            String result = new OneIdLogoutReturnController(OneIdActionScenario.ontario(), logoutService).execute();
+            String result = new OneIdLogoutReturnController(OneIdActionScenario.ontario(), providerOf(logoutService), registeredProvider(OneIdProfileRuntimeLoader.class)).execute();
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
     }

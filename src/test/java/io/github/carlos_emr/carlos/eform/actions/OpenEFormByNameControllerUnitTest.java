@@ -34,6 +34,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * {@link OpenEFormByNameController}: the route an eForm uses to chain to another eForm by name.
  *
@@ -70,7 +72,7 @@ class OpenEFormByNameControllerUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertions.accept(new OpenEFormByNameController().execute());
+            assertions.accept(newController(OpenEFormByNameController.class).execute());
         }
     }
 

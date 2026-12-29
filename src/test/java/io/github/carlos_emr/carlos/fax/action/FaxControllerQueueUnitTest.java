@@ -52,6 +52,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link FaxController#queue()} covering the copy-to recipient fax-number
  * requirement. A copy-to recipient with an empty or absent fax number must be
@@ -138,7 +140,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
@@ -169,7 +171,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
@@ -193,7 +195,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
@@ -219,7 +221,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
@@ -263,7 +265,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -298,7 +300,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -341,7 +343,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -382,7 +384,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -415,7 +417,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -454,7 +456,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -506,7 +508,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -558,7 +560,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -609,7 +611,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -663,7 +665,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -702,7 +704,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -742,7 +744,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -768,7 +770,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType(type);
             action.setTransactionId(7);
             action.setRecipientFaxNumber("6045550101");
@@ -795,7 +797,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
@@ -837,7 +839,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
                 servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
                 servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-                FaxController action = new FaxController();
+                FaxController action = newController(FaxController.class);
                 action.setTransactionType("EFORM");
                 action.setTransactionId(7);
                 action.setDemographicNo(42);

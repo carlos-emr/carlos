@@ -58,7 +58,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportByExamples;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.report.bean.RptByExampleQueryBeanHandler;
@@ -90,15 +89,12 @@ public class RptByExampleController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private ReportByExamplesDao dao = SpringUtils.getBean(ReportByExamplesDao.class);
+    private final ReportByExamplesDao dao;
     private final SecurityInfoManager securityInfoManager;
 
-    public RptByExampleController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    RptByExampleController(SecurityInfoManager securityInfoManager) {
+    RptByExampleController(SecurityInfoManager securityInfoManager, ReportByExamplesDao dao) {
         this.securityInfoManager = securityInfoManager;
+        this.dao = dao;
     }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.

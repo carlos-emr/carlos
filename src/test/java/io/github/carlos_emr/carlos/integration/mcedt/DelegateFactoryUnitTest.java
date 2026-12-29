@@ -32,6 +32,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Isolated("MCEDT delegate cache and application encryption key")
 class DelegateFactoryUnitTest extends CarlosUnitTestBase {
@@ -68,7 +70,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             var initial = DelegateFactory.getEDTDelegateInstance(null);
             assertThat(DelegateFactory.getEDTDelegateInstance("default")).isSameAs(initial);
             assertThat(configs.getFirst().getUserNameTokenPassword()).isEqualTo("synthetic legacy");
-            var action = new UserController();
+            var action = newController(UserController.class);
             action.setPassword("synthetic replacement");
             action.changePassword();
             verify(dao).replaceMcedtPassword(row.getValue());
@@ -97,7 +99,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
              var factory = mockStatic(DelegateFactory.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             encryption.when(() -> EncryptionUtils.encrypt("example")).thenThrow(new IllegalStateException());
-            var action = new UserController();
+            var action = newController(UserController.class);
             action.setPassword("example");
             action.changePassword();
             assertThat(request.getSession().getAttribute("isPassChange")).isEqualTo("false");

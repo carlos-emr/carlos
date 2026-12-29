@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.phone.PhoneField;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 
@@ -65,9 +64,19 @@ import io.github.carlos_emr.carlos.util.LabelValueBean;
 public class DemographicExtServiceController extends PageSupport {
     private HttpServletRequest request = CurrentRequest.getRequest();
     private HttpServletResponse response = CurrentRequest.getResponse();
-    private DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final DemographicExtDao demographicExtDao;
+    private final SecurityInfoManager securityInfoManager;
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private final PlatformTransactionManager platformTransactionManager;
+    private final DemographicDao demographicDao;
+
+    public DemographicExtServiceController(DemographicExtDao demographicExtDao, SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager, DemographicDao demographicDao) {
+        this.demographicExtDao = demographicExtDao;
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.demographicDao = demographicDao;
+    }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @RequestMapping(path = "/DemographicExtService", method = {RequestMethod.GET, RequestMethod.POST})
@@ -91,8 +100,8 @@ public class DemographicExtServiceController extends PageSupport {
         String value = request.getParameter("value");
         // The database collation decides which stored key a request matches. Lock before
         // looking it up so every spelling that resolves to the cell row uses the same transaction.
-        String id = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(status -> {
-            if (SpringUtils.getBean(DemographicDao.class).findForUpdate(demographicNo) == null) return "";
+        String id = new TransactionTemplate(platformTransactionManager).execute(status -> {
+            if (demographicDao.findForUpdate(demographicNo) == null) return "";
             DemographicExt row = writeExtension(demographicNo, requestedKey, value, providerNo);
             // An omitted or unchanged blank contact can legitimately have no physical row.
             return row == null ? "" : row.getId().toString();

@@ -38,6 +38,8 @@ import org.springframework.test.context.transaction.TestTransaction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Native date/decimal/report behavior against a fresh physical BC Flyway schema. */
 @Tag("integration")
 @Tag("dao")
@@ -274,7 +276,7 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
             context.when(CurrentRequest::getServletContext).thenReturn(request.getServletContext());
-            var action = new io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController();
+            var action = newController(io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.class);
             org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
             action.setDocFormat("pdf");
             action.setRepType(report);
@@ -356,7 +358,7 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         try (var context = Mockito.mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            var importer = new GenTaController();
+            var importer = newController(GenTaController.class);
             org.springframework.test.util.ReflectionTestUtils.setField(importer, "s21Dao", headers);
             importer.execute();
             return response;

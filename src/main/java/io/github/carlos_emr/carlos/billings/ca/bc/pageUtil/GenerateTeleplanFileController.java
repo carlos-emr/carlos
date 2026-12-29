@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -45,7 +46,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.Misc;
@@ -77,7 +77,12 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  */
 @PageController
 public class GenerateTeleplanFileController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ProviderDataDao providerDataDao;
+    private final TeleplanExportCoordinator exportCoordinator;
+    private final TeleplanBatchPublisher batchPublisher;
+    private final BillingmasterDAO billingmasterDAO;
+    private final DemographicManager demographicManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -86,7 +91,15 @@ public class GenerateTeleplanFileController extends PageSupport {
     /**
      * Creates a new instance of GenerateTeleplanFileController
      */
-    public GenerateTeleplanFileController() {
+    public GenerateTeleplanFileController(SecurityInfoManager securityInfoManager, ProviderDataDao providerDataDao,
+            TeleplanExportCoordinator exportCoordinator, TeleplanBatchPublisher batchPublisher,
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO, DemographicManager demographicManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerDataDao = providerDataDao;
+        this.exportCoordinator = exportCoordinator;
+        this.batchPublisher = batchPublisher;
+        this.billingmasterDAO = billingmasterDAO;
+        this.demographicManager = demographicManager;
     }
 
     @RequestMapping(path = "/billing/CA/BC/GenerateTeleplanFile", method = {RequestMethod.GET, RequestMethod.POST})
@@ -114,7 +127,6 @@ public class GenerateTeleplanFileController extends PageSupport {
 
         // Check both the provider selection and the practitioners on the final claim lines.
         String selection = request.getParameter("providers");
-        ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
         BcTeleplanAccessValidator.requireGeneratePrivilege(securityInfoManager, loggedInInfo, selection,
                 providerDataDao, null, null);
         BcTeleplanAccessValidator.Scope writeScope = BcTeleplanAccessValidator.resolveGenerateScope(
@@ -124,13 +136,13 @@ public class GenerateTeleplanFileController extends PageSupport {
         String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        ProviderData[] providers = selectedProviders(selection);
+        ProviderData[] providers = TeleplanSubmissionPage.selectedProviders(providerDataDao, selection);
 
         // Serialize exports across the clinic. The publisher locks the selected claims during rendering.
         try {
-            SpringUtils.getBean(TeleplanExportCoordinator.class).generate(() -> {
-                TeleplanFileWriter writer = newWriter();
-                SpringUtils.getBean(TeleplanBatchPublisher.class).publish(home_dir, () -> {
+            exportCoordinator.generate(() -> {
+                TeleplanFileWriter writer = new TeleplanFileWriter(billingmasterDAO, demographicManager);
+                batchPublisher.publish(home_dir, () -> {
                     TeleplanSubmission submission = writer.getSubmission(loggedInInfo, false, providers, dataCenterId);
                     if (submission.getNumClaims() == 0) {
                         throw new IllegalStateException("No eligible claims in the selected Teleplan batch");
@@ -159,59 +171,10 @@ public class GenerateTeleplanFileController extends PageSupport {
         return renderPage(loggedInInfo);
     }
 
-    /**
-     * Both Teleplan menus and the writer use the same active billing providers. A practitioner
-     * number can also belong to a non-physician, for example a nurse practitioner.
-     *
-     * @param selection exact practitioner number or {@code all}
-     * @return provider names and practitioner numbers for the menu and the writer
-     */
-    public static ProviderData[] selectedProviders(String selection) {
-        return SpringUtils.getBean(ProviderDataDao.class).findAllBilling("1").stream()
-                .filter(p -> StringUtils.isNotBlank(p.getOhipNo()))
-                .filter(p -> "all".equals(selection) || p.getOhipNo().equals(selection))
-                .map(p -> {
-                    ProviderData provider = new ProviderData();
-                    provider.setProviderNo(p.getId());
-                    provider.setOhip_no(p.getOhipNo());
-                    provider.setFirst_name(p.getFirstName());
-                    provider.setLast_name(p.getLastName());
-                    return provider;
-                }).toArray(ProviderData[]::new);
-    }
-
-    static TeleplanFileWriter newWriter() {
-        TeleplanFileWriter writer = new TeleplanFileWriter();
-        writer.setBillingmasterDAO(SpringUtils.getBean(BillingmasterDAO.class));
-        writer.setDemographicManager(SpringUtils.getBean(DemographicManager.class));
-        return writer;
-    }
-
-    /** Renders the page with the choices {@link #publishPageScopes} allows this caller. */
+    /** Renders the page with the choices {@link TeleplanSubmissionPage#publishScopes} allows this caller. */
     private String renderPage(LoggedInInfo loggedInInfo) {
-        publishPageScopes(request, securityInfoManager, loggedInInfo);
+        TeleplanSubmissionPage.publishScopes(request, securityInfoManager, providerDataDao, loggedInInfo);
         return SUCCESS;
-    }
-
-    /**
-     * Publishes what TeleplanSubmission.jsp may offer the caller, for both actions that render it (this one and
-     * {@link ManageTeleplanController}'s sendFile): the practitioners the generator accepts and whether All Providers
-     * is among them, the batch files {@link DownloadBillingController} serves the caller, and so which batches it may
-     * send. The page reads the attributes {@link ViewBillingTeleplanGroupReportController} publishes for the group
-     * report, and offers nothing when one is missing.
-     *
-     * @param request HttpServletRequest the request the page renders
-     * @param security SecurityInfoManager the privilege lookup service
-     * @param loggedInInfo LoggedInInfo the caller
-     */
-    static void publishPageScopes(HttpServletRequest request, SecurityInfoManager security, LoggedInInfo loggedInInfo) {
-        ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
-        request.setAttribute(ViewBillingTeleplanGroupReportController.SCOPE_ATTRIBUTE,
-                BcTeleplanAccessValidator.resolveReadScope(security, loggedInInfo, providerDataDao, null, null));
-        request.setAttribute(ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE,
-                BcTeleplanAccessValidator.resolveGenerateScope(security, loggedInInfo, providerDataDao, null, null));
-        request.setAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE,
-                BcTeleplanAccessValidator.canGenerateAll(security, loggedInInfo));
     }
 }
 /*

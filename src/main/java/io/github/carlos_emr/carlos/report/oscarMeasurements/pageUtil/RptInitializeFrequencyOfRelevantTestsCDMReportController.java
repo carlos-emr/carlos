@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.data.RptMeasurementsData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -62,7 +61,14 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final MeasurementDao measurementDao;
+
+    public RptInitializeFrequencyOfRelevantTestsCDMReportController(SecurityInfoManager securityInfoManager,
+            MeasurementDao measurementDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.measurementDao = measurementDao;
+    }
 
     @RequestMapping(path = "/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})
@@ -226,11 +232,10 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
 
                         String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue("mInstrcsCheckboxD" + ctr + j));
                         if (mInstrc != null) {
-                            MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
                             for (int k = 0; k < nbPatients; k++) {
                                 String patient = (String) patients.get(k);
 
-                                List<Measurement> ms = dao.findByDemoNoTypeDateAndMeasuringInstruction(ConversionUtils.fromIntString(patient), ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType, mInstrc);
+                                List<Measurement> ms = measurementDao.findByDemoNoTypeDateAndMeasuringInstruction(ConversionUtils.fromIntString(patient), ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType, mInstrc);
                                 nbTest = ms.size();
 
                                 if (nbTest == exact) {

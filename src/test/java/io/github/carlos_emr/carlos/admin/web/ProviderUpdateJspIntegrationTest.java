@@ -51,6 +51,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Update a Provider Record from the rendered form through the real action to the page that saves. */
 @Tag("integration")
 @Tag("admin")
@@ -116,7 +118,7 @@ class ProviderUpdateJspIntegrationTest {
 
         server = JspRenderServer.builder(directory)
                 .jsp(FORM)
-                .controller(ProviderUpdateController.class, ProviderUpdateController::new)
+                .controller(ProviderUpdateController.class, () -> newController(ProviderUpdateController.class))
                 .grantRole("admin", "x", security)
                 .bean(ProviderDataDao.class, records)
                 .bean(ProviderDao.class, providers)

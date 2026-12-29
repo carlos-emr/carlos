@@ -40,6 +40,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Patient locks on the cumulative lab-value table and graph. The JSPs' demographic lookup enforces
  * only {@code _demographic$N}; the gates must also refuse an {@code _eChart$N} lock (both reach
@@ -105,8 +107,8 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
 
     private String execute(Gate gate) throws Exception {
         return switch (gate) {
-            case VALUES -> new ViewLabValuesController().execute();
-            case GRAPH -> new ViewLabValuesGraphController().execute();
+            case VALUES -> newController(ViewLabValuesController.class).execute();
+            case GRAPH -> newController(ViewLabValuesGraphController.class).execute();
         };
     }
 
@@ -160,11 +162,11 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(false);
 
         // A lab-only user still gets the lab graph page, but the page is told to leave medications out.
-        assertThat(new ViewLabValuesGraphController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewLabValuesGraphController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(true);
-        assertThat(new ViewLabValuesGraphController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewLabValuesGraphController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(true);
     }
 
@@ -176,7 +178,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "00123");
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(mayReadRx);
 
-        assertThat(new ViewLabValuesGraphController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewLabValuesGraphController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(mayReadRx);
         verify(security).hasPrivilege(login, "_rx", "r", "123");
@@ -189,13 +191,13 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(false);
         when(security.hasPrivilege(login, "_rx", "r", "456")).thenReturn(true);
         request.setParameter("demographic_no", "123");
-        new ViewLabValuesGraphController().execute();
+        newController(ViewLabValuesGraphController.class).execute();
         assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         MockHttpServletRequest none = new MockHttpServletRequest("GET", "/lab/CA/ON/values");
         servlet.when(CurrentRequest::getRequest).thenReturn(none);
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(none)).thenReturn(login);
-        new ViewLabValuesGraphController().execute();
+        newController(ViewLabValuesGraphController.class).execute();
         assertThat(none.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
     }
 

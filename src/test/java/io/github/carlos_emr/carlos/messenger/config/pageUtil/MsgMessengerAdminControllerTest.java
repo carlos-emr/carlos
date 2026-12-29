@@ -56,6 +56,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doThrow;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link MsgMessengerAdminController} privilege + method gating.
  *
@@ -92,16 +94,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new MsgMessengerAdminController();
-        inject("securityInfoManager", mockSecurityInfoManager);
-        inject("messengerGroupManager", mockGroupManager);
-        inject("groupsDao", mockGroupsDao);
-    }
-
-    private void inject(String field, Object value) throws Exception {
-        java.lang.reflect.Field f = MsgMessengerAdminController.class.getDeclaredField(field);
-        f.setAccessible(true);
-        f.set(action, value);
+        action = newController(MsgMessengerAdminController.class, mockSecurityInfoManager, mockGroupManager, mockGroupsDao);
     }
 
     @Test
@@ -406,7 +399,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
     void shouldRejectLegacyCreation_withoutMutatingOnReadRequest(String method) throws Exception {
         allowPrivilege("_admin", "w");
         getMockRequest().setMethod(method);
-        var legacy = new MsgMessengerCreateGroupController();
+        var legacy = newController(MsgMessengerCreateGroupController.class);
         legacy.setGroupName("Child");
         legacy.setParentID("7");
         legacy.setType2("1");
@@ -420,7 +413,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
     void shouldHandleMissingGroup_inLegacyCreationAndRename(String operation) throws Exception {
         allowPrivilege("_admin", "w");
         getMockRequest().setMethod("POST");
-        var legacy = new MsgMessengerCreateGroupController();
+        var legacy = newController(MsgMessengerCreateGroupController.class);
         legacy.setGroupName("Child");
         legacy.setParentID("7");
         legacy.setType2(operation);

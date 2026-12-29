@@ -62,6 +62,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("RxWriteScriptController listPreviousInstructions")
 @Tag("unit")
 @Tag("prescript")
@@ -134,7 +136,7 @@ class RxWriteScriptControllerListPreviousInstructionsUnitTest extends CarlosUnit
         // The package-private constructor, not the Struts no-arg one: the latter resolves the
         // signature-stamp service from the Spring context, which a unit test has no business
         // standing up for a read-only history lookup.
-        action = new RxWriteScriptController(mockSignatureStampService);
+        action = newController(RxWriteScriptController.class, mockSignatureStampService);
     }
 
     @AfterEach

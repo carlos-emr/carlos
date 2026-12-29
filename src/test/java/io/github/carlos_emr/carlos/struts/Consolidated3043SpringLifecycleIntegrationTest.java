@@ -22,9 +22,6 @@
  */
 package io.github.carlos_emr.carlos.struts;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
-import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
-import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
 import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController;
 import io.github.carlos_emr.carlos.admin.web.UnLockController;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
@@ -34,43 +31,24 @@ import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentUpdateRecordC
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImpl;
 import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatusController;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormServiceController;
 import io.github.carlos_emr.carlos.billings.ca.on.web.ManageCssController;
-import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
-import io.github.carlos_emr.carlos.casemgmt.service.NoteService;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryController;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
-import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
-import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
-import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
-import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController;
 import io.github.carlos_emr.carlos.documentManager.actions.DocumentPreviewController;
-import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayContactsController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayDxController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayMsgController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPregnancyController;
-import io.github.carlos_emr.carlos.event.EventService;
-import io.github.carlos_emr.carlos.form.BCAR2020FormSaveService;
 import io.github.carlos_emr.carlos.form.FrmBCAR2020Controller;
 import io.github.carlos_emr.carlos.login.Login2Action;
-import io.github.carlos_emr.carlos.managers.ConsultationManager;
-import io.github.carlos_emr.carlos.managers.FormsManager;
-import io.github.carlos_emr.carlos.managers.MessagingManager;
-import io.github.carlos_emr.carlos.managers.MfaManager;
-import io.github.carlos_emr.carlos.managers.ScheduleManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.managers.SecurityManager;
-import io.github.carlos_emr.carlos.managers.TicklerManager;
-import io.github.carlos_emr.carlos.managers.UserSessionManager;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController;
 import io.github.carlos_emr.carlos.prescript.gate.ViewAddRxCommentController;
 import io.github.carlos_emr.carlos.prevention.pageUtil.AddPreventionController;
 import io.github.carlos_emr.carlos.report.pageUtil.PrintAppointmentReceiptController;
 import io.github.carlos_emr.carlos.schedule.web.ScheduleDateSaveController;
-import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.security.MfaController;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.tickler.TicklerData;
@@ -86,19 +64,24 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.BeanCreationException;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockServletContext;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 
+import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Verifies Spring {@code @Service} scanning for {@link AppointmentStatusMgrImpl}, test-context
@@ -127,7 +110,7 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
         assertThat(contextBean).isInstanceOf(AppointmentStatusMgrImpl.class);
         assertThat(springUtilsBean).isSameAs(contextBean);
 
-        AppointmentStatusController action = new AppointmentStatusController();
+        AppointmentStatusController action = newController(AppointmentStatusController.class);
         assertThat(action.getApptStatusMgr()).isSameAs(contextBean);
     }
 
@@ -140,19 +123,11 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
             }, definition -> definition.setLazyInit(true));
             brokenContext.refresh();
 
-            var originalBeanFactory = SpringUtils.getBeanFactory();
-            ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", brokenContext.getBeanFactory());
-            try {
-                assertThatThrownBy(AppointmentStatusController::new)
+            try (GenericWebApplicationContext pages = PageServletFixture.createContext(
+                    new MockServletContext(), brokenContext, List.of(AppointmentStatusController.class))) {
+                assertThatThrownBy(() -> pages.getBean(AppointmentStatusController.class))
                         .isInstanceOf(BeanCreationException.class)
                         .hasRootCauseMessage("Appointment status service initialization failed");
-                try (GenericWebApplicationContext pages = PageServletFixture.createContext(
-                        new MockServletContext(), brokenContext, List.of(AppointmentStatusController.class))) {
-                    assertThatThrownBy(() -> pages.getBean(AppointmentStatusController.class))
-                            .hasRootCauseMessage("Appointment status service initialization failed");
-                }
-            } finally {
-                ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", originalBeanFactory);
             }
         }
     }
@@ -185,61 +160,48 @@ class Consolidated3043SpringLifecycleIntegrationTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldInstantiateMigratedActionsWithNoArgConstructors_againstSpringContext() {
-        // test-context-full.xml scans @Repository DAOs and explicitly defines core managers;
-        // register optional service/non-@Repository helpers omitted from the shared test context
-        // and bind PMmodule SecUserRoleDao to its real Spring bean (pmSecUserRoleDao).
-        replaceSpringUtilsBean(SecUserRoleDao.class, applicationContext.getBean("pmSecUserRoleDao", SecUserRoleDao.class));
-        replaceSpringUtilsBean(TicklerAttachmentService.class, mock(TicklerAttachmentService.class));
-        replaceSpringUtilsBean(ScheduleManager.class, mock(ScheduleManager.class));
-        replaceSpringUtilsBean(EventService.class, mock(EventService.class));
-        replaceSpringUtilsBean(NoteService.class, mock(NoteService.class));
-        replaceSpringUtilsBean(ClientImageManager.class, mock(ClientImageManager.class));
-        replaceSpringUtilsBean(ProviderManager.class, mock(ProviderManager.class));
-        replaceSpringUtilsBean(MessagingManager.class, mock(MessagingManager.class));
-        replaceSpringUtilsBean(BCAR2020FormSaveService.class, mock(BCAR2020FormSaveService.class));
-        replaceSpringUtilsBean(FormBCAR2020Dao.class, mock(FormBCAR2020Dao.class));
-        replaceSpringUtilsBean(SecurityManager.class, mock(SecurityManager.class));
-        replaceSpringUtilsBean(UserSessionManager.class, mock(UserSessionManager.class));
-        replaceSpringUtilsBean(MfaManager.class, mock(MfaManager.class));
-        replaceSpringUtilsBean(AccountAccessRevocationService.class, mock(AccountAccessRevocationService.class));
-        replaceSpringUtilsBean(BillingFormConfigurationService.class, mock(BillingFormConfigurationService.class));
-        replaceSpringUtilsBean(DemographicProviderReassignmentService.class, mock(DemographicProviderReassignmentService.class));
-        replaceSpringUtilsBean(DocumentAttachmentManager.class, mock(DocumentAttachmentManager.class));
-        replaceSpringUtilsBean(EFormRenderApprovalService.class, mock(EFormRenderApprovalService.class));
-        replaceSpringUtilsBean(PdfPreviewCapabilityService.class, mock(PdfPreviewCapabilityService.class));
-        replaceSpringUtilsBean(FormsManager.class, mock(FormsManager.class));
-        replaceSpringUtilsBean(ConsultationManager.class, mock(ConsultationManager.class));
-
-        assertThat(SpringUtils.getBean(SecurityInfoManager.class)).isNotNull();
-        assertThat(SpringUtils.getBean(TicklerManager.class)).isNotNull();
-
-        assertThat(new AddTicklerController()).isNotNull();
-        assertThat(new DbTicklerMainController()).isNotNull();
-        assertThat(new EditTicklerController()).isNotNull();
+    void shouldBuildMigratedControllers_againstSpringContext() {
         assertThat(new TicklerData()).isNotNull();
-        assertThat(new UnLockController()).isNotNull();
-        assertThat(new ManageFlowsheetsController()).isNotNull();
-        assertThat(new AppointmentCutRecordController()).isNotNull();
-        assertThat(new AppointmentDeleteRecordController()).isNotNull();
-        assertThat(new AppointmentUpdateRecordController()).isNotNull();
-        assertThat(new ScheduleDateSaveController()).isNotNull();
-        assertThat(new PrintAppointmentReceiptController()).isNotNull();
-        assertThat(new ManageBillingFormServiceController()).isNotNull();
-        assertThat(new ManageCssController()).isNotNull();
-        assertThat(new CaseManagementViewController()).isNotNull();
-        assertThat(new CaseManagementEntryController()).isNotNull();
-        assertThat(new DmsInboxManageController()).isNotNull();
-        assertThat(new DocumentPreviewController()).isNotNull();
-        assertThat(new EctDisplayContactsController()).isNotNull();
-        assertThat(new EctDisplayDxController()).isNotNull();
-        assertThat(new EctDisplayMsgController()).isNotNull();
-        assertThat(new EctDisplayPregnancyController()).isNotNull();
-        assertThat(new FrmBCAR2020Controller()).isNotNull();
-        assertThat(new Login2Action()).isNotNull();
-        assertThat(new MfaController()).isNotNull();
-        assertThat(new MsgDisplayMessagesController()).isNotNull();
-        assertThat(new ViewAddRxCommentController()).isNotNull();
-        assertThat(new AddPreventionController()).isNotNull();
+        List<Class<?>> controllers = List.of(
+                AddTicklerController.class, DbTicklerMainController.class, EditTicklerController.class,
+                UnLockController.class, ManageFlowsheetsController.class, AppointmentCutRecordController.class,
+                AppointmentDeleteRecordController.class, AppointmentUpdateRecordController.class,
+                ScheduleDateSaveController.class, PrintAppointmentReceiptController.class,
+                ManageBillingFormServiceController.class, ManageCssController.class, CaseManagementViewController.class,
+                CaseManagementEntryController.class, DmsInboxManageController.class, DocumentPreviewController.class,
+                EctDisplayContactsController.class, EctDisplayDxController.class, EctDisplayMsgController.class,
+                EctDisplayPregnancyController.class, FrmBCAR2020Controller.class, Login2Action.class,
+                MfaController.class, MsgDisplayMessagesController.class, ViewAddRxCommentController.class,
+                AddPreventionController.class);
+        try (var beans = new GenericApplicationContext(applicationContext)) {
+            // test-context-full.xml scans @Repository DAOs and defines the core managers; a service that it leaves out, or a DAO
+            // that it has under two names, is a mock here. PageControllerWiringUnitTest checks the beans of the application.
+            controllers.stream().flatMap(controller -> Stream.of(controller.getConstructors()[0].getParameters()))
+                    .filter(parameter -> parameter.getType() != ObjectProvider.class && !hasItsBean(parameter))
+                    .forEach(parameter -> registerMockBean(beans, parameter.getType(), parameter.getAnnotation(Qualifier.class)));
+            beans.refresh();
+            try (GenericWebApplicationContext pages =
+                    PageServletFixture.createContext(new MockServletContext(), beans, controllers)) {
+                assertThat(controllers).allSatisfy(controller -> assertThat(pages.getBean(controller)).isNotNull());
+            }
+        }
+    }
+
+    /** Whether the test context has the bean of this parameter: the one it names, or the only one of its type. */
+    private boolean hasItsBean(Parameter parameter) {
+        Qualifier wanted = parameter.getAnnotation(Qualifier.class);
+        return wanted == null ? applicationContext.getBeanNamesForType(parameter.getType()).length == 1
+                : applicationContext.containsBean(wanted.value());
+    }
+
+    /** One mock for each type, and one more for each name that a parameter asks for. */
+    private static <T> void registerMockBean(GenericApplicationContext beans, Class<T> type, Qualifier wanted) {
+        if (wanted != null) {
+            registerMockBean(beans, type, null);
+        }
+        String name = wanted == null ? type.getName() : wanted.value();
+        if (!beans.containsBeanDefinition(name)) {
+            beans.registerBean(name, type, () -> mock(type), definition -> definition.setPrimary(wanted == null));
+        }
     }
 }

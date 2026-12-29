@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -67,21 +66,8 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
-    /**
-     * Decides whether this schedule request opens in the Schedule Workspace (#7452); {@code null}
-     * only in tests built with {@link #ViewProviderControlController(SecurityInfoManager)}, which
-     * always render the legacy schedule.
-     */
+    /** Decides whether this schedule request opens in the Schedule Workspace (#7452). */
     private final ScheduleWorkspacePreferenceResolver workspacePreferences;
-
-    public ViewProviderControlController() {
-        super();
-        this.workspacePreferences = SpringUtils.getBean(ScheduleWorkspacePreferenceResolver.class);
-    }
-
-    ViewProviderControlController(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, null);
-    }
 
     ViewProviderControlController(SecurityInfoManager securityInfoManager,
                                ScheduleWorkspacePreferenceResolver workspacePreferences) {
@@ -119,7 +105,7 @@ public final class ViewProviderControlController extends BaseProviderViewGateCon
     @Override
     protected String checkRequest(HttpServletRequest request, HttpServletResponse response,
                                   LoggedInInfo loggedInInfo) throws IOException {
-        if (workspacePreferences == null || !opensInWorkspace(request, loggedInInfo)) {
+        if (!opensInWorkspace(request, loggedInInfo)) {
             return null;
         }
         HttpSession session = request.getSession(false);

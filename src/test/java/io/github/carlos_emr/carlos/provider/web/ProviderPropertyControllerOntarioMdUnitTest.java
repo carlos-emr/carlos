@@ -42,6 +42,8 @@ import java.util.Collections;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The OntarioMD username and password page opens with an empty password box, because the stored password is never
  * sent to the browser. Saving the page must keep the stored password unless a new one was typed.
@@ -74,7 +76,7 @@ class ProviderPropertyControllerOntarioMdUnitTest extends CarlosUnitTestBase {
         servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-        action = new ProviderPropertyController();
+        action = newController(ProviderPropertyController.class);
     }
 
     @AfterEach

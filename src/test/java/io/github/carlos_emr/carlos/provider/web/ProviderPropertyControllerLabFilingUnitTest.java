@@ -18,6 +18,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ProviderPropertyControllerLabFilingUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
@@ -40,7 +42,7 @@ class ProviderPropertyControllerLabFilingUnitTest extends CarlosUnitTestBase {
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
         when(info.getLoggedInProviderNo()).thenReturn("100001");
         request.setMethod("POST"); request.setParameter("value", "true");
-        action = new ProviderPropertyController();
+        action = newController(ProviderPropertyController.class);
     }
     @AfterEach void release() { sessions.close(); servlet.close(); }
     @ParameterizedTest @ValueSource(strings={"GET", "HEAD", "PUT"})

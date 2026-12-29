@@ -31,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Exercises the schedule quick search / patient typeahead ({@code demographic/SearchDemographic}):
  * a patient carrying a record lock for the signed-in provider must be dropped from the JSON
@@ -117,7 +119,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private List<Map<String, Object>> search() throws Exception {
-        assertThat(new SearchDemographicAutoCompleteController().execute()).isNull();
+        assertThat(newController(SearchDemographicAutoCompleteController.class).execute()).isNull();
         assertThat(response.getContentType()).startsWith("application/json");
         return new ObjectMapper().readValue(response.getContentAsString(), new TypeReference<>() { });
     }
@@ -178,7 +180,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
         stubEverySearch(openLockedOpen());
         lockPatientSeven();
 
-        new SearchDemographicAutoCompleteController().execute();
+        newController(SearchDemographicAutoCompleteController.class).execute();
 
         Map<String, List<Map<String, Object>>> envelope = new ObjectMapper()
                 .readValue(response.getContentAsString(), new TypeReference<>() { });
@@ -206,7 +208,7 @@ class SearchDemographicPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldFailClosed_whenPrivilegeMetadataIsMissing() {
         when(security.getSecurityObjects(user)).thenReturn(null);
 
-        assertThatThrownBy(() -> new SearchDemographicAutoCompleteController().execute())
+        assertThatThrownBy(() -> newController(SearchDemographicAutoCompleteController.class).execute())
                 .isInstanceOf(SecurityException.class);
 
         assertThat(response.getContentAsByteArray()).isEmpty();

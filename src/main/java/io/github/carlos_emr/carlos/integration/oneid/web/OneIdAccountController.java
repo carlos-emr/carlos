@@ -44,6 +44,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -80,37 +81,31 @@ public class OneIdAccountController extends OneIdControllerSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdProfileRuntimeLoader profileLoader;
-    private final transient OneIdAccountLinkDao accountLinkDao;
-    private final transient OneIdBrowserGrantDao browserGrantDao;
-    private final transient OneIdUaoService uaoService;
-    private final transient Clock clock;
+    private final OneIdFeatureAvailability availability;
+    private final SecurityInfoManager securityInfoManager;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
+    private final ObjectProvider<OneIdAccountLinkDao> accountLinkDao;
+    private final ObjectProvider<OneIdBrowserGrantDao> browserGrantDao;
+    private final ObjectProvider<OneIdUaoService> uaoService;
+    private final Clock clock;
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    /** Default Struts constructor using lazy Spring bean resolution. */
-    public OneIdAccountController() {
-        this(new OneIdFeatureAvailability(), null, null, null, null, null, Clock.systemUTC());
-    }
-
-    /** Constructor for deterministic unit testing. */
     public OneIdAccountController(
             OneIdFeatureAvailability availability,
             SecurityInfoManager securityInfoManager,
-            OneIdProfileRuntimeLoader profileLoader,
-            OneIdAccountLinkDao accountLinkDao,
-            OneIdBrowserGrantDao browserGrantDao,
-            OneIdUaoService uaoService,
+            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
+            ObjectProvider<OneIdAccountLinkDao> accountLinkDao,
+            ObjectProvider<OneIdBrowserGrantDao> browserGrantDao,
+            ObjectProvider<OneIdUaoService> uaoService,
             Clock clock) {
-        this.availability = availability != null ? availability : new OneIdFeatureAvailability();
+        this.availability = availability;
         this.securityInfoManager = securityInfoManager;
         this.profileLoader = profileLoader;
         this.accountLinkDao = accountLinkDao;
         this.browserGrantDao = browserGrantDao;
         this.uaoService = uaoService;
-        this.clock = clock != null ? clock : Clock.systemUTC();
+        this.clock = clock;
     }
 
     @RequestMapping(path = "/provider/oneIdAccount", method = {RequestMethod.GET, RequestMethod.POST})
@@ -119,8 +114,7 @@ public class OneIdAccountController extends OneIdControllerSupport {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();
 
-        SecurityInfoManager sim = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        LoggedInInfo info = requirePrivilege(sim, req, OneIdPrivileges.USE, "r");
+        LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
 
         applySensitiveHeaders(resp);
 
@@ -133,12 +127,12 @@ public class OneIdAccountController extends OneIdControllerSupport {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
         String deploymentId = loader.getTrustRoots().getDeploymentId();
         Integer secNo = info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null;
 
-        OneIdAccountLinkDao linkDao = resolveBean(accountLinkDao, OneIdAccountLinkDao.class);
+        OneIdAccountLinkDao linkDao = accountLinkDao.getObject();
         Optional<OneIdAccountLink> linkOpt = secNo == null
                 ? Optional.empty()
                 : linkDao.findByDeploymentAndSecurityNo(OneIdExactBytes.toUtf8Bytes(deploymentId), secNo);
@@ -233,7 +227,7 @@ public class OneIdAccountController extends OneIdControllerSupport {
         if (!(handle instanceof String raw) || raw.isBlank()) {
             return null;
         }
-        OneIdBrowserGrantDao dao = resolveBean(browserGrantDao, OneIdBrowserGrantDao.class);
+        OneIdBrowserGrantDao dao = browserGrantDao.getObject();
         return dao.findByGrantHandleSha256(OneIdTokenValidator.sha256Hex(OneIdExactBytes.toUtf8Bytes(raw))).orElse(null);
     }
 
@@ -247,8 +241,7 @@ public class OneIdAccountController extends OneIdControllerSupport {
     /** Whether the picker would offer the user of this grant more than one organisation. */
     private boolean hasSeveralOrganisations(OneIdProfileRuntimeLoader.LoadedProfile loaded, OneIdBrowserGrant grant) {
         try {
-            List<OneIdUaoService.UaoOption> options =
-                    resolveBean(uaoService, OneIdUaoService.class).eligibleOptions(loaded.profile(), grant);
+            List<OneIdUaoService.UaoOption> options = uaoService.getObject().eligibleOptions(loaded.profile(), grant);
             return options != null && options.size() > 1;
         } catch (RuntimeException unreadable) {
             // Stored entitlements that cannot be opened: no switch is offered. The picker itself

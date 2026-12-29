@@ -66,6 +66,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Pins #4225 at the actual bound-form/action boundary without constructing a writer on refusal. */
 @DisplayName("Demographic report conditional mutation methods")
 @Tag("unit")
@@ -109,7 +111,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.setParameter("query", query);
         request.setParameter("select", "demographic_no");
-        var action = new RptDemographicReportController();
+        var action = newController(RptDemographicReportController.class);
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class);
              var builder = mockConstruction(RptDemographicQuery2Builder.class,
                      (mock, context) -> when(mock.buildQuery(any(), any())).thenReturn(new ArrayList<>()));
@@ -140,7 +142,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         }
         assertThat(expected).hasSize(20);
 
-        assertThat(new RptDemographicReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RptDemographicReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         BeanWrapper form = PropertyAccessorFactory.forBeanPropertyAccess(shownForm());
         assertThat(expected).allSatisfy((name, value) -> {
@@ -151,7 +153,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLeaveOut_whatTheRequestDoesNotName() throws Exception {
-        assertThat(new RptDemographicReportController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RptDemographicReportController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(shownForm()).usingRecursiveComparison().isEqualTo(new RptDemographicReport2Form());
     }
@@ -161,7 +163,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("query", "Save Query");
         request.setParameter("queryName", "FAKE owned O'Neil & favourite");
-        var action = new RptDemographicReportController();
+        var action = newController(RptDemographicReportController.class);
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class)) {
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
@@ -177,7 +179,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("query", "Run Query And Save to Patient Set");
         request.setParameter("select", "demographic_no");
         request.setParameter("setName", "FAKE-owned-set");
-        var action = new RptDemographicReportController();
+        var action = newController(RptDemographicReportController.class);
         ArrayList<ArrayList<String>> rows = new ArrayList<>();
         rows.add(new ArrayList<>(List.of("41")));
         rows.add(new ArrayList<>(List.of("43")));
@@ -195,7 +197,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPreserveBareGetFormDisplay() throws Exception {
         request.setMethod("GET");
-        var action = new RptDemographicReportController();
+        var action = newController(RptDemographicReportController.class);
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class);
              var builder = mockConstruction(RptDemographicQuery2Builder.class);
              var sets = mockConstruction(DemographicSets.class)) {
@@ -211,7 +213,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
     void shouldPreserveReadOnlyGetQueryExecution() throws Exception {
         request.setMethod("GET");
         request.setParameter("query", "Run Query");
-        var action = new RptDemographicReportController();
+        var action = newController(RptDemographicReportController.class);
         ArrayList<ArrayList<String>> rows = new ArrayList<>();
         rows.add(new ArrayList<>(List.of("41")));
         try (var builder = mockConstruction(RptDemographicQuery2Builder.class,
@@ -237,7 +239,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         try (var builder = mockConstruction(RptDemographicQuery2Builder.class,
                      (mock, context) -> when(mock.buildQuery(eq(login), any())).thenReturn(rows));
              var sets = mockConstruction(DemographicSets.class)) {
-            return new RptDemographicReportController().execute();
+            return newController(RptDemographicReportController.class).execute();
         }
     }
 
@@ -308,7 +310,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("query", "Save Query");
         request.setParameter("startYear", "18.5m");
-        var action = new RptDemographicReportController();
+        var action = newController(RptDemographicReportController.class);
 
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class)) {
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -355,12 +357,12 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotAudit_whenNoListingIsProduced() throws Exception {
         request.setMethod("POST");
         request.setParameter("query", "Save Query");
-        var save = new RptDemographicReportController();
+        var save = newController(RptDemographicReportController.class);
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class)) {
             save.execute();
         }
         request.setMethod("GET");
-        new RptDemographicReportController().execute();
+        newController(RptDemographicReportController.class).execute();
 
         logActionMock.verifyNoInteractions();
     }
@@ -369,7 +371,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
     void shouldPreserveReadOnlyGetFavouriteLoading() throws Exception {
         request.setMethod("GET");
         request.setParameter("query", "Load Query");
-        var action = new RptDemographicReportController();
+        var action = newController(RptDemographicReportController.class);
         var loaded = new RptDemographicReport2Form();
         try (var loader = mockConstruction(RptDemographicQuery2Loader.class,
                      (mock, context) -> when(mock.queryLoader(any())).thenReturn(loaded));
@@ -388,7 +390,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("query", "Add to Study");
         request.setParameter("studyId", "FAKE-owned-study");
-        var action = new RptDemographicReportController();
+        var action = newController(RptDemographicReportController.class);
         ArrayList<ArrayList<String>> rows = new ArrayList<>();
         try (var builder = mockConstruction(RptDemographicQuery2Builder.class,
                      (mock, context) -> when(mock.buildQuery(eq(login), any())).thenReturn(rows));
@@ -411,7 +413,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(false);
         request.setParameter("query", query);
-        var action = new RptDemographicReportController();
+        var action = newController(RptDemographicReportController.class);
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class);
              var builder = mockConstruction(RptDemographicQuery2Builder.class);
              var sets = mockConstruction(DemographicSets.class)) {

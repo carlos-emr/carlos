@@ -45,6 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Patient-bound message-position navigation distinguishes absent results from database failures
  * and never resolves message identifiers for an inaccessible patient.
@@ -100,7 +102,7 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNativeNumericIdentifier_whenPatientAccessIsAuthorized() throws Exception {
         when(query.getSingleResult()).thenReturn(1000000000L);
 
-        var action = new MsgViewMessageByPositionController();
+        var action = newController(MsgViewMessageByPositionController.class);
 
         assertThat(action.execute()).isEqualTo(redirectToMessage("1000000000"));
         assertThat(action.getMessageID()).isEqualTo("1000000000");
@@ -112,7 +114,7 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReturnQuiet404WithoutPreviousIdentifier_whenPositionHasNoMessage() throws Exception {
         when(query.getSingleResult()).thenReturn(100L).thenThrow(new NoResultException());
-        var action = new MsgViewMessageByPositionController();
+        var action = newController(MsgViewMessageByPositionController.class);
         assertThat(action.execute()).isEqualTo(redirectToMessage("100"));
 
         try (var logs = LogCapture.forLogger(MsgViewMessageByPositionController.class)) {
@@ -127,7 +129,7 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn500_whenDatabaseLookupFails() throws Exception {
         when(query.getSingleResult()).thenThrow(new jakarta.persistence.PersistenceException("FAKE database failure"));
 
-        assertThat(new MsgViewMessageByPositionController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MsgViewMessageByPositionController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
     }
 
@@ -135,7 +137,7 @@ class MsgViewMessageByPositionControllerUnitTest extends CarlosUnitTestBase {
     void shouldAvoidQueryingMessageIdentifiers_whenPatientAccessIsDenied() throws Exception {
         when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(false);
 
-        assertThat(new MsgViewMessageByPositionController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MsgViewMessageByPositionController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(forms, query);

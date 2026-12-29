@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -46,21 +47,15 @@ public class OneIdDisconnectController extends OneIdControllerSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdLogoutService logoutService;
+    private final OneIdFeatureAvailability availability;
+    private final SecurityInfoManager securityInfoManager;
+    private final ObjectProvider<OneIdLogoutService> logoutService;
 
-    /** Default Struts constructor using lazy Spring bean resolution. */
-    public OneIdDisconnectController() {
-        this(new OneIdFeatureAvailability(), null, null);
-    }
-
-    /** Constructor for deterministic unit testing. */
     public OneIdDisconnectController(
             OneIdFeatureAvailability availability,
             SecurityInfoManager securityInfoManager,
-            OneIdLogoutService logoutService) {
-        this.availability = availability != null ? availability : new OneIdFeatureAvailability();
+            ObjectProvider<OneIdLogoutService> logoutService) {
+        this.availability = availability;
         this.securityInfoManager = securityInfoManager;
         this.logoutService = logoutService;
     }
@@ -70,8 +65,7 @@ public class OneIdDisconnectController extends OneIdControllerSupport {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();
 
-        SecurityInfoManager sim = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        requirePrivilege(sim, req, OneIdPrivileges.USE, "r");
+        requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
 
         applySensitiveHeaders(resp);
 
@@ -84,7 +78,7 @@ public class OneIdDisconnectController extends OneIdControllerSupport {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdLogoutService svc = resolveBean(logoutService, OneIdLogoutService.class);
+        OneIdLogoutService svc = logoutService.getObject();
         OneIdLogoutService.DisconnectOutcome outcome = svc.disconnect(req, resp, req.getRemoteAddr());
         if (outcome.localSessionInvalidated()) {
             return redirectSeeOther(resp, OneIdReturnDestination.INDEX.resolvePath(req.getContextPath()));

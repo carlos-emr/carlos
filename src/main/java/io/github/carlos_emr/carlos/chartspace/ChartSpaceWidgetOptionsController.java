@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -62,7 +61,6 @@ public class ChartSpaceWidgetOptionsController extends PageSupport {
     private final transient MeasurementReadingLoader measurements;
     private final transient LinksWidgetType links;
 
-    @Autowired
     public ChartSpaceWidgetOptionsController(SecurityInfoManager securityInfoManager, MeasurementReadingLoader measurements,
                                           LinksWidgetType links) {
         this.securityInfoManager = securityInfoManager;

@@ -59,6 +59,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pins the outcomes used by legacy print and save-and-print buttons (issue #3735).
  * Read-only requests go directly to the refusal. Lowercase printall and other save-and-print
@@ -205,7 +207,7 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
         when(formRecord.createActionURL(any(), any(), any(), any())).thenAnswer(call -> help.createActionURL(
                 call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)));
 
-        try (var pages = PageServletFixture.with(FrmController.class, FrmController::new);
+        try (var pages = PageServletFixture.with(FrmController.class, () -> newController(FrmController.class));
              var _ = mockConstruction(FrmRecordFactory.class,
                      (factory, _) -> when(factory.factory("FAKE")).thenReturn(formRecord))) {
             MockHttpServletRequest request = pages.signedIn("POST", "/form/formname");

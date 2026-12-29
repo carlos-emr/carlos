@@ -83,7 +83,6 @@ public class FaxRecipientSearchController extends PageSupport {
     private final transient ProviderDao providerDao;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    /** Constructor-injected by the Struts Spring object factory. */
     public FaxRecipientSearchController(SecurityInfoManager securityInfoManager, PharmacyInfoDao pharmacyInfoDao,
                                      ServiceSpecialistsDao serviceSpecialistsDao, ProviderDao providerDao) {
         this.securityInfoManager = securityInfoManager;

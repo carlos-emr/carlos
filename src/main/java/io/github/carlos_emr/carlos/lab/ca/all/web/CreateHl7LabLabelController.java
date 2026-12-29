@@ -35,13 +35,11 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -71,22 +69,12 @@ public class CreateHl7LabLabelController extends PageSupport {
     private final transient Hl7LabLabelService labLabelService;
 
     /**
-     * Fallback no-arg constructor for Struts instantiation paths without Spring constructor wiring.
-     */
-    public CreateHl7LabLabelController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(PatientLabRoutingDao.class),
-                SpringUtils.getBean(Hl7LabLabelService.class));
-    }
-
-    /**
-     * Constructor-injected entry point for Spring prototype creation and unit testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager privilege verification collaborator
      * @param patientLabRoutingDao PatientLabRoutingDao patient ownership lookup collaborator
      * @param labLabelService Hl7LabLabelService label persistence service
      */
-    @Autowired
     public CreateHl7LabLabelController(
             SecurityInfoManager securityInfoManager,
             PatientLabRoutingDao patientLabRoutingDao,

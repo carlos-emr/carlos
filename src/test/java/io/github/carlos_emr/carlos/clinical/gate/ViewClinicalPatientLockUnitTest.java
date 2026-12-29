@@ -17,6 +17,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit") @Tag("security")
 class ViewClinicalPatientLockUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
@@ -37,7 +39,7 @@ class ViewClinicalPatientLockUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            return new ViewClinicalController().execute();
+            return newController(ViewClinicalController.class).execute();
         }
     }
 

@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -43,7 +42,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewLabDisplayController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+
+    public ViewLabDisplayController(SecurityInfoManager securityInfoManager,
+            PatientLabRoutingDao patientLabRoutingDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+    }
 
     @RequestMapping(path = "/lab/CA/ALL/ViewLabDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp")
@@ -63,8 +69,7 @@ public final class ViewLabDisplayController extends PageSupport {
             CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        PatientLabRoutingDao routings = SpringUtils.getBean(PatientLabRoutingDao.class);
-        LabPatientAccess.requireLab(securityInfoManager, routings, loggedInInfo, labNo, "HL7");
+        LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, "HL7");
         // The JSP can render supplied versions, the latest version, or comparison data from
         // matching versions. Authorize those actual lab identities before forwarding to it.
         String all = request.getParameter("all");
@@ -90,7 +95,7 @@ public final class ViewLabDisplayController extends PageSupport {
                 return NONE;
             }
             if (checked.add(versionNo)) {
-                LabPatientAccess.requireLab(securityInfoManager, routings, loggedInInfo, versionNo, "HL7");
+                LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao, loggedInInfo, versionNo, "HL7");
             }
         }
         if (showAll) {

@@ -35,9 +35,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,6 +66,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.ContactIds;
 import io.github.carlos_emr.carlos.utility.DemographicContactCreator;
@@ -81,7 +79,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister;
 import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -123,16 +121,41 @@ public class ContactController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     static Logger logger = MiscUtils.getLogger();
-    static ContactDao contactDao = (ContactDao) SpringUtils.getBean(ContactDao.class);
-    static ProfessionalContactDao proContactDao = (ProfessionalContactDao) SpringUtils.getBean(ProfessionalContactDao.class);
-    static DemographicContactDao demographicContactDao = (DemographicContactDao) SpringUtils.getBean(DemographicContactDao.class);
-    static DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-    static DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    static ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    static ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
-    static ContactSpecialtyDao contactSpecialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private static CtlRelationshipsDao ctlRelationshipsDao = SpringUtils.getBean(CtlRelationshipsDao.class);
+    private final ContactDao contactDao;
+    private final ProfessionalContactDao proContactDao;
+    private final DemographicContactDao demographicContactDao;
+    private final DemographicDao demographicDao;
+    private final DemographicManager demographicManager;
+    private final ProviderDao providerDao;
+    private final ProfessionalSpecialistDao professionalSpecialistDao;
+    private final ContactSpecialtyDao contactSpecialtyDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final CtlRelationshipsDao relationshipDao;
+    private final SpecialistContactEditPersister specialistContactEditPersister;
+    private final ContactDirectoryService contactDirectoryService;
+
+    public ContactController(ContactDao contactDao, ProfessionalContactDao proContactDao,
+            DemographicContactDao demographicContactDao, DemographicDao demographicDao,
+            DemographicManager demographicManager, ProviderDao providerDao,
+            ProfessionalSpecialistDao professionalSpecialistDao, ContactSpecialtyDao contactSpecialtyDao,
+            SecurityInfoManager securityInfoManager, PlatformTransactionManager platformTransactionManager,
+            CtlRelationshipsDao relationshipDao, SpecialistContactEditPersister specialistContactEditPersister,
+            ContactDirectoryService contactDirectoryService) {
+        this.contactDao = contactDao;
+        this.proContactDao = proContactDao;
+        this.demographicContactDao = demographicContactDao;
+        this.demographicDao = demographicDao;
+        this.demographicManager = demographicManager;
+        this.providerDao = providerDao;
+        this.professionalSpecialistDao = professionalSpecialistDao;
+        this.contactSpecialtyDao = contactSpecialtyDao;
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.relationshipDao = relationshipDao;
+        this.specialistContactEditPersister = specialistContactEditPersister;
+        this.contactDirectoryService = contactDirectoryService;
+    }
 
     /**
      * Dispatches on the {@code method} request parameter. Any other value, or
@@ -361,8 +384,8 @@ public class ContactController extends PageSupport {
         return owner;
     }
 
-    private static TransactionTemplate contactTransaction() {
-        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+    private TransactionTemplate contactTransaction() {
+        return new TransactionTemplate(platformTransactionManager);
     }
 
     /** Missing or explicitly unknown consent never becomes a new permission on form submission. */
@@ -371,7 +394,7 @@ public class ContactController extends PageSupport {
     }
 
     /** Both the editor and its AJAX callback operate on the association locked during preflight. */
-    private static void updateTeamRole(DemographicContact member, int patient, String contactId, String role) {
+    private void updateTeamRole(DemographicContact member, int patient, String contactId, String role) {
         String storedId = member.getContactId();
         int type = member.getType();
         boolean directory = type == DemographicContact.TYPE_CONTACT || type == DemographicContact.TYPE_PROFESSIONALSPECIALIST;
@@ -513,7 +536,7 @@ public class ContactController extends PageSupport {
         return "ajax".equalsIgnoreCase(postMethod) ? "ajax" : null;
     }
 
-    private static void deleteContactAssociations(List<DemographicContact> removals) {
+    private void deleteContactAssociations(List<DemographicContact> removals) {
         for (DemographicContact association : removals) {
             association.setDeleted(true);
             demographicContactDao.merge(association);
@@ -613,7 +636,7 @@ public class ContactController extends PageSupport {
         return type;
     }
 
-    private static DemographicContact requireOwnedContact(int associationId, int demographicNo) {
+    private DemographicContact requireOwnedContact(int associationId, int demographicNo) {
         DemographicContact association = demographicContactDao.findForUpdate(associationId);
         if (association == null || association.getDemographicNo() != demographicNo) {
             throw new SecurityException("Contact association does not belong to the requested patient");
@@ -649,7 +672,6 @@ public class ContactController extends PageSupport {
 
     public String addContact() {
         requireDirectoryRight(SecurityInfoManager.WRITE);
-        CtlRelationshipsDao relationshipDao = SpringUtils.getBean(CtlRelationshipsDao.class);
         CarlosProperties prop = CarlosProperties.getInstance();
         List<CtlRelationships> relationships = relationshipDao.findAllActive();
         request.setAttribute("relationships", relationships);
@@ -660,8 +682,7 @@ public class ContactController extends PageSupport {
 
     public String addProContact() {
         requireDirectoryRight(SecurityInfoManager.WRITE);
-        ContactSpecialtyDao specialtyDao = SpringUtils.getBean(ContactSpecialtyDao.class);
-        List<ContactSpecialty> specialties = specialtyDao.findAll();
+        List<ContactSpecialty> specialties = contactSpecialtyDao.findAll();
         CarlosProperties prop = CarlosProperties.getInstance();
         request.setAttribute("region", prop.getProperty("billregion"));
         request.setAttribute("specialties", specialties);
@@ -751,7 +772,6 @@ public class ContactController extends PageSupport {
         String id = request.getParameter("contact.id");
         String demographicContactId = request.getParameter("demographicContactId");
         Contact contact = null;
-        CtlRelationshipsDao relationshipDao = SpringUtils.getBean(CtlRelationshipsDao.class);
         List<CtlRelationships> relationships = relationshipDao.findAllActive();
 
         if (StringUtils.isNotBlank(demographicContactId)) {
@@ -982,7 +1002,7 @@ public class ContactController extends PageSupport {
                         specialtyChoice(demographicContact.getRole(), contactSpecialtyDao.findAll()), "");
                 // convert from a ProfessionalContact to ProfessionalSpecialist
                 try {
-                    ProfessionalSpecialist updated = SpringUtils.getBean(io.github.carlos_emr.carlos.utility.SpecialistContactEditPersister.class)
+                    ProfessionalSpecialist updated = specialistContactEditPersister
                             .update(loggedInInfo, contact, request.getParameter("specialistEditVersion"), request, shownRole);
                     request.setAttribute("specialistEditVersion", io.github.carlos_emr.carlos.utility.SpecialistContactEditVersion.of(updated));
                 } catch (java.util.ConcurrentModificationException | IllegalArgumentException rejectedEdit) {
@@ -1157,7 +1177,7 @@ public class ContactController extends PageSupport {
         String orderBy = request.getParameter("orderBy");
         String keyword = request.getParameter("term");
 
-        List<Contact> contacts = searchAllContacts(searchMode, orderBy, keyword);
+        List<Contact> contacts = contactDirectoryService.searchAllContacts(searchMode, orderBy, keyword);
 
         response.setContentType("application/json");
         ObjectMapper mapper = new ObjectMapper();
@@ -1180,7 +1200,7 @@ public class ContactController extends PageSupport {
      * Existing rows retain their type. New rows use the supplied type or the model default.
      * Null sdm/ec values mean unselected; non-null values represent selected checkboxes.
      */
-    private static final DemographicContact linkContactToDemographic(final String contactId, final Integer demographicContactId,
+    private DemographicContact linkContactToDemographic(final String contactId, final Integer demographicContactId,
                                                                      final Integer demographic_no, final String role, final String type, final String note, final String category,
                                                                      final String sdm, final String ec, final Boolean consentToContact, final Boolean active, final LoggedInInfo loggedInInfo) {
 
@@ -1234,177 +1254,6 @@ public class ContactController extends PageSupport {
     }
 
 
-
-    /**
-     * Return a list of of all the contacts in Oscar's database.
-     * Contact, Professional Contact, and Professional Specialists
-     */
-    public static List<Contact> searchAllContacts(String searchMode, String orderBy, String keyword) {
-        List<Contact> contacts = new ArrayList<Contact>();
-        List<ProfessionalSpecialist> professionalSpecialistContact = switch (StringUtils.defaultString(searchMode)) {
-            case "workPhone", "residencePhone", "cellPhone", "fax" ->
-                    professionalSpecialistDao.findByContactNumber(searchMode, keyword);
-            default -> professionalSpecialistDao.search(keyword);
-        };
-
-        // if there is a future in adding personal contacts.
-        // contacts.addAll( contactDao.search(searchMode, orderBy, keyword) );
-        contacts.addAll(proContactDao.search(searchMode, orderBy, keyword));
-        contacts.addAll(DemographicContactCreator.buildContact(professionalSpecialistContact));
-
-        Collections.sort(contacts, DemographicContactCreator.byLastName);
-
-        return contacts;
-    }
-
-    public static List<Contact> searchContacts(String searchMode, String orderBy, String keyword) {
-        List<Contact> contacts = contactDao.search(searchMode, orderBy, keyword);
-        return contacts;
-    }
-
-    public static List<ProfessionalContact> searchProContacts(String searchMode, String orderBy, String keyword) {
-        List<ProfessionalContact> contacts = proContactDao.search(searchMode, orderBy, keyword);
-        return contacts;
-    }
-
-    public static List<ProfessionalSpecialist> searchProfessionalSpecialists(String keyword) {
-        List<ProfessionalSpecialist> contacts = professionalSpecialistDao.search(keyword);
-        return contacts;
-    }
-
-    /**
-     * #---------------------------> DEPRECATED METHODS #--------------------------->
-     **/
-
-    @Deprecated
-    /**
-     * use DemographicManager.getDemographicContacts
-     */
-    public static List<DemographicContact> getDemographicContacts(Demographic demographic) {
-        List<DemographicContact> contacts = demographicContactDao.findByDemographicNo(demographic.getDemographicNo());
-        return fillContactNames(contacts);
-    }
-
-    @Deprecated
-    /**
-     * use DemographicManager.getDemographicContacts
-     */
-    public static List<DemographicContact> getDemographicContacts(Demographic demographic, String category) {
-        List<DemographicContact> contacts = demographicContactDao.findByDemographicNoAndCategory(demographic.getDemographicNo(), category);
-        return fillContactNames(contacts);
-    }
-
-    @Deprecated
-    /**
-     * Use io.github.carlos_emr.carlos.managers.DemographicManager getHealthCareTeam
-     */
-    public static List<DemographicContact> fillContactNames(List<DemographicContact> contacts) {
-
-        if (contacts == null) return List.of();
-        for (DemographicContact c : contacts) {
-            if (c == null) continue;
-            Integer contactId = ContactIds.numeric(c.getContactId());
-            ProfessionalSpecialist specialist = c.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST
-                    && contactId != null ? professionalSpecialistDao.find(contactId.intValue()) : null;
-            Integer role = ContactIds.numeric(c.getRole());
-            if (role != null) {
-                // The role chosen for this patient decides: the directory may record another specialty.
-                ContactSpecialty specialty = contactSpecialtyDao.find(role.intValue());
-                /*
-                 * Try to recover if the specialty is null,
-                 * then set it to unknown if nothing could be found.
-                 *
-                 * First look in the contact info for a specialty.
-                 */
-                if (specialist != null && (specialty == null || "UNKNOWN".equals(specialty.getSpecialty()))) {
-                    Integer specialtyType = ContactIds.numeric(specialist.getSpecialtyType());
-                    ContactSpecialty recorded = specialtyType == null ? null : contactSpecialtyDao.find(specialtyType.intValue());
-                    if (recorded != null) specialty = recorded;
-                }
-
-                /*
-                 * Try to set "UNKNOWN" if that fails.
-                 */
-                if (specialty == null) {
-                    specialty = contactSpecialtyDao.findBySpecialty("UNKNOWN");
-                }
-
-                /*
-                 * use a text value as a last resort.
-                 */
-                if (specialty == null) {
-                    c.setRole("UNKNOWN");
-                } else {
-                    c.setRole(specialty.getSpecialty());
-                }
-
-            }
-
-            c.setDetails(null);
-            c.setContactName("Error: Contact Support");
-            if (c.getType() == DemographicContact.TYPE_PROVIDER) {
-                Provider provider = StringUtils.isBlank(c.getContactId()) ? null : providerDao.getProvider(c.getContactId());
-                String providerFormattedName = provider == null ? null : provider.getFormattedName();
-                if (StringUtils.isNotBlank(providerFormattedName)) c.setContactName(providerFormattedName);
-                Contact contact = new ProfessionalContact();
-                contact.setWorkPhone("internal");
-                contact.setFax("internal");
-                c.setDetails(contact);
-            } else if (contactId != null && c.getType() == DemographicContact.TYPE_DEMOGRAPHIC) {
-                Demographic patient = demographicDao.getClientByDemographicNo(contactId);
-                if (patient != null) c.setContactName(patient.getFormattedName());
-            } else if (contactId != null && c.getType() == DemographicContact.TYPE_CONTACT) {
-                Contact contact = contactDao.find(contactId.intValue());
-                if (contact != null) {
-                    c.setContactName(contact.getFormattedName());
-                    c.setDetails(contact);
-                }
-            } else if (specialist != null) {
-                c.setContactName(specialist.getFormattedName());
-                c.setDetails(buildContact(specialist));
-            }
-        }
-
-        return contacts;
-    }
-
-    @Deprecated
-    /**
-     * Use HealthCareTeamCreator.buildContact
-     * @param contact
-     */
-    public static final List<Contact> buildContact(final List<?> contact) {
-        List<Contact> contactlist = new ArrayList<Contact>();
-        Contact contactitem;
-        Iterator<?> contactiterator = contact.iterator();
-        while (contactiterator.hasNext()) {
-            contactitem = buildContact(contactiterator.next());
-            contactlist.add(contactitem);
-        }
-        return contactlist;
-    }
-
-    @Deprecated
-    /**
-     * Use HealthCareTeamCreator.buildContact
-     * @param contact
-     */
-    private static final Contact buildContact(final Object contactobject) {
-        return DemographicContactCreator.buildContact(contactobject);
-    }
-
-    @Deprecated
-    /**
-     * Use HealthCareTeamCreator.byLastName
-     * @param contact
-     */
-    public static Comparator<Contact> byLastName = new Comparator<Contact>() {
-        public int compare(Contact contact1, Contact contact2) {
-            String lastname1 = contact1.getLastName().toUpperCase();
-            String lastname2 = contact2.getLastName().toUpperCase();
-            return lastname1.compareTo(lastname2);
-        }
-    };
 
     @FormField
     private Contact contact;

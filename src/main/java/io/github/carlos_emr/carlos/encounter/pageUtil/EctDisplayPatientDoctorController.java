@@ -21,9 +21,11 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.display.EchartPatientDoctorResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -50,7 +52,10 @@ public abstract class EctDisplayPatientDoctorController extends EctDisplayContro
     private final EchartPatientDoctorResolver doctorResolver;
 
     protected EctDisplayPatientDoctorController(DemographicManager demographicManager,
-                                            EchartPatientDoctorResolver doctorResolver) {
+                                            EchartPatientDoctorResolver doctorResolver,
+                                            SecurityInfoManager securityInfoManager,
+                                            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
         this.demographicManager = demographicManager;
         this.doctorResolver = doctorResolver;
     }

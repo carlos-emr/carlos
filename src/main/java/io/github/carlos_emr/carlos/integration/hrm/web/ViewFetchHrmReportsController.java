@@ -16,7 +16,7 @@ import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailabilit
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -43,24 +44,16 @@ public class ViewFetchHrmReportsController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmFeatureAvailability featureAvailability;
-    private final transient HrmSftpPollingOrchestrator pollingOrchestrator;
-    private final transient HrmPollRunDao pollRunDao;
-    private final transient HrmSftpConfigDao configDao;
-
-    /** Resolves the collaborators from Spring, because Struts creates the action. */
-    public ViewFetchHrmReportsController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), new HrmFeatureAvailability(),
-                HrmAdminSupport.optionalBean(HrmSftpPollingOrchestrator.class),
-                HrmAdminSupport.optionalBean(HrmPollRunDao.class),
-                HrmAdminSupport.optionalBean(HrmSftpConfigDao.class));
-    }
+    private final ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator;
+    private final ObjectProvider<HrmPollRunDao> pollRunDao;
+    private final ObjectProvider<HrmSftpConfigDao> configDao;
 
     ViewFetchHrmReportsController(
             SecurityInfoManager securityInfoManager,
             HrmFeatureAvailability featureAvailability,
-            HrmSftpPollingOrchestrator pollingOrchestrator,
-            HrmPollRunDao pollRunDao,
-            HrmSftpConfigDao configDao) {
+            ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator,
+            ObjectProvider<HrmPollRunDao> pollRunDao,
+            ObjectProvider<HrmSftpConfigDao> configDao) {
         this.securityInfoManager = securityInfoManager;
         this.featureAvailability = featureAvailability;
         this.pollingOrchestrator = pollingOrchestrator;
@@ -86,16 +79,17 @@ public class ViewFetchHrmReportsController extends PageSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (pollingOrchestrator == null || pollRunDao == null || configDao == null) {
+        HrmSftpPollingOrchestrator orchestrator = OptionalBean.orNull(pollingOrchestrator);
+        if (orchestrator == null) {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return NONE;
         }
 
         // Runs that CARLOS started by itself are the administrator's business.
-        HrmPollRun run = pollRunDao.findById(HrmAdminSupport.parsePositiveLong(request.getParameter("run")))
+        HrmPollRun run = pollRunDao.getObject().findById(HrmAdminSupport.parsePositiveLong(request.getParameter("run")))
                 .filter(found -> HrmPollRun.TriggerType.MANUAL.name().equals(found.getTriggerType()))
                 .orElse(null);
-        HrmSftpConfig config = configDao.findSingleton().orElse(null);
+        HrmSftpConfig config = configDao.getObject().findSingleton().orElse(null);
         HrmAdminSupport.applyNoStoreHeaders(response);
         request.setAttribute(VIEW_MODEL_ATTR, new HrmFetchReportsViewModel(
                 "true".equals(request.getParameter("failed")) ? HrmFetchReportsViewModel.Outcome.FAILED : outcomeOf(run),
@@ -105,7 +99,7 @@ public class ViewFetchHrmReportsController extends PageSupport {
                 config == null ? 0 : config.getPollIntervalMinutes(),
                 config == null ? "" : localTime(config.getLastSuccessAt()),
                 // Rounded up to the minute shown.
-                localTime(pollingOrchestrator.nextFetchAt().map(next -> next.plusSeconds(59)).orElse(null))));
+                localTime(orchestrator.nextFetchAt().map(next -> next.plusSeconds(59)).orElse(null))));
         return SUCCESS;
     }
 

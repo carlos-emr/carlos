@@ -51,6 +51,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link DbReportAgeSexController} enforcing write privilege ({@code _report w} or
  * {@code _admin.reporting w}) and POST-only regeneration (source #6570, consolidated in #6882).
@@ -97,7 +99,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
     void shouldRejectGetWithMethodNotAllowed_beforeTouchingDao() throws Exception {
         request.setMethod("GET");
 
-        assertThat(new DbReportAgeSexController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(DbReportAgeSexController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, reportAgeSexDao);
@@ -111,7 +113,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.WRITE, null)).thenReturn(false);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.reporting", SecurityInfoManager.WRITE, null)).thenReturn(false);
 
-        assertThatThrownBy(() -> new DbReportAgeSexController().execute())
+        assertThatThrownBy(() -> newController(DbReportAgeSexController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report or _admin.reporting)");
         verifyNoInteractions(reportAgeSexDao);
@@ -124,7 +126,7 @@ class DbReportAgeSexControllerWritePrivilegeUnitTest extends CarlosUnitTestBase 
         when(securityInfoManager.hasPrivilege(loggedInInfo, secObject, SecurityInfoManager.WRITE, null)).thenReturn(true);
         LocalDate before = LocalDate.now();
 
-        assertThat(new DbReportAgeSexController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(DbReportAgeSexController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         // One call, so that the old rows leave and the new ones arrive in one transaction.
         verify(reportAgeSexDao).rebuild(argThat(date -> !date.isBefore(before) && !date.isAfter(LocalDate.now())));

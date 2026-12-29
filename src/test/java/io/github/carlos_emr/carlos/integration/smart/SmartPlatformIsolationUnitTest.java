@@ -60,6 +60,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /** The generic platform must never resolve the provincial settings, vault or audit table. */
 @Tag("unit")
 class SmartPlatformIsolationUnitTest {
@@ -131,11 +133,11 @@ class SmartPlatformIsolationUnitTest {
             PageRequests.clear();
             PageRequests.request(request);
             PageRequests.response(response);
-            assertThat(new ViewSmartClientsController(security, admin).execute()).isEqualTo("success");
+            assertThat(new ViewSmartClientsController(security, providerOf(admin)).execute()).isEqualTo("success");
             assertThat(request.getAttribute("smartConfig")).isSameAs(config);
             assertThat(request.getAttribute("canWriteSmart")).isEqualTo(false);
-            new ViewEReferralSettingsController(security, new SmartFeatureAvailability(() -> "BC"), referral, messages,
-                    org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class)).execute();
+            new ViewEReferralSettingsController(security, new SmartFeatureAvailability(() -> "BC"), providerOf(referral), providerOf(messages),
+                    providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class))).execute();
             assertThat(response.getStatus()).isEqualTo(404);
             verifyNoInteractions(referral, messages);
         } finally {

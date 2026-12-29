@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -55,15 +54,7 @@ public class AdminSaveMyGroupController extends PageSupport {
     private final transient UserAdminTargetValidator targetValidator;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public AdminSaveMyGroupController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(UserAdminTargetValidator.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager the privilege checker
      * @param targetValidator     UserAdminTargetValidator multisite site-scope validator

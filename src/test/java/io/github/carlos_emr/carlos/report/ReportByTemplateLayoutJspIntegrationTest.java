@@ -32,6 +32,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Renders the six Report by Template pages, each the way its route's action leaves the request,
  * and checks the page layout 829c8033b91e (#6236) gave them: every page links the scoped
@@ -122,7 +124,7 @@ class ReportByTemplateLayoutJspIntegrationTest {
                 .jsp(DIRECTORY + "homePage.jsp", DIRECTORY + "addEditTemplate.jsp", DIRECTORY + "reportConfiguration.jsp",
                         DIRECTORY + "viewTemplate.jsp", DIRECTORY + "resultReport.jsp", DIRECTORY + "templateGroups.jsp",
                         STYLESHEET)
-                .controller(UploadTemplatesController.class, UploadTemplatesController::new)
+                .controller(UploadTemplatesController.class, () -> newController(UploadTemplatesController.class))
                 .grantRole("admin", "x", security)
                 .bean(ReportTemplatesDao.class, templates)
                 .bean(RBTGroupManager.class, groups)

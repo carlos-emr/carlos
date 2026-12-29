@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.RBTGroup;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportObjectGeneric;
@@ -55,15 +54,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RBTGetTemplatesInGroupController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
+    private final RBTGroupManager rbtGroupManager;
 
-    private ReportManager reportManager = new ReportManager();
+    public RBTGetTemplatesInGroupController(SecurityInfoManager securityInfoManager, RBTGroupManager rbtGroupManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.rbtGroupManager = rbtGroupManager;
+    }
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/actions/tempInGroup",
             method = {RequestMethod.GET, RequestMethod.POST})
@@ -76,7 +78,7 @@ public class RBTGetTemplatesInGroupController extends PageSupport {
 
 
         String groupName = request.getParameter("groupName");
-        List<ReportObjectGeneric> templates = reportManager.getReportTemplatesNoParam();
+        List<ReportObjectGeneric> templates = new ReportManager().getReportTemplatesNoParam();
         Map<Integer, ReportObjectGeneric> templatesMap = new HashMap<Integer, ReportObjectGeneric>();
         List<RBTGroup> templatesInGroup = rbtGroupManager.getGroup(loggedInInfo, groupName);
 

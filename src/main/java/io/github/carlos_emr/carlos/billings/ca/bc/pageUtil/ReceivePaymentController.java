@@ -51,8 +51,8 @@ import java.util.List;
 import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -67,7 +67,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class ReceivePaymentController
         extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -84,25 +84,25 @@ public class ReceivePaymentController
     private static final String BILL_DELETED = "That bill was deleted, so no payment can be received for it.";
     private static final String NOT_PRIVATE = "Payments are received here for private bills only.";
 
-    private final BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
+    private final BillingDao billingDao;
     private final BcPrivatePaymentService payments;
     private final PlatformTransactionManager transactionManager;
 
-    /** Creates the action as Struts does, with its collaborators from Spring. */
-    public ReceivePaymentController() {
-        this(SpringUtils.getBean(BcPrivatePaymentService.class), SpringUtils.getBean(PlatformTransactionManager.class));
-    }
-
     /**
-     * Creates the action with the given collaborators.
+     * Creates the controller with its collaborators.
      *
      * @param payments records the payment under the bill's locks
      * @param transactionManager runs the transaction the payment commits in, which the once-only
      *        submission claim observes
+     * @param securityInfoManager the right to record a payment
+     * @param billingDao the bill that is paid
      */
-    ReceivePaymentController(BcPrivatePaymentService payments, PlatformTransactionManager transactionManager) {
+    ReceivePaymentController(BcPrivatePaymentService payments, PlatformTransactionManager transactionManager,
+            SecurityInfoManager securityInfoManager, @Qualifier("billingBCDaoImpl") BillingDao billingDao) {
         this.payments = payments;
         this.transactionManager = transactionManager;
+        this.securityInfoManager = securityInfoManager;
+        this.billingDao = billingDao;
     }
 
     /**

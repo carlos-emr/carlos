@@ -15,6 +15,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 /** Single stored-document metadata/revision gate; runs before the JSP reads any document bytes. */
 @PageController
 public final class ViewStoredDocumentReadController extends ViewDocumentReadController {
+
+    public ViewStoredDocumentReadController(SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+    }
+
     @Override
     protected String afterPrivilegeGranted(HttpServletRequest request, HttpServletResponse response,
                                            SecurityInfoManager security, LoggedInInfo info) {

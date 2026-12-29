@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 
@@ -51,13 +50,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RBTDeleteGroupController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
+    private final RBTGroupManager rbtGroupManager;
+
+    public RBTDeleteGroupController(SecurityInfoManager securityInfoManager, RBTGroupManager rbtGroupManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.rbtGroupManager = rbtGroupManager;
+    }
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/actions/delGroup",
             method = {RequestMethod.GET, RequestMethod.POST})

@@ -33,7 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.billing.CA.ON.util.DisplayInvoiceLogoController;
+import io.github.carlos_emr.carlos.billing.CA.ON.util.InvoiceLetterheadResolver;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyInvoiceViewModel;
 import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
@@ -83,6 +83,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
     private final ProviderDao providerDao;
     private final SiteDao siteDao;
     private final BillingThirdPartyRecordService thirdPartyRecordService;
+    private final InvoiceLetterheadResolver letterhead;
 
     public BillingOnThirdPartyInvoiceViewModelAssembler(BillingONCHeader1Dao bCh1Dao,
                                  BillingONExtDao bExtDao,
@@ -92,7 +93,8 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
                                  DemographicDao demographicDao,
                                  ProviderDao providerDao,
                                  SiteDao siteDao,
-                                 BillingThirdPartyRecordService thirdPartyRecordService) {
+                                 BillingThirdPartyRecordService thirdPartyRecordService,
+                                 InvoiceLetterheadResolver letterhead) {
         this.bCh1Dao = bCh1Dao;
         this.bExtDao = bExtDao;
         this.bPaymentDao = bPaymentDao;
@@ -102,6 +104,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         this.providerDao = providerDao;
         this.siteDao = siteDao;
         this.thirdPartyRecordService = thirdPartyRecordService;
+        this.letterhead = letterhead;
     }
 
     /**
@@ -253,7 +256,7 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         // Logo: only used when not in multisite mode, and only when the letterhead is an image the
         // logo action can serve; otherwise the header keeps the clinic's details.
         if (!isMultisite) {
-            b.clinicLogoImgExists(DisplayInvoiceLogoController.hasServableLogo());
+            b.clinicLogoImgExists(letterhead.hasServableLogo());
         }
 
         return b.build();

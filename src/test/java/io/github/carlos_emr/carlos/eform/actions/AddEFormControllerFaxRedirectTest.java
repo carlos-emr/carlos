@@ -41,6 +41,8 @@ import java.lang.reflect.Method;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.mockStatic;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for the prepared-fax POST handoff helper in {@link AddEFormController}.
  *
@@ -83,7 +85,7 @@ class AddEFormControllerFaxRedirectTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
-        action = new AddEFormController();
+        action = newController(AddEFormController.class);
     }
 
     @AfterEach

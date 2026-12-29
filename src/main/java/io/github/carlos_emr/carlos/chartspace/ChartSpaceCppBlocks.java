@@ -50,6 +50,12 @@ public class ChartSpaceCppBlocks {
         return new CppNoteBlockLoader(blockId, issueCode, notes, ChartSpaceRoleChecks.legacy(security));
     }
 
+    /** The role checks of the legacy eChart, which the chart's other boxes share. */
+    @Bean
+    public ChartSpaceRoleChecks chartSpaceRoleChecks(SecurityInfoManager security) {
+        return ChartSpaceRoleChecks.legacy(security);
+    }
+
     @Bean
     public ChartSpaceBlockLoader socialHistoryBlock(SecurityInfoManager security, CaseManagementManager notes) {
         return box(SOCIAL_HISTORY, "SocHistory", security, notes);

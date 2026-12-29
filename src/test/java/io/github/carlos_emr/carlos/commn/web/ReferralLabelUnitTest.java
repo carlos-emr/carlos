@@ -32,6 +32,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Tests referral-label PDF content, atomic failure handling, authorization and request limits.
  * @since 2026-09-19
  */
@@ -40,7 +42,7 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     private PrintReferralLabelController action() throws Exception {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
-        PrintReferralLabelController action = spy(new PrintReferralLabelController());
+        PrintReferralLabelController action = spy(newController(PrintReferralLabelController.class));
         doReturn(mock(JasperReport.class)).when(action).loadTemplate();
         return action;
     }

@@ -54,6 +54,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link DeletePrivateCodeController}.
  *
@@ -107,7 +109,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
     @Test
     void shouldSendBadRequestError_whenCodeIsMissing() throws Exception {
         try (MockedConstruction<BillingCodeData> ignored = mockConstruction(BillingCodeData.class)) {
-            DeletePrivateCodeController action = new DeletePrivateCodeController();
+            DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -121,7 +123,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
         mockRequest.setParameter("code", "   ");
 
         try (MockedConstruction<BillingCodeData> ignored = mockConstruction(BillingCodeData.class)) {
-            DeletePrivateCodeController action = new DeletePrivateCodeController();
+            DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -135,7 +137,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
         mockRequest.setParameter("code", "abc");
 
         try (MockedConstruction<BillingCodeData> ignored = mockConstruction(BillingCodeData.class)) {
-            DeletePrivateCodeController action = new DeletePrivateCodeController();
+            DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -150,7 +152,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<BillingCodeData> mockedConstruction = mockConstruction(BillingCodeData.class,
                 (mock, context) -> when(mock.deleteBillingCode(123)).thenReturn(false))) {
-            DeletePrivateCodeController action = new DeletePrivateCodeController();
+            DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockedConstruction.constructed()).hasSize(1);
@@ -164,7 +166,7 @@ class DeletePrivateCodeControllerTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<BillingCodeData> mockedConstruction = mockConstruction(BillingCodeData.class,
                 (mock, context) -> when(mock.deleteBillingCode(123)).thenReturn(true))) {
-            DeletePrivateCodeController action = new DeletePrivateCodeController();
+            DeletePrivateCodeController action = newController(DeletePrivateCodeController.class);
 
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockedConstruction.constructed()).hasSize(1);

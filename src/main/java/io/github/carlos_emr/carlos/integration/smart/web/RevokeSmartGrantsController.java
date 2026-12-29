@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -55,7 +56,7 @@ public class RevokeSmartGrantsController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartAdminService adminService;
+    private final ObjectProvider<SmartAdminService> adminService;
 
     @FormField
     private String targetProviderNo;
@@ -64,7 +65,7 @@ public class RevokeSmartGrantsController extends PageSupport {
     @FormField
     private String scope;
 
-    public RevokeSmartGrantsController(SecurityInfoManager securityInfoManager, SmartAdminService adminService) {
+    public RevokeSmartGrantsController(SecurityInfoManager securityInfoManager, ObjectProvider<SmartAdminService> adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
@@ -112,8 +113,8 @@ public class RevokeSmartGrantsController extends PageSupport {
         targetClientId = targetClientId == null ? null : targetClientId.trim();
         try {
             int revoked = "oneId".equals(scope)
-                    ? adminService.revokeOneIdGrants(loggedInInfo)
-                    : adminService.revokeGrants(loggedInInfo, targetClientId, targetProviderNo, "all".equals(scope));
+                    ? adminService.getObject().revokeOneIdGrants(loggedInInfo)
+                    : adminService.getObject().revokeGrants(loggedInInfo, targetClientId, targetProviderNo, "all".equals(scope));
             String target = switch (scope) {
                 case "client" -> "client " + targetClientId;
                 case "provider" -> "provider " + targetProviderNo;

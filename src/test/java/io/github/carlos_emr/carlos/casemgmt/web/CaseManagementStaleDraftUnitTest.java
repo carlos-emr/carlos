@@ -4,23 +4,24 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -47,7 +48,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * A draft whose note was revised after the draft was stored can no longer be saved: the save of an
@@ -331,19 +331,18 @@ class CaseManagementStaleDraftUnitTest extends CarlosUnitTestBase {
     }
 
     private CaseManagementEntryFormBean openChart() throws Exception {
-        CaseManagementEntryController action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
-        action.request = request;
-        action.response = response;
-        action.caseManagementMgr = manager;
-        ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
+        PageRequests.open(request, response);
+        // The issue list of the page has tests of its own; the note and its text are not built there.
+        CaseManagementEntryController action = spy(newController(CaseManagementEntryController.class, manager, locks, security,
+                mock(CaseManagementIssueListLoader.class)));
         doReturn("FAKE-Last, FAKE-First").when(action).getDemoName(anyString());
         doReturn("40").when(action).getDemoAge(anyString());
         doReturn("1986-01-01").when(action).getDemoDOB(anyString());
-        try (var props = mockStatic(CarlosProperties.class);
-             var _ = mockConstruction(CaseManagementViewController.class)) {
+        try (var props = mockStatic(CarlosProperties.class)) {
             props.when(CarlosProperties::getInstance).thenReturn(properties);
             assertThat(action.edit()).isEqualTo("view");
+        } finally {
+            PageRequests.clear();
         }
         return (CaseManagementEntryFormBean) session.getAttribute(ChartProgramContext.formKey(request, PATIENT));
     }

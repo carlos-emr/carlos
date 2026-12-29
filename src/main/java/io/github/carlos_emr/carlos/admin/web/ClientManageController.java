@@ -46,10 +46,8 @@ import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -83,23 +81,7 @@ public class ClientManageController extends PageSupport {
     private final transient CarlosMethodSecurity methodSecurity;
 
     /**
-     * Creates the action for Struts-managed instantiation paths.
-     *
-     * <p>Delegates to the injected constructor after retrieving collaborators
-     * from the Spring context.</p>
-     *
-     * @throws org.springframework.beans.BeansException if a required Spring bean is unavailable
-     * @since 2026-05-19
-     */
-    public ClientManageController() {
-        this(SpringUtils.getBean(ServiceClientDao.class),
-                SpringUtils.getBean(ServiceAccessTokenDao.class),
-                SpringUtils.getBean(OAuthClientRevocationService.class),
-                SpringUtils.getBean(CarlosMethodSecurity.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for Spring injection and tests.
+     * Creates the controller with its collaborators.
      *
      * @param serviceClientDao DAO used to read and mutate service client records
      * @param serviceAccessTokenDao DAO used to read and delete service access tokens
@@ -107,7 +89,6 @@ public class ClientManageController extends PageSupport {
      * @param methodSecurity method-level authorization facade for admin privileges
      * @since 2026-12-06
      */
-    @Autowired
     public ClientManageController(ServiceClientDao serviceClientDao,
             ServiceAccessTokenDao serviceAccessTokenDao,
             OAuthClientRevocationService oauthClientRevocationService,

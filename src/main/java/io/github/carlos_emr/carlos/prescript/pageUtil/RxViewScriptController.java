@@ -46,7 +46,6 @@ import jakarta.servlet.http.HttpSession;
 import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -63,16 +62,15 @@ public final class RxViewScriptController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
     private final PrescriptionSignatureStampService signatureStampService;
+    private final RxStashSaveService stashSaves;
 
-    /** Struts-created router: resolves collaborators from the Spring context. */
-    public RxViewScriptController() {
-        this(SpringUtils.getBean(PrescriptionSignatureStampService.class));
-    }
-
-    RxViewScriptController(PrescriptionSignatureStampService signatureStampService) {
+    RxViewScriptController(PrescriptionSignatureStampService signatureStampService,
+            SecurityInfoManager securityInfoManager, RxStashSaveService stashSaves) {
         this.signatureStampService = signatureStampService;
+        this.securityInfoManager = securityInfoManager;
+        this.stashSaves = stashSaves;
     }
 
     @RequestMapping(path = "/carlosrx/viewScript", method = {RequestMethod.GET, RequestMethod.POST})
@@ -272,14 +270,14 @@ public final class RxViewScriptController extends PageSupport {
             }
             // The same persistence as updateSaveAllDrugs / updateAndPrint: it also archives the
             // re-prescribed sources, which this fallback used to leave active (#3908).
-            RxWriteScriptController writer = new RxWriteScriptController();
-            if (!writer.validateStashForDirectPersist(bean, true)) {
+            if (!stashSaves.validateStashForDirectPersist(request, response, bean, false, true)) {
                 return NONE;
             }
             try {
-                scriptId = writer.persistStash(loggedInInfo, bean);
-            } catch (RxWriteScriptController.PrescriptionSaveException e) {
-                return writer.reportIncompleteSave();
+                scriptId = stashSaves.persistStash(request, loggedInInfo, bean, false);
+            } catch (RxStashSaveService.PrescriptionSaveException e) {
+                RxSaveRefusals.reportIncompleteSave(request, response);
+                return NONE;
             }
         }
 

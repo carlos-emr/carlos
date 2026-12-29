@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.commn.dao.ReportAgeSexDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -65,8 +64,13 @@ public class DbReportAgeSexController extends PageSupport {
     private final HttpServletRequest request = CurrentRequest.getRequest();
     private final HttpServletResponse response = CurrentRequest.getResponse();
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final ReportAgeSexDao reportAgeSexDao = SpringUtils.getBean(ReportAgeSexDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ReportAgeSexDao reportAgeSexDao;
+
+    public DbReportAgeSexController(SecurityInfoManager securityInfoManager, ReportAgeSexDao reportAgeSexDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.reportAgeSexDao = reportAgeSexDao;
+    }
 
     /**
      * Deletes and repopulates age/sex report data, then forwards to the report view.

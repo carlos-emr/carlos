@@ -41,13 +41,14 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -105,40 +106,21 @@ public class HrmInboxListAndCategoryController extends PageSupport {
     private final transient HRMCategoryDao hrmCategoryDao;
     private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
     private final transient HRMDocumentToProviderDao hrmDocumentToProviderDao;
+    private final HrmReportMutationService mutationService;
 
-    /**
-     * Public no-argument constructor resolving Spring-managed collaborators lazily for Struts
-     * dispatch and test-harness instantiation.
-     */
-    public HrmInboxListAndCategoryController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(HRMDocumentDao.class),
-                SpringUtils.getBean(HRMCategoryDao.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class),
-                optionalBean(HRMDocumentToProviderDao.class));
-    }
-
-    /**
-     * Explicit constructor for dependency injection and unit testing.
-     *
-     * @param securityInfoManager         SecurityInfoManager privilege evaluator
-     * @param hrmDocumentDao              HRMDocumentDao HRM report DAO
-     * @param hrmCategoryDao              HRMCategoryDao category DAO
-     * @param hrmDocumentToDemographicDao HRMDocumentToDemographicDao patient link DAO
-     * @param hrmDocumentToProviderDao    HRMDocumentToProviderDao optional provider routing DAO
-     */
     public HrmInboxListAndCategoryController(
             SecurityInfoManager securityInfoManager,
             HRMDocumentDao hrmDocumentDao,
             HRMCategoryDao hrmCategoryDao,
             HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
-            HRMDocumentToProviderDao hrmDocumentToProviderDao) {
+            HRMDocumentToProviderDao hrmDocumentToProviderDao,
+            HrmReportMutationService mutationService) {
         this.securityInfoManager = securityInfoManager;
         this.hrmDocumentDao = hrmDocumentDao;
         this.hrmCategoryDao = hrmCategoryDao;
         this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
         this.hrmDocumentToProviderDao = hrmDocumentToProviderDao;
+        this.mutationService = mutationService;
     }
 
     @RequestMapping(path = "/hospitalReportManager/hrm", method = {RequestMethod.GET, RequestMethod.POST})
@@ -236,34 +218,17 @@ public class HrmInboxListAndCategoryController extends PageSupport {
             return NONE;
         }
 
-        io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService mutationService =
-                optionalBean(io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService.class);
         HRMCategory category = hrmCategoryDao.find(categoryId.intValue());
         if (category == null) {
             writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
             return NONE;
         }
-        if (mutationService != null) {
-            io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome outcome =
-                    mutationService.updateCategory(loggedInInfo, String.valueOf(hrmDocumentId), String.valueOf(categoryId));
-            if (outcome == null || !outcome.success()) {
-                // Return the same 200 {} response as a missing document to avoid a locked-patient existence oracle.
-                writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
-                return NONE;
-            }
-        } else {
-            if (!HRMReportAccess.mayReadReport(
-                    securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo, hrmDocumentId)) {
-                writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
-                return NONE;
-            }
-            HRMDocument doc = hrmDocumentDao.find(hrmDocumentId.intValue());
-            if (doc == null) {
-                writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
-                return NONE;
-            }
-            doc.setHrmCategoryId(category.getId());
-            hrmDocumentDao.merge(doc);
+        HrmReportMutationOutcome outcome =
+                mutationService.updateCategory(loggedInInfo, String.valueOf(hrmDocumentId), String.valueOf(categoryId));
+        if (outcome == null || !outcome.success()) {
+            // Return the same 200 {} response as a missing document to avoid a locked-patient existence oracle.
+            writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
+            return NONE;
         }
 
         LogAction.addLogSynchronous(
@@ -596,7 +561,7 @@ public class HrmInboxListAndCategoryController extends PageSupport {
         if (eagerLinks != null && !eagerLinks.isEmpty()) {
             return eagerLinks;
         }
-        if (doc.getId() == null || hrmDocumentToDemographicDao == null) {
+        if (doc.getId() == null) {
             return List.of();
         }
         List<HRMDocumentToDemographic> queried = hrmDocumentToDemographicDao.findByHrmDocumentId(doc.getId());
@@ -617,7 +582,7 @@ public class HrmInboxListAndCategoryController extends PageSupport {
                 }
             }
         }
-        if (hrmDocumentToProviderDao != null && doc.getId() != null) {
+        if (doc.getId() != null) {
             List<HRMDocumentToProvider> rows = hrmDocumentToProviderDao.findByHrmDocumentId(doc.getId());
             if (rows != null) {
                 for (HRMDocumentToProvider route : rows) {
@@ -652,7 +617,7 @@ public class HrmInboxListAndCategoryController extends PageSupport {
     }
 
     private String resolveCategoryLabel(Integer categoryId, Map<Integer, String> cache) {
-        if (categoryId == null || hrmCategoryDao == null) {
+        if (categoryId == null) {
             return "";
         }
         return cache.computeIfAbsent(categoryId, id -> {
@@ -786,13 +751,5 @@ public class HrmInboxListAndCategoryController extends PageSupport {
         response.setContentType(JSON_CONTENT_TYPE);
         response.setHeader("Cache-Control", "no-store");
         response.getWriter().write(body.toString());
-    }
-
-    private static <T> T optionalBean(Class<T> beanClass) {
-        try {
-            return SpringUtils.getBean(beanClass);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
     }
 }

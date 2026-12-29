@@ -65,7 +65,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
@@ -83,11 +82,17 @@ public class MeasurementGraphController extends PageSupport {
 
 
     private static final Logger log = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
     private static final String WHITE = "#ffffff";
     private static final String VALUE_DATE_LABEL = "{1} \n {2}";
     private static final String SYSTOLIC = "Systolic";
     private static final String DIASTOLIC = "Diastolic";
+    private final MeasurementsExtDao measurementsExtDao;
+
+    public MeasurementGraphController(SecurityInfoManager securityInfoManager, MeasurementsExtDao measurementsExtDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.measurementsExtDao = measurementsExtDao;
+    }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @RequestMapping(path = "/encounter/GraphMeasurements", method = {RequestMethod.GET, RequestMethod.POST})
@@ -683,8 +688,7 @@ public class MeasurementGraphController extends PageSupport {
     private Map<String, String> getMeasurementsExt(Integer measurementId) {
         Map<String, String> values = new HashMap<>();
         if (measurementId != null) {
-            MeasurementsExtDao dao = SpringUtils.getBean(MeasurementsExtDao.class);
-            for (MeasurementsExt extension : dao.getMeasurementsExtByMeasurementId(measurementId)) {
+            for (MeasurementsExt extension : measurementsExtDao.getMeasurementsExtByMeasurementId(measurementId)) {
                 values.put(extension.getKeyVal(), extension.getVal());
             }
         }

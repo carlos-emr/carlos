@@ -125,7 +125,7 @@ registrations remain another runtime caller.
 - `FrmController`: patient/form authorization, form version dispatch, then audit
   and navigation. Its update, ordinary save and autosave paths all pass the
   actor to the record. Existing audit and navigation occur after save returns.
-- `FrmFormController` / `FrmSetupFormController`: XML-defined measurement forms use
+- `FrmFormController` / `SetupFormPageService`: XML-defined measurement forms use
   `FrmRecordHelp`; the save's TransactionTemplate also writes measurements.
   This is not a completed JPA migration.
 - `FrmFormRHPreventionController` / `FrmFormAddRHWorkFlowController`: existing
@@ -419,6 +419,6 @@ and dead `FrmPolicyRecord` (`formNoShowPolicy`, zero UI/JSP/route/WAF callers) w
    `FrmBCAR2012Record`, `FrmBCBrithSumMoRecord`, `FrmBCBirthSumMo2008Record`,
    `FrmBCNewBornRecord`, `FrmBCNewBorn2008Record`.
 3. **Tier 2C (schema-less records + shared helpers):** schema-less `FrmInvoiceRecord` / `FrmCounsellorAssessmentRecord`, `FrmFormController` /
-   `FrmSetupFormController`, and `FrmData` / `EctFormData` / `FrmRecordHelp`, then prove zero
+   `SetupFormPageService`, and `FrmData` / `EctFormData` / `FrmRecordHelp`, then prove zero
    production `LegacyJdbcQuery` callers in `form/`. Coordinate generic encounter/eForm/XML-import
    paths with #5547 and report progress to #2249.

@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -60,22 +59,6 @@ public final class ViewInsideLabUploadController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
 
-    /**
-     * Creates a view gate backed by the application security manager.
-     */
-    public ViewInsideLabUploadController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Test seam that avoids static Spring lookup in focused unit tests.
-     * Package-private visibility keeps production callers on the
-     * Spring-backed default constructor while allowing same-package tests to
-     * inject a mock without registering a {@link SpringUtils} mock through
-     * {@code CarlosUnitTestBase}.
-     *
-     * @param securityInfoManager security manager used for the view-gate check
-     */
     ViewInsideLabUploadController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
     }

@@ -21,6 +21,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** The redirected view displays only its own recorded outcome after checking lab privileges. */
 @Tag("unit")
 @Tag("lab")
@@ -101,7 +103,7 @@ class ViewCreateLabControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private ViewCreateLabController view() {
-        ViewCreateLabController action = spy(new ViewCreateLabController());
+        ViewCreateLabController action = spy(newController(ViewCreateLabController.class));
         doAnswer(invocation -> invocation.getArgument(0)).when(action).getText(anyString());
         return action;
     }

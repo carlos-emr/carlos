@@ -66,6 +66,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Pins the OneId administrator settings action ({@code OneIdAdminSettingsController}): the privilege
  * it asks for by method (read for a GET, write for a POST), which methods it answers and which
@@ -108,7 +110,7 @@ class OneIdAdminSettingsControllerUnitTest {
 
     private OneIdAdminSettingsController action(OneIdActionScenario scenario) {
         return new OneIdAdminSettingsController(OneIdActionScenario.ontario(), scenario.securityInfoManager,
-                configService, runtimeLoader);
+                providerOf(configService), providerOf(runtimeLoader));
     }
 
     private void verifyNoServiceCalls() {
@@ -292,7 +294,7 @@ class OneIdAdminSettingsControllerUnitTest {
             scenario.request.setParameter("operation", "activate");
 
             String result = new OneIdAdminSettingsController(OneIdActionScenario.notOntario(),
-                    scenario.securityInfoManager, configService, runtimeLoader).execute();
+                    scenario.securityInfoManager, providerOf(configService), providerOf(runtimeLoader)).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

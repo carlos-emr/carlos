@@ -46,7 +46,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -62,13 +61,20 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class SearchProviderAutoCompleteController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private final ProviderDataDao providerDataDao;
+
+    public SearchProviderAutoCompleteController(SecurityInfoManager securityInfoManager,
+            ProviderDataDao providerDataDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerDataDao = providerDataDao;
+    }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @RequestMapping(path = "/provider/SearchProvider", method = {RequestMethod.GET, RequestMethod.POST})
@@ -119,7 +125,6 @@ public class SearchProviderAutoCompleteController extends PageSupport {
             firstName = null;
         }
 
-        ProviderDataDao providerDataDao = SpringUtils.getBean(ProviderDataDao.class);
         List<io.github.carlos_emr.carlos.commn.model.ProviderData> provList = providerDataDao.findByName(firstName, lastName, true);
         List<Map<String, String>> results = new ArrayList<>();
 

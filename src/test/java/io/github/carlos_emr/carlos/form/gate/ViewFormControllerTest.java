@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.ClinicalFormService;
 import io.github.carlos_emr.carlos.form.ClinicalForms;
+import io.github.carlos_emr.carlos.form.Growth0To36FormService;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
@@ -57,6 +58,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.mockito.Mockito.mock;
+
 @DisplayName("ViewFormController Tests")
 @Tag("unit")
 @Tag("form")
@@ -80,6 +84,10 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     private RequestDispatcher mockDispatcher;
     @Mock
     private RemovedForms removedForms;
+    @Mock
+    private RehabStudyFormService questionnaires;
+    @Mock
+    private ClinicalFormService clinicalForms;
 
     private ViewFormController action;
 
@@ -107,7 +115,8 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formannual.jsp"))
                 .thenReturn(mockDispatcher);
 
-        action = new ViewFormController();
+        action = newController(ViewFormController.class,
+                new FormViewVersionValidator(questionnaires, mock(Growth0To36FormService.class), clinicalForms));
     }
 
     @AfterEach
@@ -304,7 +313,6 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
         when(mockServletContext.getResourceAsStream("/WEB-INF/jsp/form/formSF36.jsp"))
                 .thenReturn(new ByteArrayInputStream(new byte[0]));
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSF36.jsp")).thenReturn(mockDispatcher);
-        RehabStudyFormService questionnaires = createAndRegisterMock(RehabStudyFormService.class);
         SecurityException refusal = new SecurityException("missing required sec object (_form)");
         doThrow(refusal).when(questionnaires).requireReadable(mockLoggedInInfo,
                 RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 44);
@@ -318,7 +326,6 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     @NullSource
     @ValueSource(strings = {"", "0", " 0 "})
     void shouldNotOfferAnEmptyOriginalPage_afterItsInstalledFormWasRemoved(String record) throws Exception {
-        var clinicalForms = createAndRegisterMock(ClinicalFormService.class);
         openedAt("/form/formannual");
         when(mockRequest.getParameter("formId")).thenReturn(record);
         when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(true);
@@ -336,7 +343,6 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStillShowASavedRecordInItsOriginalPage_afterTheInstalledFormWasRemoved() throws Exception {
-        var clinicalForms = createAndRegisterMock(ClinicalFormService.class);
         openedAt("/form/formannual");
         when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
         when(mockRequest.getParameter("formId")).thenReturn("44");

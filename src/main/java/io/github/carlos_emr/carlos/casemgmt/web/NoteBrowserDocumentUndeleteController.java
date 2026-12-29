@@ -25,7 +25,9 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,6 +48,11 @@ public class NoteBrowserDocumentUndeleteController extends AbstractNoteBrowserDo
 
     @FormField
     private String undelDocumentNo;
+
+    public NoteBrowserDocumentUndeleteController(SecurityInfoManager securityInfoManager,
+            CtlDocumentDao ctlDocumentDao) {
+        super(securityInfoManager, ctlDocumentDao);
+    }
 
     @Override
     protected boolean hasMutationParameter() {

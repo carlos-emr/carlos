@@ -33,10 +33,11 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -54,6 +55,13 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class EctDisplayTicklerController extends EctDisplayController {
     private static final String cmd = "tickler";
+    private final TicklerManager ticklerManager;
+
+    public EctDisplayTicklerController(TicklerManager ticklerManager, SecurityInfoManager securityInfoManager,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
+        this.ticklerManager = ticklerManager;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
@@ -82,7 +90,6 @@ public class EctDisplayTicklerController extends EctDisplayController {
             String dateBegin = "1900-01-01";
             String dateEnd = "8888-12-31";
 
-            TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
             List<Tickler> ticklers = ticklerManager.findActiveByDemographicNo(loggedInInfo, Integer.parseInt(bean.demographicNo));
 
             Date serviceDate;

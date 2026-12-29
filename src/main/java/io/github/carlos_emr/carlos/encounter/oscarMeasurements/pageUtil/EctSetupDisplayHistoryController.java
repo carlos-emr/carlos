@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
@@ -63,14 +62,7 @@ public final class EctSetupDisplayHistoryController extends PageSupport {
     private final transient MeasurementTypeDao measurementTypeDao;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public EctSetupDisplayHistoryController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(MeasurementTypeDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager the injected security manager
      * @param measurementTypeDao MeasurementTypeDao the injected measurement type DAO

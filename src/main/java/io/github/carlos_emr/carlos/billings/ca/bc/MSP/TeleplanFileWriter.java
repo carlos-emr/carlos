@@ -95,6 +95,12 @@ public class TeleplanFileWriter {
         logList = new ArrayList();
     }
 
+    public TeleplanFileWriter(BillingmasterDAO billingmasterDAO, DemographicManager demographicManager) {
+        this();
+        this.billingmasterDAO = billingmasterDAO;
+        this.demographicManager = demographicManager;
+    }
+
     /** True when the next complete invoice was left open for a later batch. */
     public boolean hasMoreInvoices() {
         return moreInvoices;

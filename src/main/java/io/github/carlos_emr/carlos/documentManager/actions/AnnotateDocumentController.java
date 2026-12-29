@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -81,10 +80,6 @@ public class AnnotateDocumentController extends PageSupport {
     private String sourceDigest;
     private int demographicNo;
     private String message;
-
-    public AnnotateDocumentController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(CtlDocumentDao.class));
-    }
 
     AnnotateDocumentController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao) {
         this.securityInfoManager = securityInfoManager;

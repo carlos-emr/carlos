@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateAccess;
 import io.github.carlos_emr.carlos.report.letter.PatientLetterTemplateParser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -72,13 +71,15 @@ public class DownloadPatientLettersController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger log = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private ReportLettersDao reportLettersDao = SpringUtils.getBean(ReportLettersDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ReportLettersDao reportLettersDao;
 
     /**
      * Creates a new DownloadPatientLettersController.
      */
-    public DownloadPatientLettersController() {
+    public DownloadPatientLettersController(SecurityInfoManager securityInfoManager, ReportLettersDao reportLettersDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.reportLettersDao = reportLettersDao;
     }
 
     /**

@@ -44,11 +44,8 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.util.RxProfileViews;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,8 +60,13 @@ public final class RxChoosePatientController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private static UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final UserPropertyDAO userPropertyDAO;
+    private final SecurityInfoManager securityInfoManager;
+
+    public RxChoosePatientController(UserPropertyDAO userPropertyDAO, SecurityInfoManager securityInfoManager) {
+        this.userPropertyDAO = userPropertyDAO;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     public void p(String s) {
         MiscUtils.getLogger().debug(s);
@@ -146,8 +148,6 @@ public final class RxChoosePatientController extends PageSupport {
         patient = RxPatientData.getPatient(loggedInInfo, bean.getDemographicNo());
 
         String provider = (String) request.getSession().getAttribute("user");
-        WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
-        userPropertyDAO = (UserPropertyDAO) ctx.getBean(UserPropertyDAO.class);
 
         if (patient != null) {
 

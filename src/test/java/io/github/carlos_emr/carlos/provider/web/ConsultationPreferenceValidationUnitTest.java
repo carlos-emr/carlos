@@ -19,6 +19,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
     @BeforeEach
@@ -40,7 +42,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = new UserPreferenceController();
+            var action = newController(UserPreferenceController.class);
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
@@ -68,7 +70,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = spy(new UserPreferenceController());
+            var action = spy(newController(UserPreferenceController.class));
             doNothing().when(action).init();
             doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
             assertThat(action.saveGeneral()).isEqualTo("form");
@@ -91,7 +93,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = spy(new ProviderPropertyController());
+            var action = spy(newController(ProviderPropertyController.class));
             doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
             action.setDateProperty(submitted);
             assertThat(action.saveConsultationRequestCuffOffDate()).isEqualTo("gen");
@@ -113,7 +115,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = spy(new ProviderPropertyController());
+            var action = spy(newController(ProviderPropertyController.class));
             doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
             action.setDateProperty(submitted);
             assertThat(action.saveConsultationRequestCuffOffDate()).isEqualTo("gen");
@@ -134,7 +136,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldEscapeTextAttributes_whenPreferencesContainQuotesAndMarkup() {
         String value = "Dr. \"Sam\" Lee \"><img src=x onerror=alert(1)> &";
-        String rendered = UserPreferenceController.getTextData(java.util.Map.of("pref.signature", value), "pref.signature");
+        String rendered = UserPreferenceFieldComposer.getTextData(java.util.Map.of("pref.signature", value), "pref.signature");
         var input = org.jsoup.Jsoup.parse("<input " + rendered + ">").selectFirst("input");
         assertThat(input.attr("value")).isEqualTo(value);
         assertThat(input.attributes().size()).isEqualTo(2);
@@ -156,7 +158,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = spy(new UserPreferenceController());
+            var action = spy(newController(UserPreferenceController.class));
             doNothing().when(action).init();
             assertThat(action.execute()).isEqualTo("form");
             var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);

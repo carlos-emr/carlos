@@ -47,6 +47,7 @@ import jakarta.servlet.http.HttpSession;
 import java.time.Clock;
 import java.time.Instant;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -66,14 +67,16 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
     /** Session attribute holding the UTC instant when local re-authentication succeeded. */
     public static final String SESSION_LOCAL_REAUTH_AT = "oneIdLocalReauthAt";
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient SecurityManager securityManager;
-    private final transient io.github.carlos_emr.carlos.commn.dao.SecurityDao securityDao;
-    private final transient MfaManager mfaManager;
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdAuthorizationFlowService authFlowService;
-    private final transient OneIdRateLimiter rateLimiter;
-    private final transient Clock clock;
+    private final SecurityInfoManager securityInfoManager;
+    private final SecurityManager securityManager;
+    private final io.github.carlos_emr.carlos.commn.dao.SecurityDao securityDao;
+    private final MfaManager mfaManager;
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
+    private final ObjectProvider<OneIdRateLimiter> rateLimiter;
+    private final Clock clock;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
+    private final ObjectProvider<OneIdSecurityAuditService> auditService;
 
     @FormField
     private String localPassword;
@@ -82,43 +85,17 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
     @FormField
     private String mfaCode;
 
-    /**
-     * Default Struts constructor using lazy Spring resolution.
-     */
-    public OneIdLinkStartController() {
-        this(null, null, null, null, null, null, null, Clock.systemUTC());
-    }
-
-    OneIdLinkStartController(
-            SecurityInfoManager securityInfoManager,
-            SecurityManager securityManager,
-            MfaManager mfaManager,
-            OneIdFeatureAvailability availability,
-            OneIdAuthorizationFlowService authFlowService,
-            Clock clock) {
-        this(securityInfoManager, securityManager, null, mfaManager, availability, authFlowService, null, clock);
-    }
-
-    OneIdLinkStartController(
-            SecurityInfoManager securityInfoManager,
-            SecurityManager securityManager,
-            MfaManager mfaManager,
-            OneIdFeatureAvailability availability,
-            OneIdAuthorizationFlowService authFlowService,
-            OneIdRateLimiter rateLimiter,
-            Clock clock) {
-        this(securityInfoManager, securityManager, null, mfaManager, availability, authFlowService, rateLimiter, clock);
-    }
-
     OneIdLinkStartController(
             SecurityInfoManager securityInfoManager,
             SecurityManager securityManager,
             io.github.carlos_emr.carlos.commn.dao.SecurityDao securityDao,
             MfaManager mfaManager,
             OneIdFeatureAvailability availability,
-            OneIdAuthorizationFlowService authFlowService,
-            OneIdRateLimiter rateLimiter,
-            Clock clock) {
+            ObjectProvider<OneIdAuthorizationFlowService> authFlowService,
+            ObjectProvider<OneIdRateLimiter> rateLimiter,
+            Clock clock,
+            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
+            ObjectProvider<OneIdSecurityAuditService> auditService) {
         this.securityInfoManager = securityInfoManager;
         this.securityManager = securityManager;
         this.securityDao = securityDao;
@@ -126,7 +103,9 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
         this.availability = availability;
         this.authFlowService = authFlowService;
         this.rateLimiter = rateLimiter;
-        this.clock = clock != null ? clock : Clock.systemUTC();
+        this.clock = clock;
+        this.profileLoader = profileLoader;
+        this.auditService = auditService;
     }
 
     public void setLocalPassword(String localPassword) {
@@ -150,12 +129,10 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
             return rejectMethod(resp, "POST");
         }
 
-        SecurityInfoManager secMgr = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        LoggedInInfo loggedInInfo = requirePrivilege(secMgr, req, OneIdPrivileges.USE, "w");
+        LoggedInInfo loggedInInfo = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "w");
 
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
 
         HttpSession session = req.getSession(false);
@@ -166,17 +143,13 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
             return redirectToStatus(req, resp, "SESSION_NOT_READY", null);
         }
 
-        io.github.carlos_emr.carlos.commn.dao.SecurityDao secDao =
-                resolveBean(securityDao, io.github.carlos_emr.carlos.commn.dao.SecurityDao.class);
-        Security security = secDao != null ? secDao.find(sessionSecurity.getSecurityNo()) : sessionSecurity;
+        Security security = securityDao.find(sessionSecurity.getSecurityNo());
         if (security == null || !io.github.carlos_emr.carlos.security.AccountLivenessResolver.isSecurityLive(security)) {
             return redirectToStatus(req, resp, "SESSION_NOT_READY", null);
         }
 
         // Enforce native + ONE ID lockout tracking on repeated link-start credential guesses.
-        SecurityManager pwdMgr = resolveBean(securityManager, SecurityManager.class);
-        MfaManager mfa = resolveBean(mfaManager, MfaManager.class);
-        OneIdRateLimiter limiter = resolveBean(rateLimiter, OneIdRateLimiter.class);
+        OneIdRateLimiter limiter = rateLimiter.getObject();
         String remoteIp = resolveClientIp(req);
         Instant now = clock.instant();
 
@@ -185,7 +158,7 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
                 OneIdLocalProofReservation.reserve(limiter, security, remoteIp)) {
             refusal = reservation.refusalCode() != null
                     ? reservation.refusalCode()
-                    : checkLocalProof(secDao, pwdMgr, mfa, limiter, security, remoteIp, now, reservation);
+                    : checkLocalProof(securityDao, securityManager, mfaManager, limiter, security, remoteIp, now, reservation);
         }
         if (refusal != null) {
             return refuseProof(req, resp, security, remoteIp, refusal);
@@ -193,9 +166,9 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
 
         session.setAttribute(SESSION_LOCAL_REAUTH_AT, now);
 
-        OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+        OneIdAuthorizationFlowService flow = authFlowService.getIfAvailable();
         if (flow == null) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
         OneIdAuthorizationFlowService.LaunchOutcome outcome = flow.launchAuthorization(
@@ -211,7 +184,7 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
         if (!outcome.launched()) {
             if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())
                     || "IDENTITY_FLOWS_DISABLED".equals(outcome.reasonCode())) {
-                return sendUnavailable(resp, avail);
+                return sendUnavailable(resp, availability);
             }
             return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
         }
@@ -281,8 +254,8 @@ public final class OneIdLinkStartController extends OneIdControllerSupport {
             Security security,
             String remoteIp,
             String reasonCode) {
-        String deploymentId = resolveBean(null, OneIdProfileRuntimeLoader.class).getTrustRoots().getDeploymentId();
-        String supportRef = resolveBean(null, OneIdSecurityAuditService.class).record(
+        String deploymentId = profileLoader.getObject().getTrustRoots().getDeploymentId();
+        String supportRef = auditService.getObject().record(
                 deploymentId, "ONEID_LINK_PROOF_FAILED", "DENIED", reasonCode,
                 security.getSecurityNo(), security.getSecurityNo(), null, remoteIp, null,
                 "local proof before linking ONE ID was refused");

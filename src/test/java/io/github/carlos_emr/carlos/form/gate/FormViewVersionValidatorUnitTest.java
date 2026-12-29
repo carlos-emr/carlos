@@ -14,7 +14,6 @@ import io.github.carlos_emr.carlos.form.Growth0To36FormService;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -43,7 +42,7 @@ class FormViewVersionValidatorUnitTest {
         growthForms = mock(Growth0To36FormService.class);
         clinicalForms = mock(ClinicalFormService.class);
         actor = mock(LoggedInInfo.class);
-        validator = new FormViewVersionValidator(() -> rehabStudyForms, () -> growthForms, () -> clinicalForms);
+        validator = new FormViewVersionValidator(rehabStudyForms, growthForms, clinicalForms);
     }
 
     @Test
@@ -99,12 +98,9 @@ class FormViewVersionValidatorUnitTest {
     @ParameterizedTest(name = "view {0}")
     @CsvSource({"formbcar", "formGrowth0_36Print", "formGrowthChartPrint", "formsf36",
             "formlatelifedisabilityvisualAid1", "''"})
-    void shouldLookUpNoService_forAnyOtherPage(String view) {
-        Supplier<RehabStudyFormService> unused = () -> { throw new AssertionError("looked up"); };
-        Supplier<Growth0To36FormService> unusedGrowth = () -> { throw new AssertionError("looked up"); };
-        Supplier<ClinicalFormService> unusedClinical = () -> { throw new AssertionError("looked up"); };
-        var untouched = new FormViewVersionValidator(unused, unusedGrowth, unusedClinical);
-        assertThatCode(() -> untouched.requireReadable(view, actor, "123", "44")).doesNotThrowAnyException();
+    void shouldAskNoService_forAnyOtherPage(String view) {
+        assertThatCode(() -> validator.requireReadable(view, actor, "123", "44")).doesNotThrowAnyException();
+        verifyNoInteractions(rehabStudyForms, growthForms, clinicalForms);
     }
 
     @ParameterizedTest(name = "patient \"{0}\", formId \"{1}\"")
@@ -113,26 +109,5 @@ class FormViewVersionValidatorUnitTest {
         validator.requireReadable("formSF36", actor, patient, formId);
         validator.requireReadable("formannual", actor, patient, formId);
         verifyNoInteractions(rehabStudyForms, growthForms, clinicalForms);
-    }
-
-    @Test
-    void shouldResolveServicesFromSpring_whenDefaultConstructorIsUsed() {
-        try (var springUtils = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
-            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(RehabStudyFormService.class))
-                    .thenReturn(rehabStudyForms);
-            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(Growth0To36FormService.class))
-                    .thenReturn(growthForms);
-            springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ClinicalFormService.class))
-                    .thenReturn(clinicalForms);
-
-            var defaultValidator = new FormViewVersionValidator();
-            defaultValidator.requireReadable("formSF36", actor, "123", "44");
-            defaultValidator.requireReadable("formGrowth0_36", actor, "123", "44");
-            defaultValidator.requireReadable("formannual", actor, "123", "44");
-
-            verify(rehabStudyForms).requireReadable(actor, RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 44);
-            verify(growthForms).requireReadable(actor, 123, 44);
-            verify(clinicalForms).requireReadable(actor, ClinicalForms.forFormClass("Annual").orElseThrow(), 123, 44);
-        }
     }
 }

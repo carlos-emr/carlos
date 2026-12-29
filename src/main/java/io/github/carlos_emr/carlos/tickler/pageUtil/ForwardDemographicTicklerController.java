@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.owasp.encoder.Encode;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -76,13 +75,6 @@ public class ForwardDemographicTicklerController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
     private final TicklerAttachmentService ticklerAttachmentService;
-
-    /**
-     * Creates a new instance of ForwardDemographicTicklerController
-     */
-    public ForwardDemographicTicklerController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(TicklerAttachmentService.class));
-    }
 
     ForwardDemographicTicklerController(SecurityInfoManager securityInfoManager,
                                      TicklerAttachmentService ticklerAttachmentService) {

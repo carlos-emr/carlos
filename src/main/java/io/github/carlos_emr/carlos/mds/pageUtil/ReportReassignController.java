@@ -47,6 +47,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -62,7 +63,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 
@@ -130,13 +130,8 @@ public class ReportReassignController extends PageSupport {
     private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
     private final ProviderDao providerDao;
 
-    /** Struts builds this action with its no-arg constructor; the beans are resolved here once. */
-    public ReportReassignController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ProviderLabRoutingFavoritesDao.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class), SpringUtils.getBean(ProviderDao.class));
-    }
-
-    ReportReassignController(SecurityInfoManager securityInfoManager, ProviderLabRoutingFavoritesDao favoritesDao,
+    ReportReassignController(SecurityInfoManager securityInfoManager,
+            @Qualifier("providerLabRoutingFavoritesDaoImpl") ProviderLabRoutingFavoritesDao favoritesDao,
                           HRMDocumentToDemographicDao hrmDocumentToDemographicDao, ProviderDao providerDao) {
         this.securityInfoManager = securityInfoManager;
         this.favoritesDao = favoritesDao;

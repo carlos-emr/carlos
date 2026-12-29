@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDaoBaseIntegrationTest;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -34,6 +35,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.util.ArrayList;
 import java.util.List;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -112,11 +114,8 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
             beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
             beans.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(privileges);
             beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(sysPrefs);
-            CaseManagementEntryController action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
-            action.request = request;
-            action.response = response;
-            action.caseManagementMgr = manager;
-            ReflectionTestUtils.setField(action, "securityInfoManager", security);
+            PageRequests.open(request, response);
+            CaseManagementEntryController action = newController(CaseManagementEntryController.class, manager, security, groups);
             assertThat(action.notehistory()).isEqualTo(expectedStatus == 200 ? "showHistory" : "none");
             assertThat(response.getStatus()).isEqualTo(expectedStatus);
             if (expectedStatus == 200) {
@@ -132,6 +131,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
                         });
             }
         } finally {
+            PageRequests.clear();
             io.github.carlos_emr.carlos.log.LogActionTestHooks.useOscarLogDao(null);
         }
         return request;
@@ -171,12 +171,10 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         when(reporters.getRole("1")).thenReturn(reporter);
         DemographicDao observedDemographics = mock(DemographicDao.class,
                 org.mockito.AdditionalAnswers.delegatesTo(demographics));
-        CaseManagementViewController action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
-        ReflectionTestUtils.setField(action, "secUserRoleDao", held);
-        ReflectionTestUtils.setField(action, "groupNoteDao", groups);
-        ReflectionTestUtils.setField(action, "caseManagementNoteDao", caseManagementNoteDAO);
-        ReflectionTestUtils.setField(action, "demographicDao", observedDemographics);
-        ReflectionTestUtils.setField(action, "roleMgr", reporters);
+        PageRequests.open(new MockHttpServletRequest(), new MockHttpServletResponse());
+        CaseManagementViewController action = newController(CaseManagementViewController.class, held, groups, caseManagementNoteDAO,
+                observedDemographics, reporters);
+        PageRequests.clear();
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         SystemPreferencesDao sysPrefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class);

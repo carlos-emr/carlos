@@ -37,6 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("lab")
 class ViewLabBcReportControllerUnitTest extends CarlosUnitTestBase {
@@ -59,7 +61,7 @@ class ViewLabBcReportControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new ViewLabBcReportController().execute();
+            return newController(ViewLabBcReportController.class).execute();
         }
     }
 

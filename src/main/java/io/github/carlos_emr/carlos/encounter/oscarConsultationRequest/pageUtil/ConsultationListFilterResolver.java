@@ -27,15 +27,12 @@ import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationMrpOptionDto;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.stereotype.Service;
 
 /**
  * Resolves the Consultant and Provider (MRP) filters of the Consultations list (issue #3976) into
@@ -59,6 +56,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-09-30
  */
+@Service
 public class ConsultationListFilterResolver {
 
     /** Request attribute: the applied consultant specId (Integer), or absent. */
@@ -85,21 +83,6 @@ public class ConsultationListFilterResolver {
         this.consultationRequestDao = consultationRequestDao;
         this.professionalSpecialistDao = professionalSpecialistDao;
         this.providerScopeResolver = providerScopeResolver;
-    }
-
-    /**
-     * Builds a resolver from the Spring context, for the legacy no-arg Struts action constructors.
-     *
-     * @return ConsultationListFilterResolver wired to the application's DAOs and security manager
-     */
-    public static ConsultationListFilterResolver fromSpringContext() {
-        return new ConsultationListFilterResolver(
-                SpringUtils.getBean(ConsultationRequestDao.class),
-                SpringUtils.getBean(ProfessionalSpecialistDao.class),
-                new ConsultationListProviderScopeResolver(
-                        SpringUtils.getBean(SecurityInfoManager.class),
-                        SpringUtils.getBean(ProviderDataDao.class),
-                        IsPropertiesOn::isMultisitesEnable));
     }
 
     /**

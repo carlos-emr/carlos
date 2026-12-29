@@ -22,6 +22,8 @@ import org.junit.jupiter.api.*;
 
 import static org.assertj.core.api.Assertions.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for the prevention gate actions:
  * {@link ViewPreventionIndexController} (read),
@@ -50,7 +52,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         @DisplayName("should return SUCCESS when _prevention read privilege granted")
         void shouldReturnSuccess_whenReadPrivilegeGranted() throws Exception {
             allowPrivilege("_prevention", "r");
-            assertThat(executeAction(new ViewPreventionIndexController()))
+            assertThat(executeAction(newController(ViewPreventionIndexController.class)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -58,7 +60,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         @DisplayName("should throw SecurityException when _prevention read privilege denied")
         void shouldThrowSecurityException_whenReadPrivilegeDenied() {
             denyPrivilege("_prevention", "r");
-            assertThatThrownBy(() -> executeAction(new ViewPreventionIndexController()))
+            assertThatThrownBy(() -> executeAction(newController(ViewPreventionIndexController.class)))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_prevention");
         }
@@ -72,7 +74,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         @DisplayName("should return SUCCESS when _prevention write privilege granted")
         void shouldReturnSuccess_whenWritePrivilegeGranted() throws Exception {
             allowPrivilege("_prevention", "w");
-            assertThat(executeAction(new ViewAddPreventionDataController()))
+            assertThat(executeAction(newController(ViewAddPreventionDataController.class)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -80,7 +82,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         @DisplayName("should throw SecurityException when _prevention write privilege denied")
         void shouldThrowSecurityException_whenWritePrivilegeDenied() {
             denyPrivilege("_prevention", "w");
-            assertThatThrownBy(() -> executeAction(new ViewAddPreventionDataController()))
+            assertThatThrownBy(() -> executeAction(newController(ViewAddPreventionDataController.class)))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_prevention");
         }
@@ -94,7 +96,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         @DisplayName("should return SUCCESS when _prevention read privilege granted")
         void shouldReturnSuccess_whenReadPrivilegeGranted() throws Exception {
             allowPrivilege("_prevention", "r");
-            assertThat(executeAction(new ViewAddPreventionDataDisambiguateController()))
+            assertThat(executeAction(newController(ViewAddPreventionDataDisambiguateController.class)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -102,7 +104,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         @DisplayName("should throw SecurityException when _prevention read privilege denied")
         void shouldThrowSecurityException_whenReadPrivilegeDenied() {
             denyPrivilege("_prevention", "r");
-            assertThatThrownBy(() -> executeAction(new ViewAddPreventionDataDisambiguateController()))
+            assertThatThrownBy(() -> executeAction(newController(ViewAddPreventionDataDisambiguateController.class)))
                     .isInstanceOf(SecurityException.class);
         }
     }
@@ -116,7 +118,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         void shouldReturnSuccess_forGetWithoutFormAction() throws Exception {
             allowPrivilege("_prevention", "w");
             getMockRequest().setMethod("GET");
-            assertThat(executeAction(new ViewPreventionManagerController()))
+            assertThat(executeAction(newController(ViewPreventionManagerController.class)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -126,7 +128,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
             allowPrivilege("_prevention", "w");
             getMockRequest().setMethod("POST");
             addRequestParameter("formAction", "update");
-            assertThat(executeAction(new ViewPreventionManagerController()))
+            assertThat(executeAction(newController(ViewPreventionManagerController.class)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -137,7 +139,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
             getMockRequest().setMethod("GET");
             addRequestParameter("formAction", "update");
 
-            String result = executeAction(new ViewPreventionManagerController());
+            String result = executeAction(newController(ViewPreventionManagerController.class));
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus())
@@ -148,7 +150,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         @DisplayName("should throw SecurityException when _prevention write privilege denied")
         void shouldThrowSecurityException_whenWritePrivilegeDenied() {
             denyPrivilege("_prevention", "w");
-            assertThatThrownBy(() -> executeAction(new ViewPreventionManagerController()))
+            assertThatThrownBy(() -> executeAction(newController(ViewPreventionManagerController.class)))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_prevention");
         }
@@ -159,7 +161,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
             allowPrivilege("_prevention", "w");
             getMockRequest().setMethod("GET");
             addRequestParameter("formAction", "");
-            assertThat(executeAction(new ViewPreventionManagerController()))
+            assertThat(executeAction(newController(ViewPreventionManagerController.class)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -169,7 +171,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
             allowPrivilege("_prevention", "w");
             getMockRequest().setMethod("post");
             addRequestParameter("formAction", "update");
-            assertThat(executeAction(new ViewPreventionManagerController()))
+            assertThat(executeAction(newController(ViewPreventionManagerController.class)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -183,7 +185,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
         void shouldReturnSuccess_forGetWithoutFormAction() throws Exception {
             allowPrivilege("_prevention", "w");
             getMockRequest().setMethod("GET");
-            assertThat(executeAction(new ViewPreventionListManagerController()))
+            assertThat(executeAction(newController(ViewPreventionListManagerController.class)))
                     .isEqualTo(PageSupport.SUCCESS);
         }
 
@@ -194,7 +196,7 @@ class PreventionGateControllerTest extends CarlosWebTestBase {
             getMockRequest().setMethod("GET");
             addRequestParameter("formAction", "update");
 
-            String result = executeAction(new ViewPreventionListManagerController());
+            String result = executeAction(newController(ViewPreventionListManagerController.class));
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus())

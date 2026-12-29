@@ -32,6 +32,8 @@ import org.mockito.MockitoAnnotations;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Test suite for {@link DemographicLinkMsgController}.
  *
@@ -60,11 +62,7 @@ class DemographicLinkMsgControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicLinkMsgController();
-
-        java.lang.reflect.Field secField = DemographicLinkMsgController.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
+        action = newController(DemographicLinkMsgController.class, mockSecurityInfoManager);
     }
 
     @Test

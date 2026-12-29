@@ -39,6 +39,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewAppointmentSelfPostController Unit Tests")
 @Tag("unit")
 @Tag("gate")
@@ -68,7 +70,7 @@ class ViewAppointmentSelfPostControllerTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("w"), isNull()))
                 .thenReturn(true);
-        action = new ViewAppointmentSelfPostController();
+        action = newController(ViewAppointmentSelfPostController.class);
     }
 
     @AfterEach

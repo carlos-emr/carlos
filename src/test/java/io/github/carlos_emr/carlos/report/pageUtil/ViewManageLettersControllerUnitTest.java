@@ -47,6 +47,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link ViewManageLettersController}.
  *
@@ -96,7 +98,7 @@ class ViewManageLettersControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.reporting"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        assertThat(new ViewManageLettersController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewManageLettersController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("letterTokens")).isEqualTo(java.util.List.of("clinic_name", "today"));
     }
 
@@ -107,7 +109,7 @@ class ViewManageLettersControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        var action = new ViewManageLettersController();
+        var action = newController(ViewManageLettersController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(PatientLetterTemplateAccess.DENIED_MESSAGE);

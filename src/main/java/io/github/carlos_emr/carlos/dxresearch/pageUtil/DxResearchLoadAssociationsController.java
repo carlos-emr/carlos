@@ -52,12 +52,12 @@ import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.csv.CSVRecord;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -69,12 +69,20 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private DxDao dxDao = (DxDao) SpringUtils.getBean(DxDao.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final DxDao dxDao;
+    private final SecurityInfoManager securityInfoManager;
 
     private static final String PRIVILEGE_READ = "r";
     private static final String PRIVILEGE_UPDATE = "u";
     private static final String PRIVILEGE_WRITE = "w";
+    private final DxAssociationRebuildService dxAssociationRebuildService;
+
+    public DxResearchLoadAssociationsController(@Qualifier("dxDaoImpl") DxDao dxDao,
+            SecurityInfoManager securityInfoManager, DxAssociationRebuildService dxAssociationRebuildService) {
+        this.dxDao = dxDao;
+        this.securityInfoManager = securityInfoManager;
+        this.dxAssociationRebuildService = dxAssociationRebuildService;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchLoadAssociations",
@@ -249,7 +257,7 @@ public class DxResearchLoadAssociationsController extends PageSupport implements
         checkPrivilege(request, PRIVILEGE_WRITE);
 
         // Delete and rebuild in one transaction: a failure part way leaves the earlier entries in place.
-        int recordsAdded = SpringUtils.getBean(DxAssociationRebuildService.class)
+        int recordsAdded = dxAssociationRebuildService
                 .rebuildAssociatedDiagnoses(LoggedInInfo.getLoggedInInfoFromSession(request));
 
         Map<String, Integer> map = new HashMap<String, Integer>();

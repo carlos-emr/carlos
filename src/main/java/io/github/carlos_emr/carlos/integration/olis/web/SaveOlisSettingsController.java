@@ -49,6 +49,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -75,8 +76,8 @@ public class SaveOlisSettingsController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisCredentialVaultService vaultService;
-    private final transient OlisProviderPollStateDao pollStateDao;
+    private final ObjectProvider<OlisCredentialVaultService> vaultService;
+    private final ObjectProvider<OlisProviderPollStateDao> pollStateDao;
     private final transient ProviderDao providerDao;
     private final transient Clock clock;
 
@@ -93,8 +94,8 @@ public class SaveOlisSettingsController extends PageSupport {
     public SaveOlisSettingsController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisCredentialVaultService vaultService,
-            OlisProviderPollStateDao pollStateDao,
+            ObjectProvider<OlisCredentialVaultService> vaultService,
+            ObjectProvider<OlisProviderPollStateDao> pollStateDao,
             ProviderDao providerDao,
             @Qualifier("olisClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
@@ -135,7 +136,7 @@ public class SaveOlisSettingsController extends PageSupport {
             OlisConfigUpdateRequest update = bindUpdateRequest(request);
             OlisProviderPollState pollTarget = featureAvailability.isHl7TransportOffered()
                     ? readPollTarget(request) : null;
-            vaultService.saveConfig(loggedInInfo, update);
+            vaultService.getObject().saveConfig(loggedInInfo, update);
             if (pollTarget != null) {
                 persistPollTarget(pollTarget, loggedInInfo.getLoggedInProviderNo());
             }
@@ -241,7 +242,7 @@ public class SaveOlisSettingsController extends PageSupport {
 
     private OlisProviderPollState storedTarget(String rawId) {
         Integer id = OlisWebReplies.parsePositiveInt(rawId);
-        OlisProviderPollState stored = id == null ? null : pollStateDao.find(Long.valueOf(id));
+        OlisProviderPollState stored = id == null ? null : pollStateDao.getObject().find(Long.valueOf(id));
         if (stored == null) {
             throw new OlisValidationException("The polling target of the form does not exist");
         }
@@ -268,7 +269,7 @@ public class SaveOlisSettingsController extends PageSupport {
         }
         String storedType = facility
                 ? OlisProviderPollState.LICENSE_TYPE_FACILITY : OlisHl7RequestingHic.publishedLicenceType(licenseType);
-        return pollStateDao.findByTargetKey(scopeType, storedType, licenseNumber).orElseGet(() -> {
+        return pollStateDao.getObject().findByTargetKey(scopeType, storedType, licenseNumber).orElseGet(() -> {
             OlisProviderPollState entered = new OlisProviderPollState();
             entered.setScopeType(scopeType);
             entered.setLicenseType(storedType);
@@ -308,7 +309,7 @@ public class SaveOlisSettingsController extends PageSupport {
     private void persistPollTarget(OlisProviderPollState target, String actor) {
         target.setLastUpdateUser(actor == null ? "SYSTEM" : actor);
         target.setLastUpdateDate(clock.instant());
-        pollStateDao.saveOrUpdate(target);
+        pollStateDao.getObject().saveOrUpdate(target);
     }
 
     private static boolean parseCheckbox(String raw) {

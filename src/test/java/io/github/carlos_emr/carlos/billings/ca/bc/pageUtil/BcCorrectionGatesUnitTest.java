@@ -60,6 +60,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The BC correction's entry, validation and review gates carry the per-window correction and the
  * state of the invoice it started from (issue #7114).
@@ -219,7 +221,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
                 new BcCorrectionStaging.StagedCorrection(lines, data, patient, STATE));
         request.setParameter(BcCorrectionStaging.KEY_PARAMETER, key);
 
-        assertThat(new ViewBillingCorrectionReviewController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewBillingCorrectionReviewController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("billingDataBean")).isSameAs(data);
         assertThat(request.getAttribute("billing")).isSameAs(lines);
         assertThat(request.getAttribute("billingPatientDataBean")).isSameAs(patient);
@@ -235,7 +237,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     void shouldReportAnExpiredCorrection_whenTheReviewKeyNamesNothingStaged() throws Exception {
         request.setParameter(BcCorrectionStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
 
-        assertThat(new ViewBillingCorrectionReviewController().execute()).isEqualTo(PageSupport.ERROR);
+        assertThat(newController(ViewBillingCorrectionReviewController.class).execute()).isEqualTo(PageSupport.ERROR);
         assertThat(request.getAttribute(BillingCorrectionSubmitController.EXPIRED_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("billingDataBean")).isNull();
     }

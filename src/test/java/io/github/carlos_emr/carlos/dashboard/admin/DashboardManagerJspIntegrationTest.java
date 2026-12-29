@@ -31,6 +31,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /** Exercises the action's refused form through the actual Jasper-rendered result page. */
 @Tag("integration")
@@ -146,8 +147,7 @@ class DashboardManagerJspIntegrationTest {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            var writes = org.springframework.transaction.support.TransactionOperations.withoutTransaction();
-            assertThat(new DashboardManagerController(manager, security, writes).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new DashboardManagerController(manager, security, mock(PlatformTransactionManager.class)).execute()).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(response.getStatus()).isEqualTo(expectedStatus);
     }

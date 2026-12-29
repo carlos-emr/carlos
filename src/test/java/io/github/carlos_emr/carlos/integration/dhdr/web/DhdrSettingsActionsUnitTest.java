@@ -88,6 +88,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * The two routes of the DHDR settings page (plan sections 11.5 and 13): each checks the
  * {@code _admin.dhdr.config} right before anything else, then the method, then that the install
@@ -168,7 +170,7 @@ class DhdrSettingsActionsUnitTest {
     class View {
 
         private final ViewDhdrSettingsController action =
-                new ViewDhdrSettingsController(security, availabilityResolver, timeoutResolver, assembler);
+                new ViewDhdrSettingsController(security, providerOf(availabilityResolver), providerOf(timeoutResolver), providerOf(assembler));
 
         static Stream<DhdrAvailability> ontarioStates() {
             return Stream.of(DhdrAvailability.schemaNotReady(), DhdrAvailability.disabled(settings(3L)),
@@ -294,8 +296,8 @@ class DhdrSettingsActionsUnitTest {
                 mock(DhdrSettingsValidator.class, delegatesTo(new DhdrSettingsValidator()));
         private final DhdrSettingsPersister persister = mock(DhdrSettingsPersister.class);
         private final DhdrSearchService searchService = mock(DhdrSearchService.class);
-        private final SaveDhdrSettingsController action = new SaveDhdrSettingsController(security, availabilityResolver,
-                validator, persister, timeoutResolver, searchService, assembler);
+        private final SaveDhdrSettingsController action = new SaveDhdrSettingsController(security, providerOf(availabilityResolver),
+                providerOf(validator), providerOf(persister), providerOf(timeoutResolver), providerOf(searchService), providerOf(assembler));
 
         static Stream<RuntimeException> staleRowFailures() {
             return Stream.of(new OptimisticLockingFailureException("FAKE stale row"),

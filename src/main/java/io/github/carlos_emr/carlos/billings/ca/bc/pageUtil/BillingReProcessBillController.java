@@ -52,12 +52,12 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.Misc;
@@ -73,10 +73,12 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.util.LegacyReadResult;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -126,18 +128,34 @@ public class BillingReProcessBillController extends PageSupport {
     /** A Bill Status checkbox value: {@code <invoice>_<billingmaster number>}. */
     private static final Pattern BILL_CHECK = Pattern.compile("\\d{1,9}_\\d{1,9}");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
-    private final BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
+    private final BillingDao billingDao;
 
-    private final BillingmasterDAO billingmasterDAO = SpringUtils.getBean(BillingmasterDAO.class);
+    private final BillingmasterDAO billingmasterDAO;
 
     //Misc misc = new Misc();
     MSPReconcile msp = new MSPReconcile();
+    private final PlatformTransactionManager platformTransactionManager;
+    private final BillingServiceDao billingServiceDao;
+    private final GstSettingsService gstSettingsService;
+
+    public BillingReProcessBillController(SecurityInfoManager securityInfoManager,
+            @Qualifier("billingBCDaoImpl") BillingDao billingDao,
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO,
+            PlatformTransactionManager platformTransactionManager, BillingServiceDao billingServiceDao,
+            GstSettingsService gstSettingsService) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingDao = billingDao;
+        this.billingmasterDAO = billingmasterDAO;
+        this.platformTransactionManager = platformTransactionManager;
+        this.billingServiceDao = billingServiceDao;
+        this.gstSettingsService = gstSettingsService;
+    }
 
     @RequestMapping(path = "/billing/CA/BC/reprocessBill", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp")
@@ -243,7 +261,7 @@ public class BillingReProcessBillController extends PageSupport {
      * @return why nothing was saved, or {@code null} after a save
      */
     private Refusal saveLine(BillingReProcessBill2Form form) {
-        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(transaction -> {
+        return new TransactionTemplate(platformTransactionManager).execute(transaction -> {
             StoredBill stored = storedBill(form.getBillingmasterNo());
             if (stored == null) {
                 return Refusal.NO_SUCH_BILL;
@@ -719,15 +737,14 @@ public class BillingReProcessBillController extends PageSupport {
     private BigDecimal gstPercentFor(String privateCode, String serviceDate) {
         java.util.Date date = MyDateFormat.getSysDate(serviceDate);
         if (date == null) return null;
-        var dao = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class);
-        boolean flagged = dao.findGst(privateCode, date).stream()
+        boolean flagged = billingServiceDao.findGst(privateCode, date).stream()
                 .anyMatch(service -> Boolean.TRUE.equals(service.getGstFlag()));
-        return flagged ? SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService.class)
+        return flagged ? gstSettingsService
                 .getCurrentPercent() : null;
     }
 
     private String getPrivateCodePrice(String billingServiceCode) {
-        return LegacyReadResult.orNull(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class)
+        return LegacyReadResult.orNull(() -> billingServiceDao
                 .findFirstPrice("A" + billingServiceCode));
     }
 

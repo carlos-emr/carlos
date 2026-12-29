@@ -59,6 +59,8 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * {@link ViewWCBController}: what the BC WCB form page (formwcb.jsp) is given to show.
  *
@@ -141,7 +143,7 @@ class ViewWCBControllerUnitTest extends CarlosUnitTestBase {
 
     private WCBForm open(String formId) {
         prepareRequest(formId);
-        assertThat(new ViewWCBController().execute()).isEqualTo("success");
+        assertThat(newController(ViewWCBController.class).execute()).isEqualTo("success");
         Object form = request.getAttribute("WCBForm");
         assertThat(form).as("the WCBForm request attribute the page reads").isInstanceOf(WCBForm.class);
         return (WCBForm) form;
@@ -152,7 +154,7 @@ class ViewWCBControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectInvalidIdentifiers_beforeLoadingAForm(String patientNumber, String formId) {
         prepareRequest(formId);
         request.setParameter("demographic_no", patientNumber);
-        assertThat(new ViewWCBController().execute()).isEqualTo("none");
+        assertThat(newController(ViewWCBController.class).execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(SC_BAD_REQUEST);
         assertThat(response.isCommitted()).isTrue();
         assertThat(request.getAttribute("WCBForm")).isNull();

@@ -48,6 +48,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -62,7 +63,6 @@ import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
@@ -93,16 +93,30 @@ public class TeleplanCorrectionWcbController extends PageSupport {
     private static final Pattern BILL_NUMBER = Pattern.compile("\\d{1,9}");
     private static final Pattern FEE_ITEM = Pattern.compile("[0-9]{5}");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     static Logger log = MiscUtils.getLogger();
 
-    private BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
-    private WcbDao wcbDao = SpringUtils.getBean(WcbDao.class);
-    private DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
+    private final BillingDao billingDao;
+    private final WcbDao wcbDao;
+    private final DemographicManager demographicManager;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final BillingmasterDAO billingmasterDAO;
+
+    public TeleplanCorrectionWcbController(SecurityInfoManager securityInfoManager,
+            @Qualifier("billingBCDaoImpl") BillingDao billingDao, WcbDao wcbDao, DemographicManager demographicManager,
+            PlatformTransactionManager platformTransactionManager,
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingDao = billingDao;
+        this.wcbDao = wcbDao;
+        this.demographicManager = demographicManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.billingmasterDAO = billingmasterDAO;
+    }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @RequestMapping(path = "/billing/CA/BC/billingTeleplanCorrectionWCB",
@@ -221,7 +235,7 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         final Double validatedAdjustment = signedAdjustment;
         try {
             // The claim, invoice, history and form must all commit before a successful redirect.
-            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+            new TransactionTemplate(platformTransactionManager)
                     .executeWithoutResult(transaction ->
                             saveCorrection(serviceDate, icd9, fee, extra, validatedAdjustment, validatedDuration));
         } catch (FormChanged ex) {
@@ -251,15 +265,14 @@ public class TeleplanCorrectionWcbController extends PageSupport {
                                 Double validatedAdjustment, Integer validatedDuration) {
         // The generic status writer commits independently. Change the managed claim under
         // the same row lock used by remittances, so a failed form save rolls it back too.
-        BillingmasterDAO masters = SpringUtils.getBean(BillingmasterDAO.class);
         // Take locks in the same order as generation to avoid a correction/export deadlock.
         int invoice = Integer.parseInt(getBillingNo());
         Billing billing = billingDao.findForUpdate(invoice);
-        var claim = masters.lockForRemittance(Integer.parseInt(getId()));
+        var claim = billingmasterDAO.lockForRemittance(Integer.parseInt(getId()));
         if (claim == null || claim.getBillingNo() != invoice) {
             throw new IllegalStateException("The WorkSafeBC claim no longer belongs to this invoice");
         }
-        Integer formId = masters.lockWcbCorrectionFormId(claim.getBillingmasterNo());
+        Integer formId = billingmasterDAO.lockWcbCorrectionFormId(claim.getBillingmasterNo());
         String opened = request.getParameter("correctionFormId");
         // An already-open pre-upgrade page lacks the form ID. It still requires a unique match.
         if (formId == null || (opened != null && !opened.equals(formId.toString()))) {
@@ -316,7 +329,7 @@ public class TeleplanCorrectionWcbController extends PageSupport {
         if (!effectivePayeeNo.isEmpty()) claim.setPayeeNo(effectivePayeeNo);
         if (!pracNo.isEmpty()) claim.setPractitionerNo(pracNo);
 
-        masters.updateWcbCorrectionUnits(getBillingUnit(), invoice);
+        billingmasterDAO.updateWcbCorrectionUnits(getBillingUnit(), invoice);
 
         if (billing != null) {
             boolean billingChanged = false;

@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 import org.apache.commons.lang3.StringUtils;
@@ -86,7 +85,13 @@ public class OpenEFormByNameController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final EFormDao eformDao;
+
+    public OpenEFormByNameController(SecurityInfoManager securityInfoManager, EFormDao eformDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.eformDao = eformDao;
+    }
 
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     // The OSCAR 19 Rourke Baby Record opens the next well-baby form at the .do address.
@@ -106,7 +111,6 @@ public class OpenEFormByNameController extends PageSupport {
             return unavailable(HttpServletResponse.SC_BAD_REQUEST, NO_FORM_NAME_KEY, null);
         }
 
-        EFormDao eformDao = SpringUtils.getBean(EFormDao.class);
         EForm eform = eformDao.findByName(eform_name);
         if (eform == null) {
             return unavailable(HttpServletResponse.SC_NOT_FOUND, NOT_INSTALLED_KEY, eform_name);

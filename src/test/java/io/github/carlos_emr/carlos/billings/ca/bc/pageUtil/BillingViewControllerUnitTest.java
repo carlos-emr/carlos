@@ -56,6 +56,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The BC invoice view hands the invoice it loaded to its own page only (issue #4673). It used to
  * leave it in the session as {@code billingViewBean}, where the receipt shown after "Update
@@ -270,7 +272,7 @@ class BillingViewControllerUnitTest extends CarlosUnitTestBase {
             request.addParameter("billing_no", billingNo);
         }
         response = new MockHttpServletResponse();
-        return new BillingViewController().execute();
+        return newController(BillingViewController.class).execute();
     }
 
     private static Demographic patient(String demographicNo) {

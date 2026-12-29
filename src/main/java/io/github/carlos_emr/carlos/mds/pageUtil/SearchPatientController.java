@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 
@@ -72,10 +71,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public class SearchPatientController extends PageSupport {
     private static final String PATIENT_SEARCH_URL = "/oscarMDS/ViewPatientSearch?search_mode=search_name&limit1=0&limit2=500";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
 
-    public SearchPatientController() {
+    public SearchPatientController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**

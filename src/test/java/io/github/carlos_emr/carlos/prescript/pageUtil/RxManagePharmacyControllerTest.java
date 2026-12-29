@@ -46,6 +46,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link RxManagePharmacyController}.
  * Patient-link scenarios cover Simran Panda's PR #3304 (issue #2463), using the authorised
@@ -103,7 +105,7 @@ class RxManagePharmacyControllerTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
-        action = new RxManagePharmacyController();
+        action = newController(RxManagePharmacyController.class);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

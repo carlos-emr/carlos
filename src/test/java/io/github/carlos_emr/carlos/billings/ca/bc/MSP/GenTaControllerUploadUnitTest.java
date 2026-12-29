@@ -82,6 +82,8 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Issue #4806: BC Upload Remittance. {@code genTA.jsp} delegates the entire upload to
  * {@code ProcessRemittance} ({@link GenTaController}), which reads the file's name from the {@code filename}
@@ -188,7 +190,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.US_ASCII);
         request.setAttribute("filename", FILE_NAME);
 
-        assertThat(new GenTaController().execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
 
         var saved = ArgumentCaptor.forClass(TeleplanS00.class);
         verify(s00Dao).importDetail(saved.capture());
@@ -228,10 +230,10 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.US_ASCII);
         request.setAttribute("filename", FILE_NAME);
 
-        assertThat(new GenTaController().execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
         assertThat(stored).extracting(TeleplanS21::getAmountPaid).containsExactly("999999999", "000000001");
         // Re-reading an upload must be idempotent.
-        assertThat(new GenTaController().execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
         assertThat(stored).hasSize(2);
     }
 
@@ -252,7 +254,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
                 StandardCharsets.US_ASCII);
         request.setAttribute("filename", FILE_NAME);
 
-        assertThat(new GenTaController().execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
 
         verify(s21Dao).persist(any(TeleplanS21.class));
         verify(s00Dao, never()).importDetail(any(TeleplanS00.class));
@@ -268,7 +270,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
         when(s21Dao.findByFilenamePaymentPayeeNo(FILE_NAME, PAYMENT, PAYEE)).thenReturn(List.of(stored));
         request.setAttribute("filename", FILE_NAME);
 
-        assertThat(new GenTaController().execute()).isEqualTo("S21");
+        assertThat(newController(GenTaController.class).execute()).isEqualTo("S21");
 
         verify(s21Dao, never()).persist(any());
         verifyNoInteractions(mspReconcileConstruction.constructed().get(0));
@@ -288,7 +290,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     private String upload(String... lines) throws Exception {
         Files.writeString(documentDir.resolve(FILE_NAME), String.join("\r\n", lines) + "\r\n", StandardCharsets.US_ASCII);
         request.setAttribute("filename", FILE_NAME);
-        return new GenTaController().execute();
+        return newController(GenTaController.class).execute();
     }
 
     /** Match the DAO's three-column lookup, including the blank payment for standalone C12. */
@@ -309,7 +311,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRollBackAndPropagateTheReadFailure_whenTheStagedFileIsMissing() {
         request.setAttribute("filename", FILE_NAME);
-        assertThatThrownBy(() -> new GenTaController().execute()).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> newController(GenTaController.class).execute()).isInstanceOf(IOException.class);
         verify(transactions).rollback(transaction);
         verifyNoInteractions(s21Dao, s00Dao, c12Dao);
     }

@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportFactory;
 import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -66,10 +65,6 @@ public class GenerateReportController extends PageSupport {
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
-
-    public GenerateReportController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ReportTemplatesDao.class));
-    }
 
     GenerateReportController(SecurityInfoManager securityInfoManager, ReportTemplatesDao reportTemplatesDao) {
         this.securityInfoManager = securityInfoManager;

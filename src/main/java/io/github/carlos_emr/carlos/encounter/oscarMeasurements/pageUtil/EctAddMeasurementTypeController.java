@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 
@@ -83,8 +82,13 @@ public class EctAddMeasurementTypeController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
 
 
-    private MeasurementTypeDao dao = SpringUtils.getBean(MeasurementTypeDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final MeasurementTypeDao dao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctAddMeasurementTypeController(MeasurementTypeDao dao, SecurityInfoManager securityInfoManager) {
+        this.dao = dao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: Locale.ROOT upper-casing gives the measurement type code one stored and looked-up
     // form; it is not a security or authorization decision, and only codes matching the ASCII-only pattern are stored.

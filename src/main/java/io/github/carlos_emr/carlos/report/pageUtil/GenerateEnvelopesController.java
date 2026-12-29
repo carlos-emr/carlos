@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -96,13 +95,19 @@ public class GenerateEnvelopesController extends PageSupport {
 
     private static Logger logger = MiscUtils.getLogger();
     private static final Pattern DEMOGRAPHIC_NO = Pattern.compile("\\d{1,10}");
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     /**
      * Request attribute set when the submission names no printable patient. {@code GenerateLetters.jsp}
      * renders the localized "no patients selected" notice when it is {@link Boolean#TRUE}.
      */
     static final String NO_PATIENTS_SELECTED_ATTRIBUTE = "noPatientsSelected";
+    private final UserPropertyDAO propertyDao;
+
+    public GenerateEnvelopesController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.propertyDao = propertyDao;
+    }
 
     /**
      * Generates the envelope PDF for the selected demographics and writes it to the response.
@@ -145,7 +150,6 @@ public class GenerateEnvelopesController extends PageSupport {
         }
 
         String curUser_no = (String) request.getSession().getAttribute("user");
-        UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty prop;
         String defaultPrinterNamePDFLabel = "";
         boolean silentPrintPDFLabel;

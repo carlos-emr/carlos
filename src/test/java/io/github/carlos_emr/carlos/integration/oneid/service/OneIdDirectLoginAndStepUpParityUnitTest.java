@@ -110,6 +110,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Tier 2 native-vs-ONE-ID parity tests for Direct ONE ID Login, post-login Step-Up dual-proof
  * assurance cookies, and conditional GET-rejection on Slice D browser actions.
@@ -423,17 +425,17 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
             sac.when(CurrentRequest::getRequest).thenReturn(linkReq);
             sac.when(CurrentRequest::getResponse).thenReturn(linkResp);
-            new OneIdLinkConfirmController().execute();
+            newController(OneIdLinkConfirmController.class).execute();
             assertThat(linkResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
             sac.when(CurrentRequest::getRequest).thenReturn(challengeReq);
             sac.when(CurrentRequest::getResponse).thenReturn(challengeResp);
-            new OneIdDirectChallengeController().execute();
+            newController(OneIdDirectChallengeController.class).execute();
             assertThat(challengeResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
             sac.when(CurrentRequest::getRequest).thenReturn(uaoReq);
             sac.when(CurrentRequest::getResponse).thenReturn(uaoResp);
-            new OneIdUaoSelectController().execute();
+            newController(OneIdUaoSelectController.class).execute();
             assertThat(uaoResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
     }

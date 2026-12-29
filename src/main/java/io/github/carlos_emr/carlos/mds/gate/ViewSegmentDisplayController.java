@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -46,7 +45,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewSegmentDisplayController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+
+    public ViewSegmentDisplayController(SecurityInfoManager securityInfoManager,
+            PatientLabRoutingDao patientLabRoutingDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+    }
 
     @RequestMapping(path = "/oscarMDS/ViewSegmentDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp")
@@ -64,13 +70,12 @@ public final class ViewSegmentDisplayController extends PageSupport {
             CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        PatientLabRoutingDao routings = SpringUtils.getBean(PatientLabRoutingDao.class);
-        LabPatientAccess.requireLab(securityInfoManager, routings, loggedInInfo, labNo, "MDS");
+        LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, "MDS");
         // SegmentDisplay.jsp loads every matching version and renders the acknowledgement comments
         // of the selected and older ones. Authorize the same server-resolved chain it uses
         // (CommonLabResultData.getMatchingLabs(segmentID, "MDS")) before forwarding.
         String versions = new MDSResultsData().getMatchingLabs(segment);
-        if (!LabPatientAccess.requireOtherVersions(securityInfoManager, routings, loggedInInfo, labNo, versions, "MDS")) {
+        if (!LabPatientAccess.requireOtherVersions(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, versions, "MDS")) {
             CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }

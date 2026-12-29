@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -66,7 +67,7 @@ public class ViewOlisConsentReportController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConsentOverrideLogDao consentOverrideLogDao;
+    private final ObjectProvider<OlisConsentOverrideLogDao> consentOverrideLogDao;
     private final transient DemographicDao demographicDao;
 
     /**
@@ -80,7 +81,7 @@ public class ViewOlisConsentReportController extends PageSupport {
     public ViewOlisConsentReportController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConsentOverrideLogDao consentOverrideLogDao,
+            ObjectProvider<OlisConsentOverrideLogDao> consentOverrideLogDao,
             DemographicDao demographicDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
@@ -130,12 +131,12 @@ public class ViewOlisConsentReportController extends PageSupport {
                 String needle = lastNameFilter.toLowerCase(Locale.ROOT);
                 if (demo != null && demo.getLastName() != null
                         && demo.getLastName().toLowerCase(Locale.ROOT).contains(needle)) {
-                    entries = consentOverrideLogDao.findByDemographicNo(demoFilter, limit);
+                    entries = consentOverrideLogDao.getObject().findByDemographicNo(demoFilter, limit);
                 } else {
                     entries = List.of();
                 }
             } else {
-                entries = consentOverrideLogDao.findByDemographicNo(demoFilter, limit);
+                entries = consentOverrideLogDao.getObject().findByDemographicNo(demoFilter, limit);
             }
         } else if (lastNameFilter != null) {
             String needle = lastNameFilter.toLowerCase(Locale.ROOT);
@@ -151,9 +152,9 @@ public class ViewOlisConsentReportController extends PageSupport {
             }
             entries = matchedIds.isEmpty()
                     ? List.of()
-                    : consentOverrideLogDao.findByDemographicNos(matchedIds, limit);
+                    : consentOverrideLogDao.getObject().findByDemographicNos(matchedIds, limit);
         } else {
-            entries = consentOverrideLogDao.findRecent(limit);
+            entries = consentOverrideLogDao.getObject().findRecent(limit);
         }
 
         // The entry says that the report was read, never the filters: they can be a patient's name.

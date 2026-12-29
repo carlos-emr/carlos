@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.messenger.data.MsgAddressBookMaker;
 
@@ -82,20 +81,6 @@ public class MsgMessengerCreateGroupController extends PageSupport {
     private final transient MessengerGroupManager messengerGroupManager;
     private final transient SecurityInfoManager securityInfoManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MsgMessengerCreateGroupController() {
-        this(SpringUtils.getBean(MessengerGroupManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param messengerGroupManager MessengerGroupManager the injected collaborator
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
     public MsgMessengerCreateGroupController(MessengerGroupManager messengerGroupManager, SecurityInfoManager securityInfoManager) {
         this.messengerGroupManager = messengerGroupManager;
         this.securityInfoManager = securityInfoManager;

@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
@@ -83,10 +82,22 @@ public class FlowSheetCustomController extends PageSupport {
     /** Database identity of the flowsheet committed by this action instance. */
     private Integer createdFlowSheetId;
 
-    private FlowSheetCustomizationDao flowSheetCustomizationDao = SpringUtils.getBean(FlowSheetCustomizationDao.class);
-    private FlowSheetUserCreatedDao flowSheetUserCreatedDao = SpringUtils.getBean(FlowSheetUserCreatedDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private FlowSheetCustomizationService flowSheetCustomizationService = SpringUtils.getBean(FlowSheetCustomizationService.class);
+    private final FlowSheetCustomizationDao flowSheetCustomizationDao;
+    private final FlowSheetUserCreatedDao flowSheetUserCreatedDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final FlowSheetCustomizationService flowSheetCustomizationService;
+    private final PlatformTransactionManager platformTransactionManager;
+
+    public FlowSheetCustomController(FlowSheetCustomizationDao flowSheetCustomizationDao,
+            FlowSheetUserCreatedDao flowSheetUserCreatedDao, SecurityInfoManager securityInfoManager,
+            FlowSheetCustomizationService flowSheetCustomizationService,
+            PlatformTransactionManager platformTransactionManager) {
+        this.flowSheetCustomizationDao = flowSheetCustomizationDao;
+        this.flowSheetUserCreatedDao = flowSheetUserCreatedDao;
+        this.securityInfoManager = securityInfoManager;
+        this.flowSheetCustomizationService = flowSheetCustomizationService;
+        this.platformTransactionManager = platformTransactionManager;
+    }
 
     /**
      * Helper class to hold scope context for flowsheet operations.
@@ -834,7 +845,7 @@ public class FlowSheetCustomController extends PageSupport {
             fsuc.setCreatedDate(new Date());
             // The insert commits in a transaction the claim observes: a rolled-back create leaves
             // the form submittable, and one whose commit could not be confirmed never does.
-            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+            new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
                 if (claim != null) {
                     claim.storageStarted();
                 }

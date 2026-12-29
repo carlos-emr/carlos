@@ -42,11 +42,11 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -109,21 +109,17 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
      * Security manager for enforcing access control on message operations.
      */
     private final transient SecurityInfoManager securityInfoManager;
+    private final ProviderManager2 providerManager2;
+    private final MsgDemoMapDao msgDemoMapDao;
+    private final PlatformTransactionManager platformTransactionManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MsgDisplayDemographicMessagesController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public MsgDisplayDemographicMessagesController(SecurityInfoManager securityInfoManager) {
+    public MsgDisplayDemographicMessagesController(SecurityInfoManager securityInfoManager,
+            ProviderManager2 providerManager2, MsgDemoMapDao msgDemoMapDao,
+            PlatformTransactionManager platformTransactionManager) {
         this.securityInfoManager = securityInfoManager;
+        this.providerManager2 = providerManager2;
+        this.msgDemoMapDao = msgDemoMapDao;
+        this.platformTransactionManager = platformTransactionManager;
     }
 
     /**
@@ -185,8 +181,7 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
             return NONE;
         }
         String providerNo = actor.getLoggedInProviderNo();
-        var provider = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.ProviderManager2.class)
-                .getProvider(actor, providerNo);
+        var provider = providerManager2.getProvider(actor, providerNo);
         if (provider == null) throw new SecurityException("No provider record for messaging session");
         if (unlink) {
             if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_msg", "w", null)) {
@@ -200,11 +195,10 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
                     return NONE;
                 }
             }
-            MsgDemoMapDao msgDemoMap = SpringUtils.getBean(MsgDemoMapDao.class);
             int patient = Integer.parseInt(demographicNo);
-            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+            new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
                 for (String message : messageNo) {
-                    msgDemoMap.remove(Integer.valueOf(message), patient);
+                    msgDemoMapDao.remove(Integer.valueOf(message), patient);
                 }
             });
         }

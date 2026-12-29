@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.billings.ca.on.service.CssStyleDeletionService;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
 import io.github.carlos_emr.carlos.commn.model.CssStyle;
 import java.util.ArrayList;
@@ -56,6 +57,9 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Tests for {@link ManageCssController}'s default render path. Until this fix,
@@ -107,7 +111,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        assertThat(new ManageCssController().execute()).isEqualTo("init");
+        assertThat(newController(ManageCssController.class).execute()).isEqualTo("init");
     }
 
     @Test
@@ -115,7 +119,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> new ManageCssController().execute())
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -126,7 +130,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> new ManageCssController().execute())
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -136,7 +140,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new ManageCssController().execute())
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
@@ -150,7 +154,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new ManageCssController().execute())
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
@@ -166,7 +170,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = new ManageCssController().execute();
+        String result = newController(ManageCssController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -183,7 +187,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = new ManageCssController().execute();
+        String result = newController(ManageCssController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -193,7 +197,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("POST");
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull())).thenReturn(true);
         // Translation is exercised through the installed JSP; action tests pin the error keys.
-        ManageCssController action = new ManageCssController() {
+        ManageCssController action = new ManageCssController(registered(CSSStylesDAO.class), registered(SecurityInfoManager.class), registered(CssStyleDeletionService.class)) {
             @Override public String getText(String key) { return key; }
         };
         action.setStyleName("Owned style");

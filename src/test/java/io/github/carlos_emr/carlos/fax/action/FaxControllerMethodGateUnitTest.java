@@ -48,6 +48,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link FaxController#execute()}'s HTTP-method gate.
  *
@@ -95,7 +97,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new FaxController().execute();
+            String result = newController(FaxController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -115,7 +117,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
                 servlet.when(CurrentRequest::getRequest).thenReturn(request);
                 servlet.when(CurrentRequest::getResponse).thenReturn(response);
-                assertThat(new FaxController().execute()).isEqualTo(PageSupport.NONE);
+                assertThat(newController(FaxController.class).execute()).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
                 verifyNoInteractions(faxManager, documentAttachmentManager, securityInfoManager);
@@ -131,7 +133,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new FaxController().prepareFax()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FaxController.class).prepareFax()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(faxManager, documentAttachmentManager, securityInfoManager);
@@ -149,7 +151,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new FaxController().execute();
+            String result = newController(FaxController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -167,7 +169,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new FaxController().execute();
+            String result = newController(FaxController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -185,7 +187,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new FaxController().execute();
+            String result = newController(FaxController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -209,7 +211,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThatThrownBy(() -> new FaxController().execute())
+            assertThatThrownBy(() -> newController(FaxController.class).execute())
                     .isInstanceOf(SecurityException.class);
 
             assertThat(response.getStatus())
@@ -233,7 +235,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new FaxController().execute();
+            String result = newController(FaxController.class).execute();
 
             assertThat(response.getStatus())
                     .as("POST must not be rejected by the verb gate with a 405")
@@ -257,7 +259,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new FaxController().execute();
+            String result = newController(FaxController.class).execute();
 
             // getPreview streams directly to the response and always returns NONE; the gate must
             // not have short-circuited it with a 405 (the missing-privilege 403 below proves
@@ -281,7 +283,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new FaxController().execute();
+            String result = newController(FaxController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus())
@@ -303,7 +305,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             // The eForm handoff now preserves POST through a 307 redirect.
-            String result = new FaxController().execute();
+            String result = newController(FaxController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus())

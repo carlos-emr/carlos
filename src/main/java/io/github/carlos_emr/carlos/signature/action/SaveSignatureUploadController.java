@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.DigitalSignatureUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * POST-only endpoint that receives a Base64-encoded signature image (IPAD
@@ -78,8 +77,14 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 @PageController
 public final class SaveSignatureUploadController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DigitalSignatureManager digitalSignatureManager;
+
+    public SaveSignatureUploadController(SecurityInfoManager securityInfoManager,
+            DigitalSignatureManager digitalSignatureManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.digitalSignatureManager = digitalSignatureManager;
+    }
 
     @RequestMapping(path = "/signature_pad/SaveSignatureUpload", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
@@ -199,7 +204,7 @@ public final class SaveSignatureUploadController extends PageSupport {
                 }
                 if (saved == null) {
                     capture.write(data);
-                    DigitalSignature signature = SpringUtils.getBean(DigitalSignatureManager.class)
+                    DigitalSignature signature = digitalSignatureManager
                             .processAndSaveDigitalSignature(loggedInInfo, signatureKey, capture.patient(), capture.module());
                     if (signature == null || signature.getId() == null) {
                         response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

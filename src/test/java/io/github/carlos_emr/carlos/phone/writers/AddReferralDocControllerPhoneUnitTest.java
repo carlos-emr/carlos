@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Tag;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class AddReferralDocControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
     @Override protected String input() { return "phone"; }
@@ -23,7 +25,7 @@ class AddReferralDocControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase
         ReflectionTestUtils.setField(row, "phone", shown);
         when(dao.getById(37)).thenReturn(row);
         doAnswer(this::written).when(dao).updateBillingreferral(any());
-        var action = new AddReferralDocController();
+        var action = newController(AddReferralDocController.class);
         action.setReferral_no("7400"); action.setPhone(typed); request.setParameter("id", "37");
         request.setParameter(input(), typed);
         return action.execute();

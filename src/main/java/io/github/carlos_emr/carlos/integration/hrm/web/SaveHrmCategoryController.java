@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -61,30 +60,19 @@ public class SaveHrmCategoryController extends PageSupport {
     private final transient HrmFeatureAvailability featureAvailability;
     private final transient HRMCategoryDao hrmCategoryDao;
     private final transient HrmFacilitySubClassRuleRepository subClassRuleRepository;
+    private final HrmAdminCategoriesViewModelAssembler viewModelAssembler;
 
-    /**
-     * Public no-argument constructor resolving Spring-managed collaborators lazily.
-     */
-    public SaveHrmCategoryController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                HrmAdminSupport.optionalBean(HrmFeatureAvailability.class),
-                SpringUtils.getBean(HRMCategoryDao.class),
-                HrmAdminSupport.optionalBean(HrmFacilitySubClassRuleRepository.class));
-    }
-
-    /**
-     * Explicit constructor for dependency injection and unit testing.
-     */
     public SaveHrmCategoryController(
             SecurityInfoManager securityInfoManager,
             HrmFeatureAvailability featureAvailability,
             HRMCategoryDao hrmCategoryDao,
-            HrmFacilitySubClassRuleRepository subClassRuleRepository) {
+            HrmFacilitySubClassRuleRepository subClassRuleRepository,
+            HrmAdminCategoriesViewModelAssembler viewModelAssembler) {
         this.securityInfoManager = securityInfoManager;
-        this.featureAvailability = featureAvailability != null ? featureAvailability : new HrmFeatureAvailability();
+        this.featureAvailability = featureAvailability;
         this.hrmCategoryDao = hrmCategoryDao;
         this.subClassRuleRepository = subClassRuleRepository;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     @RequestMapping(path = "/admin/SaveHrmCategory", method = {RequestMethod.GET, RequestMethod.POST})
@@ -122,11 +110,9 @@ public class SaveHrmCategoryController extends PageSupport {
         }
 
         if (!errors.isEmpty()) {
-            ViewHrmCategoriesController view = new ViewHrmCategoriesController(
-                    securityInfoManager, featureAvailability, hrmCategoryDao, subClassRuleRepository);
             HrmAdminSupport.applyNoStoreHeaders(response);
             request.setAttribute(ViewHrmCategoriesController.VIEW_MODEL_ATTR,
-                    view.assembleModel(true, "", errors));
+                    viewModelAssembler.assemble(true, "", errors));
             return INPUT;
         }
 

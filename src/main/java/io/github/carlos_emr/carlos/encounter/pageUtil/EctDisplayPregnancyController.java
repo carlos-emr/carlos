@@ -31,8 +31,8 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -51,23 +51,10 @@ public class EctDisplayPregnancyController extends EctDisplayController {
     private static final String cmd = "pregnancy";
     private final transient EpisodeDao episodeDao;
 
-    /**
-     * Constructs an {@code EctDisplayPregnancyController} resolving collaborators via {@link SpringUtils}.
-     */
-    public EctDisplayPregnancyController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(EpisodeDao.class));
-    }
-
-    /**
-     * Constructs an {@code EctDisplayPregnancyController} with explicit collaborator dependencies.
-     *
-     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
-     * @param episodeDao EpisodeDao for pregnancy episode lookups
-     */
     public EctDisplayPregnancyController(SecurityInfoManager securityInfoManager,
-            EpisodeDao episodeDao) {
-        super(securityInfoManager);
+            EpisodeDao episodeDao,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
         this.episodeDao = episodeDao;
     }
 

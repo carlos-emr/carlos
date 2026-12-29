@@ -70,6 +70,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Document review attestation through the real {@link AddEditDocumentController}, real DAOs and real
  * JPA row locks (issue #6081). Only the HTTP identity, access decisions and audit sink are mocked.
@@ -307,7 +309,7 @@ class DocumentReviewPersistenceIntegrationTest extends CarlosTestBase {
             });
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new org.springframework.mock.web.MockHttpServletResponse());
-            AddEditDocumentController action = new AddEditDocumentController();
+            AddEditDocumentController action = newController(AddEditDocumentController.class);
             action.setMode(String.valueOf(id));
             action.setFunction("demographic");
             action.setFunctionId(String.valueOf(PATIENT));

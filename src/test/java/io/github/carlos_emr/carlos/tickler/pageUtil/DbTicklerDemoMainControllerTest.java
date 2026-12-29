@@ -32,6 +32,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Regression coverage for retained clinical records in the patient tickler list's bulk actions.
  *
@@ -62,7 +64,7 @@ class DbTicklerDemoMainControllerTest extends CarlosWebTestBase {
         mockRequest.addParameter("checkbox", "123");
         mockRequest.addParameter("submit_form", submitForm);
 
-        String result = new DbTicklerDemoMainController().execute();
+        String result = newController(DbTicklerDemoMainController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(ticklerManager).getTickler(any(LoggedInInfo.class), eq(123));
@@ -89,7 +91,7 @@ class DbTicklerDemoMainControllerTest extends CarlosWebTestBase {
         mockRequest.addParameter("submit_form", "Complete");
         mockRequest.addParameter(TicklerRenderedStatus.PARAMETER, "123:A,124:A");
 
-        String result = new DbTicklerDemoMainController().execute();
+        String result = newController(DbTicklerDemoMainController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(ticklerManager).updateStatusIfCurrent(any(LoggedInInfo.class), eq(123), any(), eq(Tickler.STATUS.A), eq(Tickler.STATUS.C));

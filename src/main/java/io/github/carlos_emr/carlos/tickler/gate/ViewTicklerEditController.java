@@ -19,9 +19,9 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -37,21 +37,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class ViewTicklerEditController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final TicklerManager ticklerManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ViewTicklerEditController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public ViewTicklerEditController(SecurityInfoManager securityInfoManager) {
+    public ViewTicklerEditController(SecurityInfoManager securityInfoManager, TicklerManager ticklerManager) {
         this.securityInfoManager = securityInfoManager;
+        this.ticklerManager = ticklerManager;
     }
 
     /**
@@ -78,8 +68,7 @@ public final class ViewTicklerEditController extends PageSupport {
 
         String id = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("tickler_no"));
         if (id == null) throw new SecurityException("Invalid tickler");
-        var tickler = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.TicklerManager.class)
-                .getTickler(loggedInInfo, Integer.valueOf(id));
+        var tickler = ticklerManager.getTickler(loggedInInfo, Integer.valueOf(id));
         if (tickler == null || tickler.getDemographicNo() == null || tickler.getDemographicNo() <= 0) {
             throw new SecurityException("Tickler is not available");
         }

@@ -52,6 +52,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link BcTeleplanAccessValidator}, {@link ViewBillingTeleplanGroupReportController},
  * and the archive bookmark.
@@ -108,7 +110,7 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
 
-            assertThatThrownBy(() -> new ViewBillingTeleplanGroupReportController().execute())
+            assertThatThrownBy(() -> newController(ViewBillingTeleplanGroupReportController.class).execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_admin.billing");
         }
@@ -124,7 +126,7 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
 
-            assertThat(new ViewBillingTeleplanGroupReportController().execute()).isEqualTo("success");
+            assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute()).isEqualTo("success");
         }
 
         var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(ViewBillingTeleplanGroupReportController.SCOPE_ATTRIBUTE);
@@ -143,7 +145,7 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(writerRequest);
 
-            assertThat(new ViewBillingTeleplanGroupReportController().execute()).isEqualTo("success");
+            assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute()).isEqualTo("success");
         }
         var generate = (BcTeleplanAccessValidator.Scope) writerRequest.getAttribute(
                 ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);

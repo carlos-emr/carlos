@@ -81,6 +81,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link DocumentPreviewController}.
  *
@@ -173,7 +175,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
 
         lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(true);
-        action = spy(new DocumentPreviewController());
+        action = spy(newController(DocumentPreviewController.class));
     }
 
     @AfterEach
@@ -359,7 +361,7 @@ class DocumentPreviewControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         request.setParameter("demographicNo", "0");
 
-        assertThat(spy(new DocumentPreviewController()).execute()).isEqualTo(PageSupport.NONE);
+        assertThat(spy(newController(DocumentPreviewController.class)).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(mockSecurityInfoManager);
     }

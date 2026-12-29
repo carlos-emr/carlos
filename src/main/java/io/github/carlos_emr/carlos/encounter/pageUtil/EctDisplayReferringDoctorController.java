@@ -23,11 +23,12 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.display.EchartPatientDoctorResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.ServletException;
 import java.io.IOException;
@@ -45,13 +46,9 @@ public class EctDisplayReferringDoctorController extends EctDisplayPatientDoctor
 
     static final String CMD = "rDoc";
 
-    /** Struts-created router: resolves collaborators from the Spring context. */
-    public EctDisplayReferringDoctorController() {
-        this(SpringUtils.getBean(DemographicManager.class), SpringUtils.getBean(EchartPatientDoctorResolver.class));
-    }
-
-    EctDisplayReferringDoctorController(DemographicManager demographicManager, EchartPatientDoctorResolver doctorResolver) {
-        super(demographicManager, doctorResolver);
+    EctDisplayReferringDoctorController(DemographicManager demographicManager, EchartPatientDoctorResolver doctorResolver,
+            SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao) {
+        super(demographicManager, doctorResolver, securityInfoManager, oscarAppointmentDao);
     }
 
     @Override

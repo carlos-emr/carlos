@@ -55,7 +55,6 @@ import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.w3c.dom.NodeList;
 
 
@@ -65,10 +64,19 @@ public class DisplayDrilldownController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
-    private ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DashboardManager dashboardManager;
+    private final ProviderManager2 providerManager;
     private static Logger logger = MiscUtils.getLogger();
+    private final ProviderDao providerDao;
+
+    public DisplayDrilldownController(SecurityInfoManager securityInfoManager, DashboardManager dashboardManager,
+            ProviderManager2 providerManager, ProviderDao providerDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.dashboardManager = dashboardManager;
+        this.providerManager = providerManager;
+        this.providerDao = providerDao;
+    }
 
     @RequestMapping(path = "/web/dashboard/display/DrilldownDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/DrilldownDisplay.jsp")
@@ -171,7 +179,6 @@ public class DisplayDrilldownController extends PageSupport {
             metricLabel = "null";
         }
 
-        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
         if (providerNo == null || !providerDao.providerExists(providerNo)) {
             return "error";
         }

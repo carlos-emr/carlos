@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.commn.dao.ViewDao;
 import io.github.carlos_emr.carlos.commn.model.View;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -66,13 +65,6 @@ public class ProviderViewController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ViewDao userViewDAO;
-
-    /**
-     * Constructs a new {@code ProviderViewController} using Spring-managed collaborators.
-     */
-    public ProviderViewController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(ViewDao.class));
-    }
 
     ProviderViewController(SecurityInfoManager securityInfoManager, ViewDao userViewDAO) {
         this.securityInfoManager = securityInfoManager;

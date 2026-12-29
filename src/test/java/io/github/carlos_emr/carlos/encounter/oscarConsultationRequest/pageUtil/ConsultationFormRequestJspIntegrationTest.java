@@ -102,6 +102,7 @@ class ConsultationFormRequestJspIntegrationTest {
     @TempDir
     static Path directory;
     private static JspRenderServer server;
+    private static ConsultationFormValuesLoader formValues;
     /** What the snapshot loader finds; null for a new request. */
     private static ConsultationRequest stored;
 
@@ -114,6 +115,7 @@ class ConsultationFormRequestJspIntegrationTest {
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         ConsultationManager consultations = mock(ConsultationManager.class);
         when(consultations.getExtValuesAsMap(any())).thenReturn(Map.of());
+        formValues = new ConsultationFormValuesLoader(consultations, PATIENTS, PROVIDERS);
         ConsultationEditSnapshotLoader snapshots = mock(ConsultationEditSnapshotLoader.class);
         when(snapshots.load(any(), anyString(), nullable(String.class), nullable(EctConsultationFormRequest2Form.class), any()))
                 .thenAnswer(call -> snapshot(call.getArgument(0)));
@@ -155,7 +157,7 @@ class ConsultationFormRequestJspIntegrationTest {
         details.loadStoredRequest(info, Integer.toString(REQUEST), stored, List.of());
         details.editVersion = "FAKE-version";
         var form = new EctConsultationFormRequest2Form();
-        EctViewRequestController.fillStoredValues(info, form, stored, List.of());
+        formValues.fillStoredValues(info, form, stored, List.of());
         return new ConsultationEditSnapshotLoader.Snapshot(PATIENT, details, form, List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), new ArrayList<>(), "", Map.of(), Map.of());
     }

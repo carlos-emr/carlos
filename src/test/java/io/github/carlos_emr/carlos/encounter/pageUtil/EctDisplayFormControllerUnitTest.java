@@ -58,6 +58,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The eChart Forms module over the real history service and a FAKE site. One "started" item per form whose link opens
  * {@code formId=latest}. Issue #4678: the item must be dated and titled from the record that link opens.
@@ -332,7 +334,7 @@ class EctDisplayFormControllerUnitTest {
     }
 
     private NavBarDisplayDAO render() {
-        EctDisplayFormController action = spy(new EctDisplayFormController());
+        EctDisplayFormController action = spy(newController(EctDisplayFormController.class));
         doReturn("Forms").when(action).getText(anyString());
         doReturn("FAKE not known").when(action).getText("form.engine.history.reportUnknown");
         NavBarDisplayDAO panel = new NavBarDisplayDAO();

@@ -27,6 +27,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @DisplayName("Measurement form definition validation before saving")
 class FrmFormDefinitionUnitTest extends CarlosUnitTestBase {
@@ -74,7 +76,7 @@ class FrmFormDefinitionUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FrmFormController action = new FrmFormController();
+            FrmFormController action = newController(FrmFormController.class);
             action.setValue("formName", "Fixture");
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
@@ -95,7 +97,7 @@ class FrmFormDefinitionUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             Vector<EctMeasurementTypesBean> definitions = ReflectionTestUtils.invokeMethod(
-                    new FrmFormController(), "loadMeasurementTypes", "Fixture");
+                    newController(FrmFormController.class), "loadMeasurementTypes", "Fixture");
             assertThat(definitions).hasSize(1);
             assertThat(definitions.firstElement().getValidationRules()).hasSize(1);
         }

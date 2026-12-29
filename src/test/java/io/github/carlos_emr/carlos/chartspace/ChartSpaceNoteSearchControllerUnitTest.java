@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,7 +109,12 @@ class ChartSpaceNoteSearchControllerUnitTest {
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(true);
         loader = mock(ChartSpaceNoteSearchLoader.class);
         action = new ChartSpaceNoteSearchController(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                securityInfoManager, loader, (req, login) -> "10016");
+                securityInfoManager, loader) {
+            @Override
+            String chartProgram(HttpServletRequest request, LoggedInInfo login) {
+                return "10016";
+            }
+        };
         request.setParameter("demographicNo", "2");
         request.setParameter("q", " Chest Pain ");
     }

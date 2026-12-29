@@ -13,11 +13,12 @@ import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchest
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -34,18 +35,12 @@ public class FetchHrmReportsController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmFeatureAvailability featureAvailability;
-    private final transient HrmSftpPollingOrchestrator pollingOrchestrator;
-
-    /** Resolves the collaborators from Spring, because Struts creates the action. */
-    public FetchHrmReportsController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), new HrmFeatureAvailability(),
-                HrmAdminSupport.optionalBean(HrmSftpPollingOrchestrator.class));
-    }
+    private final ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator;
 
     FetchHrmReportsController(
             SecurityInfoManager securityInfoManager,
             HrmFeatureAvailability featureAvailability,
-            HrmSftpPollingOrchestrator pollingOrchestrator) {
+            ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator) {
         this.securityInfoManager = securityInfoManager;
         this.featureAvailability = featureAvailability;
         this.pollingOrchestrator = pollingOrchestrator;
@@ -70,7 +65,8 @@ public class FetchHrmReportsController extends PageSupport {
         }
         String result = "failed=true";
         try {
-            HrmPollRun run = pollingOrchestrator == null ? null : pollingOrchestrator.fetchReports(loggedInInfo);
+            HrmSftpPollingOrchestrator orchestrator = OptionalBean.orNull(pollingOrchestrator);
+            HrmPollRun run = orchestrator == null ? null : orchestrator.fetchReports(loggedInInfo);
             if (run != null && run.getId() != null) {
                 result = "run=" + run.getId();
             }

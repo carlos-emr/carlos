@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -50,7 +51,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -99,15 +99,36 @@ public class DemographicAddRecordController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final transient DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    private final transient DemographicCustDao demographicCustDao = SpringUtils.getBean(DemographicCustDao.class);
-    private final transient DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
-    private final transient DemographicArchiveDao demographicArchiveDao = SpringUtils.getBean(DemographicArchiveDao.class);
-    private final transient DemographicExtArchiveDao demographicExtArchiveDao = SpringUtils.getBean(DemographicExtArchiveDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DemographicDao demographicDao;
+    private final DemographicCustDao demographicCustDao;
+    private final DemographicExtDao demographicExtDao;
+    private final DemographicArchiveDao demographicArchiveDao;
+    private final DemographicExtArchiveDao demographicExtArchiveDao;
 
     /** Set once the patient row has committed, so a later failure can be told apart from one before it. */
     private boolean patientRegistered;
+    private final WaitingListAvailabilityService waitingListAvailabilityService;
+    private final PatientConsentManager patientConsentManager;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final DemographicMergeResolver mergedCharts;
+
+    public DemographicAddRecordController(SecurityInfoManager securityInfoManager, DemographicDao demographicDao,
+            DemographicCustDao demographicCustDao, DemographicExtDao demographicExtDao,
+            DemographicArchiveDao demographicArchiveDao, DemographicExtArchiveDao demographicExtArchiveDao,
+            WaitingListAvailabilityService waitingListAvailabilityService, PatientConsentManager patientConsentManager,
+            PlatformTransactionManager platformTransactionManager, DemographicMergeResolver mergedCharts) {
+        this.securityInfoManager = securityInfoManager;
+        this.demographicDao = demographicDao;
+        this.demographicCustDao = demographicCustDao;
+        this.demographicExtDao = demographicExtDao;
+        this.demographicArchiveDao = demographicArchiveDao;
+        this.demographicExtArchiveDao = demographicExtArchiveDao;
+        this.waitingListAvailabilityService = waitingListAvailabilityService;
+        this.patientConsentManager = patientConsentManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.mergedCharts = mergedCharts;
+    }
 
     /**
      * Processes a demographic add form POST, persisting all related records and
@@ -205,7 +226,7 @@ public class DemographicAddRecordController extends PageSupport {
             waitingListId = DemographicUpdateController.parseListId(submittedListId);
             ProviderPreference providerPreference = (ProviderPreference) request.getSession() // NOSONAR javabugs:S2259 - getSession() never returns null
                     .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE); // NOSONAR javabugs:S2259 - getSession() never returns null
-            if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
+            if (!waitingListAvailabilityService
                     .isSelectable(providerPreference, waitingListId)) {
                 logger.warn("DemographicAddRecordController: refused a waiting list that is not currently selectable");
                 response.sendError(HttpServletResponse.SC_CONFLICT,
@@ -371,7 +392,7 @@ public class DemographicAddRecordController extends PageSupport {
             // A holder without a version code counts like any other: some cards have none.
             // Only BC version 66 marks a number that a newborn shares, and merged-away charts do not conflict.
             for (Demographic hinDemo : demographicDao.searchByHealthCard(paramNameHin)) {
-                if (!"66".equals(hinDemo.getVer()) && !DemographicUpdateController.isMergedAway(hinDemo)) {
+                if (!"66".equals(hinDemo.getVer()) && !mergedCharts.isMergedAway(hinDemo)) {
                     request.setAttribute("hinDuplicateDemo", hinDemo);
                     return refuse("duplicate");
                 }
@@ -380,14 +401,14 @@ public class DemographicAddRecordController extends PageSupport {
 
         // Check the entire submission before registration commits and spends the form token.
         boolean useConsent = CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true");
-        PatientConsentManager patientConsents = useConsent ? SpringUtils.getBean(PatientConsentManager.class) : null;
+        PatientConsentManager patientConsents = useConsent ? patientConsentManager : null;
         List<DemographicConsentInput> consentChoices = useConsent
                 ? DemographicConsentInput.parse(patientConsents.getActiveConsentTypes(), request::getParameterValues, false)
                 : List.of();
 
         // The patient row commits in a transaction the claim observes: a save that rolled back
         // leaves the form submittable, and one whose commit could not be confirmed never does.
-        new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+        new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
             if (claim != null) {
                 claim.storageStarted();
             }

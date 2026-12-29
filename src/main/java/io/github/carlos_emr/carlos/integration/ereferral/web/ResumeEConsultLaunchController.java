@@ -26,9 +26,11 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.launch.web.EConsultResumeController;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import java.io.IOException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -46,14 +48,11 @@ public class ResumeEConsultLaunchController extends EConsultResumeController {
 
     private static final long serialVersionUID = 1L;
 
-    public ResumeEConsultLaunchController() {
-        super();
-    }
-
     public ResumeEConsultLaunchController(
             SecurityInfoManager securityInfoManager,
-            ContextualLaunchService contextualLaunchService) {
-        super(securityInfoManager, contextualLaunchService);
+            SmartFeatureAvailability availability,
+            ObjectProvider<ContextualLaunchService> contextualLaunchService) {
+        super(securityInfoManager, availability, contextualLaunchService);
     }
 
     @RequestMapping(path = "/econsult/resume", method = {RequestMethod.GET, RequestMethod.POST})

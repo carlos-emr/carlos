@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBeanHandler;
@@ -72,8 +71,13 @@ public class EctAddMeasuringInstructionController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
 
 
-    private MeasurementTypeDao dao = SpringUtils.getBean(MeasurementTypeDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final MeasurementTypeDao dao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctAddMeasuringInstructionController(MeasurementTypeDao dao, SecurityInfoManager securityInfoManager) {
+        this.dao = dao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasuringInstruction",
             method = {RequestMethod.GET, RequestMethod.POST})

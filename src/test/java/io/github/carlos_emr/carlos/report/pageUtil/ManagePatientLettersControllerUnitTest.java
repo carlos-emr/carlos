@@ -74,6 +74,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link ManagePatientLettersController}: authorization, HTML vocabulary parsing,
  * trial printing, problem reporting, and stored file-name sanitization.
@@ -177,7 +179,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        var action = new ManagePatientLettersController();
+        var action = newController(ManagePatientLettersController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage(PatientLetterTemplateAccess.DENIED_MESSAGE);
@@ -191,7 +193,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         Files.write(uploadTemp.toPath(), uploadBytes);
         String expectedCanonical = new PatientLetterTemplateParser(Set.of("today")).parse(uploadBytes).canonicalHtml();
 
-        var action = new ManagePatientLettersController();
+        var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "Clinic Letter.html")));
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -208,7 +210,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseUpload_whenTemplateContainsAScript() throws Exception {
         Files.write(uploadTemp.toPath(), fixture("refused/script.html"));
 
-        var action = new ManagePatientLettersController();
+        var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "bad-script.html")));
 
         assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
@@ -226,7 +228,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(pdfService.preview(any(PatientLetterTemplateDto.class)))
                 .thenThrow(new PatientLetterRenderException(PatientLetterRenderException.Reason.NOT_PRINTABLE));
 
-        var action = new ManagePatientLettersController();
+        var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
         assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
@@ -242,7 +244,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(pdfService.preview(any(PatientLetterTemplateDto.class)))
                 .thenThrow(new PatientLetterRenderException(PatientLetterRenderException.Reason.BUSY));
 
-        var action = new ManagePatientLettersController();
+        var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
         assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
@@ -259,7 +261,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         assertThat(tooBig.length).isGreaterThan(PatientLetterTemplateParser.MAX_TEMPLATE_BYTES);
         Files.write(uploadTemp.toPath(), tooBig);
 
-        var action = new ManagePatientLettersController();
+        var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "large.html")));
 
         assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
@@ -272,7 +274,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldShowLocalizedValidationFailure_whenUploadContentIsRejected() {
-        var action = new ManagePatientLettersController();
+        var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "valid.html")));
         UploadedFile rejected = mock(UploadedFile.class);
         when(rejected.getInputName()).thenReturn("reportFile");
@@ -297,7 +299,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         try (var file = new java.io.RandomAccessFile(uploadTemp, "rw")) {
             file.setLength(size);
         }
-        var action = new ManagePatientLettersController();
+        var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
         assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -315,7 +317,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         System.clearProperty("carlos.test.letter.marker");
         try {
             Files.write(uploadTemp.toPath(), fixture(fixturePath));
-            var action = new ManagePatientLettersController();
+            var action = newController(ManagePatientLettersController.class);
             action.withUploadedFiles(List.of(upload("reportFile", "legacy.jrxml")));
 
             assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
@@ -337,7 +339,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should bind only the reportFile input")
         void shouldIgnoreOtherInputs_whenBindingUploads() {
-            ManagePatientLettersController action = new ManagePatientLettersController();
+            ManagePatientLettersController action = newController(ManagePatientLettersController.class);
             action.withUploadedFiles(List.of(upload("somethingElse", "other.html")));
 
             assertThat(action.getReportFile()).isNull();
@@ -352,7 +354,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         @DisplayName("should reject GET with 405 before saving anything")
         void shouldReturn405_whenMethodIsGet() {
             request.setMethod("GET");
-            ManagePatientLettersController action = new ManagePatientLettersController();
+            ManagePatientLettersController action = newController(ManagePatientLettersController.class);
             action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -365,7 +367,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     @SuppressWarnings("unchecked")
     void shouldShowFailure_whenUploadedContentIsNotHtml() throws Exception {
         Files.writeString(uploadTemp.toPath(), "not XML");
-        ManagePatientLettersController action = new ManagePatientLettersController();
+        ManagePatientLettersController action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
         assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -379,7 +381,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectInvalidName_beforeSavingTemplate() {
         for (String name : new String[]{"", " ", "x".repeat(256)}) {
             request.setParameter("reportName", name);
-            ManagePatientLettersController action = new ManagePatientLettersController();
+            ManagePatientLettersController action = newController(ManagePatientLettersController.class);
             action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
             assertThat(action.execute()).isEqualTo(PageSupport.INPUT);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -403,7 +405,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         })
         @DisplayName("should reduce the client name to a safe basename ending .html")
         void shouldSanitizeFileName_forUntrustedInput(String original, String expected) {
-            ManagePatientLettersController action = new ManagePatientLettersController();
+            ManagePatientLettersController action = newController(ManagePatientLettersController.class);
             action.setReportFileFileName(original);
 
             assertThat(action.resolveStoredFileName()).isEqualTo(expected);
@@ -412,7 +414,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should drop quotes and line breaks that could split the download header")
         void shouldStripHeaderBreakingCharacters_fromFileName() {
-            ManagePatientLettersController action = new ManagePatientLettersController();
+            ManagePatientLettersController action = newController(ManagePatientLettersController.class);
             action.setReportFileFileName("a\"b\r\nSet-Cookie: x.html");
 
             String stored = action.resolveStoredFileName();
@@ -423,14 +425,14 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should fall back when the browser sent no file name")
         void shouldUseFallback_whenFileNameMissing() {
-            assertThat(new ManagePatientLettersController().resolveStoredFileName())
+            assertThat(newController(ManagePatientLettersController.class).resolveStoredFileName())
                     .isEqualTo(ManagePatientLettersController.FALLBACK_FILE_NAME);
         }
 
         @Test
         @DisplayName("should cap the name at the column width and keep the .html extension")
         void shouldTruncateFileName_toColumnWidth() {
-            ManagePatientLettersController action = new ManagePatientLettersController();
+            ManagePatientLettersController action = newController(ManagePatientLettersController.class);
             action.setReportFileFileName("a".repeat(300) + ".html");
 
             String stored = action.resolveStoredFileName();

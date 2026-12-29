@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
@@ -56,7 +55,11 @@ public final class EctSetupHistoryIndexController extends PageSupport {
 
     private EctMeasurementsDataBeanHandler measurementsData;
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctSetupHistoryIndexController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupHistoryIndex",
             method = {RequestMethod.GET, RequestMethod.POST})

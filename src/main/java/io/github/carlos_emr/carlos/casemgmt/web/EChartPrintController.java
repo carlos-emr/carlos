@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -51,15 +52,16 @@ import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 
 import org.openpdf.text.DocumentException;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -88,13 +90,30 @@ public class EChartPrintController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    CaseManagementNoteDAO caseManagementNoteDao = (CaseManagementNoteDAO) SpringUtils.getBean(CaseManagementNoteDAO.class);
-    AllergyDao allergyDao = (AllergyDao) SpringUtils.getBean(AllergyDao.class);
+    private final CaseManagementNoteDAO caseManagementNoteDao;
+    private final AllergyDao allergyDao;
 
     /** Issue codes for Cumulative Patient Profile sections that are printed separately from notes. */
     static String[] cppIssues = {"MedHistory", "OMeds", "SocHistory", "FamHistory", "Reminders", "Concerns", "RiskFactors"};
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final CaseManagementManager caseManagementManager = SpringUtils.getBean(CaseManagementManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final CaseManagementManager caseManagementManager;
+    private final CdsLegacyProjectionService cdsLegacyProjectionService;
+    private final DemographicDao demographicDao;
+    private final CaseManagementIssueDAO caseManagementIssueDAO;
+
+    public EChartPrintController(@Qualifier("caseManagementNoteDAO") CaseManagementNoteDAO caseManagementNoteDao,
+            @Qualifier("allergyDao") AllergyDao allergyDao, SecurityInfoManager securityInfoManager,
+            CaseManagementManager caseManagementManager, CdsLegacyProjectionService cdsLegacyProjectionService,
+            DemographicDao demographicDao,
+            @Qualifier("caseManagementIssueDAO") CaseManagementIssueDAO caseManagementIssueDAO) {
+        this.caseManagementNoteDao = caseManagementNoteDao;
+        this.allergyDao = allergyDao;
+        this.securityInfoManager = securityInfoManager;
+        this.caseManagementManager = caseManagementManager;
+        this.cdsLegacyProjectionService = cdsLegacyProjectionService;
+        this.demographicDao = demographicDao;
+        this.caseManagementIssueDAO = caseManagementIssueDAO;
+    }
 
 
     /**
@@ -143,8 +162,7 @@ public class EChartPrintController extends PageSupport {
         }
 
         try {
-            SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class)
-                    .requireWholeChartSupported(Integer.parseInt(demographicNo));
+            cdsLegacyProjectionService.requireWholeChartSupported(Integer.parseInt(demographicNo));
         } catch (io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException unsupported) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             response.setContentType("text/plain;charset=UTF-8");
@@ -153,7 +171,6 @@ public class EChartPrintController extends PageSupport {
             return NONE;
         }
 
-        DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
         Demographic demographic = demographicDao.getClientByDemographicNo(Integer.parseInt(demographicNo));
         if (demographic == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -201,9 +218,8 @@ public class EChartPrintController extends PageSupport {
                 printer.printDiseaseRegistry();
             }
             if (securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.issues", "r", demographicNo)) {
-                var issueDao = SpringUtils.getBean(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
                 List<CaseManagementIssue> visible = caseManagementManager.filterIssues(loggedInInfo, provider,
-                        issueDao.getIssuesByDemographic(demographicNo), program);
+                        caseManagementIssueDAO.getIssuesByDemographic(demographicNo), program);
                 printer.printCurrentIssues(visible.stream().filter(item -> item.getIssue() != null
                         && item.getIssue().getCode() != null && CaseManagementViewController.canReadIssueCode(
                         securityInfoManager, loggedInInfo, demographicNo, item.getIssue().getCode())).toList());

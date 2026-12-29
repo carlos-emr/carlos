@@ -30,8 +30,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import java.util.Date;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -39,6 +37,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Real archive, note and link writes exercise the action's transaction boundary and recovery. */
 @Tag("integration")
@@ -104,12 +104,9 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
             if (fail.get() && "note".equals(failure)) throw new IllegalStateException("Injected note failure");
             return noteId;
         });
-        WebApplicationContext context = mock(WebApplicationContext.class);
-        when(context.getBean(CaseManagementManager.class)).thenReturn(notes);
         try (var spring = mockStatic(SpringUtils.class);
              var servlet = mockStatic(CurrentRequest.class);
              var loggedIn = mockStatic(LoggedInInfo.class);
-             var contexts = mockStatic(WebApplicationContextUtils.class);
              var programs = mockConstruction(EctProgram.class, (program, construction) -> when(program.getProgram("999998")).thenReturn("1"));
              var documents = mockStatic(EDocUtil.class);
              var audit = mockStatic(LogAction.class)) {
@@ -117,11 +114,11 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
             spring.when(() -> SpringUtils.getBean(SecRoleDao.class)).thenReturn(roles);
+            spring.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(notes);
             spring.when(() -> SpringUtils.getBean(CaseManagementNoteLinkDAO.class)).thenReturn(productionLinks);
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-            contexts.when(() -> WebApplicationContextUtils.getRequiredWebApplicationContext(any())).thenReturn(context);
             documents.when(EDocUtil::getDmsDateTimeAsDate).thenAnswer(invocation -> new Date());
             documents.when(() -> EDocUtil.addCaseMgmtNoteLink(any())).thenAnswer(invocation -> {
                 // Call EDocUtil and the production Spring-proxied link DAO before
@@ -132,7 +129,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
                 return null;
             });
 
-            new RxDeleteRxController().Discontinue();
+            newController(RxDeleteRxController.class).Discontinue();
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(drugs.find(id).isArchived()).isFalse();
             assertThat(noteCount(patient)).isZero();
@@ -141,7 +138,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
 
             fail.set(false);
             response.reset();
-            new RxDeleteRxController().Discontinue();
+            newController(RxDeleteRxController.class).Discontinue();
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(drugs.find(id).isArchived()).isTrue();
             assertThat(noteCount(patient)).isEqualTo(1);
@@ -151,7 +148,7 @@ class RxDiscontinueTransactionIntegrationTest extends CarlosTestBase {
                     eq(String.valueOf(id)), any(), eq(String.valueOf(patient)), any()));
 
             response.reset();
-            new RxDeleteRxController().Discontinue();
+            newController(RxDeleteRxController.class).Discontinue();
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(noteCount(patient)).isEqualTo(1);
             assertThat(linkCount(id)).isEqualTo(1);

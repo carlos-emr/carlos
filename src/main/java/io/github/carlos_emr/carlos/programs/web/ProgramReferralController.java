@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto;
 import io.github.carlos_emr.carlos.programs.service.ClinicalProgramManager;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -57,12 +56,9 @@ public class ProgramReferralController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
-    private final ProgramReferralManager referralManager =
-            SpringUtils.getBean(ProgramReferralManager.class);
-    private final ClinicalProgramManager clinicalProgramManager =
-            SpringUtils.getBean(ClinicalProgramManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ProgramReferralManager referralManager;
+    private final ClinicalProgramManager clinicalProgramManager;
 
     @FormField
     private String method;
@@ -70,6 +66,13 @@ public class ProgramReferralController extends PageSupport {
     private Integer demographicNo;
     @FormField
     private ProgramReferralFormDto referralForm = new ProgramReferralFormDto();
+
+    public ProgramReferralController(SecurityInfoManager securityInfoManager, ProgramReferralManager referralManager,
+            ClinicalProgramManager clinicalProgramManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.referralManager = referralManager;
+        this.clinicalProgramManager = clinicalProgramManager;
+    }
 
     @RequestMapping(path = "/programs/ProgramReferral", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "form", view = "/WEB-INF/jsp/programs/programReferralForm.jsp")

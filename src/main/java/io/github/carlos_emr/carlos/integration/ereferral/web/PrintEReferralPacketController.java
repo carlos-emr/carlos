@@ -22,11 +22,11 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -69,59 +68,41 @@ public class PrintEReferralPacketController extends PageSupport {
     private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger(PrintEReferralPacketController.class);
 
-    private transient CaseManagementManager caseManagementManager;
+    private final CaseManagementManager caseManagementManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralRequestDao requestDao;
-    private final transient EReferralQuestionnaireResponseDao qrDao;
-    private final transient SdcQuestionnaireService sdcService;
-    private final transient EReferralPdfComposer pdfComposer;
-    private transient EReferralCommunicationDao communicationDao;
-    private transient DemographicDao demographicDao;
-    private transient ConsultationRequestDao consultationRequestDao;
+    private final ObjectProvider<EReferralRequestDao> requestDao;
+    private final ObjectProvider<EReferralQuestionnaireResponseDao> qrDao;
+    private final ObjectProvider<SdcQuestionnaireService> sdcService;
+    private final ObjectProvider<EReferralPdfComposer> pdfComposer;
+    private final ObjectProvider<EReferralCommunicationDao> communicationDao;
+    private final DemographicDao demographicDao;
+    private final ConsultationRequestDao consultationRequestDao;
 
     @FormField
     private String serviceRequestId;
 
-    public PrintEReferralPacketController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(SmartFeatureAvailability.class),
-                SpringUtils.getBean(EReferralRequestDao.class),
-                SpringUtils.getBean(EReferralQuestionnaireResponseDao.class),
-                SpringUtils.getBean(SdcQuestionnaireService.class),
-                SpringUtils.getBean(EReferralPdfComposer.class));
-        this.communicationDao = resolveOptionalBean(EReferralCommunicationDao.class);
-        this.demographicDao = resolveOptionalBean(DemographicDao.class);
-        this.consultationRequestDao = resolveOptionalBean(ConsultationRequestDao.class);
-        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
-    }
-
     public PrintEReferralPacketController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralRequestDao requestDao,
-            EReferralQuestionnaireResponseDao qrDao,
-            SdcQuestionnaireService sdcService,
-            EReferralPdfComposer pdfComposer) {
+            ObjectProvider<EReferralRequestDao> requestDao,
+            ObjectProvider<EReferralQuestionnaireResponseDao> qrDao,
+            ObjectProvider<SdcQuestionnaireService> sdcService,
+            ObjectProvider<EReferralPdfComposer> pdfComposer,
+            ObjectProvider<EReferralCommunicationDao> communicationDao,
+            DemographicDao demographicDao,
+            ConsultationRequestDao consultationRequestDao,
+            CaseManagementManager caseManagementManager) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.qrDao = Objects.requireNonNull(qrDao, "qrDao");
         this.sdcService = Objects.requireNonNull(sdcService, "sdcService");
         this.pdfComposer = Objects.requireNonNull(pdfComposer, "pdfComposer");
-    }
-
-    public void setCommunicationDao(EReferralCommunicationDao communicationDao) {
         this.communicationDao = communicationDao;
-    }
-
-    public void setDemographicDao(DemographicDao demographicDao) {
         this.demographicDao = demographicDao;
-    }
-
-    public void setConsultationRequestDao(ConsultationRequestDao consultationRequestDao) {
         this.consultationRequestDao = consultationRequestDao;
+        this.caseManagementManager = caseManagementManager;
     }
 
     public String getServiceRequestId() {
@@ -158,7 +139,7 @@ public class PrintEReferralPacketController extends PageSupport {
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -181,8 +162,8 @@ public class PrintEReferralPacketController extends PageSupport {
             return NONE;
         }
 
-        var answers = sdcService.extractStoredAnswers(
-                qrDao.findByEReferralRequestId(entity.getId()), entity.getDemographicNo());
+        var answers = sdcService.getObject().extractStoredAnswers(
+                qrDao.getObject().findByEReferralRequestId(entity.getId()), entity.getDemographicNo());
         if (answers.isEmpty()) {
             LOG.warn("Referral PDF withheld because a stored form could not be verified");
             response.sendError(HttpServletResponse.SC_CONFLICT);
@@ -191,12 +172,12 @@ public class PrintEReferralPacketController extends PageSupport {
 
         String patientLabel = buildPatientLabel(entity.getDemographicNo());
         ClinicalDetails details = new EReferralClinicalDetailLoader(consultationRequestDao).load(entity);
-        List<EReferralCommunication> communications = communicationDao != null && entity.getId() != null
-                ? communicationDao.findByEReferralRequestId(entity.getId())
+        List<EReferralCommunication> communications = entity.getId() != null
+                ? communicationDao.getObject().findByEReferralRequestId(entity.getId())
                 : List.of();
 
         // No attachments: the ones that wait for Ocean name only the patient and can belong to another referral.
-        byte[] pdfBytes = pdfComposer.compose(entity, patientLabel, details, answers.get(), communications, List.of());
+        byte[] pdfBytes = pdfComposer.getObject().compose(entity, patientLabel, details, answers.get(), communications, List.of());
         EReferralAccessAudit.done(loggedInInfo, LogConst.READ, entity, EReferralAccessAudit.PDF_PACKET);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/pdf");
@@ -211,7 +192,7 @@ public class PrintEReferralPacketController extends PageSupport {
     }
 
     private String buildPatientLabel(Integer demographicNo) {
-        if (demographicDao == null || demographicNo == null || demographicNo <= 0) {
+        if (demographicNo == null || demographicNo <= 0) {
             return null;
         }
         Demographic demo = demographicDao.getDemographicById(demographicNo);
@@ -238,18 +219,5 @@ public class PrintEReferralPacketController extends PageSupport {
             sb.append(" | HCN: ").append(masked);
         }
         return sb.isEmpty() ? null : sb.toString();
-    }
-
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
-        this.caseManagementManager = caseManagementManager;
     }
 }

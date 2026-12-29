@@ -21,14 +21,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
-import java.util.function.Predicate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryController;
+import io.github.carlos_emr.carlos.casemgmt.web.EncounterDraftService;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -57,6 +56,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests for {@link EctMeasurementsController}.
  */
@@ -71,6 +72,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
     private MeasurementTypeDao measurementTypeDao;
+    private EncounterDraftService encounterDrafts;
     private LoggedInInfo loggedInInfo;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -88,6 +90,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(PlatformTransactionManager.class, new RecordingTransactionManager());
         registerMock(MeasurementTypeDao.class, measurementTypeDao);
+        encounterDrafts = createAndRegisterMock(EncounterDraftService.class);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", "123")).thenReturn(true);
@@ -271,6 +274,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         var transactions = new RecordingTransactionManager();
         registerMock(PlatformTransactionManager.class, transactions);
         MeasurementDao readings = createAndRegisterMock(MeasurementDao.class);
+        action = new TestableEctMeasurementsController();
         request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
@@ -282,50 +286,48 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
                 FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123"));
         postReading(0, "TEMP", "37.1", "");
         var drafts = new java.util.ArrayList<String>();
-        try (var chart = mockStatic(CaseManagementEntryController.class)) {
-            chart.<Predicate<String>>when(CaseManagementEntryController::measurementDraftWriter).thenReturn(text -> {
-                assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
-                return false;
-            }).thenReturn(text -> {
-                response.setHeader(DRAFT_ID_HEADER, "42");
-                return drafts.add(text);
-            });
-            action.execute();
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(transactions.rollbacks).isOne();
-            org.mockito.Mockito.verifyNoInteractions(readings);
+        when(encounterDrafts.authorizedDraftWriter(any(), any())).thenReturn(text -> {
+            assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return false;
+        }).thenReturn(text -> {
+            response.setHeader(DRAFT_ID_HEADER, "42");
+            return drafts.add(text);
+        });
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(transactions.rollbacks).isOne();
+        org.mockito.Mockito.verifyNoInteractions(readings);
 
-            submitAgain();
-            assertThat(drafts).containsExactly("Original draft.\nTEMP    37.1 NA \n");
-            assertThat(response.getHeader(DRAFT_ID_HEADER)).isEqualTo("42");
-            String receipt = response.getContentAsString();
-            assertThat(receipt).contains("\"draftSaved\":true");
-            // A delayed reconciliation receives the original acknowledgment without re-writing
-            // the draft, even if the lease holder has since saved additional material.
-            String laterDraft = drafts.get(0) + "Further clinical text";
-            drafts.set(0, laterDraft);
-            submitAgain();
-            assertThat(response.getContentAsString()).isEqualTo(receipt);
-            assertThat(response.getHeader(DRAFT_ID_HEADER)).isEqualTo("42");
-            submitAgain();
-            assertThat(response.getContentAsString()).isEqualTo(receipt);
-            assertThat(response.getHeader(DRAFT_ID_HEADER)).isEqualTo("42");
-            assertThat(drafts).containsExactly(laterDraft);
-            assertThat(transactions.commits).isOne();
-            org.mockito.Mockito.verify(readings).persist(any(Measurement.class));
+        submitAgain();
+        assertThat(drafts).containsExactly("Original draft.\nTEMP    37.1 NA \n");
+        assertThat(response.getHeader(DRAFT_ID_HEADER)).isEqualTo("42");
+        String receipt = response.getContentAsString();
+        assertThat(receipt).contains("\"draftSaved\":true");
+        // A delayed reconciliation receives the original acknowledgment without re-writing
+        // the draft, even if the lease holder has since saved additional material.
+        String laterDraft = drafts.get(0) + "Further clinical text";
+        drafts.set(0, laterDraft);
+        submitAgain();
+        assertThat(response.getContentAsString()).isEqualTo(receipt);
+        assertThat(response.getHeader(DRAFT_ID_HEADER)).isEqualTo("42");
+        submitAgain();
+        assertThat(response.getContentAsString()).isEqualTo(receipt);
+        assertThat(response.getHeader(DRAFT_ID_HEADER)).isEqualTo("42");
+        assertThat(drafts).containsExactly(laterDraft);
+        assertThat(transactions.commits).isOne();
+        org.mockito.Mockito.verify(readings).persist(any(Measurement.class));
 
-            request.setParameter("encounterDraftId", "43");
-            submitAgain();
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(response.getHeader(DRAFT_ID_HEADER)).isNull();
-            request.setParameter("encounterDraftId", "41");
-            postReading(0, "TEMP", "38.2", "");
-            submitAgain();
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(response.getHeader(DRAFT_ID_HEADER)).isNull();
-            assertThat(response.getContentAsString()).contains("oscarEncounter.measurements.previouslySaved");
-            assertThat(transactions.commits).isOne();
-        }
+        request.setParameter("encounterDraftId", "43");
+        submitAgain();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader(DRAFT_ID_HEADER)).isNull();
+        request.setParameter("encounterDraftId", "41");
+        postReading(0, "TEMP", "38.2", "");
+        submitAgain();
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader(DRAFT_ID_HEADER)).isNull();
+        assertThat(response.getContentAsString()).contains("oscarEncounter.measurements.previouslySaved");
+        assertThat(transactions.commits).isOne();
     }
 
     @ParameterizedTest
@@ -342,27 +344,25 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         String token = FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123");
         request.setParameter(FormSubmissionGuard.PARAMETER, token);
         postReading(0, "TEMP", "37.1", "");
-        try (var chart = mockStatic(CaseManagementEntryController.class)) {
-            chart.<Predicate<String>>when(CaseManagementEntryController::measurementDraftWriter).thenReturn(text -> {
-                if (header != null) response.setHeader(DRAFT_ID_HEADER, header);
-                return true;
-            });
-            action.execute();
-            String receipt = response.getContentAsString();
-            assertThat(receipt).contains("\"draftSaved\":true");
-            var saved = FormSubmissionGuard.attempt(request.getSession(), token,
-                    FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123", 0);
-            assertThat(saved.result()).matches("[0-9a-f]{64}");
-            submitAgain();
-            assertThat(response.getContentAsString()).isEqualTo(receipt);
-            assertThat(response.getHeader(DRAFT_ID_HEADER)).isNull();
-            // A client explicitly starting a new draft cannot reuse this legacy submission.
-            request.setParameter("encounterDraftId", "");
-            submitAgain();
-            assertThat(response.getStatus()).isEqualTo(409);
-            chart.verify(CaseManagementEntryController::measurementDraftWriter);
-            org.mockito.Mockito.verify(readings).persist(any(Measurement.class));
-        }
+        when(encounterDrafts.authorizedDraftWriter(any(), any())).thenReturn(text -> {
+            if (header != null) response.setHeader(DRAFT_ID_HEADER, header);
+            return true;
+        });
+        action.execute();
+        String receipt = response.getContentAsString();
+        assertThat(receipt).contains("\"draftSaved\":true");
+        var saved = FormSubmissionGuard.attempt(request.getSession(), token,
+                FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, "123", 0);
+        assertThat(saved.result()).matches("[0-9a-f]{64}");
+        submitAgain();
+        assertThat(response.getContentAsString()).isEqualTo(receipt);
+        assertThat(response.getHeader(DRAFT_ID_HEADER)).isNull();
+        // A client explicitly starting a new draft cannot reuse this legacy submission.
+        request.setParameter("encounterDraftId", "");
+        submitAgain();
+        assertThat(response.getStatus()).isEqualTo(409);
+        org.mockito.Mockito.verify(encounterDrafts).authorizedDraftWriter(any(), any());
+        org.mockito.Mockito.verify(readings).persist(any(Measurement.class));
     }
 
     private void submitAgain() throws Exception {
@@ -630,6 +630,10 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private static final class TestableEctMeasurementsController extends EctMeasurementsController {
+        TestableEctMeasurementsController() {
+            super(registered(SecurityInfoManager.class), registered(PlatformTransactionManager.class), registered(MeasurementDao.class), registered(CaseManagementManager.class), registered(FlowSheetCustomizationDao.class), registered(SecRoleDao.class), registered(EncounterDraftService.class));
+        }
+
         String[] lastRangeArgs;
 
         @Override

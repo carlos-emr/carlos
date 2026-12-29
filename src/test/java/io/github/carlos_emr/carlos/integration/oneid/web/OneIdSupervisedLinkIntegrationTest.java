@@ -89,6 +89,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Linking a ONE ID through the two real pages and the real tables, from an empty
  * {@code oneid_security_epoch}: the clinician's confirmation page and the recovery page of the
@@ -423,8 +426,8 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
 
     private OneIdLinkConfirmController confirmAction(OneIdActionScenario page) {
         return new OneIdLinkConfirmController(
-                page.securityInfoManager, OneIdActionScenario.ontario(), loader, flowService, linkService,
-                auditService);
+                page.securityInfoManager, OneIdActionScenario.ontario(), providerOf(loader), providerOf(flowService), providerOf(linkService),
+                providerOf(auditService));
     }
 
     private OneIdActionScenario confirmAs(Security user, String checkCode, String address) throws Exception {
@@ -457,7 +460,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
         try {
             page.signInAs(user);
             page.grantOnly("_admin.oneid.recovery", "w");
-            assertThat(new OneIdAdminRecoveryController(OneIdActionScenario.ontario(), page.securityInfoManager, loader,
+            assertThat(newController(OneIdAdminRecoveryController.class, OneIdActionScenario.ontario(), page.securityInfoManager, loader,
                     linkDao, linkService, mock(OneIdLifecycleInvalidationService.class), supervisedLinkService,
                     new OneIdAccountNameResolver(securityDao, providerDao))
                     .execute()).isEqualTo(PageSupport.SUCCESS);

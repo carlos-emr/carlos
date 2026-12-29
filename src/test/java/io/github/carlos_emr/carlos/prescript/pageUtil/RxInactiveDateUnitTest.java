@@ -14,6 +14,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class RxInactiveDateUnitTest extends CarlosWebTestBase {
     private RxDrugRef drugref;
@@ -24,7 +26,7 @@ class RxInactiveDateUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("method", "inactiveDate");
         mockRequest.setParameter("din", "02245547");
         mockRequest.setParameter("id", "rx-row");
-        RxSearchDrugController action = new RxSearchDrugController();
+        RxSearchDrugController action = newController(RxSearchDrugController.class);
         drugref = mock(RxDrugRef.class);
         ReflectionTestUtils.setField(action, "drugref", drugref);
         return action;

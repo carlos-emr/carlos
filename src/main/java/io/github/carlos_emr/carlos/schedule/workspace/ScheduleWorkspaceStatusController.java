@@ -9,7 +9,6 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -67,8 +66,6 @@ public class ScheduleWorkspaceStatusController extends PageSupport {
     private final transient ScheduleViewContextLoader viewContextLoader;
 
     /**
-     * Creates the action; Struts asks Spring for a new one per request.
-     *
      * @param securityInfoManager checks the caller's {@code _appointment} write privilege, and for an ER clerk
      * @param transitions         locks the appointment, checks the page's view of it and stores the
      *                            next status
@@ -76,7 +73,6 @@ public class ScheduleWorkspaceStatusController extends PageSupport {
      * @param resourceResolver    the providers and sites the caller's workspace draws
      * @param viewContextLoader   the session's site and schedule view, read as one snapshot
      */
-    @Autowired
     public ScheduleWorkspaceStatusController(SecurityInfoManager securityInfoManager,
                                          AppointmentStatusTransitionService transitions,
                                          ScheduleWorkspaceSettingsLoader settingsLoader,

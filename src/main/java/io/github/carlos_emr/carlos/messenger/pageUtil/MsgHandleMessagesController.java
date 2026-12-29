@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
@@ -126,22 +125,6 @@ public class MsgHandleMessagesController extends PageSupport {
      */
     private final transient MessengerDemographicManager messengerDemographicManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MsgHandleMessagesController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(MessagingManager.class),
-                SpringUtils.getBean(MessengerDemographicManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param messagingManager MessagingManager the injected collaborator
-     * @param messengerDemographicManager MessengerDemographicManager the injected collaborator
-     */
     public MsgHandleMessagesController(SecurityInfoManager securityInfoManager,
             MessagingManager messagingManager,
             MessengerDemographicManager messengerDemographicManager) {

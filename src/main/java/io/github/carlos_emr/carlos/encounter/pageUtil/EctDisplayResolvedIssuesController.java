@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.CppUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -53,7 +55,9 @@ public class EctDisplayResolvedIssuesController extends EctDisplayController {
 
     private final CaseManagementManager caseManagementMgr;
 
-    public EctDisplayResolvedIssuesController(CaseManagementManager caseManagementMgr) {
+    public EctDisplayResolvedIssuesController(CaseManagementManager caseManagementMgr,
+            SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
         this.caseManagementMgr = caseManagementMgr;
     }
 

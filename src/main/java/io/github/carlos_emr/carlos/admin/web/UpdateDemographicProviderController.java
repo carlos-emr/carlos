@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -50,20 +49,6 @@ public class UpdateDemographicProviderController extends PageSupport {
 
     private final transient io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService reassignments;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public UpdateDemographicProviderController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param reassignments DemographicProviderReassignmentService the injected collaborator
-     */
     public UpdateDemographicProviderController(SecurityInfoManager securityInfoManager,
             io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService reassignments) {
         this.securityInfoManager = securityInfoManager;

@@ -61,6 +61,8 @@ import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The general preferences page can also change the provider's password, and checked the
  * password policy only in the browser. A direct POST with the right current password stored any
@@ -246,16 +248,16 @@ class UserPreferenceControllerPasswordPolicyUnitTest extends CarlosUnitTestBase 
         when(context.getResourceAsStream("/WEB-INF/classes/pref.defaults"))
                 .thenAnswer(invocation -> UserPreferenceController.class.getResourceAsStream("/pref.defaults"));
         request.removeParameter("pref.colour");
-        new UserPreferenceController().form();
+        newController(UserPreferenceController.class).form();
         String inherited = (String) ((java.util.Map<?, ?>) request.getAttribute("prefs")).get("pref.fax");
         assertThat(inherited).isNotBlank();
 
         request.setParameter("pref.fax", inherited);
-        assertThat(new UserPreferenceController().saveGeneral()).isEqualTo("form");
+        assertThat(newController(UserPreferenceController.class).saveGeneral()).isEqualTo("form");
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
 
         request.setParameter("pref.fax", "");
-        assertThat(new UserPreferenceController().saveGeneral()).isEqualTo("form");
+        assertThat(newController(UserPreferenceController.class).saveGeneral()).isEqualTo("form");
         var saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(userPropertyDao).saveProp(saved.capture());
         assertThat(saved.getValue().getProviderNo()).isEqualTo("999998");
@@ -264,13 +266,13 @@ class UserPreferenceControllerPasswordPolicyUnitTest extends CarlosUnitTestBase 
 
         when(userPropertyDao.getDemographicProperties("999998")).thenReturn(List.of(saved.getValue()));
         request.removeParameter("pref.fax");
-        new UserPreferenceController().form();
+        newController(UserPreferenceController.class).form();
         assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("pref.fax", "");
     }
 
     private String save() {
-        UserPreferenceController action = spy(new UserPreferenceController());
+        UserPreferenceController action = spy(newController(UserPreferenceController.class));
         doNothing().when(action).init();
         return action.saveGeneral();
     }

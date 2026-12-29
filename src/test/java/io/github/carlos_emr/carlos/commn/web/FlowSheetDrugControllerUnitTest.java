@@ -46,6 +46,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The flowsheet's left panel links a diagnosis ({@code method=dxSave}) or a current drug ({@code method=save}) to
  * the flowsheet (issue #4974): the link is saved once, the answer is a redirect back to the flowsheet, and the page
@@ -94,7 +96,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
     void shouldRedirectToFlowsheet_whenDiagnosisLinked() throws Exception {
         linkDx();
 
-        String result = executeAction(new FlowSheetDrugController());
+        String result = executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo(FLOWSHEET_URL + "?demographic_no=10&template=diab2");
@@ -113,7 +115,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
     void shouldRedirectToFlowsheet_whenDrugLinked() throws Exception {
         linkDrug();
 
-        String result = executeAction(new FlowSheetDrugController());
+        String result = executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo(FLOWSHEET_URL + "?demographic_no=10&template=diab2");
@@ -131,7 +133,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("flowsheet", "my sheet&x=1");
         linkDrug();
 
-        executeAction(new FlowSheetDrugController());
+        executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(mockResponse.getRedirectedUrl())
                 .isEqualTo(FLOWSHEET_URL + "?demographic_no=10&template=my+sheet%26x%3D1");
@@ -145,7 +147,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         when(dxDao.getFlowSheetDxMap("diab2", 10)).thenReturn(linked);
         linkDx();
 
-        String result = executeAction(new FlowSheetDrugController());
+        String result = executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo(FLOWSHEET_URL + "?demographic_no=10&template=diab2");
@@ -160,7 +162,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         when(drugDao.getFlowSheetDrugs("diab2", 10)).thenReturn(List.of(existing));
         linkDrug();
 
-        String result = executeAction(new FlowSheetDrugController());
+        String result = executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo(FLOWSHEET_URL + "?demographic_no=10&template=diab2");
@@ -175,7 +177,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         when(drugDao.getFlowSheetDrugs("diab2", 10)).thenReturn(List.of(other));
         linkDrug();
 
-        executeAction(new FlowSheetDrugController());
+        executeAction(newController(FlowSheetDrugController.class));
 
         verify(drugDao).persist(any(FlowSheetDrug.class));
     }
@@ -188,7 +190,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         linkDx();
         addRequestParameter("atcCode", "C10AA05");
 
-        String result = executeAction(new FlowSheetDrugController());
+        String result = executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -202,7 +204,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         denyPrivilege("_demographic", "w");
         linkDx();
 
-        assertThatThrownBy(() -> executeAction(new FlowSheetDrugController()))
+        assertThatThrownBy(() -> executeAction(newController(FlowSheetDrugController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(drugDao, dxDao);
@@ -215,7 +217,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("demographic", demographic);
         linkDx();
 
-        String result = executeAction(new FlowSheetDrugController());
+        String result = executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -228,7 +230,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("flowsheet", " ");
         linkDrug();
 
-        executeAction(new FlowSheetDrugController());
+        executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(drugDao, dxDao);
@@ -240,7 +242,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("method", "save");
         addRequestParameter("atcCode", "");
 
-        executeAction(new FlowSheetDrugController());
+        executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(drugDao, never()).persist(any());
@@ -252,7 +254,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("method", "dxSave");
         addRequestParameter("dxCode", "250");
 
-        executeAction(new FlowSheetDrugController());
+        executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(dxDao, never()).persist(any());
@@ -264,7 +266,7 @@ class FlowSheetDrugControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("method", "delete");
         addRequestParameter("atcCode", "C10AA05");
 
-        executeAction(new FlowSheetDrugController());
+        executeAction(newController(FlowSheetDrugController.class));
 
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(drugDao, dxDao);

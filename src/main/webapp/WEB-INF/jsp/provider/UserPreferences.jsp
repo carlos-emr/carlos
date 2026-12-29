@@ -36,13 +36,15 @@
 <%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="java.util.Map" %>
-<%@ page import="io.github.carlos_emr.carlos.provider.web.UserPreferenceController" %>
+<%@ page import="io.github.carlos_emr.carlos.provider.web.UserPreferenceFieldComposer" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
 <%
     @SuppressWarnings("unchecked")
     Map<String, String> prefs = (Map<String, String>) request.getAttribute("prefs");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    UserPreferenceFieldComposer preferenceFields = SpringUtils.getBean(UserPreferenceFieldComposer.class);
 %>
 
 <html>
@@ -216,7 +218,7 @@
                     <tr>
                         <td><label for="providerPreferenceFax"><fmt:message key="provider.pref.general.fax"/></label>:</td>
                         <td><input data-carlos-phone="fax" type="text" id="providerPreferenceFax"
-                                   size="25" <%=UserPreferenceController.getTextData(prefs, "pref." + UserProperty.FAX)%>/>
+                                   size="25" <%=UserPreferenceFieldComposer.getTextData(prefs, "pref." + UserProperty.FAX)%>/>
                         </td>
                     </tr>
                     <tr style="height:20px">
@@ -225,7 +227,7 @@
                     <tr>
                         <td><fmt:message key="provider.pref.general.signature"/>:</td>
                         <td><input type="text"
-                                   size="45" <%=UserPreferenceController.getTextData(prefs, "pref." + UserProperty.SIGNATURE)%>/>
+                                   size="45" <%=UserPreferenceFieldComposer.getTextData(prefs, "pref." + UserProperty.SIGNATURE)%>/>
                         </td>
                     </tr>
                 </table>
@@ -238,7 +240,7 @@
                     <tr>
                         <td><label for="colourSwatch"><fmt:message key="provider.pref.general.colour"/></label>:</td>
                         <td>
-                            <input type="hidden" <%=UserPreferenceController.getTextData(prefs, "pref." + UserProperty.COLOUR)%> />
+                            <input type="hidden" <%=UserPreferenceFieldComposer.getTextData(prefs, "pref." + UserProperty.COLOUR)%> />
                             <span id='cdisp' style='display: inline-block; width: 3em; border: 1px solid #999;'>&nbsp;</span>
                             <input type="color" id="colourSwatch" aria-label="<fmt:message key="provider.pref.general.colour"/>"/>
                         </td>
@@ -246,19 +248,19 @@
                     <tr>
                         <td><fmt:message key="provider.pref.general.sex"/>:</td>
                         <td>
-                            <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.SEX) %>
+                            <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.SEX) %>
                         </td>
                     </tr>
                     <tr>
                         <td><fmt:message key="provider.pref.general.hc_type"/>:</td>
                         <td>
-                            <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.HC_TYPE) %>
+                            <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.HC_TYPE) %>
                         </td>
                     </tr>
                     <tr>
                         <td><fmt:message key="provider.pref.general.workload"/>:</td>
                         <td>
-                            <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.WORKLOAD_MANAGEMENT) %>
+                            <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.WORKLOAD_MANAGEMENT) %>
                         </td>
                     </tr>
                 </table>
@@ -273,17 +275,17 @@
             <table border="0">
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.scheduling.start_hour"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.SCHEDULE_START_HOUR) %>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.SCHEDULE_START_HOUR) %>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.scheduling.end_hour"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.SCHEDULE_END_HOUR) %>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.SCHEDULE_END_HOUR) %>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.scheduling.period"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.SCHEDULE_PERIOD) %>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.SCHEDULE_PERIOD) %>
                     </td>
                 </tr>
                 <tr style="height:20px">
@@ -292,7 +294,7 @@
                 <tr>
                     <td><fmt:message key="provider.pref.scheduling.group_no"/>:</td>
                     <td>
-                        <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.MYGROUP_NO) %>&nbsp;
+                        <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.MYGROUP_NO) %>&nbsp;
                         <input type="button" value="<fmt:message key="provider.pref.scheduling.group_no.btn"/>"/>
                     </td>
                 </tr>
@@ -318,13 +320,13 @@
                     <tr>
                         <td nowrap="nowrap"><fmt:message key="provider.pref.billing.bc.referral_type"/>:</td>
                         <td>
-                            <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.DEFAULT_REFERRAL_TYPE) %>
+                            <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.DEFAULT_REFERRAL_TYPE) %>
                         </td>
                     </tr>
                     <tr>
                         <td nowrap="nowrap"><fmt:message key="provider.pref.billing.bc.payee"/>:</td>
                         <td>
-                            <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.DEFAULT_PAYEE) %>
+                            <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.DEFAULT_PAYEE) %>
                         </td>
                     </tr>
                 </oscar:oscarPropertiesCheck>
@@ -332,7 +334,7 @@
                     <tr>
                         <td nowrap="nowrap"><fmt:message key="provider.pref.billing.on.form"/>:</td>
                         <td>
-                            <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.DEFAULT_BILLING_FORM) %>
+                            <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.DEFAULT_BILLING_FORM) %>
                         </td>
                     </tr>
                 </oscar:oscarPropertiesCheck>
@@ -349,19 +351,19 @@
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.encounter.cme_ui"/>:</td>
                     <td>
-                        <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.NEW_CME) %>
+                        <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.NEW_CME) %>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.encounter.stale_date"/>:</td>
                     <td>
-                        <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.STALE_NOTEDATE) %> (months)
+                        <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.STALE_NOTEDATE) %> (months)
                     </td>
                 </tr>
                 <tr>
                     <td>F<fmt:message key="provider.pref.encounter.eform_group"/>:</td>
                     <td>
-                        <%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.EFORM_FAVOURITE_GROUP) %>
+                        <%=preferenceFields.getSelect(prefs, "pref." + UserProperty.EFORM_FAVOURITE_GROUP) %>
                     </td>
                 </tr>
 
@@ -369,7 +371,7 @@
                     <td><fmt:message key="provider.pref.encounter.form_length"/>:</td>
                     <td>
                         <input type="text"
-                               size="5" <%=UserPreferenceController.getTextData(prefs, "pref." + UserProperty.ENCOUNTER_FORM_LENGTH)%> />
+                               size="5" <%=UserPreferenceFieldComposer.getTextData(prefs, "pref." + UserProperty.ENCOUNTER_FORM_LENGTH)%> />
                     </td>
                 </tr>
 
@@ -382,7 +384,7 @@
                     <td>
 
                         <div style="height: 10em; border: 1px solid grey; overflow: auto; width: 25em;">
-                            <%=UserPreferenceController.getEncounterFormHTML(prefs, "pref." + UserProperty.ENCOUNTER_FORM_NAME)%>
+                            <%=preferenceFields.getEncounterFormHTML(prefs, "pref." + UserProperty.ENCOUNTER_FORM_NAME)%>
                         </div>
 
 
@@ -394,7 +396,7 @@
                     <td>
 
                         <div style="height: 10em; border: 1px solid grey; overflow: auto; width: 25em;">
-                            <%=UserPreferenceController.getEformHTML(prefs, "pref." + UserProperty.EFORM_NAME)%>
+                            <%=preferenceFields.getEformHTML(prefs, "pref." + UserProperty.EFORM_NAME)%>
                         </div>
 
 
@@ -413,23 +415,23 @@
             <table border="0">
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.rx.qr"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.RX_SHOW_QR_CODE) %>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.RX_SHOW_QR_CODE) %>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.rx.page_size"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.RX_PAGE_SIZE) %>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.RX_PAGE_SIZE) %>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.rx.dob"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.RX_SHOW_PATIENT_DOB) %>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.RX_SHOW_PATIENT_DOB) %>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.rx.quantity"/>:</td>
                     <td><input type="text"
-                               size="20" <%=UserPreferenceController.getTextData(prefs, "pref." + UserProperty.RX_DEFAULT_QUANTITY)%>/>
+                               size="20" <%=UserPreferenceFieldComposer.getTextData(prefs, "pref." + UserProperty.RX_DEFAULT_QUANTITY)%>/>
                     </td>
                 </tr>
                 <tr style="height:20px">
@@ -448,17 +450,17 @@
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.consult.cutoff"/>:</td>
                     <td><input type="text"
-                               size="20" <%=UserPreferenceController.getTextData(prefs, "pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING)%>/>
+                               size="20" <%=UserPreferenceFieldComposer.getTextData(prefs, "pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING)%>/>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.consult.team"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.CONSULTATION_TEAM_WARNING)%>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.CONSULTATION_TEAM_WARNING)%>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.consult.paste"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.CONSULTATION_REQ_PASTE_FMT)%>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.CONSULTATION_REQ_PASTE_FMT)%>
                     </td>
                 </tr>
                 <tr style="height:20px">
@@ -477,17 +479,17 @@
             <table border="0">
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.caisi.tickler_warning"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.NEW_TICKLER_WARNING_WINDOW)%>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.NEW_TICKLER_WARNING_WINDOW)%>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.caisi.pmm"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.CAISI_DEFAULT_PMM)%>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.CAISI_DEFAULT_PMM)%>
                     </td>
                 </tr>
                 <tr>
                     <td nowrap="nowrap"><fmt:message key="provider.pref.caisi.prev_billing"/>:</td>
-                    <td><%=UserPreferenceController.getSelect(prefs, "pref." + UserProperty.CAISI_PREV_BILLING)%>
+                    <td><%=preferenceFields.getSelect(prefs, "pref." + UserProperty.CAISI_PREV_BILLING)%>
                     </td>
                 </tr>
                 <tr style="height:20px">

@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -68,9 +67,12 @@ public class PrintClientLabLabelController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final UserPropertyDAO propertyDao;
 
-    public PrintClientLabLabelController() {
+    public PrintClientLabLabelController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.propertyDao = propertyDao;
     }
 
     /**
@@ -96,7 +98,6 @@ public class PrintClientLabLabelController extends PageSupport {
             return NONE;
         }
 
-        UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty prop;
         String defaultPrinterName = "";
         prop = propertyDao.getProp(loggedInInfo.getLoggedInProviderNo(), UserProperty.DEFAULT_PRINTER_CLIENT_LAB_LABEL);

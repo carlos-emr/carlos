@@ -107,7 +107,7 @@ class ProviderSignatureStampUploadUnitTest extends CarlosUnitTestBase {
         CarlosProperties configuration = mock(CarlosProperties.class);
         when(configuration.getEformImageDirectory()).thenReturn(images.toString());
         try (MockedStatic<CarlosProperties> configured = mockStatic(CarlosProperties.class);
-                PageServletFixture pages = new PageServletFixture(ProviderSignatureStampController.class)) {
+                PageServletFixture pages = PageServletFixture.withRegisteredMocks(ProviderSignatureStampController.class)) {
             configured.when(CarlosProperties::getInstance).thenReturn(configuration);
             MockHttpServletRequest request = pages.signedIn("POST", "/provider/providerSignatureStamp");
             request.setContentType("multipart/form-data; boundary=FAKE");

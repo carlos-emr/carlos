@@ -36,6 +36,7 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.TransformerException;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Service;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -64,6 +65,7 @@ import io.github.carlos_emr.carlos.utility.xml.DomXml;
  *
  * @since 2026-08-11
  */
+@Service
 public final class AntenatalRiskConfigService {
 
     private static final Logger logger = MiscUtils.getLogger();
@@ -85,10 +87,8 @@ public final class AntenatalRiskConfigService {
     /**
      * Creates a service backed by the configured CARLOS document directory.
      *
-     * <p>{@code DOCUMENT_DIR} is read lazily, on save. Struts instantiates this
-     * action's collaborators per request, so resolving it here would turn a
-     * missing property into a construction failure — an error page for every
-     * request to the route, including the GET that should simply be a 405.
+     * <p>{@code DOCUMENT_DIR} is read lazily, on save: a missing property then
+     * fails the save with a storage error, and not the creation of this service.
      */
     public AntenatalRiskConfigService() {
         this(AntenatalRiskConfigService::configuredTarget, AntenatalRiskConfigService::moveAtomically);

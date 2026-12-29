@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -65,6 +64,7 @@ import java.util.function.Function;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.LockModeType;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -77,9 +77,9 @@ public class PregnancyController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private EpisodeDao episodeDao = SpringUtils.getBean(EpisodeDao.class);
+    private final EpisodeDao episodeDao;
     private ObjectMapper objectMapper = new ObjectMapper();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
     private Integer demographicNo;
 
     // Allowlist of form class names valid for pregnancy-related AJAX form saves.
@@ -99,6 +99,33 @@ public class PregnancyController extends PageSupport {
     private static final String CODING_SYSTEM = "SnomedCore";
     private static final Map<String, String> PREGNANCY_TYPES = Map.of(
             "72892002", "Normal", "47200007", "High Risk", "16356006", "Multiple", "34801009", "Ectopic");
+    private final PlatformTransactionManager platformTransactionManager;
+    private final EntityManagerFactory entityManagerFactory;
+    private final AllergyDao allergyDao;
+    private final DrugDao drugDao;
+    private final MeasurementDao measurementDao;
+    private final EFormDao eformDao;
+    private final EFormGroupDao eformGroupDao;
+    private final PrintResourceLogDao printResourceLogDao;
+    private final ProviderDao providerDao;
+
+    public PregnancyController(EpisodeDao episodeDao, SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager, EntityManagerFactory entityManagerFactory,
+            @Qualifier("allergyDao") AllergyDao allergyDao, DrugDao drugDao, MeasurementDao measurementDao,
+            EFormDao eformDao, EFormGroupDao eformGroupDao, PrintResourceLogDao printResourceLogDao,
+            ProviderDao providerDao) {
+        this.episodeDao = episodeDao;
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.entityManagerFactory = entityManagerFactory;
+        this.allergyDao = allergyDao;
+        this.drugDao = drugDao;
+        this.measurementDao = measurementDao;
+        this.eformDao = eformDao;
+        this.eformGroupDao = eformGroupDao;
+        this.printResourceLogDao = printResourceLogDao;
+        this.providerDao = providerDao;
+    }
 
     /** Only the episode lifecycle is exposed by the Pregnancy route. Legacy helpers below
      * are deliberately not dispatched: they require separate authorization reviews. */
@@ -315,8 +342,8 @@ public class PregnancyController extends PageSupport {
     private record Mutation(int status, String error) { }
 
     private Mutation inPatientTransaction(int patient, Function<EntityManager, Mutation> mutation) {
-        return new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(status -> {
-            EntityManager em = EntityManagerFactoryUtils.getTransactionalEntityManager(SpringUtils.getBean(EntityManagerFactory.class));
+        return new TransactionTemplate(platformTransactionManager).execute(status -> {
+            EntityManager em = EntityManagerFactoryUtils.getTransactionalEntityManager(entityManagerFactory);
             if (em == null) throw new IllegalStateException("Pregnancy transaction has no entity manager");
             // Lock an existing row even for the first pregnancy: locking an empty Episode
             // query cannot serialize concurrent creates. The same lock orders completion.
@@ -441,7 +468,6 @@ public class PregnancyController extends PageSupport {
             throw new SecurityException("missing required sec object (_form)");
         }
         Integer demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
-        AllergyDao allergyDao = SpringUtils.getBean(AllergyDao.class);
         List<Allergy> allergies = allergyDao.findActiveAllergies(demographicNo);
         StringBuilder output = new StringBuilder();
         for (Allergy allergy : allergies) {
@@ -466,7 +492,6 @@ public class PregnancyController extends PageSupport {
             throw new SecurityException("missing required sec object (_form)");
         }
         Integer demographicNo = Integer.parseInt(request.getParameter("demographicNo"));
-        DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
         List<Drug> drugs = drugDao.findByDemographicId(demographicNo, false);
         StringBuilder output = new StringBuilder();
         for (Drug drug : drugs) {
@@ -587,8 +612,7 @@ public class PregnancyController extends PageSupport {
         String demographicNo = request.getParameter("demographicNo");
         String type = request.getParameter("type");
 
-        MeasurementDao md = SpringUtils.getBean(MeasurementDao.class);
-        List<Measurement> m = md.findByType(Integer.parseInt(demographicNo), type);
+        List<Measurement> m = measurementDao.findByType(Integer.parseInt(demographicNo), type);
 
         ArrayNode json = objectMapper.valueToTree(m);
         response.setContentType("application/json");
@@ -611,8 +635,6 @@ public class PregnancyController extends PageSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        MeasurementDao md = SpringUtils.getBean(MeasurementDao.class);
-
         Measurement m = new Measurement();
         m.setAppointmentNo(0);
         m.setComments("");
@@ -623,7 +645,7 @@ public class PregnancyController extends PageSupport {
         m.setProviderNo(providerNo);
         m.setType(type);
 
-        md.persist(m);
+        measurementDao.persist(m);
 
         ObjectNode jsonObj = objectMapper.valueToTree(new LabelValueBean("result", "success"));
         response.setContentType("application/json");
@@ -658,12 +680,11 @@ public class PregnancyController extends PageSupport {
 
         ArrayNode json = objectMapper.createArrayNode();
 
-        MeasurementDao md = SpringUtils.getBean(MeasurementDao.class);
-        List<Measurement> m = md.findByType(Integer.parseInt(demographicNo), "HEMO");
+        List<Measurement> m = measurementDao.findByType(Integer.parseInt(demographicNo), "HEMO");
         if (m.size() > 0) {
             json.add(objectMapper.valueToTree(m.get(0)));
         }
-        m = md.findByType(Integer.parseInt(demographicNo), "MCV");
+        m = measurementDao.findByType(Integer.parseInt(demographicNo), "MCV");
         if (m.size() > 0) {
             json.add(objectMapper.valueToTree(m.get(0)));
         }
@@ -678,7 +699,6 @@ public class PregnancyController extends PageSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String loadEformByName() {
-        EFormDao eformDao = (EFormDao) SpringUtils.getBean(EFormDao.class);
         //Prenatal Screening (IPS) Credit Valley
         //Prenatal Screening - North York
         String demographicNo = request.getParameter("demographicNo");
@@ -805,8 +825,6 @@ Repeat antibody screen
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String getEformsByGroupAjax() throws IOException {
         String name = request.getParameter("name");
-        EFormDao eformDao = (EFormDao) SpringUtils.getBean(EFormDao.class);
-        EFormGroupDao eformGroupDao = (EFormGroupDao) SpringUtils.getBean(EFormGroupDao.class);
         List<LabelValueBean> results = new ArrayList<LabelValueBean>();
 
         List<EFormGroup> items = eformGroupDao.getByGroupName(name);
@@ -828,9 +846,7 @@ Repeat antibody screen
         return null;
     }
 
-    public static List<LabelValueBean> getEformsByGroup(String name) {
-        EFormDao eformDao = (EFormDao) SpringUtils.getBean(EFormDao.class);
-        EFormGroupDao eformGroupDao = (EFormGroupDao) SpringUtils.getBean(EFormGroupDao.class);
+    public List<LabelValueBean> getEformsByGroup(String name) {
         List<LabelValueBean> results = new ArrayList<LabelValueBean>();
 
         List<EFormGroup> items = eformGroupDao.getByGroupName(name);
@@ -864,8 +880,7 @@ Repeat antibody screen
         item.setResourceId(resourceId);
         item.setResourceName(resourceName);
 
-        PrintResourceLogDao dao = SpringUtils.getBean(PrintResourceLogDao.class);
-        dao.persist(item);
+        printResourceLogDao.persist(item);
 
         return null;
     }
@@ -876,11 +891,9 @@ Repeat antibody screen
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_form", "r", null)) {
             throw new SecurityException("missing required sec object (_form)");
         }
-        PrintResourceLogDao dao = SpringUtils.getBean(PrintResourceLogDao.class);
-        ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
         String resourceName = request.getParameter("resourceName");
         String resourceId = request.getParameter("resourceId");
-        List<PrintResourceLog> results = dao.findByResource(resourceName, resourceId);
+        List<PrintResourceLog> results = printResourceLogDao.findByResource(resourceName, resourceId);
 
         for (PrintResourceLog l : results) {
             l.setProviderName(providerDao.getProviderName(l.getProviderNo()));

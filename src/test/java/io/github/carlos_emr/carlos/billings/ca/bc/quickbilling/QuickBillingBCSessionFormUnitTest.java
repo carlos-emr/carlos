@@ -83,6 +83,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Issue #4772: the BC MSP Quick Billing page keeps its header and the bills added so far in one
  * session form, {@code quickBillingBC}, from the first open until the save. The Struts 2 actions
@@ -192,7 +194,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         if (name != null) {
             request.setParameter(name, value);
         }
-        return new QuickBillingBCController().execute();
+        return newController(QuickBillingBCController.class).execute();
     }
 
     private Object save() throws Exception {
@@ -201,7 +203,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         saveRequest.setSession(session);
         request = saveRequest;
         response = new MockHttpServletResponse();
-        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("saved");
+        assertThat(newController(QuickBillingBCSaveController.class).execute()).isEqualTo("saved");
         return saveRequest.getAttribute("saved");
     }
 
@@ -326,7 +328,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
 
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
-        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("saved");
+        assertThat(newController(QuickBillingBCSaveController.class).execute()).isEqualTo("saved");
 
         assertThat(request.getAttribute("saved")).isEqualTo(1);
         verify(invoicePersister).saveInvoice(any(Billing.class), any(), eq(PROVIDER_NO),
@@ -436,7 +438,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("error");
+        assertThat(newController(QuickBillingBCSaveController.class).execute()).isEqualTo("error");
 
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("2");
         assertThat(request.getAttribute("saveFailed")).isEqualTo(Boolean.TRUE);
@@ -452,7 +454,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("error");
+        assertThat(newController(QuickBillingBCSaveController.class).execute()).isEqualTo("error");
         assertThat(request.getAttribute("saveFailed")).isEqualTo(Boolean.TRUE);
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("1");
         assertThat(form().getIsHeaderSet()).isTrue();
@@ -472,7 +474,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("error");
+        assertThat(newController(QuickBillingBCSaveController.class).execute()).isEqualTo("error");
         assertThat(form().getBillingData()).extracting("patientNo").containsExactly("2");
         assertThat(save()).isEqualTo(1);
         var invoices = org.mockito.ArgumentCaptor.forClass(Billing.class);
@@ -487,7 +489,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("error");
+        assertThat(newController(QuickBillingBCSaveController.class).execute()).isEqualTo("error");
         assertThat(form().getBillingData()).hasSize(1);
         org.mockito.Mockito.verifyNoInteractions(invoicePersister);
     }
@@ -575,7 +577,7 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/saveQuickBillingBC");
         request.setSession(session);
 
-        assertThat(new QuickBillingBCSaveController().execute()).isEqualTo("saved");
+        assertThat(newController(QuickBillingBCSaveController.class).execute()).isEqualTo("saved");
         assertThat(request.getAttribute("saved")).isEqualTo(0);
     }
 }

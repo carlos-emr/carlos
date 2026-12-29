@@ -36,10 +36,8 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -63,27 +61,12 @@ public class ClinicNbrManageController extends PageSupport {
     private final transient CarlosMethodSecurity methodSecurity;
 
     /**
-     * Creates the action for Struts-managed instantiation paths.
-     *
-     * <p>Delegates to the injected constructor after retrieving collaborators
-     * from the Spring context.</p>
-     *
-     * @throws org.springframework.beans.BeansException if a required Spring bean is unavailable
-     * @since 2026-05-19
-     */
-    public ClinicNbrManageController() {
-        this(SpringUtils.getBean(ClinicNbrDao.class),
-                SpringUtils.getBean(CarlosMethodSecurity.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for Spring injection and tests.
+     * Creates the controller with its collaborators.
      *
      * @param clinicNbrDao DAO used to add and remove clinic number records
      * @param methodSecurity method-level authorization facade for admin write privileges
      * @since 2026-05-19
      */
-    @Autowired
     public ClinicNbrManageController(ClinicNbrDao clinicNbrDao, CarlosMethodSecurity methodSecurity) {
         this.clinicNbrDao = clinicNbrDao;
         this.methodSecurity = methodSecurity;

@@ -42,7 +42,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.TransactionSystemException;
-import org.springframework.transaction.support.TransactionTemplate;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
@@ -99,7 +98,7 @@ class DashboardManagerControllerUnitTest {
     }
 
     private String execute() throws Exception {
-        return new DashboardManagerController(manager, security, new TransactionTemplate(transactions)).execute();
+        return new DashboardManagerController(manager, security, transactions).execute();
     }
 
     @Test

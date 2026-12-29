@@ -37,6 +37,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -52,19 +53,13 @@ public class OneIdBackchannelLogoutController extends OneIdControllerSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdLogoutService logoutService;
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdLogoutService> logoutService;
 
-    /** Default Struts constructor using lazy Spring bean resolution. */
-    public OneIdBackchannelLogoutController() {
-        this(new OneIdFeatureAvailability(), null);
-    }
-
-    /** Constructor for deterministic unit testing. */
     public OneIdBackchannelLogoutController(
             OneIdFeatureAvailability availability,
-            OneIdLogoutService logoutService) {
-        this.availability = availability != null ? availability : new OneIdFeatureAvailability();
+            ObjectProvider<OneIdLogoutService> logoutService) {
+        this.availability = availability;
         this.logoutService = logoutService;
     }
 
@@ -86,7 +81,7 @@ public class OneIdBackchannelLogoutController extends OneIdControllerSupport {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdLogoutService svc = resolveBean(logoutService, OneIdLogoutService.class);
+        OneIdLogoutService svc = logoutService.getObject();
         OneIdLogoutService.BackchannelLogoutOutcome outcome =
                 svc.handleBackchannelLogout(extractLogoutToken(req), req.getRemoteAddr());
 

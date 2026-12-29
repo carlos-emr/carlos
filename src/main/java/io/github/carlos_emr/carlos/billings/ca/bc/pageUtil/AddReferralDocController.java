@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
@@ -57,13 +56,13 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class AddReferralDocController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private BillingreferralDao billingReferralDao = (BillingreferralDao) SpringUtils.getBean(BillingreferralDao.class);
+    private final BillingreferralDao billingReferralDao;
 
     @RequestMapping(path = "/billing/CA/BC/AddReferralDoc", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
@@ -112,7 +111,9 @@ public class AddReferralDocController extends PageSupport {
         return SUCCESS;
     }
 
-    public AddReferralDocController() {
+    public AddReferralDocController(SecurityInfoManager securityInfoManager, BillingreferralDao billingReferralDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingReferralDao = billingReferralDao;
     }
     @FormField
     String referral_no;

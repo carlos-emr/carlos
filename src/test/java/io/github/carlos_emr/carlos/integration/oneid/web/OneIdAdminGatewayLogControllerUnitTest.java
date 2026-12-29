@@ -48,6 +48,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * The filters of the ONE Access gateway log page. A filter the page cannot read must never be
  * left out of the search: the list would then hold the calls of all patients while the box still
@@ -137,7 +139,7 @@ class OneIdAdminGatewayLogControllerUnitTest {
         page.grantOnly("_admin.oneid.audit", "r");
         filters.forEach(page.request::setParameter);
         assertThat(new OneIdAdminGatewayLogController(
-                OneIdActionScenario.ontario(), page.securityInfoManager, runtimeLoader, dao).execute())
+                OneIdActionScenario.ontario(), page.securityInfoManager, providerOf(runtimeLoader), providerOf(dao)).execute())
                 .isEqualTo(PageSupport.SUCCESS);
         return page;
     }

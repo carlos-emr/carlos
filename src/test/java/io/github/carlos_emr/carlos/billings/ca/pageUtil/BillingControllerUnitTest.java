@@ -48,6 +48,8 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for the cross-province billing entry router. The router is
  * deliberately tiny: privilege check + decide BC vs ON. These tests pin
@@ -149,7 +151,7 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new BillingController().execute())
+        assertThatThrownBy(() -> newController(BillingController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -158,14 +160,14 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnON_whenBillRegionParamIsON() {
         mockRequest.setParameter("billRegion", "ON");
 
-        assertThat(new BillingController().execute()).isEqualTo("ON");
+        assertThat(newController(BillingController.class).execute()).isEqualTo("ON");
     }
 
     @Test
     void shouldReturnBC_whenBillRegionParamIsBC() {
         mockRequest.setParameter("billRegion", "BC");
 
-        assertThat(new BillingController().execute()).isEqualTo("BC");
+        assertThat(newController(BillingController.class).execute()).isEqualTo("BC");
     }
 
     /**
@@ -178,7 +180,7 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldFallBackToProperty_whenBillRegionParamIsAbsent() {
         withBillRegion("ON");
 
-        assertThat(new BillingController().execute()).isEqualTo("ON");
+        assertThat(newController(BillingController.class).execute()).isEqualTo("ON");
     }
 
     @Test
@@ -186,7 +188,7 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billRegion", "");
         withBillRegion("ON");
 
-        assertThat(new BillingController().execute()).isEqualTo("ON");
+        assertThat(newController(BillingController.class).execute()).isEqualTo("ON");
     }
 
     @Test
@@ -194,7 +196,7 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
         // Properties present but billregion key absent.
         withoutBillRegion();
 
-        assertThat(new BillingController().execute()).isEqualTo("BC");
+        assertThat(newController(BillingController.class).execute()).isEqualTo("BC");
     }
 
     @Test
@@ -205,14 +207,14 @@ class BillingControllerUnitTest extends CarlosUnitTestBase {
         // lazy-init change.
         carlosPropertiesMock.when(CarlosProperties::getInstance).thenReturn(null);
 
-        assertThat(new BillingController().execute()).isEqualTo("BC");
+        assertThat(newController(BillingController.class).execute()).isEqualTo("BC");
     }
 
     @Test
     void shouldTreatUnknownRegion_asBC() {
         mockRequest.setParameter("billRegion", "AB");
 
-        assertThat(new BillingController().execute()).isEqualTo("BC");
+        assertThat(newController(BillingController.class).execute()).isEqualTo("BC");
     }
 
     private void withBillRegion(String value) {

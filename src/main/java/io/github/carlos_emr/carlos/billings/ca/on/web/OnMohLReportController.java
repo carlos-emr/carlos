@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohLReportViewMode
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,7 +43,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -83,22 +81,12 @@ public class OnMohLReportController extends PageSupport {
     private final transient OnMohLReportViewModelAssembler viewModelAssembler;
 
     /**
-     * Fallback no-arg constructor for Struts instantiation paths without Spring constructor wiring.
-     */
-    public OnMohLReportController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(OnMohFilenameValidator.class),
-                SpringUtils.getBean(OnMohLReportViewModelAssembler.class));
-    }
-
-    /**
-     * Constructor-injected entry point for Spring prototype creation and unit testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager privilege verification collaborator
      * @param filenameValidator OnMohFilenameValidator pure-Java MOH filename validator
      * @param viewModelAssembler OnMohLReportViewModelAssembler report reader and view-model builder
      */
-    @Autowired
     public OnMohLReportController(
             SecurityInfoManager securityInfoManager,
             OnMohFilenameValidator filenameValidator,

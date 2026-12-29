@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -54,7 +55,7 @@ public class RotateSmartSigningKeyController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartAdminService adminService;
+    private final ObjectProvider<SmartAdminService> adminService;
 
     @FormField
     private String algorithm;
@@ -65,7 +66,7 @@ public class RotateSmartSigningKeyController extends PageSupport {
 
     public RotateSmartSigningKeyController(
             SecurityInfoManager securityInfoManager,
-            SmartAdminService adminService) {
+            ObjectProvider<SmartAdminService> adminService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
@@ -104,7 +105,7 @@ public class RotateSmartSigningKeyController extends PageSupport {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                adminService.deactivateSigningKey(loggedInInfo, deactivateKid);
+                adminService.getObject().deactivateSigningKey(loggedInInfo, deactivateKid);
                 deactivated = true;
             } else if ("rotate".equals(actionMode)) {
                 if (deactivateKid != null && !deactivateKid.isBlank()) {
@@ -116,7 +117,7 @@ public class RotateSmartSigningKeyController extends PageSupport {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                adminService.rotateSigningKey(loggedInInfo, selected);
+                adminService.getObject().rotateSigningKey(loggedInInfo, selected);
             } else {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;

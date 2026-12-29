@@ -39,12 +39,12 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
+import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -65,7 +65,16 @@ public class DxResearchController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DxresearchDAO dxresearchDAO;
+    private final CodeSystemDaoResolver codeSystemDaoResolver;
+
+    public DxResearchController(SecurityInfoManager securityInfoManager, DxresearchDAO dxresearchDAO,
+            CodeSystemDaoResolver codeSystemDaoResolver) {
+        this.securityInfoManager = securityInfoManager;
+        this.dxresearchDAO = dxresearchDAO;
+        this.codeSystemDaoResolver = codeSystemDaoResolver;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
@@ -127,14 +136,13 @@ public class DxResearchController extends PageSupport {
             xml_research[4] = this.getXml_research5();
         }
         boolean valid = true;
-        DxresearchDAO dao = (DxresearchDAO) SpringUtils.getBean(DxresearchDAO.class);
 
         for (int i = 0; i < xml_research.length; i++) {
             int count = 0;
             if (multipleCodes) codingSystem = codingSystems[i];
 
             if (xml_research[i].compareTo("") != 0) {
-                List<Dxresearch> research = dao.findByDemographicNoResearchCodeAndCodingSystem(ConversionUtils.fromIntString(demographicNo), xml_research[i], codingSystem);
+                List<Dxresearch> research = dxresearchDAO.findByDemographicNoResearchCodeAndCodingSystem(ConversionUtils.fromIntString(demographicNo), xml_research[i], codingSystem);
 
                 for (Dxresearch r : research) {
                     count = count + 1;
@@ -142,7 +150,7 @@ public class DxResearchController extends PageSupport {
                     r.setUpdateDate(new Date());
                     r.setStatus('A');
 
-                    dao.save(r);
+                    dxresearchDAO.save(r);
 
                     String ip = request.getRemoteAddr();
                     LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.UPDATE, "DX", "" + r.getId(), ip, demographicNo);
@@ -150,9 +158,7 @@ public class DxResearchController extends PageSupport {
                 }
 
                 if (count == 0) {
-                    Class<?> daoClass = AbstractCodeSystemDao.getDaoName(AbstractCodeSystemDao.codingSystem.valueOf(codingSystem));
-                    @SuppressWarnings("unchecked")
-                    AbstractCodeSystemDao<AbstractCodeSystemModel<?>> csDao = (AbstractCodeSystemDao<AbstractCodeSystemModel<?>>) SpringUtils.getBean(daoClass);
+                    AbstractCodeSystemDao<AbstractCodeSystemModel<?>> csDao = codeSystemDaoResolver.resolve(codingSystem);
 
                     AbstractCodeSystemModel<?> codingSystemEntity = csDao.findByCodingSystem(codingSystem);
                     boolean isCodingSystemAvailable = codingSystemEntity == null;
@@ -170,7 +176,7 @@ public class DxResearchController extends PageSupport {
                         dr.setDxresearchCode(xml_research[i]);
                         dr.setCodingSystem(codingSystem);
                         dr.setProviderNo(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo());
-                        dao.persist(dr);
+                        dxresearchDAO.persist(dr);
 
                         String ip = request.getRemoteAddr();
                         LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ADD, "DX", "" + dr.getId(), ip, demographicNo);

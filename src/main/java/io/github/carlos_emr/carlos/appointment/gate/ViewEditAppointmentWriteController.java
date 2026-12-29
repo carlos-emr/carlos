@@ -21,7 +21,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -50,6 +50,15 @@ public final class ViewEditAppointmentWriteController extends ViewAppointmentWri
 
     /** Exactly the shape {@code Integer.parseInt} accepts with no normalisation. */
     private static final Pattern DIGITS = Pattern.compile("\\d+");
+    private final OscarAppointmentDao oscarAppointmentDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public ViewEditAppointmentWriteController(OscarAppointmentDao oscarAppointmentDao,
+            SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+        this.oscarAppointmentDao = oscarAppointmentDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @Override
     protected String afterPrivilegeGranted(HttpServletRequest request,
@@ -83,7 +92,7 @@ public final class ViewEditAppointmentWriteController extends ViewAppointmentWri
             return NONE;
         }
 
-        Appointment appointment = SpringUtils.getBean(OscarAppointmentDao.class).find(parsed);
+        Appointment appointment = oscarAppointmentDao.find(parsed);
         if (appointment == null) {
             // The identifier is not echoed back: it is a PHI-correlating operational id and
             // the caller already knows what it asked for.
@@ -93,7 +102,7 @@ public final class ViewEditAppointmentWriteController extends ViewAppointmentWri
         try {
             io.github.carlos_emr.carlos.managers.AppointmentPatientAccess.require(
                     io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                    securityInfoManager,
                     appointment.getDemographicNo(), "w");
         } catch (io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);

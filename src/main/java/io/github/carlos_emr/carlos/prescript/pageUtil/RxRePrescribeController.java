@@ -62,7 +62,6 @@ import io.github.carlos_emr.carlos.managers.PrescriptionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -82,7 +81,18 @@ public final class RxRePrescribeController extends PageSupport {
     private static final String PRIVILEGE_WRITE = "w";
 
     private static final Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PrescriptionManager prescriptionManager;
+    private final DigitalSignatureManager digitalSignatureManager;
+    private final CaseManagementManager caseManagementManager;
+
+    public RxRePrescribeController(SecurityInfoManager securityInfoManager, PrescriptionManager prescriptionManager,
+            DigitalSignatureManager digitalSignatureManager, CaseManagementManager caseManagementManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.prescriptionManager = prescriptionManager;
+        this.digitalSignatureManager = digitalSignatureManager;
+        this.caseManagementManager = caseManagementManager;
+    }
 
     @RequestMapping(path = "/carlosrx/rePrescribe", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
@@ -474,9 +484,6 @@ public String saveDigitalSignature() throws IOException {
     // Capture client IP for audit logging
     String ip = request.getRemoteAddr();
     
-    // Update the prescription with the digital signature
-    PrescriptionManager prescriptionManager = SpringUtils.getBean(PrescriptionManager.class);
-
     // scriptId is request-supplied, and the check above is a GLOBAL _rx write check (null target).
     // Without this, any user holding _rx write could attach or clear a signature on any patient's
     // prescription by walking script ids. Resolve the row first and re-check the right against the
@@ -507,8 +514,7 @@ public String saveDigitalSignature() throws IOException {
         throw new SecurityException("missing required sec object (_rx)");
     }
     if (digitalSignatureId != null) {
-        DigitalSignature signature = SpringUtils.getBean(DigitalSignatureManager.class)
-                .getDigitalSignatureMetadata(digitalSignatureId);
+        DigitalSignature signature = digitalSignatureManager.getDigitalSignatureMetadata(digitalSignatureId);
         if (signature == null || signature.getModuleType() != ModuleType.PRESCRIPTION
                 || !Objects.equals(signature.getDemographicId(), targetPrescription.getDemographicId())
                 || !Objects.equals(signature.getProviderNo(), targetPrescription.getProviderNo())) {
@@ -764,7 +770,6 @@ public String saveDigitalSignature() throws IOException {
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         checkPrivilege(loggedInInfo, PRIVILEGE_WRITE);
-        CaseManagementManager caseManagementManager = SpringUtils.getBean(CaseManagementManager.class);
 
         // Staging must name its window's patient; never stage on the no-patient fallback (#3875).
         RxSessionBean beanRX = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");

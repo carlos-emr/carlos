@@ -61,6 +61,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Deleting a message from its view is the only write on {@code messenger/HandleMessages}: Reply,
  * Reply All and Forward just open the compose page. The route's name names no verb the method guard
@@ -129,7 +131,7 @@ class MsgHandleMessagesControllerDeleteGuardUnitTest extends CarlosUnitTestBase 
     /** Builds the action as the servlet does: the request in place first, then the form values. */
     private String execute() throws Exception {
         request.addParameter("messageNo", String.valueOf(MESSAGE_ID));
-        MsgHandleMessagesController action = new MsgHandleMessagesController();
+        MsgHandleMessagesController action = newController(MsgHandleMessagesController.class);
         assertThat(FormBinder.bind(action, request, Locale.ENGLISH)).isEmpty();
         return action.execute();
     }

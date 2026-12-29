@@ -59,6 +59,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Committed fixtures and independent worker transactions expose empty-group replacement/clear races.
  * @since 2026-10-25
  */
@@ -161,7 +163,7 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
                 beans.when(()->SpringUtils.getBean(GroupNoteDao.class)).thenReturn(observed);
                     var response=new MockHttpServletResponse();
                     servlet.when(CurrentRequest::getRequest).thenReturn(request);servlet.when(CurrentRequest::getResponse).thenReturn(response);
-                    assertThat(new GroupNoteSelectController().save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(303);return new Result(request,key,form);
+                    assertThat(newController(GroupNoteSelectController.class).save()).isEqualTo("none");assertThat(response.getStatus()).isEqualTo(303);return new Result(request,key,form);
                 } finally {label.remove();}
             };
             futures.add(executor.submit(operation.apply("X","202")));await(xPlan,"first real transaction reads its initially empty plan");

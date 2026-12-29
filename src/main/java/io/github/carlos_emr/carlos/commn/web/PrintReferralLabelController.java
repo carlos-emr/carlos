@@ -61,7 +61,6 @@ import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -70,12 +69,13 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 public class PrintReferralLabelController extends PageSupport {
     /** Maximum label count per request, including duplicates, to bound rendering work. */
     public static final int MAX_LABELS_PER_BATCH = 200;
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    public PrintReferralLabelController() {
+    public PrintReferralLabelController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     JasperReport loadTemplate() throws Exception {

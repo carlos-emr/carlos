@@ -31,6 +31,8 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("security")
 @DisplayName("FormForwardController")
@@ -55,7 +57,7 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FormForwardController action = new FormForwardController();
+            FormForwardController action = newController(FormForwardController.class);
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -83,7 +85,7 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FormForwardController action = new FormForwardController();
+            FormForwardController action = newController(FormForwardController.class);
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -114,7 +116,7 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FormForwardController action = new FormForwardController();
+            FormForwardController action = newController(FormForwardController.class);
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -152,7 +154,7 @@ class FormForwardControllerUnitTest extends CarlosUnitTestBase {
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new FormForwardController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FormForwardController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(frmDataConstruction.constructed()).hasSize(1);
             assertThat(response.getStatus()).isEqualTo(503);

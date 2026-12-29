@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -148,14 +147,40 @@ public class DemographicUpdateController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final WaitingListAvailabilityService waitingListAvailabilityService;
+    private final DemographicDao demographicDao;
+    private final DemographicArchiveDao demographicArchiveDao;
+    private final DemographicCustDao demographicCustDao;
+    private final DemographicExtDao demographicExtDao;
+    private final DemographicExtArchiveDao demographicExtArchiveDao;
+    private final WaitingListDao waitingListDao;
+    private final OscarAppointmentDao appointmentDao;
+    private final DemographicMergeResolver demographicMergeResolver;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final PreventionManager preventionManager;
+    private final PatientConsentManager patientConsentManager;
 
-    /** A container service is not action state; reacquire it if the action was deserialized. */
-    private SecurityInfoManager securityInfoManager() {
-        if (securityInfoManager == null) {
-            securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        }
-        return securityInfoManager;
+    public DemographicUpdateController(SecurityInfoManager securityInfoManager,
+            WaitingListAvailabilityService waitingListAvailabilityService, DemographicDao demographicDao,
+            DemographicArchiveDao demographicArchiveDao, DemographicCustDao demographicCustDao,
+            DemographicExtDao demographicExtDao, DemographicExtArchiveDao demographicExtArchiveDao,
+            WaitingListDao waitingListDao, OscarAppointmentDao appointmentDao,
+            DemographicMergeResolver demographicMergeResolver, PlatformTransactionManager platformTransactionManager,
+            PreventionManager preventionManager, PatientConsentManager patientConsentManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.waitingListAvailabilityService = waitingListAvailabilityService;
+        this.demographicDao = demographicDao;
+        this.demographicArchiveDao = demographicArchiveDao;
+        this.demographicCustDao = demographicCustDao;
+        this.demographicExtDao = demographicExtDao;
+        this.demographicExtArchiveDao = demographicExtArchiveDao;
+        this.waitingListDao = waitingListDao;
+        this.appointmentDao = appointmentDao;
+        this.demographicMergeResolver = demographicMergeResolver;
+        this.platformTransactionManager = platformTransactionManager;
+        this.preventionManager = preventionManager;
+        this.patientConsentManager = patientConsentManager;
     }
 
     /**
@@ -199,7 +224,7 @@ public class DemographicUpdateController extends PageSupport {
             logger.warn("DemographicUpdateController: missing session");
             throw new SecurityException("missing required session");
         }
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
             logger.warn("DemographicUpdateController: provider {} lacks _demographic write privilege",
                     loggedInInfo.getLoggedInProviderNo());
             throw new SecurityException("missing required sec object (_demographic)");
@@ -217,7 +242,7 @@ public class DemographicUpdateController extends PageSupport {
             waitingListId = parseListId(submittedListId);
             ProviderPreference providerPreference = (ProviderPreference) request.getSession()
                     .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-            if (!SpringUtils.getBean(WaitingListAvailabilityService.class)
+            if (!waitingListAvailabilityService
                     .isSelectable(providerPreference, waitingListId)) {
                 logger.warn("DemographicUpdateController: refused a waiting list that is not currently selectable");
                 response.sendError(HttpServletResponse.SC_CONFLICT,
@@ -226,13 +251,6 @@ public class DemographicUpdateController extends PageSupport {
             }
         }
 
-        DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-        DemographicArchiveDao demographicArchiveDao = SpringUtils.getBean(DemographicArchiveDao.class);
-        DemographicCustDao demographicCustDao = SpringUtils.getBean(DemographicCustDao.class);
-        DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
-        DemographicExtArchiveDao demographicExtArchiveDao = SpringUtils.getBean(DemographicExtArchiveDao.class);
-        WaitingListDao waitingListDao = SpringUtils.getBean(WaitingListDao.class);
-        OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
 
         String proNo = (String) request.getSession().getAttribute("user");
         String demoNo = request.getParameter("demographic_no");
@@ -251,8 +269,8 @@ public class DemographicUpdateController extends PageSupport {
 
         // The record-level check the Master Record itself enforces (DemographicEditController): a user
         // kept from this patient may neither change the record nor read it back from the conflict page.
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_demographic", "w", String.valueOf(demographicNo))
-                || !securityInfoManager().isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", String.valueOf(demographicNo))
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
@@ -333,7 +351,7 @@ public class DemographicUpdateController extends PageSupport {
             // like any other: some cards have none. Only BC version 66 marks a number that a newborn shares.
             for (Demographic hinDemo : demographicDao.searchByHealthCard(paramNameHin)) {
                 if (!hinDemo.getDemographicNo().equals(demographicNo) && !"66".equals(hinDemo.getVer())
-                        && !isMergedAway(hinDemo)) {
+                        && !demographicMergeResolver.isMergedAway(hinDemo)) {
                     request.setAttribute("hinDuplicateDemo", hinDemo);
                     return "duplicate";
                 }
@@ -349,7 +367,7 @@ public class DemographicUpdateController extends PageSupport {
         // the conflict page instead.
         final int patientNo = demographicNo;
         final String postedVersion = request.getParameter(DemographicEditVersion.PARAMETER);
-        UpdateOutcome outcome = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+        UpdateOutcome outcome = new TransactionTemplate(platformTransactionManager)
                 .execute(status -> {
                     Demographic current = demographicDao.findForUpdate(patientNo);
                     if (current == null) {
@@ -482,8 +500,7 @@ public class DemographicUpdateController extends PageSupport {
             logger.error("ERROR RESETTING NAME AGE", nameAgeEx);
         }
 
-        PreventionManager prevMgr = SpringUtils.getBean(PreventionManager.class);
-        prevMgr.removePrevention(demoNo);
+        preventionManager.removePrevention(demoNo);
 
         LogAction.addLog(proNo, LogConst.UPDATE, LogConst.CON_DEMOGRAPHIC,
                 demoNo, request.getRemoteAddr(), demoNo);
@@ -519,19 +536,9 @@ public class DemographicUpdateController extends PageSupport {
         return null;
     }
 
-    /**
-     * Whether {@code patient} was merged into another chart. It keeps the health number, which the
-     * remaining chart usually holds too, so it does not count as another holder.
-     */
-    static boolean isMergedAway(Demographic patient) {
-        return "MERGED".equals(patient.getPatientStatus())
-                || !patient.getDemographicNo().equals(
-                        SpringUtils.getBean(DemographicMergeResolver.class).findHead(patient.getDemographicNo()));
-    }
-
-    private static boolean canReopenAfterSave(int demographicNo) {
+    private boolean canReopenAfterSave(int demographicNo) {
         try {
-            return SpringUtils.getBean(DemographicMergeResolver.class).findHead(demographicNo) != null;
+            return demographicMergeResolver.findHead(demographicNo) != null;
         } catch (RuntimeException failure) {
             logger.warn("Chart resolution unavailable after demographic save ({})", failure.getClass().getSimpleName());
             return false;
@@ -800,7 +807,6 @@ public class DemographicUpdateController extends PageSupport {
         if (!CarlosProperties.getInstance().getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
             return;
         }
-        PatientConsentManager patientConsentManager = SpringUtils.getBean(PatientConsentManager.class);
         var choices = DemographicConsentInput.parse(patientConsentManager.getActiveConsentTypes(),
                 request::getParameterValues, true);
         for (DemographicConsentInput input : choices) {

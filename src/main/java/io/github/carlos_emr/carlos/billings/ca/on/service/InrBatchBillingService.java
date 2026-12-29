@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -66,10 +67,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       ({@link #REFUSED_RESULT}).</li>
  * </ol>
  *
- * <p>Not a Spring bean: each action builds one from the collaborators it is given.</p>
- *
  * @since 2026-12-10
  */
+@Service
 public final class InrBatchBillingService {
 
     /** The Struts result both generate actions map to {@code reportINR.jsp} for a refused batch. */

@@ -84,6 +84,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Exercises the native PMM copy entry with the real reporter-role and program access policy.
  * Only persisted memberships, grants, security decisions and the final note store are isolated.
@@ -483,7 +485,7 @@ class IncomingEncounterAttachAccessUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             // A note attach never opens ChartSpace, so the display preferences are never read.
-            return new EctIncomingEncounterController(notes, manager, security, appointments,
+            return newController(EctIncomingEncounterController.class, notes, manager, security, appointments,
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))
                     .execute();
         }

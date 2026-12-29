@@ -95,7 +95,12 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private ManageTemplatesController newAction() {
-        return new ManageTemplatesController(securityInfoManager, () -> reportManager);
+        return new ManageTemplatesController(securityInfoManager) {
+            @Override
+            ReportManager reportManager() {
+                return reportManager;
+            }
+        };
     }
 
     @ParameterizedTest(name = "action={0}")

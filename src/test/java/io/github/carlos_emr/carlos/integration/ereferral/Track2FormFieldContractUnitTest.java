@@ -73,6 +73,8 @@ import org.junit.jupiter.params.provider.FieldSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Every value of a form is marked on its controller as a {@link FormField}: a value without the mark would be
  * ignored, and a mark on a collaborator would let a request replace it. Checked for all Track 2 SMART-on-FHIR,
@@ -166,7 +168,7 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager security = authorizeEndpoint("r", "_demographic");
         SmartEhrLaunchService launches = createAndRegisterMock(SmartEhrLaunchService.class);
         try (PageServletFixture pages = PageServletFixture.with(CreateSmartLaunchController.class,
-                () -> new CreateSmartLaunchController(security, launches))) {
+                () -> new CreateSmartLaunchController(security, providerOf(launches)))) {
             MockHttpServletRequest request = pages.signedIn("POST", "/smart/launch");
             request.setParameter("demographicNo", "abc");
 

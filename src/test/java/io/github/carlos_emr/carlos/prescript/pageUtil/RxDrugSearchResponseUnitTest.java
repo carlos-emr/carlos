@@ -34,6 +34,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
     private final ObjectMapper json = new ObjectMapper();
@@ -52,7 +54,7 @@ class RxDrugSearchResponseUnitTest extends CarlosWebTestBase {
     private void startRequest() {
         mockResponse = new MockHttpServletResponse();
         setUpPageRequest();
-        action = new RxSearchDrugController();
+        action = newController(RxSearchDrugController.class);
         ReflectionTestUtils.setField(action, "drugref", catalogue);
     }
 

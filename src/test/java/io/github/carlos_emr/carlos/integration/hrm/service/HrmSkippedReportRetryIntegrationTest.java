@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.service;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -891,7 +892,7 @@ class HrmSkippedReportRetryIntegrationTest {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            new ViewHrmConfigController(security, new HrmFeatureAvailability(() -> "ON"), null, runDao, alertDao).execute();
+            newController(ViewHrmConfigController.class, security, new HrmFeatureAvailability(() -> "ON"), runDao, alertDao).execute();
         }
         return (HrmAdminConfigViewModel) request.getAttribute(ViewHrmConfigController.VIEW_MODEL_ATTR);
     }

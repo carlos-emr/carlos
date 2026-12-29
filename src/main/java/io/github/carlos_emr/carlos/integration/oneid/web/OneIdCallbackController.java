@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationF
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -46,19 +47,12 @@ public final class OneIdCallbackController extends OneIdControllerSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdAuthorizationFlowService authFlowService;
-
-    /**
-     * Default Struts constructor using lazy Spring resolution.
-     */
-    public OneIdCallbackController() {
-        this(null, null);
-    }
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
 
     OneIdCallbackController(
             OneIdFeatureAvailability availability,
-            OneIdAuthorizationFlowService authFlowService) {
+            ObjectProvider<OneIdAuthorizationFlowService> authFlowService) {
         this.availability = availability;
         this.authFlowService = authFlowService;
     }
@@ -75,20 +69,19 @@ public final class OneIdCallbackController extends OneIdControllerSupport {
             return rejectMethod(resp, "GET, POST");
         }
 
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
 
-        OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+        OneIdAuthorizationFlowService flow = authFlowService.getIfAvailable();
         if (flow == null) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
         OneIdAuthorizationFlowService.CallbackOutcome outcome =
                 flow.handleCallback(req, resp, resolveClientIp(req));
         if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
         if ("RATE_LIMITED".equals(outcome.reasonCode())) {
             return sendTooManyRequests(resp);

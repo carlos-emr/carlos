@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -57,8 +56,7 @@ public class ProgramReportController extends PageSupport {
     private static final long serialVersionUID = 1L;
     private static final int DEFAULT_RANGE_DAYS = 90;
 
-    private final ProgramReferralManager referralManager =
-            SpringUtils.getBean(ProgramReferralManager.class);
+    private final ProgramReferralManager referralManager;
 
     @FormField
     private String method;
@@ -68,6 +66,10 @@ public class ProgramReportController extends PageSupport {
     private String endDate;
     @FormField
     private Integer programId;
+
+    public ProgramReportController(ProgramReferralManager referralManager) {
+        this.referralManager = referralManager;
+    }
 
     @RequestMapping(path = "/programs/ProgramReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "report", view = "/WEB-INF/jsp/programs/programReport.jsp")

@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValidation;
 import io.github.carlos_emr.carlos.report.oscarMeasurements.data.RptMeasurementsData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -61,7 +60,14 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final MeasurementDao measurementDao;
+
+    public RptInitializePatientsInAbnormalRangeCDMReportController(SecurityInfoManager securityInfoManager,
+            MeasurementDao measurementDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.measurementDao = measurementDao;
+    }
 
     @RequestMapping(path = "/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport",
             method = {RequestMethod.GET, RequestMethod.POST})
@@ -234,7 +240,6 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
         String[] lowerBound = this.getLowerBound();
         String[] abnormalCheckbox = this.getAbnormalCheckbox();
         RptCheckGuideline checkGuideline = new RptCheckGuideline();
-        MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
         CdmReportSelectionValidator selection = CdmReportSelectionValidator.fromSession(request);
 
         if (abnormalCheckbox != null) {
@@ -270,7 +275,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
 
                         String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue("mInstrcsCheckboxC" + ctr + j));
                         if (mInstrc != null) {
-                            List<Object[]> os = dao.findLastEntered(ConversionUtils.fromDateString(startDate),
+                            List<Object[]> os = measurementDao.findLastEntered(ConversionUtils.fromDateString(startDate),
                                     ConversionUtils.fromDateString(endDate), measurementType, mInstrc);
                             double nbGeneral = 0;
                             if (measurementType.compareTo("BP") == 0) {
@@ -278,7 +283,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                                     Integer demographicNo = (Integer) o[0];
                                     Date maxDateEntered = (Date) o[1];
 
-                                    for (Measurement m : dao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
+                                    for (Measurement m : measurementDao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
                                         if (checkGuideline.isBloodPressureMetGuideline(m.getDataField(), upper, "<")
                                                 && checkGuideline.isBloodPressureMetGuideline(m.getDataField(), lower, ">")) {
                                             nbMetGL++;
@@ -301,7 +306,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                                     Integer demographicNo = (Integer) o[0];
                                     Date maxDateEntered = (Date) o[1];
 
-                                    List<Object[]> dfs = dao.findByDemoNoDateTypeMeasuringInstrAndDataField(demographicNo,
+                                    List<Object[]> dfs = measurementDao.findByDemoNoDateTypeMeasuringInstrAndDataField(demographicNo,
                                             maxDateEntered, measurementType, mInstrc, upper, lower);
 
                                     if (!dfs.isEmpty()) {
@@ -323,7 +328,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                                     Integer demographicNo = (Integer) o[0];
                                     Date maxDateEntered = (Date) o[1];
 
-                                    for (Measurement m : dao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
+                                    for (Measurement m : measurementDao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
                                         if (checkGuideline.isYesNoMetGuideline(m.getDataField(), upper)) {
                                             nbMetGL++;
                                         }
@@ -346,7 +351,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                     metGLPercentage = 0;
                     nbMetGL = 0;
 
-                    List<Object[]> os = dao.findLastEntered(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType);
+                    List<Object[]> os = measurementDao.findLastEntered(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType);
                     double nbGeneral = 0;
 
                     if (measurementType.compareTo("BP") == 0) {
@@ -354,7 +359,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                             Integer demographicNo = (Integer) o[0];
                             Date maxDateEntered = (Date) o[1];
 
-                            for (Measurement m : dao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
+                            for (Measurement m : measurementDao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
                                 if (checkGuideline.isBloodPressureMetGuideline(m.getDataField(), upper, "<")
                                         && checkGuideline.isBloodPressureMetGuideline(m.getDataField(), lower, ">")) {
                                     nbMetGL++;
@@ -374,7 +379,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                         for (Object[] o : os) {
                             Integer demographicNo = (Integer) o[0];
                             Date maxDateEntered = (Date) o[1];
-                            List<Object[]> data = dao.findByDemoNoDateTypeAndDataField(demographicNo, maxDateEntered, measurementType, upper, lower);
+                            List<Object[]> data = measurementDao.findByDemoNoDateTypeAndDataField(demographicNo, maxDateEntered, measurementType, upper, lower);
                             if (!data.isEmpty()) {
                                 nbMetGL++;
                             }
@@ -393,7 +398,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                             Integer demographicNo = (Integer) o[0];
                             Date maxDateEntered = (Date) o[1];
 
-                            for (Measurement m : dao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
+                            for (Measurement m : measurementDao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
                                 if (checkGuideline.isYesNoMetGuideline(m.getDataField(), upper)) {
                                     nbMetGL++;
                                 }

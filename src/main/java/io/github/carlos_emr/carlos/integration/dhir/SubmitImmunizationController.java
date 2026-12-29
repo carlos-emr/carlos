@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.DHIRSubmissionManager;
@@ -60,26 +59,13 @@ public class SubmitImmunizationController extends PageSupport {
 
     private final transient DhirSubmissionService transport;
     private final transient SecurityInfoManager securityInfoManager;
+    private final DHIRSubmissionManager dhirSubmissionManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators.
-     */
-    public SubmitImmunizationController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public SubmitImmunizationController(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, new DhirSubmissionService());
-    }
-
-    SubmitImmunizationController(SecurityInfoManager securityInfoManager, DhirSubmissionService transport) {
+    public SubmitImmunizationController(SecurityInfoManager securityInfoManager, DhirSubmissionService transport,
+            DHIRSubmissionManager dhirSubmissionManager) {
         this.securityInfoManager = securityInfoManager;
         this.transport = transport;
+        this.dhirSubmissionManager = dhirSubmissionManager;
     }
 
     @RequestMapping(path = "/dhir/submit", method = RequestMethod.POST)
@@ -148,7 +134,6 @@ public class SubmitImmunizationController extends PageSupport {
         var config = CarlosProperties.getInstance();
         var endpoints = DhirSubmissionService.Endpoints.configured(config.getProperty("backendEconsultUrl"),
                 config.getProperty("dhir.url"), config.getProperty("dhir.timeout", "60"));
-        var manager = SpringUtils.getBean(DHIRSubmissionManager.class);
         // Keep the server-generated bundle identifier stable across retries of this review.
         String requestId = uuid;
         var logs = new ArrayList<DHIRSubmissionLog>();
@@ -167,7 +152,7 @@ public class SubmitImmunizationController extends PageSupport {
         synchronized (session) {
             if (bundles.get(uuid) != bundle) return false;
             try {
-                if (!manager.claim(logs)) return false;
+                if (!dhirSubmissionManager.claim(logs)) return false;
             } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
                     | jakarta.persistence.PersistenceException e) {
                 MiscUtils.getLogger().warn("DHIR claim unavailable ({})", e.getClass().getSimpleName());
@@ -183,7 +168,7 @@ public class SubmitImmunizationController extends PageSupport {
             // Nothing reached the registry: free the claim and hand the review back so the user can
             // send it again (with the same request id) once ONE ID or the network is available.
             try {
-                manager.release(logs);
+                dhirSubmissionManager.release(logs);
             } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
                      | jakarta.persistence.PersistenceException e) {
                 MiscUtils.getLogger().warn("DHIR release requires reconciliation ({})", e.getClass().getSimpleName());
@@ -200,10 +185,10 @@ public class SubmitImmunizationController extends PageSupport {
         }
         try {
             if (result.rejected()) {
-                manager.reject(logs);
+                dhirSubmissionManager.reject(logs);
                 request.setAttribute("dhirRejected", true);
             } else {
-                manager.acknowledge(logs, result.transaction(), result.responseId());
+                dhirSubmissionManager.acknowledge(logs, result.transaction(), result.responseId());
             }
             request.removeAttribute("dhirPending");
         } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException

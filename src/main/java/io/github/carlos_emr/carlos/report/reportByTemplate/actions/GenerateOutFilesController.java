@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -98,10 +97,6 @@ public class GenerateOutFilesController extends PageSupport {
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
-
-    public GenerateOutFilesController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
 
     GenerateOutFilesController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;

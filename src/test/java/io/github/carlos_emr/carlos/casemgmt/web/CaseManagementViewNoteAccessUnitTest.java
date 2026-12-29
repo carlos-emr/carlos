@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
@@ -37,6 +38,7 @@ import io.github.carlos_emr.carlos.daos.security.SecroleDaoImpl;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secrole;
+import io.github.carlos_emr.carlos.services.security.RolesManager;
 import io.github.carlos_emr.carlos.services.security.RolesManagerImpl;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -57,11 +59,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -107,11 +109,11 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void releasePrograms() {
         if (programsOn != null) programsOn.close();
+        PageRequests.clear();
     }
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         manager = mock(CaseManagementManager.class);
         security = mock(SecurityInfoManager.class);
         user = mock(LoggedInInfo.class);
@@ -120,10 +122,6 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(session, user);
         request = requestFor("101");
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
-        action.caseManagementMgr = manager;
-        action.securityInfoManager = security;
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), eq("101"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         note = new CaseManagementNote();
@@ -137,6 +135,8 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         when(manager.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(call -> new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
+        PageRequests.open(request, response);
+        action = newController(CaseManagementViewController.class, manager, security);
     }
 
     private MockHttpServletRequest requestFor(String patient) {
@@ -372,9 +372,9 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
         RolesManagerImpl reporters = new RolesManagerImpl();
         reporters.setSecroleDao(roleDao);
-        ReflectionTestUtils.setField(action, "groupNoteDao", groupNotes);
-        ReflectionTestUtils.setField(action, "secUserRoleDao", heldRoles);
-        ReflectionTestUtils.setField(action, "roleMgr", reporters);
+        registerMock(GroupNoteDao.class, groupNotes);
+        registerMock(SecUserRoleDao.class, heldRoles);
+        registerMock(RolesManager.class, reporters);
     }
 
     @Test
@@ -480,6 +480,7 @@ class CaseManagementViewNoteAccessUnitTest extends CarlosUnitTestBase {
             // A typed note is told apart by its links (isDocumentNote, isEformData...); this one has none.
             createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO.class);
             request.setParameter("raw", "false");
+            action = newController(CaseManagementViewController.class, manager, security);
         }
 
         @AfterEach

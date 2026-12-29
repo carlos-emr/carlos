@@ -45,6 +45,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * {@link ViewEditFavoritesController}: the read-only gate the favourites side link opens, in place of
  * the POST-only favourite write action it used to hit (#3908).
@@ -90,7 +92,7 @@ class ViewEditFavoritesControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should forward to the page when the caller may read the named patient's Rx")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(new ViewEditFavoritesController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewEditFavoritesController.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -98,7 +100,7 @@ class ViewEditFavoritesControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenGlobalRxReadIsDenied() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
-        ViewEditFavoritesController action = new ViewEditFavoritesController();
+        ViewEditFavoritesController action = newController(ViewEditFavoritesController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -109,7 +111,7 @@ class ViewEditFavoritesControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenPatientLevelRxReadIsDenied() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewEditFavoritesController action = new ViewEditFavoritesController();
+        ViewEditFavoritesController action = newController(ViewEditFavoritesController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -120,7 +122,7 @@ class ViewEditFavoritesControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenPatientRecordAccessIsDenied() {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewEditFavoritesController action = new ViewEditFavoritesController();
+        ViewEditFavoritesController action = newController(ViewEditFavoritesController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");

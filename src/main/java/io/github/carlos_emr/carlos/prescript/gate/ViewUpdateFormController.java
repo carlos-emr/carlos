@@ -21,9 +21,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -44,21 +44,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class ViewUpdateFormController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final DrugDao drugDao;
+    private final RxSourceVersionValidator rxSourceVersionValidator;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ViewUpdateFormController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public ViewUpdateFormController(SecurityInfoManager securityInfoManager) {
+    public ViewUpdateFormController(SecurityInfoManager securityInfoManager, DrugDao drugDao,
+            RxSourceVersionValidator rxSourceVersionValidator) {
         this.securityInfoManager = securityInfoManager;
+        this.drugDao = drugDao;
+        this.rxSourceVersionValidator = rxSourceVersionValidator;
     }
 
     @RequestMapping(path = "/carlosrx/ViewUpdateForm", method = {RequestMethod.GET, RequestMethod.POST})
@@ -100,7 +93,6 @@ public final class ViewUpdateFormController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
         Drug drug = drugDao.find(Integer.parseInt(id));
         if (drug == null || drug.getDemographicId() == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -120,7 +112,7 @@ public final class ViewUpdateFormController extends PageSupport {
                 try {
                     Long original = io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.originalVersion(request.getParameter("originalVersion"));
                     if (form == null || form.length() > 50) throw new IllegalArgumentException();
-                    long version = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
+                    long version = rxSourceVersionValidator
                             .updateForm(loggedInInfo.getLoggedInProviderNo(), drug.getDemographicId(), drug.getId(), original, form);
                     drug.setDrugForm(form);
                     drug.setRowVersion(version);
@@ -128,8 +120,7 @@ public final class ViewUpdateFormController extends PageSupport {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
                     request.setAttribute("drugFormConflict", Boolean.TRUE);
                     request.setAttribute("drugId", drug.getId());
-                    var current = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class)
-                            .currentForm(drug.getDemographicId(), drug.getId());
+                    var current = rxSourceVersionValidator.currentForm(drug.getDemographicId(), drug.getId());
                     if (current == null) { response.sendError(HttpServletResponse.SC_NOT_FOUND); return NONE; }
                     request.setAttribute("rejectedDrugForm", form);
                     request.setAttribute("drugForm", current.form());

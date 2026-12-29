@@ -22,12 +22,12 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -75,11 +74,11 @@ public class ViewEReferralWorkqueueController extends PageSupport {
     private static final Pattern POSITION =
             Pattern.compile("(open|closed)_([0-9T:.-]{16,29})_([1-9][0-9]{0,17})");
 
-    private transient CaseManagementManager caseManagementManager;
+    private final CaseManagementManager caseManagementManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralRequestDao requestDao;
-    private final transient EReferralCommunicationDao communicationDao;
+    private final ObjectProvider<EReferralRequestDao> requestDao;
+    private final ObjectProvider<EReferralCommunicationDao> communicationDao;
     private final transient DemographicDao demographicDao;
 
     @FormField
@@ -89,27 +88,19 @@ public class ViewEReferralWorkqueueController extends PageSupport {
     @FormField
     private String after;
 
-    public ViewEReferralWorkqueueController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(SmartFeatureAvailability.class),
-                SpringUtils.getBean(EReferralRequestDao.class),
-                SpringUtils.getBean(EReferralCommunicationDao.class),
-                SpringUtils.getBean(DemographicDao.class));
-        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
-    }
-
     public ViewEReferralWorkqueueController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralRequestDao requestDao,
-            EReferralCommunicationDao communicationDao,
-            DemographicDao demographicDao) {
+            ObjectProvider<EReferralRequestDao> requestDao,
+            ObjectProvider<EReferralCommunicationDao> communicationDao,
+            DemographicDao demographicDao,
+            CaseManagementManager caseManagementManager) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
         this.demographicDao = Objects.requireNonNull(demographicDao, "demographicDao");
+        this.caseManagementManager = caseManagementManager;
     }
 
     public String getDemographicNo() {
@@ -190,7 +181,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
 
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("ereferralRequests", page.rows());
-        request.setAttribute("ereferralNeedsToBeSeenIds", communicationDao.findNeedsToBeSeen(
+        request.setAttribute("ereferralNeedsToBeSeenIds", communicationDao.getObject().findNeedsToBeSeen(
                 page.rows().stream().filter(row -> !row.isRevoked()).map(EReferralRequest::getId).toList()));
         request.setAttribute("ereferralPatients", patientsOf(page.rows()));
         request.setAttribute("ereferralDemographicNo", demoId > 0 ? demoId : null);
@@ -220,7 +211,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
         boolean closed = start != null && start.closed();
         Position lastScanned = null;
         for (int batches = 0; batches < MAX_SCAN_BATCHES; batches++) {
-            List<EReferralRequest> batch = requestDao.findForWorkqueue(patient, closed,
+            List<EReferralRequest> batch = requestDao.getObject().findForWorkqueue(patient, closed,
                     read != null ? read.changed() : null, read != null ? read.id() : null, PAGE_SIZE + 1);
             if (!batch.isEmpty()) {
                 lastScanned = Position.of(batch.getLast(), closed);
@@ -326,19 +317,6 @@ public class ViewEReferralWorkqueueController extends PageSupport {
         @Override
         public String toString() {
             return (closed ? "closed_" : "open_") + changed + "_" + id;
-        }
-    }
-
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
-        this.caseManagementManager = caseManagementManager;
-    }
-
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
         }
     }
 }

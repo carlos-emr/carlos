@@ -62,6 +62,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("upload action callback validation")
 @Tag("unit")
 @Tag("security")
@@ -100,7 +102,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         Path upload = Files.createTempFile(tempDir, "measurement-style", ".css");
         UploadedFile uploadedFile = uploadedFile(upload.toFile(), "style.css", "text/css");
 
-        EctAddMeasurementStyleSheetController action = new EctAddMeasurementStyleSheetController();
+        EctAddMeasurementStyleSheetController action = newController(EctAddMeasurementStyleSheetController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.getFile()).isNotNull();
@@ -113,7 +115,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
     void shouldRejectMeasurementStylesheetUpload_whenContentIsNotFile() {
         UploadedFile uploadedFile = uploadedFile(tempDir.toFile(), "style.css", "text/css");
 
-        EctAddMeasurementStyleSheetController action = new EctAddMeasurementStyleSheetController();
+        EctAddMeasurementStyleSheetController action = newController(EctAddMeasurementStyleSheetController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.getFile()).isNull();
@@ -126,7 +128,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         Path upload = Files.createTempFile(tempDir, "forms", ".zip");
         UploadedFile uploadedFile = uploadedFile(upload.toFile(), "forms.zip", "application/zip");
 
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.getFile1()).isNotNull();
@@ -141,7 +143,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         Path validUpload = Files.createTempFile(tempDir, "lab-valid", ".hl7");
         Path hiddenUpload = Files.createTempFile(tempDir, "lab-hidden", ".hl7");
 
-        InsideLabUploadController action = new InsideLabUploadController();
+        InsideLabUploadController action = newController(InsideLabUploadController.class);
         action.withUploadedFiles(List.of(
                 uploadedFile(validUpload.toFile(), "valid.hl7", "text/plain"),
                 uploadedFile(hiddenUpload.toFile(), ".hidden.hl7", "text/plain")
@@ -159,7 +161,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         Path upload = Files.createTempFile(tempDir, "signature", ".png");
         UploadedFile uploadedFile = uploadedFile(upload.toFile(), "signature.png", "image/png");
 
-        ProviderSignatureStampController action = new ProviderSignatureStampController();
+        ProviderSignatureStampController action = newController(ProviderSignatureStampController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.getImage()).isNotNull();
@@ -179,7 +181,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
-        ManageFlowsheetsUploadController action = new ManageFlowsheetsUploadController();
+        ManageFlowsheetsUploadController action = newController(ManageFlowsheetsUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile(upload.toFile(), ".hidden.xml", "application/xml")));
 
         String result = action.execute();
@@ -211,7 +213,7 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         }
         try (var registry = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             registry.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            var action = new ManageFlowsheetsUploadController();
+            var action = newController(ManageFlowsheetsUploadController.class);
             action.withUploadedFiles(List.of(uploadedFile(upload.toFile(), "test.xml", "application/xml")));
             assertThat(action.execute()).isEqualTo("none");
         }

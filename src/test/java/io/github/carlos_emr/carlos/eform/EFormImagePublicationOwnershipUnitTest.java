@@ -54,6 +54,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * A completed import or image upload must keep the image it accepted, even when another
  * import fails after exposing that same public name.
@@ -428,7 +430,7 @@ class EFormImagePublicationOwnershipUnitTest {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            var action = new ImageUploadController();
+            var action = newController(ImageUploadController.class);
             action.setImage(source.toFile());
             action.setImageFileName(shared.getFileName().toString());
             assertThat(action.execute()).isEqualTo(expectedOutcome);

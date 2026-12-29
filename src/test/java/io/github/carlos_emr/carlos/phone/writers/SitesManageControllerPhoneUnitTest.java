@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Tag;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class SitesManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
     @Override protected String input() { return "site.phone"; }
@@ -23,7 +25,7 @@ class SitesManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         ReflectionTestUtils.setField(stored, "phone", shown);
         when(dao.getById(37)).thenReturn(stored);
         doAnswer(this::written).when(dao).save(any());
-        var action = new SitesManageController();
+        var action = newController(SitesManageController.class);
         var bound = new Site();
         bound.setSiteId(37);
         bound.setName("FAKE Directory"); bound.setShortName("FAKE"); bound.setBgColor("#aabbcc");

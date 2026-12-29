@@ -69,6 +69,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Test suite for {@link DemographicEditController}.
  *
@@ -104,26 +106,12 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicEditController(mockSecurityInfoManager, mock(MasterRecordViewModelAssembler.class));
+        action = newController(DemographicEditController.class, mockSecurityInfoManager, mock(MasterRecordViewModelAssembler.class));
     }
 
     @Nested
     @DisplayName("Security Enforcement")
     class SecurityEnforcement {
-
-        @Test
-        void shouldRestoreSecurityServiceAndRefuseRead_whenTransientReferenceIsAbsent() throws Exception {
-            java.lang.reflect.Field field = DemographicEditController.class.getDeclaredField("securityInfoManager");
-            field.setAccessible(true);
-            field.set(action, null);
-            denyPrivilege("_demographic", "r");
-
-            assertThatThrownBy(() -> executeAction(action))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("missing required sec object (_demographic)");
-            verifySecurityCheck("_demographic", "r");
-            verify(mockDemographicDao, never()).getDemographic(anyString());
-        }
 
         @Test
         @DisplayName("should throw SecurityException when session is null")
@@ -146,6 +134,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
                     .hasMessageContaining("missing required sec object (_demographic)");
 
             verifySecurityCheck("_demographic", "r");
+            verify(mockDemographicDao, never()).getDemographic(anyString());
         }
 
         @Test
@@ -443,6 +432,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
 
             registerSpringBeans();
             stubDefaultBehaviour();
+            action = newController(DemographicEditController.class, mockSecurityInfoManager, mock(MasterRecordViewModelAssembler.class));
 
             allowPrivilege("_demographic", "r");
             addRequestParameter("demographic_no", DEMO_NO);
@@ -539,7 +529,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             var pages = mock(MasterRecordViewModelAssembler.class);
             when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any()))
                     .thenThrow(new MasterRecordViewModelAssembler.UnresolvedChartException());
-            action = new DemographicEditController(mockSecurityInfoManager, pages);
+            action = newController(DemographicEditController.class, mockSecurityInfoManager, pages);
             assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockRequest.getAttribute("masterRecord")).isNull();
@@ -551,8 +541,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             var pages = mock(MasterRecordViewModelAssembler.class);
             var model = mock(MasterRecordViewModel.class);
             when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any())).thenReturn(model);
-            replaceSpringUtilsBean(MasterRecordViewModelAssembler.class, pages);
-            action = new DemographicEditController(mockSecurityInfoManager, null);
+            action = newController(DemographicEditController.class, mockSecurityInfoManager, pages);
             executeAction(action);
 
             assertThat(mockRequest.getAttribute("masterRecord")).isSameAs(model);

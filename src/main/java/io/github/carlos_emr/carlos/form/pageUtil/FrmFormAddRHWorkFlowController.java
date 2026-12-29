@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.WriteNewMeasurements;
 import io.github.carlos_emr.carlos.workflow.WorkFlowState;
@@ -52,6 +51,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  * @author jay
  */
 
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -61,7 +61,14 @@ public class FrmFormAddRHWorkFlowController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PlatformTransactionManager platformTransactionManager;
+
+    public FrmFormAddRHWorkFlowController(SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+    }
 
     @RequestMapping(path = "/form/AddRHWorkFlow", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp")
@@ -71,7 +78,7 @@ public class FrmFormAddRHWorkFlowController extends PageSupport {
         LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
         try {
             var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                    platformTransactionManager);
             transaction.executeWithoutResult(status -> saveInTransaction(demographicNo, info.getLoggedInProviderNo()));
             request.setAttribute("demographic_no", demographicNo);
             return SUCCESS;

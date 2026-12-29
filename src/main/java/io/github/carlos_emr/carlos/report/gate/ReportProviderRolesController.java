@@ -8,7 +8,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.service.ReportProviderRoleService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
@@ -25,8 +24,13 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ReportProviderRolesController extends PageSupport {
-    private final SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
-    private final ReportProviderRoleService roles = SpringUtils.getBean(ReportProviderRoleService.class);
+    private final SecurityInfoManager security;
+    private final ReportProviderRoleService roles;
+
+    public ReportProviderRolesController(SecurityInfoManager security, ReportProviderRoleService roles) {
+        this.security = security;
+        this.roles = roles;
+    }
 
     @RequestMapping(path = "/report/ViewReportonbilledvisitprovider", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/report/reportonbilledvisitprovider.jsp")

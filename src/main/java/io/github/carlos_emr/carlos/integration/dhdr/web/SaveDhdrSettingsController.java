@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -74,12 +75,12 @@ public class SaveDhdrSettingsController extends PageSupport {
     private static final Logger LOGGER = LogManager.getLogger(SaveDhdrSettingsController.class);
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrSettingsValidator validator;
-    private final transient DhdrSettingsPersister persister;
-    private final transient DhdrGatewayTimeoutResolver timeoutResolver;
-    private final transient DhdrSearchService searchService;
-    private final transient DhdrSettingsViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrSettingsValidator> validator;
+    private final ObjectProvider<DhdrSettingsPersister> persister;
+    private final ObjectProvider<DhdrGatewayTimeoutResolver> timeoutResolver;
+    private final ObjectProvider<DhdrSearchService> searchService;
+    private final ObjectProvider<DhdrSettingsViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -91,12 +92,12 @@ public class SaveDhdrSettingsController extends PageSupport {
      * @param assembler            DhdrSettingsViewModelAssembler builds the page's model
      */
     public SaveDhdrSettingsController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrSettingsValidator validator,
-            DhdrSettingsPersister persister,
-            DhdrGatewayTimeoutResolver timeoutResolver,
-            DhdrSearchService searchService,
-            DhdrSettingsViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrSettingsValidator> validator,
+            ObjectProvider<DhdrSettingsPersister> persister,
+            ObjectProvider<DhdrGatewayTimeoutResolver> timeoutResolver,
+            ObjectProvider<DhdrSearchService> searchService,
+            ObjectProvider<DhdrSettingsViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
@@ -120,7 +121,7 @@ public class SaveDhdrSettingsController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isOntario()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -137,14 +138,14 @@ public class SaveDhdrSettingsController extends PageSupport {
         for (String field : DhdrSettingsValidator.FIELDS) {
             posted.put(field, request.getParameter(field));
         }
-        DhdrSettingsValidator.Result result = validator.validate(posted, searchService.today());
+        DhdrSettingsValidator.Result result = validator.getObject().validate(posted, searchService.getObject().today());
         if (!result.isValid()) {
             return show(request, availability, posted, result.errors(), DhdrSettingsViewModelAssembler.Outcome.INVALID, bundle);
         }
 
         DhdrSettingsSaveOutcome saved;
         try {
-            saved = persister.save(loggedInInfo, result.command());
+            saved = persister.getObject().save(loggedInInfo, result.command());
         } catch (OptimisticLockingFailureException | OptimisticLockException stale) {
             saved = DhdrSettingsSaveOutcome.CONFLICT;
         } catch (SecurityException refused) {
@@ -160,7 +161,7 @@ public class SaveDhdrSettingsController extends PageSupport {
                 yield NONE;
             }
             // Someone else saved first: show their settings, so that nothing is overwritten unseen.
-            case CONFLICT -> show(request, availabilityResolver.resolve(), null, List.of(), DhdrSettingsViewModelAssembler.Outcome.CONFLICT, bundle);
+            case CONFLICT -> show(request, availabilityResolver.getObject().resolve(), null, List.of(), DhdrSettingsViewModelAssembler.Outcome.CONFLICT, bundle);
             case NOT_FOUND -> show(request, DhdrAvailability.schemaNotReady(), null, List.of(), DhdrSettingsViewModelAssembler.Outcome.FAILED, bundle);
         };
     }
@@ -176,8 +177,8 @@ public class SaveDhdrSettingsController extends PageSupport {
 
     private String show(HttpServletRequest request, DhdrAvailability availability, Map<String, String> posted,
             List<DhdrSettingsValidator.FieldError> errors, DhdrSettingsViewModelAssembler.Outcome outcome, ResourceBundle bundle) {
-        request.setAttribute("model", assembler.assemble(availability, true, posted, errors, outcome,
-                timeoutResolver.readTimeoutSeconds(), bundle));
+        request.setAttribute("model", assembler.getObject().assemble(availability, true, posted, errors, outcome,
+                timeoutResolver.getObject().readTimeoutSeconds(), bundle));
         return SUCCESS;
     }
 }

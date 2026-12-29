@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportView
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimPersister;
+import io.github.carlos_emr.carlos.billings.ca.on.service.InrBatchBillingService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -149,7 +150,8 @@ class ViewOnInrBillingGenerationControllerUnitTest extends CarlosUnitTestBase {
 
     private ViewOnInrBillingGenerationController newAction() {
         return new ViewOnInrBillingGenerationController(
-                mockSecurityInfoManager, mockBillingInrDao, mockPersistenceService, mockAssembler, transactions);
+                mockSecurityInfoManager, mockBillingInrDao, mockPersistenceService,
+                new InrBatchBillingService(mockBillingInrDao, mockAssembler, transactions));
     }
 
     private static BillingInr makeInr() {

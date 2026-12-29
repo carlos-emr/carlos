@@ -62,7 +62,6 @@ import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo;
 import io.github.carlos_emr.carlos.managers.CodingSystemManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
@@ -78,7 +77,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public class DxresearchReportController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -89,8 +88,8 @@ public class DxresearchReportController extends PageSupport {
     private final static String SUCCESS = "success";
     /** The {@code method} value that writes a code description; POST only. */
     static final String EDIT_DESC_METHOD = "editDesc";
-    private DxresearchDAO dxresearchdao = SpringUtils.getBean(DxresearchDAO.class);
-    private MyGroupDao mygroupdao = SpringUtils.getBean(MyGroupDao.class);
+    private final DxresearchDAO dxresearchdao;
+    private final MyGroupDao mygroupdao;
 
     /**
      * Allowlist of valid values for the {@code radiovaluestatus} session attribute.
@@ -129,6 +128,15 @@ public class DxresearchReportController extends PageSupport {
 
     /** Diagnostic code: alphanumeric with dots, 1-10 characters (e.g. ICD-9 "250.0"). Intentionally permissive — DAO lookup rejects unknown codes. */
     private static final Pattern CODE_PATTERN = Pattern.compile("^[a-zA-Z0-9.]{1,10}$");
+    private final CodingSystemManager codingSystemManager;
+
+    public DxresearchReportController(SecurityInfoManager securityInfoManager, DxresearchDAO dxresearchdao,
+            MyGroupDao mygroupdao, CodingSystemManager codingSystemManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.dxresearchdao = dxresearchdao;
+        this.mygroupdao = mygroupdao;
+        this.codingSystemManager = codingSystemManager;
+    }
 
     /**
      * Validates the {@code provider_no} request parameter and returns the resolved
@@ -462,7 +470,6 @@ public class DxresearchReportController extends PageSupport {
         }
 
         // check the code
-        CodingSystemManager codingSystemManager = SpringUtils.getBean(CodingSystemManager.class);
         String codeDescription = null;
 
         if (codeSystem != null && !codeSystem.isEmpty()) {

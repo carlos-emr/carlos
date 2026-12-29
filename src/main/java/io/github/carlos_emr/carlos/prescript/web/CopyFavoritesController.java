@@ -42,9 +42,9 @@ import io.github.carlos_emr.carlos.commn.dao.FavoritesDao;
 import io.github.carlos_emr.carlos.commn.dao.FavoritesPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Favorites;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.managers.RxFavoriteCopyService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
@@ -53,15 +53,24 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class CopyFavoritesController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static final Logger logger = MiscUtils.getLogger();
-    FavoritesPrivilegeDao favoritesPrivilegeDao = SpringUtils.getBean(FavoritesPrivilegeDao.class);
-    FavoritesDao favoritesDao = SpringUtils.getBean(FavoritesDao.class);
+    private final FavoritesPrivilegeDao favoritesPrivilegeDao;
+    private final FavoritesDao favoritesDao;
+    private final RxFavoriteCopyService rxFavoriteCopyService;
+
+    public CopyFavoritesController(SecurityInfoManager securityInfoManager, FavoritesPrivilegeDao favoritesPrivilegeDao,
+            FavoritesDao favoritesDao, RxFavoriteCopyService rxFavoriteCopyService) {
+        this.securityInfoManager = securityInfoManager;
+        this.favoritesPrivilegeDao = favoritesPrivilegeDao;
+        this.favoritesDao = favoritesDao;
+        this.rxFavoriteCopyService = rxFavoriteCopyService;
+    }
     
     @RequestMapping(path = {"/carlosrx/copyFavorite", "/carlosrx/copyFavorite2"},
             method = {RequestMethod.GET, RequestMethod.POST})
@@ -229,8 +238,7 @@ public class CopyFavoritesController extends PageSupport {
             return failedOperation(e, "Favorites could not be validated. Nothing was copied.");
         }
         try {
-            SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxFavoriteCopyService.class)
-                    .copy(source, currentProvider(), selected);
+            rxFavoriteCopyService.copy(source, currentProvider(), selected);
         } catch (SecurityException denied) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;

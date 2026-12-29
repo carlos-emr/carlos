@@ -32,6 +32,8 @@ import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
@@ -58,6 +60,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Covers the eChart Preventions box row links: each row opens its prevention directly for providers
@@ -503,18 +507,10 @@ class EctDisplayPreventionControllerUnitTest {
 
                 spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
                 spring.when(() -> SpringUtils.getBean(PreventionDS.class)).thenReturn(mock(PreventionDS.class));
-                if (preloadedDemographic != null) {
-                    var demoManager = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
-                    when(demoManager.getDemographic(loggedInInfo, "42")).thenReturn(preloadedDemographic);
-                    spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class))
-                            .thenReturn(demoManager);
-                }
-                if (customHiddenItems != null) {
-                    var prevManager = mock(io.github.carlos_emr.carlos.managers.PreventionManager.class);
-                    when(prevManager.getCustomPreventionItems()).thenReturn(customHiddenItems);
-                    spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class))
-                            .thenReturn(prevManager);
-                }
+                DemographicManager patients = mock(DemographicManager.class);
+                when(patients.getDemographic(loggedInInfo, "42")).thenReturn(preloadedDemographic);
+                PreventionManager preventions = mock(PreventionManager.class);
+                when(preventions.getCustomPreventionItems()).thenReturn(customHiddenItems);
                 servlet.when(CurrentRequest::getRequest).thenReturn(request);
                 display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
                 data.when(() -> PreventionData.getPrevention(loggedInInfo, 42)).thenReturn(prevention);
@@ -546,7 +542,8 @@ class EctDisplayPreventionControllerUnitTest {
                     data.when(() -> PreventionData.getPreventionData(loggedInInfo, null, 42)).thenReturn(combined);
                 }
 
-                EctDisplayPreventionController action = spy(new EctDisplayPreventionController(cvcMappingDao));
+                EctDisplayPreventionController action = spy(
+                        newController(EctDisplayPreventionController.class, cvcMappingDao, patients, preventions));
                 doReturn("Preventions").when(action).getText(anyString());
                 NavBarDisplayDAO panel = new NavBarDisplayDAO();
 

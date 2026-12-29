@@ -43,6 +43,8 @@ import static org.mockito.ArgumentMatchers.*;
 
 import java.util.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Test suite for {@link SearchDemographicAutoCompleteController}.
  *
@@ -89,8 +91,7 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
         // Default: no custom alerts
         when(mockDemographicCustDao.find(anyInt())).thenReturn(null);
 
-        action = new SearchDemographicAutoCompleteController();
-        injectField("securityInfoManager", mockSecurityInfoManager);
+        action = newController(SearchDemographicAutoCompleteController.class, mockSecurityInfoManager);
         injectField("request", mockRequest);
         injectField("response", mockResponse);
     }

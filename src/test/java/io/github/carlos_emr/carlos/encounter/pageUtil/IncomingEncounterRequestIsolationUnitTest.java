@@ -42,6 +42,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Real root-entry action, with only its clinical loaders isolated from external/database state. */
 @Tag("unit")
 @Tag("encounter")
@@ -770,7 +772,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
                      (program, context) -> when(program.getProgram("999998")).thenReturn("0"))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new EctIncomingEncounterController().execute();
+            return newController(EctIncomingEncounterController.class).execute();
         }
     }
 

@@ -41,6 +41,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link DxSetupResearchController} input validation.
  *
@@ -76,11 +78,7 @@ class DxSetupResearchControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DxSetupResearchController();
-
-        java.lang.reflect.Field secField = DxSetupResearchController.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
+        action = newController(DxSetupResearchController.class, mockSecurityInfoManager);
     }
 
     @Nested

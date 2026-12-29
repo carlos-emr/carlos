@@ -34,12 +34,11 @@ import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -68,17 +67,10 @@ public final class ViewSplitController extends PageSupport {
      * @param securityInfoManager security privilege evaluator
      * @param documentDao document repository
      */
-    @Autowired
-    public ViewSplitController(SecurityInfoManager securityInfoManager, DocumentDao documentDao) {
+    public ViewSplitController(SecurityInfoManager securityInfoManager,
+            @Qualifier("documentDao") DocumentDao documentDao) {
         this.securityInfoManager = securityInfoManager;
         this.documentDao = documentDao;
-    }
-
-    /**
-     * Public no-argument fallback constructor resolving collaborators lazily via {@link SpringUtils}.
-     */
-    public ViewSplitController() {
-        this(null, null);
     }
 
     @RequestMapping(path = "/oscarMDS/ViewSplit", method = {RequestMethod.GET, RequestMethod.POST})
@@ -86,9 +78,8 @@ public final class ViewSplitController extends PageSupport {
     public String execute() {
         HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        SecurityInfoManager security = resolveSecurityInfoManager();
 
-        if (!security.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
             throw new SecurityException("missing required sec object (_lab)");
         }
 
@@ -106,13 +97,13 @@ public final class ViewSplitController extends PageSupport {
             return NONE;
         }
         try {
-            IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(security, loggedInInfo, documentNo);
+            IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(securityInfoManager, loggedInInfo, documentNo);
         } catch (SecurityException e) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             throw e;
         }
 
-        Document document = resolveDocumentDao().find(documentNo);
+        Document document = documentDao.find(documentNo);
         int pageCount = 0;
         String sourceRevision = "";
         if (document != null && document.getStatus() != 'D') {
@@ -140,13 +131,5 @@ public final class ViewSplitController extends PageSupport {
                 demoName == null ? "" : demoName);
         request.setAttribute(VIEW_MODEL_ATTRIBUTE, viewModel);
         return SUCCESS;
-    }
-
-    private SecurityInfoManager resolveSecurityInfoManager() {
-        return securityInfoManager != null ? securityInfoManager : SpringUtils.getBean(SecurityInfoManager.class);
-    }
-
-    private DocumentDao resolveDocumentDao() {
-        return documentDao != null ? documentDao : SpringUtils.getBean(DocumentDao.class);
     }
 }

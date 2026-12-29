@@ -49,6 +49,8 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Shared unit-test fixture for {@link DemographicExportController}.
  *
@@ -129,7 +131,7 @@ abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographicExport"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action = new DemographicExportController();
+        action = newController(DemographicExportController.class);
     }
 
     @AfterEach

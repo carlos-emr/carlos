@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Optional;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -66,10 +67,10 @@ public class ViewDhdrHistoryController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrHistoryViewModelAssembler assembler;
-    private final transient DhdrSearchService searchService;
-    private final transient DhdrFramePolicyResolver framePolicyResolver;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrHistoryViewModelAssembler> assembler;
+    private final ObjectProvider<DhdrSearchService> searchService;
+    private final ObjectProvider<DhdrFramePolicyResolver> framePolicyResolver;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -79,10 +80,10 @@ public class ViewDhdrHistoryController extends PageSupport {
      * @param framePolicyResolver  DhdrFramePolicyResolver gives the origins the consent viewlet may be framed from
      */
     public ViewDhdrHistoryController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrHistoryViewModelAssembler assembler,
-            DhdrSearchService searchService,
-            DhdrFramePolicyResolver framePolicyResolver) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrHistoryViewModelAssembler> assembler,
+            ObjectProvider<DhdrSearchService> searchService,
+            ObjectProvider<DhdrFramePolicyResolver> framePolicyResolver) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.assembler = assembler;
@@ -102,7 +103,7 @@ public class ViewDhdrHistoryController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -110,9 +111,9 @@ public class ViewDhdrHistoryController extends PageSupport {
 
         int demographicNo = RxSessionBeanResolver.requestedDemographicNo(request);
         boolean canSaveDefault = securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null);
-        Optional<DhdrHistoryViewModel> model = assembler.assemble(demographicNo,
+        Optional<DhdrHistoryViewModel> model = assembler.getObject().assemble(demographicNo,
                 loggedInInfo.getLoggedInProviderNo(), availability, canSaveDefault,
-                LocaleUtils.resolveBundleLocale(request), searchService.today());
+                LocaleUtils.resolveBundleLocale(request), searchService.getObject().today());
         if (model.isEmpty()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -123,7 +124,7 @@ public class ViewDhdrHistoryController extends PageSupport {
         DhdrWebReplies.applySensitiveHeaders(response);
         // The consent viewlet is framed from an allowlisted origin, and may sign in to ONE ID in
         // its frame; any other frame is refused by the browser and reported to the page.
-        DhdrWebReplies.applyPagePolicy(request, response, framePolicyResolver.frameOrigins());
+        DhdrWebReplies.applyPagePolicy(request, response, framePolicyResolver.getObject().frameOrigins());
         request.setAttribute("model", model.get());
         return SUCCESS;
     }

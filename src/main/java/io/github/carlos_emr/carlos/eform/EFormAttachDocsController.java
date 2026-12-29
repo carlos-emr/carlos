@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 /**
@@ -68,8 +67,17 @@ public class EFormAttachDocsController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final transient DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DocumentAttachmentManager documentAttachmentManager;
+    private final PlatformTransactionManager platformTransactionManager;
+
+    public EFormAttachDocsController(SecurityInfoManager securityInfoManager,
+            DocumentAttachmentManager documentAttachmentManager,
+            PlatformTransactionManager platformTransactionManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.documentAttachmentManager = documentAttachmentManager;
+        this.platformTransactionManager = platformTransactionManager;
+    }
 
     /**
      * Validates the request identifiers and persists the selected attachment ids for each
@@ -119,7 +127,7 @@ public class EFormAttachDocsController extends PageSupport {
             String[] forms = collectTypedIds("formNo", 'F');
             // All five families are one clinical selection. A later failure must roll back earlier changes.
             new TransactionTemplate(
-                    SpringUtils.getBean(PlatformTransactionManager.class))
+                    platformTransactionManager)
                     .executeWithoutResult(status -> {
                         // A visible eForm selection takes the patient lock. Do this before
                         // any other family locks the parent, even for an empty selection.

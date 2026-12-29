@@ -25,6 +25,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
 
@@ -46,8 +48,8 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            assertThatThrownBy(new ProviderAddARecordController()::execute).isInstanceOf(SecurityException.class);
-            assertThatThrownBy(new ProviderUpdateController()::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(newController(ProviderAddARecordController.class)::execute).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(newController(ProviderUpdateController.class)::execute).isInstanceOf(SecurityException.class);
         }
     }
 
@@ -61,8 +63,8 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            assertThat(new ProviderAddARecordController().execute()).isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdateController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ProviderAddARecordController.class).execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ProviderUpdateController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         }
     }
 
@@ -73,7 +75,7 @@ class ProviderRecordWriteGateUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = request(verb);
         try (var context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
-            for (PageSupport action : List.of(new ProviderAddARecordController(), new ProviderUpdateController())) {
+            for (PageSupport action : List.of(newController(ProviderAddARecordController.class), newController(ProviderUpdateController.class))) {
                 MockHttpServletResponse response = new MockHttpServletResponse();
                 context.when(CurrentRequest::getResponse).thenReturn(response);
 

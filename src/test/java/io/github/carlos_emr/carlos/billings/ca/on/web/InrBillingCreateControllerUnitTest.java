@@ -53,6 +53,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link InrBillingCreateController}. Pins {@code _admin.billing/w}
  * privilege gate, POST-only contract, the demoid-required validation, and
@@ -119,7 +121,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("demoid", "1234");
 
-        InrBillingCreateController action = new InrBillingCreateController();
+        InrBillingCreateController action = newController(InrBillingCreateController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingInrCreationService).create(any(BillingInrCreationService.Command.class));
@@ -132,7 +134,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("demoid", "1234");
 
-        InrBillingCreateController action = new InrBillingCreateController();
+        InrBillingCreateController action = newController(InrBillingCreateController.class);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -145,7 +147,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("demoid", "1234");
 
-        InrBillingCreateController action = new InrBillingCreateController();
+        InrBillingCreateController action = newController(InrBillingCreateController.class);
 
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
@@ -157,7 +159,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         // No demoid parameter.
 
-        InrBillingCreateController action = new InrBillingCreateController();
+        InrBillingCreateController action = newController(InrBillingCreateController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
@@ -169,7 +171,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("demoid", "not-a-number");
 
-        InrBillingCreateController action = new InrBillingCreateController();
+        InrBillingCreateController action = newController(InrBillingCreateController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
@@ -179,7 +181,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_whenNotPost() throws Exception {
         mockRequest.setMethod("GET");
 
-        InrBillingCreateController action = new InrBillingCreateController();
+        InrBillingCreateController action = newController(InrBillingCreateController.class);
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -194,7 +196,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         mockRequest.setParameter("demoid", "1234");
 
-        assertThat(new InrBillingCreateController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(InrBillingCreateController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<BillingInrCreationService.Command> command =
                 ArgumentCaptor.forClass(BillingInrCreationService.Command.class);

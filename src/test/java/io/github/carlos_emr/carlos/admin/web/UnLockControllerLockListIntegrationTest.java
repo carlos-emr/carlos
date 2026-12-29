@@ -25,6 +25,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Integrates the administrative action with the real application-wide login registry (#5208). */
 @Isolated
 @Tag("integration")
@@ -81,7 +83,7 @@ class UnLockControllerLockListIntegrationTest extends CarlosUnitTestBase {
                 MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-            UnLockController action = new UnLockController();
+            UnLockController action = newController(UnLockController.class);
             LoginCheckLogin check = new LoginCheckLogin();
             check.updateLoginList(ADDRESS, "issue5208");
             assertThat(check.isBlock(ADDRESS, "issue5208")).isFalse();

@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.Objects;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -69,9 +68,16 @@ public class DbManageBillingformDeleteController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private CtlBillingServiceDao billingServiceDao = SpringUtils.getBean(CtlBillingServiceDao.class);
-    private CtlDiagCodeDao diagCodeDao = SpringUtils.getBean(CtlDiagCodeDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final CtlBillingServiceDao billingServiceDao;
+    private final CtlDiagCodeDao diagCodeDao;
+
+    public DbManageBillingformDeleteController(SecurityInfoManager securityInfoManager,
+            CtlBillingServiceDao billingServiceDao, CtlDiagCodeDao diagCodeDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingServiceDao = billingServiceDao;
+        this.diagCodeDao = diagCodeDao;
+    }
 
     /**
      * Deletes all billing service and diagnostic code entries for the given service type.

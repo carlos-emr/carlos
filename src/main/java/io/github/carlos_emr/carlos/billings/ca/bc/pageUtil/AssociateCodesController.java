@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.on.web.BillingRequestGuards;
 
@@ -63,6 +62,12 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class AssociateCodesController extends SaveAssocController {
     @FormField
     private transient ServiceCodeAssociation svcAssoc;
+    private final SecurityInfoManager securityInfoManager;
+
+    public AssociateCodesController(SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/billing/CA/BC/associateCodesAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(redirect = "/billing/CA/BC/showServiceCodeAssocs")
@@ -81,7 +86,7 @@ public class AssociateCodesController extends SaveAssocController {
         if (svcAssoc != null && !svcAssoc.hasDXCodes()) {
             var response = CurrentRequest.getResponse();
             var login = LoggedInInfo.getLoggedInInfoFromSession(request);
-            if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(login, "_billing", "w", null)) {
+            if (!securityInfoManager.hasPrivilege(login, "_billing", "w", null)) {
                 throw new SecurityException("missing required sec object (_billing)");
             }
             if (!BillingRequestGuards.requirePost(request, response)) return NONE;

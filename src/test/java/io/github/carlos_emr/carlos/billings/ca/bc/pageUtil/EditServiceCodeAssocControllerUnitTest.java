@@ -58,6 +58,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Opening the BC service/diagnostic association editor (issue #4439 D14). Every request opened it in edit mode, which
  * makes the service code read-only and skips the save's duplicate check, and an empty code failed validation into a
@@ -106,7 +108,7 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private EditServiceCodeAssocController open(String svcCode) {
-        EditServiceCodeAssocController action = new EditServiceCodeAssocController();
+        EditServiceCodeAssocController action = newController(EditServiceCodeAssocController.class);
         action.setSvcCode(svcCode);
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
         return action;
@@ -162,7 +164,7 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuse_withoutBillingWrite() {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), nullable(String.class))).thenReturn(false);
-        EditServiceCodeAssocController action = new EditServiceCodeAssocController();
+        EditServiceCodeAssocController action = newController(EditServiceCodeAssocController.class);
         action.setSvcCode(CODE);
 
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)

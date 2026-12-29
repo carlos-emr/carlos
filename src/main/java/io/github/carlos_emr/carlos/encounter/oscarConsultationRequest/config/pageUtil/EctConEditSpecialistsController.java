@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.owasp.encoder.Encode;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -59,7 +58,14 @@ public class EctConEditSpecialistsController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ProfessionalSpecialistDao professionalSpecialistDao;
+
+    public EctConEditSpecialistsController(SecurityInfoManager securityInfoManager,
+            ProfessionalSpecialistDao professionalSpecialistDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.professionalSpecialistDao = professionalSpecialistDao;
+    }
 
     @RequestMapping(path = "/encounter/EditSpecialists", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp")
@@ -84,8 +90,6 @@ public class EctConEditSpecialistsController extends PageSupport {
 
         // The button posts this word in every language; only its label is translated.
         boolean deleteRequested = "Delete".equals(delete);
-
-        ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) SpringUtils.getBean(ProfessionalSpecialistDao.class);
 
         if (deleteRequested) {
             if (specialists.length > 0) {

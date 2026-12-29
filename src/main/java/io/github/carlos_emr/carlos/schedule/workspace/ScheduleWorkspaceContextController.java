@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.locks.Lock;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
@@ -69,7 +68,6 @@ public class ScheduleWorkspaceContextController extends PageSupport {
      * @param contextPersister    saves the chosen view as the provider's preference
      * @param siteDao             the sites a multisite login is offered
      */
-    @Autowired
     public ScheduleWorkspaceContextController(SecurityInfoManager securityInfoManager,
                                           ScheduleWorkspaceSettingsLoader settingsLoader,
                                           ScheduleResourceResolver resourceResolver,

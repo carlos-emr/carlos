@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -52,10 +51,8 @@ public class ProgramWaitlistController extends PageSupport {
     private static final Set<String> TRANSITION_METHODS = Set.of(
             "enroll", "hold", "resume", "complete", "decline", "withdraw");
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
-    private final ProgramReferralManager referralManager =
-            SpringUtils.getBean(ProgramReferralManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ProgramReferralManager referralManager;
 
     @FormField
     private String method;
@@ -71,6 +68,11 @@ public class ProgramWaitlistController extends PageSupport {
     private boolean confirmOverCapacity;
     @FormField
     private String outcomeNotes;
+
+    public ProgramWaitlistController(SecurityInfoManager securityInfoManager, ProgramReferralManager referralManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.referralManager = referralManager;
+    }
 
     @RequestMapping(path = "/programs/ProgramWaitlist", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programWaitlist.jsp")

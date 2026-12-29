@@ -63,7 +63,6 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS25;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -82,24 +81,35 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class GenTaController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private TeleplanS21Dao s21Dao = SpringUtils.getBean(TeleplanS21Dao.class);
-    private TeleplanS00Dao s00Dao = SpringUtils.getBean(TeleplanS00Dao.class);
-    private TeleplanS23Dao s23Dao = SpringUtils.getBean(TeleplanS23Dao.class);
-    private TeleplanS25Dao s25Dao = SpringUtils.getBean(TeleplanS25Dao.class);
-    private TeleplanS22Dao s22Dao = SpringUtils.getBean(TeleplanS22Dao.class);
-    private TeleplanC12Dao c12Dao = SpringUtils.getBean(TeleplanC12Dao.class);
+    private final TeleplanS21Dao s21Dao;
+    private final TeleplanS00Dao s00Dao;
+    private final TeleplanS23Dao s23Dao;
+    private final TeleplanS25Dao s25Dao;
+    private final TeleplanS22Dao s22Dao;
+    private final TeleplanC12Dao c12Dao;
+    private final PlatformTransactionManager platformTransactionManager;
 
 
     /**
      * Creates a new instance of GenTaAction
      */
-    public GenTaController() {
+    public GenTaController(SecurityInfoManager securityInfoManager, TeleplanS21Dao s21Dao, TeleplanS00Dao s00Dao,
+            TeleplanS23Dao s23Dao, TeleplanS25Dao s25Dao, TeleplanS22Dao s22Dao, TeleplanC12Dao c12Dao,
+            PlatformTransactionManager platformTransactionManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.s21Dao = s21Dao;
+        this.s00Dao = s00Dao;
+        this.s23Dao = s23Dao;
+        this.s25Dao = s25Dao;
+        this.s22Dao = s22Dao;
+        this.c12Dao = c12Dao;
+        this.platformTransactionManager = platformTransactionManager;
     }
 
 
@@ -114,7 +124,7 @@ public class GenTaController extends PageSupport {
 
         // An S21 is used as the replay marker for its details. A later conflict must
         // roll back the entire file, including earlier payments and their archives.
-        var transactions = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        var transactions = new TransactionTemplate(platformTransactionManager);
         // An S21 lookup can predate a competing upload's commit. After applyRefusal
         // locks the claim, its receipt lookup must see that commit even when the
         // claim was settled and the competing writer did not change its status.

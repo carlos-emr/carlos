@@ -63,7 +63,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -124,10 +123,11 @@ public class DisplayImageController extends PageSupport {
     }
     private HttpServletRequest request = CurrentRequest.getRequest();
     private HttpServletResponse response = CurrentRequest.getResponse();
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
     private record StreamData(InputStream stream, String contentType) {}
 
-    public DisplayImageController() {
+    public DisplayImageController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
     }
 
     // Installed eForms and saved eForm data contain the .do address. Add another such address only for

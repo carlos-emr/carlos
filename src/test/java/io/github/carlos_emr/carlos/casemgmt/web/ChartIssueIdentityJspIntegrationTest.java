@@ -52,6 +52,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.context.WebApplicationContext;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Renders the three chart pages d69b0160b0f5 (#6297) changed so that an issue is deleted or
  * re-diagnosed by its persisted {@code casemgmt_issue} id instead of its position in the checklist:
@@ -112,7 +114,7 @@ class ChartIssueIdentityJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .jsp(CLASSIC_EDITOR, CHART_NOTES, ISSUE_SEARCH, NOTE_SEARCH)
-                .controller(CaseManagementEntryController.class, () -> new CaseManagementEntryController(
+                .controller(CaseManagementEntryController.class, () -> newController(CaseManagementEntryController.class,
                         mock(CaseManagementNoteDAO.class), mock(CaseManagementIssueDAO.class),
                         mock(CaseManagementNoteExtDAO.class), mock(IssueDAO.class), mock(CasemgmtNoteLockDao.class),
                         mock(TicklerManager.class), security, CASES, mock(ClientImageManager.class),

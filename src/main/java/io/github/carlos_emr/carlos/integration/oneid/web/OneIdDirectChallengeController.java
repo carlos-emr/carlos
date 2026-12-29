@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.Optional;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -57,10 +58,10 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
 
     private static final long serialVersionUID = 1L;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdProfileRuntimeLoader profileLoader;
-    private final transient OneIdDirectLoginService directLoginService;
-    private final transient PrimarySessionCompletionService completionService;
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
+    private final ObjectProvider<OneIdDirectLoginService> directLoginService;
+    private final ObjectProvider<PrimarySessionCompletionService> completionService;
 
     @FormField
     private String localPassword;
@@ -79,18 +80,11 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
     @FormField
     private boolean mobileOptimized;
 
-    /**
-     * Default Struts constructor using lazy Spring resolution.
-     */
-    public OneIdDirectChallengeController() {
-        this(null, null, null, null);
-    }
-
     OneIdDirectChallengeController(
             OneIdFeatureAvailability availability,
-            OneIdProfileRuntimeLoader profileLoader,
-            OneIdDirectLoginService directLoginService,
-            PrimarySessionCompletionService completionService) {
+            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
+            ObjectProvider<OneIdDirectLoginService> directLoginService,
+            ObjectProvider<PrimarySessionCompletionService> completionService) {
         this.availability = availability;
         this.profileLoader = profileLoader;
         this.directLoginService = directLoginService;
@@ -149,19 +143,18 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
     }
 
     private String handleGet(HttpServletRequest req, HttpServletResponse resp) {
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
         applySensitiveHeaders(resp);
 
-        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
         if (loadedOpt.isEmpty() || !loadedOpt.get().config().isDirectLoginEnabled()) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
-        OneIdDirectLoginService directSvc = resolveBean(directLoginService, OneIdDirectLoginService.class);
+        OneIdDirectLoginService directSvc = directLoginService.getObject();
         OneIdDirectLoginService.ChallengeViewState view = directSvc.inspectPendingChallenge(
                 req, loadedOpt.get().config(), loadedOpt.get().profile(), resolveClientIp(req));
         if (!view.valid()) {
@@ -173,19 +166,18 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
     }
 
     private String handlePost(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
         applySensitiveHeaders(resp);
 
-        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
         if (loadedOpt.isEmpty() || !loadedOpt.get().config().isDirectLoginEnabled()) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
-        OneIdDirectLoginService directSvc = resolveBean(directLoginService, OneIdDirectLoginService.class);
+        OneIdDirectLoginService directSvc = directLoginService.getObject();
         boolean acceptedAua = "true".equalsIgnoreCase(auaAccepted)
                 || "on".equalsIgnoreCase(auaAccepted)
                 || "1".equals(auaAccepted);
@@ -227,15 +219,14 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
                 String target = pendingOut != null && pendingOut.getLandingTarget() != null
                         ? pendingOut.getLandingTarget() : "provider";
                 String facUrl = req.getContextPath() + "/select_facility?nextPage=" + SafeEncode.forUriComponent(target);
-                PrimarySessionCompletionService comp = resolveBean(completionService, PrimarySessionCompletionService.class);
+                PrimarySessionCompletionService comp = completionService.getObject();
                 comp.deliverPostCommitRedirect(resp, facUrl, null);
                 return NONE;
             case COMPLETED:
                 PrimarySessionCompletionOutcome done = outcome.sessionOutcome();
                 String where = done != null && done.getLandingTarget() != null ? done.getLandingTarget() : "provider";
                 if ("provider".equals(where)) {
-                    PrimarySessionCompletionService compSvc =
-                            resolveBean(completionService, PrimarySessionCompletionService.class);
+                    PrimarySessionCompletionService compSvc = completionService.getObject();
                     compSvc.deliverPostCommitRedirect(
                             resp, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(req), null);
                     return NONE;

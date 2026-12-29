@@ -56,6 +56,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for the one-booking-per-rendering guard of {@link AppointmentAddRecordController}
  * (issue #4225): a repeated submission of one Add Appointment form books once and ends on the
@@ -147,7 +149,7 @@ class AppointmentAddRecordControllerSubmissionUnitTest extends CarlosUnitTestBas
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
         }
         response = new MockHttpServletResponse();
-        return new AppointmentAddRecordController().execute();
+        return newController(AppointmentAddRecordController.class).execute();
     }
 
     private String rendering() {

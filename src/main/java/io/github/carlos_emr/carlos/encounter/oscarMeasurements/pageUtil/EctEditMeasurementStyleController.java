@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 
@@ -60,8 +59,13 @@ public class EctEditMeasurementStyleController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private MeasurementGroupStyleDao dao = SpringUtils.getBean(MeasurementGroupStyleDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final MeasurementGroupStyleDao dao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctEditMeasurementStyleController(MeasurementGroupStyleDao dao, SecurityInfoManager securityInfoManager) {
+        this.dao = dao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/EditMeasurementStyle",
             method = {RequestMethod.GET, RequestMethod.POST})

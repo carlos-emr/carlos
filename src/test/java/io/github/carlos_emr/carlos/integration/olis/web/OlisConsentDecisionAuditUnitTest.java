@@ -54,6 +54,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * A clinician's decision to override a consent block is on record, with who consented and the reason, before
  * anything is asked of Ontario Health's context service, and also when the consent step then cannot start
@@ -254,8 +256,8 @@ class OlisConsentDecisionAuditUnitTest {
                         mock(OlisTransactionLogDao.class), overrideLog, mock(OlisAlertEventDao.class),
                         ContextServiceHarness.CLOCK));
 
-        new SubmitOlisConsentContextController(security, available, configs, patients, grants, launchContexts, endpoints,
-                users, coordinator, ContextServiceHarness.CLOCK).execute();
+        new SubmitOlisConsentContextController(security, available, providerOf(configs), patients, providerOf(grants), providerOf(launchContexts), providerOf(endpoints),
+                providerOf(users), providerOf(coordinator), ContextServiceHarness.CLOCK).execute();
     }
 
     private static Demographic patient() {

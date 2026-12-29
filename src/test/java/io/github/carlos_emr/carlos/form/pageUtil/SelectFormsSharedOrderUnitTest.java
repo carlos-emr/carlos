@@ -51,6 +51,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Administration ▸ Select Forms with forms that share a display order, as the BC seed has them: the page listed one
  * form per order, and Hide, Up and Down acted on every form sharing an order (issue #4945).
@@ -110,14 +112,14 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
     }
 
     private List<String> shownOnThePage() throws Exception {
-        new FrmSetupSelectController().execute();
+        newController(FrmSetupSelectController.class).execute();
         @SuppressWarnings("unchecked")
         Collection<EncounterForm> shown = (Collection<EncounterForm>) request.getAttribute("formShownVector");
         return shown.stream().map(EncounterForm::getFormName).toList();
     }
 
     private void press(String button, String formName) throws Exception {
-        FrmSelectController select = new FrmSelectController();
+        FrmSelectController select = newController(FrmSelectController.class);
         select.setForward(button);
         select.setSelectedDeleteTypes(new String[]{formName});
         select.execute();

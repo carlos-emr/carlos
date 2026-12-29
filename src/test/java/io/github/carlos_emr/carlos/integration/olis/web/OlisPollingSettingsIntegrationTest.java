@@ -66,6 +66,8 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * The OLIS settings page as a clinic meets it once the HL7 connection and polling are offered: each test opens the
  * real page through its action, fills in the form that the page sent, and saves it with the real action.
@@ -526,7 +528,7 @@ class OlisPollingSettingsIntegrationTest {
         request(method, parameters);
         MockHttpServletResponse response = new MockHttpServletResponse();
         PageRequests.response(response);
-        assertThat(new AcknowledgeOlisAlertController(rights, offered, alerts, clock).execute())
+        assertThat(new AcknowledgeOlisAlertController(rights, offered, providerOf(alerts), clock).execute())
                 .isEqualTo(PageSupport.NONE);
         return response;
     }
@@ -595,8 +597,8 @@ class OlisPollingSettingsIntegrationTest {
 
     private Document open(String tag, Map<String, String> parameters) throws Exception {
         MockHttpServletRequest request = request("GET", parameters);
-        assertThat(new ViewOlisSettingsController(rights, offered, vault, targets, runs, alerts,
-                mock(OlisRequestNomenclatureDao.class), mock(OlisResultNomenclatureDao.class), providers).execute())
+        assertThat(new ViewOlisSettingsController(rights, offered, providerOf(vault), providerOf(targets), providerOf(runs), providerOf(alerts),
+                providerOf(mock(OlisRequestNomenclatureDao.class)), providerOf(mock(OlisResultNomenclatureDao.class)), providers).execute())
                 .isEqualTo(PageSupport.SUCCESS);
         Document page = server.request(SETTINGS).header("Accept-Language", tag).render(shown ->
                 Collections.list(request.getAttributeNames())
@@ -625,7 +627,7 @@ class OlisPollingSettingsIntegrationTest {
         request("POST", form);
         MockHttpServletResponse response = new MockHttpServletResponse();
         PageRequests.response(response);
-        assertThat(new SaveOlisSettingsController(rights, offered, vault, targets, providers, clock).execute())
+        assertThat(new SaveOlisSettingsController(rights, offered, providerOf(vault), providerOf(targets), providers, clock).execute())
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(303);
         return response.getHeader("Location").substring("/carlos/admin/olis/settings?outcome=".length());

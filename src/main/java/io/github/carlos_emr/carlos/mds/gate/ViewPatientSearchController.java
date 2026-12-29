@@ -22,7 +22,6 @@ import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -43,7 +42,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewPatientSearchController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final LabAssignmentReviewService labAssignmentReviewService;
+
+    public ViewPatientSearchController(SecurityInfoManager securityInfoManager,
+            LabAssignmentReviewService labAssignmentReviewService) {
+        this.securityInfoManager = securityInfoManager;
+        this.labAssignmentReviewService = labAssignmentReviewService;
+    }
 
     @RequestMapping(path = "/oscarMDS/ViewPatientSearch", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/PatientSearch.jsp")
@@ -58,7 +64,7 @@ public final class ViewPatientSearchController extends PageSupport {
         String labNo = request.getParameter("labNo");
         if (labNo != null && !labNo.isEmpty()) {
             try {
-                var review = SpringUtils.getBean(LabAssignmentReviewService.class)
+                var review = labAssignmentReviewService
                         .review(Integer.parseInt(labNo), request.getParameter("labType"), loggedInInfo);
                 String openedRevision = request.getParameter("assignmentRevision");
                 request.setAttribute("labAssignment", review);

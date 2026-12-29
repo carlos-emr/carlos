@@ -28,9 +28,9 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -50,8 +50,13 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewReportEChartHistoryController extends PageSupport {
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final EChartDao eChartDao;
+
+    public ViewReportEChartHistoryController(SecurityInfoManager securityInfoManager, EChartDao eChartDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.eChartDao = eChartDao;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/report/ViewReportecharthistory", method = {RequestMethod.GET, RequestMethod.POST})
@@ -102,8 +107,7 @@ public final class ViewReportEChartHistoryController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid historical chart page");
             return NONE;
         }
-        var rows = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.EChartDao.class)
-                .getChartsForDemographic(patient, offset, size + 1);
+        var rows = eChartDao.getChartsForDemographic(patient, offset, size + 1);
         request.setAttribute("historyRows", rows.stream().limit(size).toList());
         request.setAttribute("historyHasNext", rows.size() > size);
         request.setAttribute("historyOffset", offset);

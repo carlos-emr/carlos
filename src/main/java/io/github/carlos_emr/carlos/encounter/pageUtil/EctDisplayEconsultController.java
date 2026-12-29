@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -34,7 +35,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -42,6 +42,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -66,19 +67,17 @@ public class EctDisplayEconsultController extends EctDisplayController {
 
     private static final String CMD = "eConsult";
 
-    private transient ConsultationManager consultationManager;
-
-    public EctDisplayEconsultController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ConsultationManager.class));
-    }
+    private final ConsultationManager consultationManager;
+    private final ObjectProvider<ContextualLaunchService> contextualLaunchService;
 
     public EctDisplayEconsultController(
             SecurityInfoManager securityInfoManager,
-            ConsultationManager consultationManager) {
-        super(securityInfoManager);
+            ConsultationManager consultationManager,
+            OscarAppointmentDao oscarAppointmentDao,
+            ObjectProvider<ContextualLaunchService> contextualLaunchService) {
+        super(securityInfoManager, oscarAppointmentDao);
         this.consultationManager = consultationManager;
+        this.contextualLaunchService = contextualLaunchService;
     }
 
     @Override
@@ -89,7 +88,7 @@ public class EctDisplayEconsultController extends EctDisplayController {
     @Override
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
-        if (loggedInInfo == null || bean == null || securityInfoManager == null) {
+        if (loggedInInfo == null || bean == null) {
             return false;
         }
         String rawDemo = bean.getDemographicNo();
@@ -114,12 +113,11 @@ public class EctDisplayEconsultController extends EctDisplayController {
             dao.setRightHeadingID(CMD);
         }
 
-        ConsultationManager manager = resolveConsultationManager();
-        if (manager == null || !canReadReports(securityInfoManager, loggedInInfo, rawDemo)) {
+        if (!canReadReports(securityInfoManager, loggedInInfo, rawDemo)) {
             return true;
         }
 
-        for (Document doc : newestFirst(manager.getEconsultDocuments(loggedInInfo, demoNo))) {
+        for (Document doc : newestFirst(consultationManager.getEconsultDocuments(loggedInInfo, demoNo))) {
             NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
             String rawDesc = reportTitle(doc);
             Date obsDate = reportDate(doc);
@@ -200,22 +198,14 @@ public class EctDisplayEconsultController extends EctDisplayController {
     }
 
     /** The launch state is a convenience here: when it cannot be read, the reports are still listed. */
-    private static boolean isLaunchConfigured() {
+    private boolean isLaunchConfigured() {
         try {
-            ContextualLaunchService launch = SpringUtils.getBean(ContextualLaunchService.class);
-            return launch != null && launch.isEnabled();
+            return contextualLaunchService.getObject().isEnabled();
         } catch (RuntimeException e) {
             MiscUtils.getLogger().warn("eConsult launch state could not be read; the chart offers no launch link: {}",
                     LogSafe.exceptionTrace(e));
             return false;
         }
-    }
-
-    private ConsultationManager resolveConsultationManager() {
-        if (this.consultationManager == null) {
-            this.consultationManager = SpringUtils.getBean(ConsultationManager.class);
-        }
-        return this.consultationManager;
     }
 
     private String resolveHeading() {

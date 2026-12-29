@@ -51,6 +51,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Issue #4623: the Administration left nav and {@code manageFlowsheets.jsp} admit {@code _admin},
  * {@code _admin.misc} or {@code _admin.flowsheet} <em>read</em>, but the action used to demand
@@ -91,7 +93,7 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         configStaticMock.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(mockConfig);
         mockSecurityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-        action = new ManageFlowsheetsController();
+        action = newController(ManageFlowsheetsController.class);
     }
 
     @AfterEach

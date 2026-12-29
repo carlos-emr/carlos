@@ -86,6 +86,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The BC WCB claim correction route (#4439 D11): the simulation's claim links open the correction page
  * by GET, and the page's Submit and Settle Bill buttons post the save. Settle Bill settles the bill, and
@@ -178,7 +180,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("id", "41");
         request.addParameter("billingNo", "40");
         request.addParameter("submit", submit);
-        TeleplanCorrectionWcbController action = new TeleplanCorrectionWcbController();
+        TeleplanCorrectionWcbController action = newController(TeleplanCorrectionWcbController.class);
         // The form binding hands the posted fields to the action's setters.
         action.setId("41");
         action.setBillingNo("40");
@@ -197,7 +199,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("billing_no", "41");
 
-        assertThat(new TeleplanCorrectionWcbController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
     }
 
@@ -208,7 +210,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("billing_no", value);
 
-        assertThat(new TeleplanCorrectionWcbController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
     }
@@ -218,7 +220,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseToOpen_whenNoBillIsNamed() throws Exception {
         request.setMethod("GET");
 
-        assertThat(new TeleplanCorrectionWcbController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
     }
@@ -232,7 +234,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("billing_no", "41");
         request.addParameter(parameter, value);
 
-        assertThat(new TeleplanCorrectionWcbController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
@@ -247,7 +249,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.addParameter(parameter, value);
 
-        assertThatThrownBy(new TeleplanCorrectionWcbController()::execute)
+        assertThatThrownBy(newController(TeleplanCorrectionWcbController.class)::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.billing)");
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
@@ -262,7 +264,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("billingNo", billingNo);
         request.addParameter("submit", "Submit");
 
-        assertThat(new TeleplanCorrectionWcbController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(TeleplanCorrectionWcbController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
     }
@@ -798,7 +800,7 @@ class TeleplanCorrectionWcbControllerUnitTest extends CarlosUnitTestBase {
         // The action reads these two from the request itself. Close and Print, both named Button, are never sent.
         posted.removeAll(List.of("submit", "correctionFormId", "Button"));
 
-        TeleplanCorrectionWcbController action = new TeleplanCorrectionWcbController();
+        TeleplanCorrectionWcbController action = newController(TeleplanCorrectionWcbController.class);
         assertThat(FormBinder.bind(action, request, Locale.CANADA)).isEmpty();
 
         BeanWrapper filled = new BeanWrapperImpl(action);

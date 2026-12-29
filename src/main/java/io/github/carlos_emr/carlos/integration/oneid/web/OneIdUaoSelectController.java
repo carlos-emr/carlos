@@ -50,6 +50,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -81,36 +82,29 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdProfileRuntimeLoader profileLoader;
-    private final transient OneIdBrowserGrantDao browserGrantDao;
-    private final transient OneIdUaoService uaoService;
-    private final transient OneIdDirectLoginService directLoginService;
-    private final transient OneIdStepUpService stepUpService;
-    private final transient OneIdAuthorizationFlowService authFlowService;
-    private final transient PrimarySessionCompletionService completionService;
+    private final SecurityInfoManager securityInfoManager;
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
+    private final ObjectProvider<OneIdBrowserGrantDao> browserGrantDao;
+    private final ObjectProvider<OneIdUaoService> uaoService;
+    private final ObjectProvider<OneIdDirectLoginService> directLoginService;
+    private final ObjectProvider<OneIdStepUpService> stepUpService;
+    private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
+    private final ObjectProvider<PrimarySessionCompletionService> completionService;
 
     @FormField
     private String selectedUaoUpi;
 
-    /**
-     * Default Struts constructor using lazy Spring resolution.
-     */
-    public OneIdUaoSelectController() {
-        this(null, null, null, null, null, null, null, null, null);
-    }
-
     OneIdUaoSelectController(
             SecurityInfoManager securityInfoManager,
             OneIdFeatureAvailability availability,
-            OneIdProfileRuntimeLoader profileLoader,
-            OneIdBrowserGrantDao browserGrantDao,
-            OneIdUaoService uaoService,
-            OneIdDirectLoginService directLoginService,
-            OneIdStepUpService stepUpService,
-            OneIdAuthorizationFlowService authFlowService,
-            PrimarySessionCompletionService completionService) {
+            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
+            ObjectProvider<OneIdBrowserGrantDao> browserGrantDao,
+            ObjectProvider<OneIdUaoService> uaoService,
+            ObjectProvider<OneIdDirectLoginService> directLoginService,
+            ObjectProvider<OneIdStepUpService> stepUpService,
+            ObjectProvider<OneIdAuthorizationFlowService> authFlowService,
+            ObjectProvider<PrimarySessionCompletionService> completionService) {
         this.securityInfoManager = securityInfoManager;
         this.availability = availability;
         this.profileLoader = profileLoader;
@@ -146,16 +140,15 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
     }
 
     private String handleGet(HttpServletRequest req, HttpServletResponse resp) {
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
         applySensitiveHeaders(resp);
 
-        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
         if (loadedOpt.isEmpty()) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
 
         Optional<GrantBinding> bindingOpt = resolveTargetGrant(req, loadedOpt.get().config(), loadedOpt.get().profile());
@@ -164,8 +157,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         }
         GrantBinding binding = bindingOpt.get();
         if (!binding.pendingDirectLogin()) {
-            SecurityInfoManager secMgr = resolveBean(securityInfoManager, SecurityInfoManager.class);
-            requirePrivilege(secMgr, req, OneIdPrivileges.USE, "r");
+            requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
         }
         OneIdBrowserGrant grant = binding.grant();
         List<OneIdUaoService.UaoOption> options = loadEligibleOptions(loadedOpt.get().profile(), grant);
@@ -173,7 +165,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
             return redirectToStatus(req, resp, "NO_ACTIVE_UAO", null);
         }
 
-        OneIdUaoService uaoSvc = resolveBean(uaoService, OneIdUaoService.class);
+        OneIdUaoService uaoSvc = uaoService.getObject();
         boolean midSession = PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus());
         req.setAttribute("oneIdUaoOptions", options);
         req.setAttribute("oneIdCurrentUaoUpi", grant.getSelectedUaoUpi());
@@ -197,16 +189,15 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
     }
 
     private String submitSelection(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
         applySensitiveHeaders(resp);
 
-        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
         Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
         if (loadedOpt.isEmpty()) {
-            return sendUnavailable(resp, avail);
+            return sendUnavailable(resp, availability);
         }
         OneIdProfileConfig config = loadedOpt.get().config();
         OneIdRegistrationProfile profile = loadedOpt.get().profile();
@@ -218,13 +209,12 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         GrantBinding binding = bindingOpt.get();
         if (!binding.pendingDirectLogin()) {
             // Re-enforce _oneid.use r for every authenticated grant operation (mid-session or Step-Up).
-            SecurityInfoManager secMgr = resolveBean(securityInfoManager, SecurityInfoManager.class);
-            requirePrivilege(secMgr, req, OneIdPrivileges.USE, "r");
+            requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
         }
         OneIdBrowserGrant grant = binding.grant();
         boolean midSession = PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus());
 
-        OneIdUaoService uaoSvc = resolveBean(uaoService, OneIdUaoService.class);
+        OneIdUaoService uaoSvc = uaoService.getObject();
         if (midSession && uaoSvc.requiresReauthForMidSessionUaoSwitch(profile, config)) {
             // A switch names the organisation switched to. Without one there is nothing to ask
             // ONE ID for, and the launch would treat the request as a connect.
@@ -232,7 +222,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
                 return redirectToStatus(req, resp, "UAO_NOT_AUTHORIZED", null);
             }
             // OIDC Spec §3.3.1 / Gateway Spec §4.0: MUST launch fresh OIDC authorization with uao=<OID:UPI>.
-            OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+            OneIdAuthorizationFlowService flow = authFlowService.getObject();
             OneIdAuthorizationFlowService.LaunchOutcome launch = flow.launchAuthorization(
                     req,
                     resp,
@@ -258,7 +248,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
 
         // If this was a pending Direct ONE ID Login awaiting UAO selection, now complete primary session!
         if (binding.pendingDirectLogin()) {
-            OneIdDirectLoginService directSvc = resolveBean(directLoginService, OneIdDirectLoginService.class);
+            OneIdDirectLoginService directSvc = directLoginService.getObject();
             OneIdDirectLoginService.DirectLoginOutcome outcome = directSvc.completeAfterUaoSelection(
                     req, resp, config, false, null, resolveClientIp(req));
             if (outcome.status() == OneIdDirectLoginService.OutcomeStatus.PENDING_FACILITY) {
@@ -266,8 +256,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
                 String target = pendingOut != null && pendingOut.getLandingTarget() != null
                         ? pendingOut.getLandingTarget() : "provider";
                 String facUrl = req.getContextPath() + "/select_facility?nextPage=" + SafeEncode.forUriComponent(target);
-                PrimarySessionCompletionService comp =
-                        resolveBean(completionService, PrimarySessionCompletionService.class);
+                PrimarySessionCompletionService comp = completionService.getObject();
                 comp.deliverPostCommitRedirect(resp, facUrl, null);
                 return NONE;
             }
@@ -275,8 +264,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
                 PrimarySessionCompletionOutcome done = outcome.sessionOutcome();
                 String where = done != null && done.getLandingTarget() != null ? done.getLandingTarget() : "provider";
                 if ("provider".equals(where)) {
-                    PrimarySessionCompletionService comp =
-                            resolveBean(completionService, PrimarySessionCompletionService.class);
+                    PrimarySessionCompletionService comp = completionService.getObject();
                     comp.deliverPostCommitRedirect(
                             resp, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(req), null);
                     return NONE;
@@ -290,7 +278,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         boolean settledByThisPicker = false;
         if (OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(grant.getStatus())) {
             settledByThisPicker = true;
-            OneIdBrowserGrantDao dao = resolveBean(browserGrantDao, OneIdBrowserGrantDao.class);
+            OneIdBrowserGrantDao dao = browserGrantDao.getObject();
             Instant now = Instant.now();
             if (grant.getId() != null) {
                 int updated = dao.transitionStatusConditionally(
@@ -318,7 +306,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
             // this picker and not ONE ID's would make the choice (OntarioMD SSO03.01, SSO03.03).
             // Now ask ONE ID for the gateway's token, naming the organisation just chosen; the
             // user is already signed in there, and the request ends where the connect asked to.
-            OneIdAuthorizationFlowService flow = resolveBean(authFlowService, OneIdAuthorizationFlowService.class);
+            OneIdAuthorizationFlowService flow = authFlowService.getObject();
             OneIdAuthorizationFlowService.LaunchOutcome launch = flow.launchGatewayTokenRequest(
                     req,
                     resp,
@@ -338,8 +326,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
 
     private List<OneIdUaoService.UaoOption> loadEligibleOptions(
             OneIdRegistrationProfile profile, OneIdBrowserGrant grant) {
-        List<OneIdUaoService.UaoOption> options =
-                resolveBean(uaoService, OneIdUaoService.class).eligibleOptions(profile, grant);
+        List<OneIdUaoService.UaoOption> options = uaoService.getObject().eligibleOptions(profile, grant);
         return options == null ? List.of() : options;
     }
 
@@ -353,7 +340,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
         if (pendingDirect instanceof String h && !h.isBlank()) {
             // LoginFilter lets this page through before sign-in and leaves the check to it: the
             // organisation comes after the local proof, and never for a sign-in that has ended.
-            OneIdDirectLoginService directSvc = resolveBean(directLoginService, OneIdDirectLoginService.class);
+            OneIdDirectLoginService directSvc = directLoginService.getIfAvailable();
             if (directSvc == null) {
                 return Optional.empty();
             }
@@ -361,7 +348,7 @@ public final class OneIdUaoSelectController extends OneIdControllerSupport {
                     .map(g -> new GrantBinding(g, true));
         }
         // Fail closed if Step-Up verification service is unavailable.
-        OneIdStepUpService stepUpSvc = resolveBean(stepUpService, OneIdStepUpService.class);
+        OneIdStepUpService stepUpSvc = stepUpService.getIfAvailable();
         if (stepUpSvc == null) {
             return Optional.empty();
         }

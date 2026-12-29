@@ -31,9 +31,11 @@
       OntarioMD Health Report Manager (HRM) v4.3 SFTP transport, encrypted credential vault,
       atomic ingestion pipeline, and background polling scheduler.
 
-      Every bean is lazy-init so non-Ontario (BC/generic) deployments and pre-Flyway Ontario
-      installations start cleanly without instantiating HRM transport beans, querying hrm_sftp_*
-      tables, or requiring encryption.util.secret.key at startup.
+      Every bean but the polling bootstrap and the region guard is lazy-init so non-Ontario
+      (BC/generic) deployments and pre-Flyway Ontario installations start cleanly without
+      instantiating HRM transport beans, querying hrm_sftp_* tables, or requiring
+      encryption.util.secret.key at startup. Page controllers take the guard directly, because making
+      it reads nothing, and every other bean of this file as an ObjectProvider.
     -->
 
     <!-- HRM names this clock explicitly. Keep unqualified Clock injection in OneID unambiguous. -->
@@ -45,7 +47,7 @@
 
     <bean id="hrmFeatureAvailability"
           class="io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability"
-          lazy-init="true"/>
+          lazy-init="false"/>
 
     <bean id="hrmSftpConfigDao"
           class="io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao"

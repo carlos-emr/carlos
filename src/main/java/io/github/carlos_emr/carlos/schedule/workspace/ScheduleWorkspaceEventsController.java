@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -57,7 +56,6 @@ public class ScheduleWorkspaceEventsController extends PageSupport {
      * @param clinicMessageLoader the clinic messages sent with every range
      * @param auditService        records who was shown to whom
      */
-    @Autowired
     public ScheduleWorkspaceEventsController(ScheduleWorkspaceRequestValidator validator,
                                          ScheduleRangeComposer rangeComposer,
                                          ScheduleViewContextLoader viewContextLoader,

@@ -42,7 +42,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -63,7 +62,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Struts 7 POST action mapped to {@code encounter/eRefer} for attaching and updating
@@ -122,19 +120,7 @@ public class OceanEReferralAttachmentController extends PageSupport {
     private final transient PlatformTransactionManager transactionManager;
 
     /**
-     * Constructs the action resolving collaborators from the Spring application context.
-     */
-    public OceanEReferralAttachmentController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(DocumentAttachmentManager.class),
-                SpringUtils.getBean(EReferAttachmentDao.class),
-                SpringUtils.getBean(AttachmentOwnershipService.class),
-                SpringUtils.getBean(PlatformTransactionManager.class));
-    }
-
-    /**
-     * Constructs the action with explicitly injected Spring collaborators.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager privilege and patient access guard
      * @param documentAttachmentManager DocumentAttachmentManager consultation attachment service
@@ -142,7 +128,6 @@ public class OceanEReferralAttachmentController extends PageSupport {
      * @param attachmentOwnershipService AttachmentOwnershipService attachment ownership verifier
      * @param transactionManager PlatformTransactionManager for a batch and its audit row
      */
-    @Autowired
     public OceanEReferralAttachmentController(
             SecurityInfoManager securityInfoManager,
             DocumentAttachmentManager documentAttachmentManager,

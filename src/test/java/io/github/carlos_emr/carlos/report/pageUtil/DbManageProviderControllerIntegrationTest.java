@@ -35,6 +35,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Privilege contract for saving the Visit Report provider list.
  *
@@ -66,7 +68,7 @@ class DbManageProviderControllerIntegrationTest extends CarlosWebTestBase {
         // but _admin write must still admit them.
         allowPrivilege("_admin", "w");
 
-        assertThat(executeAction(new DbManageProviderController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(DbManageProviderController.class))).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<ReportProvider> saved = ArgumentCaptor.forClass(ReportProvider.class);
         verify(mockReportProviderDao).persist(saved.capture());
@@ -79,7 +81,7 @@ class DbManageProviderControllerIntegrationTest extends CarlosWebTestBase {
     void shouldSaveProviders_whenAdminReportingWriteGranted() throws Exception {
         allowPrivilege("_admin.reporting", "w");
 
-        assertThat(executeAction(new DbManageProviderController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(DbManageProviderController.class))).isEqualTo(PageSupport.SUCCESS);
 
         verify(mockReportProviderDao).persist(any(ReportProvider.class));
     }
@@ -88,7 +90,7 @@ class DbManageProviderControllerIntegrationTest extends CarlosWebTestBase {
     @DisplayName("should refuse with the paren-form message when neither right is held")
     void shouldRefuse_whenNoAdminRightHeld() {
         allowPrivilege("_report", "w");
-        DbManageProviderController action = new DbManageProviderController();
+        DbManageProviderController action = newController(DbManageProviderController.class);
 
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)

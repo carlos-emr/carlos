@@ -86,6 +86,8 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.anyString;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Real H2 role permissions and actual PDF assembly must agree with the originating chart.
  * Only clinic-header metadata is isolated; notes, authorization, renderer and merger are real.
@@ -357,8 +359,7 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
                     beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class))
                             .thenReturn(new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService(
                                     mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));
-                    CaseManagementEntryController action = new CaseManagementEntryController();
-                    ReflectionTestUtils.setField(action, "securityInfoManager", readGrants());
+                    CaseManagementEntryController action = newController(CaseManagementEntryController.class, readGrants());
                     try (var clinic = mockConstruction(ClinicData.class)) { action.print(); }
                 }
             } finally {

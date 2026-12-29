@@ -106,6 +106,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("EctConsultationFormRequestController")
 @Tag("unit")
 class EctConsultationFormRequestControllerUnitTest extends CarlosUnitTestBase {
@@ -189,7 +191,7 @@ class EctConsultationFormRequestControllerUnitTest extends CarlosUnitTestBase {
         when(documentAttachmentManager.convertPDFToBase64(pdfPath)).thenReturn(PDF_BASE64);
         openEditForm(consultationRequest(1));
 
-        action = new EctConsultationFormRequestController();
+        action = newController(EctConsultationFormRequestController.class);
         action.setSubmission("And Print Preview");
         action.setRequestId("9");
         action.setDemographicNo("1");
@@ -1825,7 +1827,7 @@ class EctConsultationFormRequestControllerUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
         for (String attribute : List.of("signatureNotApplied", "transType")) request.removeAttribute(attribute);
-        EctConsultationFormRequestController create = new EctConsultationFormRequestController();
+        EctConsultationFormRequestController create = newController(EctConsultationFormRequestController.class);
         create.setSubmission(submission);
         create.setDemographicNo("1");
         create.setProviderNo("999998");
@@ -1903,7 +1905,8 @@ class EctConsultationFormRequestControllerUnitTest extends CarlosUnitTestBase {
             eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean()))
                     .thenReturn(new ArrayList<>(List.of(ownDoc, ownNonPrintableDoc, foreignDoc)));
 
-            List<String> names = EctConsultationFormRequestController.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH, consultationManager).documents();
+            List<String> names = newController(ConsultationFaxCoverAttachmentsLoader.class)
+                    .load(loggedInInfo, "9", "1", Locale.ENGLISH).documents();
 
             assertThat(names).containsExactly("Own referral letter", "Own lab", "Own eForm");
         }
@@ -1930,7 +1933,7 @@ class EctConsultationFormRequestControllerUnitTest extends CarlosUnitTestBase {
                              .thenReturn(new ArrayList<>()))) {
             eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean())).thenReturn(new ArrayList<>(List.of(deleted)));
 
-            var cover = EctConsultationFormRequestController.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH, consultationManager);
+            var cover = newController(ConsultationFaxCoverAttachmentsLoader.class).load(loggedInInfo, "9", "1", Locale.ENGLISH);
 
             assertThat(cover.documents()).isEmpty();
             assertThat(cover.attachmentsNotIncluded()).containsExactly(
@@ -1972,14 +1975,14 @@ class EctConsultationFormRequestControllerUnitTest extends CarlosUnitTestBase {
                              .thenReturn(new ArrayList<>(List.of(hl7Lab, mdsLab))))) {
             eDocUtilMock.when(() -> EDocUtil.listDocs(any(), eq("1"), eq("9"), anyBoolean())).thenReturn(new ArrayList<>());
 
-            EctConsultationFormRequestController.FaxCoverAttachments cover =
-                    EctConsultationFormRequestController.faxCoverAttachments(loggedInInfo, "9", "1", Locale.ENGLISH, consultationManager);
+            var loader = newController(ConsultationFaxCoverAttachmentsLoader.class);
+            ConsultationFaxCoverAttachmentsLoader.FaxCoverAttachments cover = loader.load(loggedInInfo, "9", "1", Locale.ENGLISH);
 
             assertThat(cover.documents()).containsExactly("CHEM");
             assertThat(cover.labsNotIncluded()).containsExactly("MDS lab result: Hem/Chem/Other, 2024-03-05 10:22:00");
 
             request.addPreferredLocale(Locale.ENGLISH);
-            EctConsultationFormRequestController.describeFaxCoverAttachments(request, loggedInInfo, "9", "1", consultationManager);
+            loader.publish(request, loggedInInfo, "9", "1");
             assertThat(request.getAttribute("documents")).isEqualTo(cover.documents());
             assertThat(request.getAttribute(ConsultationLabsNotIncluded.REQUEST_ATTRIBUTE)).isEqualTo(cover.labsNotIncluded());
             assertThat(request.getAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE))

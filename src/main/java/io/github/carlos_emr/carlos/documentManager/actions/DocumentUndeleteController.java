@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -77,6 +76,11 @@ public class DocumentUndeleteController extends PageSupport {
     private String categorykey;
     @FormField
     private String source;
+    private final SecurityInfoManager securityInfoManager;
+
+    public DocumentUndeleteController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
@@ -87,13 +91,12 @@ public class DocumentUndeleteController extends PageSupport {
         HttpServletRequest request = CurrentRequest.getRequest();
         HttpServletResponse response = CurrentRequest.getResponse();
 
-        SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("not logged in");
         }
-        boolean isAdmin = sim.hasPrivilege(loggedInInfo, "_admin.edocdelete", "w", null);
-        boolean hasEdocWrite = sim.hasPrivilege(loggedInInfo, "_edoc", "w", null);
+        boolean isAdmin = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.edocdelete", "w", null);
+        boolean hasEdocWrite = securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null);
         if (!isAdmin && !hasEdocWrite) {
             throw new SecurityException("missing required sec object (_admin.edocdelete w or _edoc w)");
         }

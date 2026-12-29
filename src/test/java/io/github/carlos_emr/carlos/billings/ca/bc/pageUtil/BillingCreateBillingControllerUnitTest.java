@@ -77,6 +77,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The BC bill form's Continue (billing/CA/BC/CreateBilling): its warnings read reference tables
  * that a Flyway-built BC install ships empty, and the typed lookup
@@ -115,7 +117,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAddNoTimeWarning_whenNoServiceCodeNeedsATime() throws Exception {
-        BillingCreateBillingController action = new BillingCreateBillingController();
+        BillingCreateBillingController action = newController(BillingCreateBillingController.class);
         org.springframework.test.util.ReflectionTestUtils.setField(action, "timeRules", List.of());
         ArrayList<BillingItem> items = new ArrayList<>();
         items.add(new BillingBillingManager().new BillingItem("00100", "1"));
@@ -149,7 +151,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
 
     /** An action that words the refusal of a diagnosis code the same in every language. */
     private static BillingCreateBillingController dxCheckingAction() {
-        BillingCreateBillingController action = spy(new BillingCreateBillingController());
+        BillingCreateBillingController action = spy(newController(BillingCreateBillingController.class));
         doReturn("Diagnostic code: ZZZZ doesn't exist in database").when(action)
                 .getText(eq("oscar.billing.CA.BC.billingBC.error.invaliddxcode"), any(String[].class));
         return action;
@@ -185,7 +187,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         // A well-formed key whose bill was dropped for newer ones (or never opened).
         request.setParameter(BcBillStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
 
-        assertThat(new BillingCreateBillingController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingCreateBillingController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
@@ -329,7 +331,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
 
     private BillingCreateBillingController continueBill(String billType) {
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
-        BillingCreateBillingController action = spy(new BillingCreateBillingController());
+        BillingCreateBillingController action = spy(newController(BillingCreateBillingController.class));
         doReturn("A WCB Form must be selected.").when(action)
                 .getText("oscar.billing.CA.BC.billingBC.wcb.error.formRequired");
         action.setXml_billtype(billType);
@@ -344,7 +346,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         request.setSession(new MockHttpSession());
         BillingSessionBean bill = new BillingSessionBean();
         String key = BcBillStaging.open(request, bill);
-        BillingCreateBillingController action = new BillingCreateBillingController();
+        BillingCreateBillingController action = newController(BillingCreateBillingController.class);
         action.addActionError("Diagnostic code: 9999 doesn't exist in database");
         action.addActionError("Service code: FAKE1 requires a start time");
 
@@ -363,7 +365,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRecordTheBillingFormTheWindowShows_whenContinuing() {
-        BillingCreateBillingController action = new BillingCreateBillingController();
+        BillingCreateBillingController action = newController(BillingCreateBillingController.class);
         BillingSessionBean bill = new BillingSessionBean();
         bill.setBillForm("GP");
         BillingFormData forms = mock(BillingFormData.class);
@@ -379,7 +381,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     @NullAndEmptySource
     @ValueSource(strings = {"UNKNOWN", "GP' OR '1'='1", "AAAAAAAAAAAAAAAAAAAAAAAAA"})
     void shouldKeepTheBillsForm_whenThePostedFormIsNotAKnownForm(String posted) {
-        BillingCreateBillingController action = new BillingCreateBillingController();
+        BillingCreateBillingController action = newController(BillingCreateBillingController.class);
         BillingSessionBean bill = new BillingSessionBean();
         bill.setBillForm("GP");
         BillingFormData forms = mock(BillingFormData.class);

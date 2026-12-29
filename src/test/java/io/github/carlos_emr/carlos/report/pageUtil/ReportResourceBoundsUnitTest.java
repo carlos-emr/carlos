@@ -64,6 +64,8 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.web.ProviderServiceReportUIBean;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests enforcing explicit upper bounds across reporting endpoints:
  * {@link RptCreateDemographicSetController} size cap, {@link ProviderServiceReportUIBean} month span,
@@ -109,13 +111,13 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     @DisplayName("RptCreateDemographicSetController rejects GET with 405 and missing write right")
     void shouldEnforcePostAndWritePrivilege_inRptCreateDemographicSetController() throws Exception {
         request.setMethod("GET");
-        assertThat(new RptCreateDemographicSetController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RptCreateDemographicSetController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> new RptCreateDemographicSetController().execute())
+        assertThatThrownBy(() -> newController(RptCreateDemographicSetController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
     }
@@ -129,7 +131,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         request.setParameter("size", sizeParam);
 
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(new RptCreateDemographicSetController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RptCreateDemographicSetController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(sets.constructed()).isEmpty();
         }
@@ -145,7 +147,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoNo1", "102");
 
         try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(new RptCreateDemographicSetController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RptCreateDemographicSetController.class).execute()).isEqualTo(PageSupport.SUCCESS);
             verify(sets.constructed().getFirst()).addDemographicSet(eq("MySet"), eq(List.of("101", "102")));
         }
     }
@@ -171,7 +173,7 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     @DisplayName("ObecController rejects numDays outside [1, MAX_NUM_DAYS] with HTTP 400")
     void shouldRejectOutOfRangeNumDays_inObecController(int days) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)).thenReturn(true);
-        ObecController action = new ObecController();
+        ObecController action = newController(ObecController.class);
         action.setXml_vdate("2026-08-01");
         action.setNumDays(days);
 

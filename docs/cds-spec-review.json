@@ -3125,7 +3125,7 @@
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
         "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
-        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupFormController.java",
+        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java"
       ],
@@ -3375,7 +3375,7 @@
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
         "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
-        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupFormController.java",
+        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
@@ -3648,7 +3648,7 @@
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java",
         "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
-        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupFormController.java",
+        "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java",
@@ -3656,7 +3656,8 @@
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/MedicationDetails.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/FavoriteConverterImpl.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java",
-        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java"
+        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java",
+        "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java"
       ],
       "testScope": "Named tests cover representative projections, refusal and reader semantics. The separate all-choice corpus proves every listed structural path reaches the real schema validator/parser; it does not claim a native round-trip assertion per leaf.",
       "tests": [
@@ -4411,7 +4412,8 @@
     "Reviewed DemographicService, RxWebService, FavoriteConverterImpl and RxSummary for the Spring WebMVC REST migration (#7605). Only JAX-RS annotations, WebApplicationException/BadRequestException, Response and StreamingOutput were replaced with Spring WebMVC mapping annotations, RestHttpException/RestBadRequestException, ResponseEntity and RestStreamingOutput. CDS category authorization, requireRestSupported, source-only disclosure, native/source dispositions, dispensing unit checks, renewal dates, includeMedicationDetails/includeRowVersion query defaults and all medication and demographic mappings remain unchanged.",
     "The merged RxSummary uses RxPageResolver from #7579 to select the prescribing page. The Spring MVC migration in #7605 preserves the medication compatibility check, summary fields and CDS mappings.",
     "Reviewed note batching (#7541). CaseManagementNote still loads extensions eagerly by note ID. CaseManagementNoteDAOImpl batches issue lookups. Chart printing checks the patient on the latest revision and ignores historical issue links after a transfer. Appointment lookups follow revisions within the same patient chart. The note body, author, observation date and precision, CPP issue links and extension values retain their existing mappings.",
-    "Reviewed CaseManagementNoteDAOImpl after merging #7541 with #7545. The issue-filtered chart query from #7545 and the note, print and appointment batching from #7541 change separate methods, and the merged file contains both without further edits. Batch loading of note extensions also applies to the extensions that #7545 joins. The note body, author, observation date and precision, CPP issue links and extension values retain their existing mappings."
+    "Reviewed CaseManagementNoteDAOImpl after merging #7541 with #7545. The issue-filtered chart query from #7545 and the note, print and appointment batching from #7541 change separate methods, and the merged file contains both without further edits. Batch loading of note extensions also applies to the extensions that #7545 joins. The note body, author, observation date and precision, CPP issue links and extension values retain their existing mappings.",
+    "Reviewed the constructor injection of the page controllers. Two moves need new readers here. SetupFormPageService now holds the chart reading of FrmSetupFormController, including the medication line with its date precision, and RxStashSaveService holds the save of the staged cards from RxWriteScriptController, including the partial written and start dates. Both were moved without a change to the dose text, pharmacy instructions, date precision, currentness or CDS mappings. EctDisplayRxController only receives its collaborators through the constructor."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
@@ -4542,8 +4544,8 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java": "ce3da7b39fdd3d565baad374fb4a19da1d3833bede23107a295f1561c2e3d8cb",
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": "40ef5edc7e38fa5491ccbe857390e617db5462b4c24adc45af31bb72ce148bbb",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "6bc2800d7e373f64ffd02e34052adb1ae3b0618f4afc5cfa03605d12193896b2",
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "c0ca67740cb2df8c26bc6d1d65544e670040adcaa57cf181d85becff6edbf985",
-    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupFormController.java": "d70882b2683cdac61bdc5967f4f243b7bedd8eec0593f39bd0437f26e3422625",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "d3fbf2c3f181800d892595b61e951f798107b915d0326ebb10cc1646daedc8cb",
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java": "b1f5ab4df05c8278552cbf8f042b0fe6671f0c09cdda760b39df8680c977771d",
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "92f8df329004d9c11c468b4dc4c1003699360afc819bf6b301eb9428abf33888",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",
     "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "697cf3a0ba12dd7cd8d316fa4ee06e1895a764c7ca4643086c4a85b58388d3c2",
@@ -4552,7 +4554,8 @@
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": "3ff2bfb59ff0ac3340fe48fc57890ac46bcc6c76d28e3a6029c00890d857e7ac",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "cdedc9541a4869ed2b516720574285fd8aad7782511e4c9bae3e609ac9fe12f5",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "152afcce29bd54caeadaa2675bbf620fcc561f7beec01934eae43e4805a3fc1c",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "f5b9695cf79462c6fa1beb87f7adbf877886c50ba2342b55940eff6dfe7f76a8",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "a60e3f196d5b5bc20d7df36ebc2fc39f2b76be912091c5cdeb8ec1189d2cf902",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "3095ea3e0efa22d65b807a7655f523739d2e5bf0db0077f134fa8634704f318b",
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "245ae2cfa3f81baa1dd140031d6faada0ccd3178e6a566ed4a30423be9564db0",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": "c215c86cee6e3a8eb37a963e8852b651465919d58f2b59d144789bea8f8a4c6c",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDateService.java": "b40545bc54d01abe41e08a19e2f4e1c1f996d2aab59f7c8d99d502a0dcd0b857",

@@ -38,6 +38,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Who reaches the episode pages: the real privilege rules over the rows that the seeds give each role. */
 @Tag("integration")
 @Tag("security")
@@ -70,7 +72,7 @@ class EpisodeAccessJspIntegrationTest {
         ReflectionTestUtils.setField(security, "secUserRoleDao", roles);
 
         server = JspRenderServer.builder(directory)
-                .controller(EpisodeController.class, EpisodeController::new)
+                .controller(EpisodeController.class, () -> newController(EpisodeController.class))
                 .bean(EpisodeDao.class, episodes)
                 .bean(SecurityInfoManager.class, security)
                 .bean(SecObjPrivilegeDao.class, privileges)

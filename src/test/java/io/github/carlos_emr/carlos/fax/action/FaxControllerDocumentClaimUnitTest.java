@@ -60,6 +60,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pins the session claim on DOCUMENT fax promotion.
  *
@@ -163,7 +165,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
     }
 
     private FaxController documentFaxAction(String faxFilePath, int submittedDemographicNo) {
-        FaxController action = new FaxController();
+        FaxController action = newController(FaxController.class);
         action.setTransactionType("DOCUMENT");
         action.setTransactionId(DOCUMENT_NO);
         action.setDemographicNo(submittedDemographicNo);
@@ -340,7 +342,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("DOCUMENT");
             action.setTransactionId(DOCUMENT_NO + 9999);
             action.setDemographicNo(DEMOGRAPHIC_NO);
@@ -373,7 +375,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("DOCUMENT");
             action.setDemographicNo(DEMOGRAPHIC_NO);
             action.setRecipientFaxNumber("6045550101");
@@ -400,7 +402,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
             // Seed through the PRODUCTION recorder, so the stored form is whatever the code
             // actually writes. Hand-building it would make this test agree with itself.
-            FaxController staging = new FaxController();
+            FaxController staging = newController(FaxController.class);
             staging.setTransactionType("DOCUMENT");
             staging.setTransactionId(DOCUMENT_NO);
             staging.setDemographicNo(DEMOGRAPHIC_NO);
@@ -411,7 +413,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             // against the SAME patient, so every downstream check agrees — keyed on the path
             // alone the promotion succeeded, faxing DOCUMENT_NO's bytes while the FaxJob and the
             // FaxClientLog recorded DOCUMENT_NO + 1.
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("DOCUMENT");
             action.setTransactionId(DOCUMENT_NO + 1);
             action.setDemographicNo(DEMOGRAPHIC_NO);
@@ -442,7 +444,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("CONSULTATION");
             action.setTransactionId(1);
             action.setDemographicNo(DEMOGRAPHIC_NO);

@@ -50,6 +50,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * {@link RxChooseDrugController}: the results page's "drug not found" link chooses a custom drug with a
  * blank id, and that must stage a card the prescriber names next (#3908).
@@ -113,7 +115,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("BN", "");
         request.setParameter("drugId", "");
 
-        assertThat(new RxChooseDrugController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxChooseDrugController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashIndex()).isZero();
@@ -129,7 +131,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should stage a custom card when the chooser sends no drug id parameter at all")
     void shouldStageCustomCard_whenDrugIdIsAbsent() throws Exception {
-        assertThat(new RxChooseDrugController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxChooseDrugController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(bean.getStashSize()).isEqualTo(1);
         assertThat(bean.getStashItem(0).getGCN_SEQNO()).isEqualTo("0");
@@ -140,7 +142,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectGet_beforeStaging() throws Exception {
         request.setMethod("GET");
 
-        assertThat(new RxChooseDrugController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxChooseDrugController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -167,7 +169,7 @@ class RxChooseDrugControllerUnitTest extends CarlosUnitTestBase {
         try (var mocked = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.prescript.data.RxDrugData.class,
                 (mock, ctx) -> when(mock.getDrug("12345")).thenReturn(monograph))) {
-            assertThat(new RxChooseDrugController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RxChooseDrugController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         }
 
         assertThat(bean.getStashSize()).isEqualTo(1);

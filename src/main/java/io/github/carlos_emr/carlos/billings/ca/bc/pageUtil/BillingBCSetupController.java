@@ -31,6 +31,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -49,7 +50,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * BC-only billing setup chained behind {@link
@@ -77,8 +77,7 @@ public final class BillingBCSetupController extends PageSupport {
 
     private static final Logger _log = MiscUtils.getLogger();
 
-    private final SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     /**
      * Request attribute holding the bill type, fee codes and diagnosis a WCB form hands to the bill
@@ -88,6 +87,13 @@ public final class BillingBCSetupController extends PageSupport {
 
     @FormField
     private BillingCreateBilling2Form form;
+    private final BillingmasterDAO billingmasterDAO;
+
+    public BillingBCSetupController(SecurityInfoManager securityInfoManager,
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingmasterDAO = billingmasterDAO;
+    }
 
     @RequestMapping(path = "/billing/CA/BC/billingSetup", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingBC.jsp")
@@ -221,7 +227,7 @@ public final class BillingBCSetupController extends PageSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demographicNo)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-        WCB report = number.matches("[1-9][0-9]{0,8}") ? SpringUtils.getBean(BillingmasterDAO.class).getWCBForm(number) : null;
+        WCB report = number.matches("[1-9][0-9]{0,8}") ? billingmasterDAO.getWCBForm(number) : null;
         return report != null && report.getDemographic_no() == demographicNo ? report : null;
     }
 

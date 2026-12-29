@@ -38,6 +38,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Integration tests for {@link MsgViewMessageController}.
  *
@@ -81,21 +83,7 @@ class MsgViewMessageControllerTest extends CarlosWebTestBase {
         setSessionAttribute(loggedInInfoKey, mockLoggedInInfo);
         setSessionAttribute("user", TEST_PROVIDER);
 
-        action = new MsgViewMessageController();
-
-        injectField("securityInfoManager", mockSecurityInfoManager);
-        injectField("messagingManager", mockMessagingManager);
-        injectField("messengerDemographicManager", mockDemoManager);
-    }
-
-    private void injectField(String fieldName, Object value) {
-        try {
-            java.lang.reflect.Field f = MsgViewMessageController.class.getDeclaredField(fieldName);
-            f.setAccessible(true);
-            f.set(action, value);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to inject " + fieldName, e);
-        }
+        action = newController(MsgViewMessageController.class, mockSecurityInfoManager, mockMessagingManager, mockDemoManager);
     }
 
     @Test

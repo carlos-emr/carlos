@@ -45,6 +45,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("security")
 @DisplayName("EmailComposeController")
@@ -105,7 +107,7 @@ class EmailComposeControllerUnitTest extends CarlosUnitTestBase {
         servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
         response = new MockHttpServletResponse();
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-        String result = new EmailComposeController().prepareComposeEFormMailer();
+        String result = newController(EmailComposeController.class).prepareComposeEFormMailer();
         request.setAttribute("FAKE-result", result);
         return request;
     }

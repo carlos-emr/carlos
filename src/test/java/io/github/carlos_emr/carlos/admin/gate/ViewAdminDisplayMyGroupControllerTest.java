@@ -40,6 +40,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewAdminDisplayMyGroupController Unit Tests")
 @Tag("unit")
 @Tag("admin")
@@ -65,7 +67,7 @@ class ViewAdminDisplayMyGroupControllerTest extends CarlosUnitTestBase {
                 .thenReturn(loggedInInfo);
 
         registerMock(SecurityInfoManager.class, securityInfoManager);
-        action = new ViewAdminDisplayMyGroupController();
+        action = newController(ViewAdminDisplayMyGroupController.class);
     }
 
     @AfterEach

@@ -27,6 +27,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
@@ -51,9 +53,9 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             PageSupport action = switch (parameter) {
-                case "demographic_no" -> new ViewCumulativeLabValuesController();
-                case "demographicNo" -> new ViewDisplayLabValueController();
-                default -> new ViewLabBcReportController();
+                case "demographic_no" -> newController(ViewCumulativeLabValuesController.class);
+                case "demographicNo" -> newController(ViewDisplayLabValueController.class);
+                default -> newController(ViewLabBcReportController.class);
             };
             assertThat(PageRequests.call(action, "execute")).isEqualTo(PageSupport.SUCCESS);
             assertThatThrownBy(() -> PageRequests.call(action, "execute")).isInstanceOf(SecurityException.class);
@@ -83,7 +85,7 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new PrintAppointmentReceiptController();
+            var action = newController(PrintAppointmentReceiptController.class);
             action.execute();
             assertThat(response.getStatus()).isEqualTo(400);
             response.setCommitted(false);
@@ -155,7 +157,7 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
                              org.mockito.ArgumentMatchers.anyString()))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(new PrintAppointmentReceiptController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(PrintAppointmentReceiptController.class).execute()).isEqualTo(PageSupport.NONE);
             String encoded = io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript("Doctor's printer");
             assertThat(scripts).singleElement().asString().contains("params.printerName='" + encoded + "';")
                     .doesNotContain("Doctor's printer");

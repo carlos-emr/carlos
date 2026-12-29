@@ -51,6 +51,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link RemEFormController} verifying HTTP method gating, privilege checks,
  * object-level authorization delegation to {@link EFormInstanceService}, and HTTP status mapping.
@@ -99,7 +101,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_whenMethodIsGet() {
         request.setMethod("GET");
 
-        String result = new RemEFormController().execute();
+        String result = newController(RemEFormController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -113,7 +115,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(false);
         request.setParameter("fdid", "12");
 
-        assertThatThrownBy(() -> new RemEFormController().execute())
+        assertThatThrownBy(() -> newController(RemEFormController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
         verifyNoInteractions(instanceService);
@@ -124,7 +126,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn400_whenFdidInvalid() {
         request.setParameter("fdid", "0");
 
-        String result = new RemEFormController().execute();
+        String result = newController(RemEFormController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -138,7 +140,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new EFormInstanceException(EFormInstanceException.Reason.RETIRED))
                 .when(instanceService).delete(loggedInInfo, 18);
 
-        String result = new RemEFormController().execute();
+        String result = newController(RemEFormController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
@@ -152,7 +154,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
         doThrow(new InstanceAccessDeniedException("Access to this patient record is restricted"))
                 .when(instanceService).delete(loggedInInfo, 25);
 
-        assertThatThrownBy(() -> new RemEFormController().execute())
+        assertThatThrownBy(() -> newController(RemEFormController.class).execute())
                 .isInstanceOf(InstanceAccessDeniedException.class);
         verify(instanceService).delete(loggedInInfo, 25);
     }
@@ -162,7 +164,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnToList_whenAuthorizedInstanceDeleted() {
         request.setParameter("fdid", "19");
 
-        String result = new RemEFormController().execute();
+        String result = newController(RemEFormController.class).execute();
 
         assertThat(result).isEqualTo("redirect:/eform/efmpatientformlist");
         verify(instanceService).delete(eq(loggedInInfo), eq(19));

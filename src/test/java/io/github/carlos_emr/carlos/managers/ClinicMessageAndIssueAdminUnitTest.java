@@ -63,6 +63,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests for site-aware {@link ClinicMessageManagerImpl}, {@link ClinicMessageController},
  * and the hardened {@link IssueAdminController}.
@@ -249,7 +252,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                     sac.when(CurrentRequest::getRequest).thenReturn(request);
                     sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                    ClinicMessageController action = new ClinicMessageController();
+                    ClinicMessageController action = newController(ClinicMessageController.class);
                     String result = action.execute();
 
                     assertThat(result).isEqualTo(PageSupport.NONE);
@@ -275,7 +278,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getResponse).thenReturn(response);
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
 
-                ClinicMessageController action = new ClinicMessageController();
+                ClinicMessageController action = newController(ClinicMessageController.class);
                 action.getClinicMessage().setMessage("Notice without expiry");
                 String result = action.execute();
 
@@ -300,7 +303,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getRequest).thenReturn(request);
                 sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                IssueAdminController action = new IssueAdminController();
+                IssueAdminController action = newController(IssueAdminController.class);
                 assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             }
         }
@@ -320,7 +323,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                     sac.when(CurrentRequest::getRequest).thenReturn(request);
                     sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                    IssueAdminController action = new IssueAdminController();
+                    IssueAdminController action = newController(IssueAdminController.class);
                     String result = action.execute();
 
                     assertThat(result).isEqualTo(PageSupport.NONE);
@@ -352,7 +355,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getRequest).thenReturn(deleteReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(deleteResp);
 
-                IssueAdminController action = new IssueAdminController();
+                IssueAdminController action = newController(IssueAdminController.class);
                 String result = action.execute();
 
                 assertThat(result).isEqualTo("list");
@@ -375,7 +378,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(editReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(editResp);
-                assertThat(new IssueAdminController().execute()).isEqualTo(PageSupport.NONE);
+                assertThat(newController(IssueAdminController.class).execute()).isEqualTo(PageSupport.NONE);
                 assertThat(editResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
 
@@ -388,7 +391,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(deleteReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(deleteResp);
-                assertThat(new IssueAdminController().execute()).isEqualTo(PageSupport.NONE);
+                assertThat(newController(IssueAdminController.class).execute()).isEqualTo(PageSupport.NONE);
                 assertThat(deleteResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             }
         }
@@ -415,7 +418,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(deleteReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(deleteResp);
-                IssueAdminController action = new IssueAdminController() {
+                IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
                     @Override public String getText(String aTextName) { return aTextName; }
                 };
                 assertThat(action.execute()).isEqualTo("list");
@@ -431,7 +434,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(saveReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(saveResp);
-                IssueAdminController dupAction = new IssueAdminController() {
+                IssueAdminController dupAction = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
                     @Override public String getText(String aTextName) { return aTextName; }
                 };
                 dupAction.getIssueAdmin().setCode("ASTHMA");
@@ -441,14 +444,14 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 assertThat(dupAction.getActionErrors()).contains("issueAdmin.code.exist");
                 verify(issueAdminManager).findCandidatesByCode("ASTHMA");
 
-                IssueAdminController blankRoleAction = new IssueAdminController();
+                IssueAdminController blankRoleAction = newController(IssueAdminController.class);
                 blankRoleAction.getIssueAdmin().setCode("ROLE_REQ");
                 blankRoleAction.getIssueAdmin().setDescription("Missing role");
                 blankRoleAction.getIssueAdmin().setRole("");
                 assertThat(blankRoleAction.execute()).isEqualTo("edit");
                 assertThat(blankRoleAction.getActionErrors()).contains("Issue role is required.");
 
-                IssueAdminController longCodeAction = new IssueAdminController();
+                IssueAdminController longCodeAction = newController(IssueAdminController.class);
                 longCodeAction.getIssueAdmin().setCode("A".repeat(21));
                 longCodeAction.getIssueAdmin().setDescription("Too long");
                 longCodeAction.getIssueAdmin().setRole("doctor");
@@ -479,7 +482,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(saveReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(saveResp);
-                IssueAdminController action = new IssueAdminController() {
+                IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
                     @Override public String getText(String aTextName) { return aTextName; }
                 };
                 action.getIssueAdmin().setId(42L);
@@ -511,7 +514,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getRequest).thenReturn(request);
                 sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                IssueAdminController action = new IssueAdminController() {
+                IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
                     @Override
                     public String getText(String aTextName) {
                         return aTextName;
@@ -556,7 +559,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 sac.when(CurrentRequest::getRequest).thenReturn(request);
                 sac.when(CurrentRequest::getResponse).thenReturn(response);
 
-                IssueAdminController action = new IssueAdminController() {
+                IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
                     @Override
                     public String getText(String aTextName) {
                         return aTextName;
@@ -599,7 +602,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(getReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(getResp);
-                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManageController();
+                var action = newController(io.github.carlos_emr.carlos.commn.web.ClinicManageController.class);
                 assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(getResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
@@ -619,7 +622,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(conflictReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(conflictResp);
-                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManageController();
+                var action = newController(io.github.carlos_emr.carlos.commn.web.ClinicManageController.class);
                 assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(conflictResp.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
                 verify(clinicDao, never()).save(any());
@@ -634,7 +637,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(okReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(okResp);
-                var action = new io.github.carlos_emr.carlos.commn.web.ClinicManageController();
+                var action = newController(io.github.carlos_emr.carlos.commn.web.ClinicManageController.class);
                 action.getClinic().setClinicName("Updated Clinic");
                 action.getClinic().setStatus("I");
                 assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);

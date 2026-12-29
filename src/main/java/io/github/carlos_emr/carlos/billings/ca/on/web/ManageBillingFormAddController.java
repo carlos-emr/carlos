@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -86,22 +85,6 @@ public class ManageBillingFormAddController extends PageSupport {
     private final transient CtlBillingServiceDao ctlBillingServiceDao;
     private final transient BillingFormConfigurationService billingFormConfigurationService;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ManageBillingFormAddController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(CtlBillingServiceDao.class),
-                SpringUtils.getBean(BillingFormConfigurationService.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param ctlBillingServiceDao CtlBillingServiceDao the injected collaborator
-     * @param billingFormConfigurationService BillingFormConfigurationService the injected collaborator
-     */
     public ManageBillingFormAddController(SecurityInfoManager securityInfoManager,
             CtlBillingServiceDao ctlBillingServiceDao,
             BillingFormConfigurationService billingFormConfigurationService) {

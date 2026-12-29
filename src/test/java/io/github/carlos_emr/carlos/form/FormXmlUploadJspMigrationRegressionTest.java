@@ -164,7 +164,7 @@ class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
     }
 
     private static PageServletFixture importPageAndFormPages() {
-        return new PageServletFixture(ViewFormController.class, ViewFormXmlUploadController.class);
+        return PageServletFixture.withRegisteredMocks(ViewFormController.class, ViewFormXmlUploadController.class);
     }
 
     @Test

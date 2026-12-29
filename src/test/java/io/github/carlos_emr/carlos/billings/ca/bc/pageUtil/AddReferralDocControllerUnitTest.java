@@ -58,6 +58,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link AddReferralDocController}: the save behind BC Administration ▸ Billing ▸ Manage Referral
  * Doctors' Add and Update form.
@@ -113,7 +115,7 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
 
     /** The values the form posts, set the way the form binding sets them. */
     private AddReferralDocController postedForm() {
-        AddReferralDocController action = new AddReferralDocController();
+        AddReferralDocController action = newController(AddReferralDocController.class);
         action.setReferral_no("90001");
         action.setLast_name("FAKE-Last");
         action.setFirst_name("FAKE-First");
@@ -216,7 +218,7 @@ class AddReferralDocControllerUnitTest extends CarlosUnitTestBase {
                 "city", "Faketown", "province", "BC", "postal", "V0V0V0", "phone", "604-555-0100")
                 .forEach(mockRequest::setParameter);
         mockRequest.setParameter("fax", "604-555-0101");
-        AddReferralDocController action = new AddReferralDocController();
+        AddReferralDocController action = newController(AddReferralDocController.class);
         assertThat(FormBinder.bind(action, mockRequest, Locale.CANADA)).isEmpty();
 
         assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);

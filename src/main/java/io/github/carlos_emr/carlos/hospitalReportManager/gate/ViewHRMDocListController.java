@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListVie
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmDocumentListViewModel.HrmDocumentListRow;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -60,7 +59,11 @@ public final class ViewHRMDocListController extends PageSupport {
     public static final String VIEW_MODEL_ATTR = "hrmDocListViewModel";
 
     HttpServletRequest request = CurrentRequest.getRequest();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+
+    public ViewHRMDocListController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/hospitalReportManager/ViewDocList", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp")

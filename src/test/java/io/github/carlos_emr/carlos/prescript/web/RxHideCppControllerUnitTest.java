@@ -59,6 +59,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * {@link RxHideCppController}: the hide-from-CPP flag is a chart mutation, so it is POST-only, validates
  * the drug id, refuses an unknown drug, and authorises the patient who owns the drug (#3908).
@@ -128,7 +130,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseNonPost_beforeAnySideEffect(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
 
-        String result = new RxHideCppController().execute();
+        String result = newController(RxHideCppController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -142,7 +144,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerBadRequest_whenDrugIdMalformed(String prescriptId) throws Exception {
         request.setParameter("prescriptId", prescriptId);
 
-        String result = new RxHideCppController().execute();
+        String result = newController(RxHideCppController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -154,7 +156,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenDrugUnknown() throws Exception {
         when(mockDrugDao.find(DRUG_ID)).thenReturn(null);
 
-        String result = new RxHideCppController().execute();
+        String result = newController(RxHideCppController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
@@ -166,7 +168,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenPatientRecordAccessDenied() {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(false);
 
-        RxHideCppController action = new RxHideCppController();
+        RxHideCppController action = newController(RxHideCppController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -178,7 +180,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenPatientLevelUpdateDenied() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("u"), eq(DEMOGRAPHIC_NO))).thenReturn(false);
 
-        RxHideCppController action = new RxHideCppController();
+        RxHideCppController action = newController(RxHideCppController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -200,7 +202,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
         draft.getStashList().add(renewal);
         RxSessionBeanResolver.register(request.getSession(), draft);
 
-        assertThat(new RxHideCppController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(RxHideCppController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(draft.getStashItem(0)).isSameAs(renewal);
@@ -223,7 +225,7 @@ class RxHideCppControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("value", value);
         drug.setHideFromCpp(!Boolean.parseBoolean(value));
 
-        String result = new RxHideCppController().execute();
+        String result = newController(RxHideCppController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);

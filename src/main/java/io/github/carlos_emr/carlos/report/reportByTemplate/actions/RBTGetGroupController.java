@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.RBTGroupManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -50,13 +49,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class RBTGetGroupController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private RBTGroupManager rbtGroupManager = SpringUtils.getBean(RBTGroupManager.class);
+    private final RBTGroupManager rbtGroupManager;
+
+    public RBTGetGroupController(SecurityInfoManager securityInfoManager, RBTGroupManager rbtGroupManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.rbtGroupManager = rbtGroupManager;
+    }
 
     @RequestMapping(path = "/oscarReport/reportByTemplate/rbtGroup", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/reportByTemplate/templateGroups.jsp")

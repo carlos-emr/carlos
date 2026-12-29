@@ -30,6 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("clinical")
 class FlowSheetCustomTemplateUnitTest extends CarlosUnitTestBase {
@@ -110,7 +112,7 @@ class FlowSheetCustomTemplateUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            String result = new FlowSheetCustomController().execute();
+            String result = newController(FlowSheetCustomController.class).execute();
             if (exists) {
                 assertThat(result).isEqualTo(PageSupport.SUCCESS);
                 assertThat(response.getStatus()).isEqualTo(200);

@@ -47,6 +47,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
+
 /**
  * Unit tests for {@link SubmitLabByFormController}, focused on the null guard
  * for HL7 generation and protection of request-derived data in logs.
@@ -67,17 +68,12 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
         allowPrivilege("_lab", "w");
         mockRequest.setMethod("POST");
 
-        action = new SubmitLabByFormController() {
+        action = new SubmitLabByFormController(mockSecurityInfoManager) {
             @Override
             public String getText(String key) {
                 return java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH).getString(key);
             }
         };
-
-        // Inject mocked SecurityInfoManager via reflection (field initialized at declaration time)
-        java.lang.reflect.Field secField = SubmitLabByFormController.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
 
         // Set up minimal valid request parameters for Lab construction
         addRequestParameter("labname", "CML");

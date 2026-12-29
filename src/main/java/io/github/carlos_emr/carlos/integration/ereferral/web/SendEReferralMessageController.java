@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -45,7 +44,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -57,6 +55,7 @@ import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -74,15 +73,15 @@ public class SendEReferralMessageController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private transient CaseManagementManager caseManagementManager;
+    private final CaseManagementManager caseManagementManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralConfigDao configDao;
-    private final transient EReferralRequestDao requestDao;
-    private final transient EReferralCommunicationDao communicationDao;
-    private final transient EReferralMessageLogDao messageLogDao;
+    private final ObjectProvider<EReferralConfigDao> configDao;
+    private final ObjectProvider<EReferralRequestDao> requestDao;
+    private final ObjectProvider<EReferralCommunicationDao> communicationDao;
+    private final ObjectProvider<EReferralMessageLogDao> messageLogDao;
     private final transient Clock clock;
-    private transient TransactionTemplate transactionTemplate;
+    private final TransactionTemplate transactionTemplate;
 
     @FormField
     private String serviceRequestId;
@@ -92,24 +91,22 @@ public class SendEReferralMessageController extends PageSupport {
     public SendEReferralMessageController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralConfigDao configDao,
-            EReferralRequestDao requestDao,
-            EReferralCommunicationDao communicationDao,
-            EReferralMessageLogDao messageLogDao,
-            @Qualifier("smartClock") Clock clock) {
+            ObjectProvider<EReferralConfigDao> configDao,
+            ObjectProvider<EReferralRequestDao> requestDao,
+            ObjectProvider<EReferralCommunicationDao> communicationDao,
+            ObjectProvider<EReferralMessageLogDao> messageLogDao,
+            @Qualifier("smartClock") Clock clock,
+            PlatformTransactionManager transactionManager,
+            CaseManagementManager caseManagementManager) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
         this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
-        this.clock = clock != null ? clock : Clock.systemUTC();
-        PlatformTransactionManager txMgr = resolveOptionalBean(PlatformTransactionManager.class);
-        this.transactionTemplate = txMgr != null ? new TransactionTemplate(txMgr) : null;
-    }
-
-    public void setTransactionManager(PlatformTransactionManager transactionManager) {
-        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+        this.clock = clock;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.caseManagementManager = caseManagementManager;
     }
 
     public void setServiceRequestId(String serviceRequestId) {
@@ -147,7 +144,7 @@ public class SendEReferralMessageController extends PageSupport {
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
@@ -183,20 +180,17 @@ public class SendEReferralMessageController extends PageSupport {
     }
 
     private Boolean persistMessageAtomically(String providerNo, EReferralRequest authorized) {
-        if (transactionTemplate != null) {
-            return transactionTemplate.execute(status -> persistLockedMessage(providerNo, authorized));
-        }
-        return persistLockedMessage(providerNo, authorized);
+        return transactionTemplate.execute(status -> persistLockedMessage(providerNo, authorized));
     }
 
     private Boolean persistLockedMessage(String providerNo, EReferralRequest authorized) {
-        Optional<EReferralRequest> lockedOpt = requestDao.findByFhirServiceRequestIdForUpdate(serviceRequestId);
+        Optional<EReferralRequest> lockedOpt = requestDao.getObject().findByFhirServiceRequestIdForUpdate(serviceRequestId);
         if (lockedOpt.isEmpty() || !lockedOpt.get().allowsMessaging()) {
             return Boolean.FALSE;
         }
         EReferralRequest entity = lockedOpt.get();
         // A local message is retained even when there is no direct delivery endpoint.
-        Optional<EReferralConfig> config = configDao.findSingleton();
+        Optional<EReferralConfig> config = configDao.getObject().findSingleton();
         var partner = config.flatMap(EReferralConfig::directPartnerEndpoint);
         if (partner.isEmpty() && config.filter(EReferralConfig::isDirectMessagingEnabled)
                 .map(EReferralConfig::getPccgEndpointUrl).filter(value -> !value.isBlank()).isPresent()) {
@@ -219,7 +213,7 @@ public class SendEReferralMessageController extends PageSupport {
         comm.setMessageText(messageText.trim());
         comm.setLastUpdateUser(providerNo);
         comm.setLastUpdateDate(now);
-        communicationDao.persist(comm);
+        communicationDao.getObject().persist(comm);
         if (partner.isEmpty()) {
             return Boolean.TRUE;
         }
@@ -241,7 +235,7 @@ public class SendEReferralMessageController extends PageSupport {
         staged.setCreatedAt(now);
         staged.setLastUpdateUser(providerNo);
         staged.setLastUpdateDate(now);
-        messageLogDao.persist(staged);
+        messageLogDao.getObject().persist(staged);
         return Boolean.TRUE;
     }
 
@@ -258,18 +252,5 @@ public class SendEReferralMessageController extends PageSupport {
         }
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", target);
-    }
-
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
-        this.caseManagementManager = caseManagementManager;
     }
 }

@@ -66,13 +66,10 @@ import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -105,10 +102,23 @@ public final class RxDeleteRxController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private DrugDao drugDao = SpringUtils.getBean(DrugDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final DrugDao drugDao;
+    private final SecurityInfoManager securityInfoManager;
 
     private static final String PRIVILEGE_UPDATE = "u";
+    private final PlatformTransactionManager platformTransactionManager;
+    private final SecRoleDao secRoleDao;
+    private final CaseManagementManager caseManagementManager;
+
+    public RxDeleteRxController(DrugDao drugDao, SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager, SecRoleDao secRoleDao,
+            CaseManagementManager caseManagementManager) {
+        this.drugDao = drugDao;
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.secRoleDao = secRoleDao;
+        this.caseManagementManager = caseManagementManager;
+    }
 
     @RequestMapping(path = "/carlosrx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
@@ -446,7 +456,7 @@ public final class RxDeleteRxController extends PageSupport {
         try {
             // The archive, its note and the note's link commit together. A failed note leaves the drug
             // active, so the user can try again and the reason and comment still reach the chart.
-            discontinued = Boolean.TRUE.equals(new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+            discontinued = Boolean.TRUE.equals(new TransactionTemplate(platformTransactionManager)
                     .execute(status -> {
                         // The database transition, rather than the earlier read, arbitrates simultaneous
                         // discontinuations. Only its winner may file a note or change the original reason.
@@ -531,7 +541,6 @@ public final class RxDeleteRxController extends PageSupport {
         cmn.setSigning_provider_no(user);
         cmn.setProgram_no(programNo);
 
-        SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
         SecRole doctorRole = secRoleDao.findByName("doctor");
         // A clinic can rename or remove the role. The note is still filed, without a role.
         cmn.setReporter_caisi_role(
@@ -542,10 +551,7 @@ public final class RxDeleteRxController extends PageSupport {
         cmn.setHistory(strNote);
         //cmn.setPosition(0);
         //save note
-        WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext());
-        CaseManagementManager cmm = (CaseManagementManager) ctx.getBean(CaseManagementManager.class);
-
-        Long note_id = cmm.saveNoteSimpleReturnID(cmn);
+        Long note_id = caseManagementManager.saveNoteSimpleReturnID(cmn);
         if (note_id == null || note_id <= 0) {
             throw new IllegalStateException("Discontinuation note was not saved");
         }

@@ -73,7 +73,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.FileUploadCheck;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.HandlerClassFactory;
@@ -107,6 +106,11 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
     private List<String> importFilesFileName;
     private List<String> importFilesContentType;
     private String uploadValidationError;
+    private final SecurityInfoManager securityInfoManager;
+
+    public InsideLabUploadController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @Override
     public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
@@ -176,7 +180,6 @@ public class InsideLabUploadController extends PageSupport implements UploadRece
     }
 
     private void checkUserPrivilege(LoggedInInfo loggedInInfo) {
-        SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
             throw new SecurityException("missing required sec object (_lab)");
         }

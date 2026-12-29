@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntime
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -51,28 +52,15 @@ public class OneIdLogoutReturnController extends OneIdControllerSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient OneIdLogoutService logoutService;
-    private final transient OneIdProfileRuntimeLoader profileLoader;
+    private final OneIdFeatureAvailability availability;
+    private final ObjectProvider<OneIdLogoutService> logoutService;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
 
-    /** Default Struts constructor using lazy Spring bean resolution. */
-    public OneIdLogoutReturnController() {
-        this(new OneIdFeatureAvailability(), null, null);
-    }
-
-    /** Constructor for deterministic unit testing without explicit profile loader. */
     public OneIdLogoutReturnController(
             OneIdFeatureAvailability availability,
-            OneIdLogoutService logoutService) {
-        this(availability, logoutService, null);
-    }
-
-    /** Constructor for deterministic unit testing with explicit profile loader. */
-    public OneIdLogoutReturnController(
-            OneIdFeatureAvailability availability,
-            OneIdLogoutService logoutService,
-            OneIdProfileRuntimeLoader profileLoader) {
-        this.availability = availability != null ? availability : new OneIdFeatureAvailability();
+            ObjectProvider<OneIdLogoutService> logoutService,
+            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader) {
+        this.availability = availability;
         this.logoutService = logoutService;
         this.profileLoader = profileLoader;
     }
@@ -92,12 +80,12 @@ public class OneIdLogoutReturnController extends OneIdControllerSupport {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdProfileRuntimeLoader loader = resolveBean(profileLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = profileLoader.getIfAvailable();
         if (loader == null || loader.loadActiveProfile().isEmpty()) {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdLogoutService svc = resolveBean(logoutService, OneIdLogoutService.class);
+        OneIdLogoutService svc = logoutService.getIfAvailable();
         if (svc == null) {
             return sendUnavailable(resp, availability);
         }

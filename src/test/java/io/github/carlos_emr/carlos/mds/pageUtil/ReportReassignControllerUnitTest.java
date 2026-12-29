@@ -65,6 +65,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Lab Forward ({@code ReportReassignController}, issue #4558): the action behind
  * {@code oscarMDS/ReportReassign} and the four lab pages' {@code .../Forward} routes.
@@ -697,7 +699,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             filedToPatient();
             mayReadPatient(false);
 
-            new ReportReassignController().execute();
+            newController(ReportReassignController.class).execute();
 
             assertThat(response.getStatus()).isEqualTo(403);
             verify(hrmPatientLinks).findByHrmDocumentId(77);

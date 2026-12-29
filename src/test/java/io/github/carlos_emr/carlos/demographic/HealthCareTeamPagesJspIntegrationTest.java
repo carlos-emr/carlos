@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ContactSpecialtyDao;
-import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalContactDao;
@@ -25,8 +24,7 @@ import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.web.ContactController;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.commn.service.ContactDirectoryService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.file.Path;
@@ -93,18 +91,13 @@ class HealthCareTeamPagesJspIntegrationTest {
         when(demographics.getClientByDemographicNo(anyInt())).thenReturn(patient);
 
         server = JspRenderServer.builder(directory)
-                .isolateClass(ContactController.class)
                 .jsp(MANAGE, DISPLAY, SEARCH)
                 .grantRole("doctor", "x")
-                .bean(ContactDao.class, contacts)
-                .bean(ProfessionalContactDao.class, professionals)
-                .bean(DemographicContactDao.class, links)
+                .bean(ContactDirectoryService.class, new ContactDirectoryService(contacts, professionals, links, demographics,
+                        mock(ProviderDao.class), specialists, mock(ContactSpecialtyDao.class)))
                 .bean(DemographicDao.class, demographics)
-                .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class))
-                .bean(ProfessionalSpecialistDao.class, specialists)
                 .bean(ContactSpecialtyDao.class, mock(ContactSpecialtyDao.class))
-                .bean(CtlRelationshipsDao.class, mock(CtlRelationshipsDao.class))
                 .start();
     }
 

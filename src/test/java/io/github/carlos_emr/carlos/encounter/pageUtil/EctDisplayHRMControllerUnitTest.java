@@ -51,6 +51,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The chart's Hospital Reports section and the patient's report list open a report with the ids of
  * its earlier versions, so the viewer can list the report's history.
@@ -99,7 +101,7 @@ class EctDisplayHRMControllerUnitTest {
             springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))
                     .thenReturn(readLog);
             hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, "1")).thenReturn(reports);
-            EctDisplayHRMController action = spy(new EctDisplayHRMController());
+            EctDisplayHRMController action = spy(newController(EctDisplayHRMController.class));
             doReturn("Hospital Reports").when(action).getText(anyString());
             NavBarDisplayDAO section = new NavBarDisplayDAO();
 
@@ -224,7 +226,7 @@ class EctDisplayHRMControllerUnitTest {
                     .thenReturn(readLog);
             hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, "1"))
                     .thenReturn(new ArrayList<>(reports));
-            EctDisplayHRMController action = spy(new EctDisplayHRMController());
+            EctDisplayHRMController action = spy(newController(EctDisplayHRMController.class));
             doReturn("Hospital Reports").when(action).getText(anyString());
             NavBarDisplayDAO section = new NavBarDisplayDAO();
             assertThat(action.getInfo(chart, request, section)).isTrue();

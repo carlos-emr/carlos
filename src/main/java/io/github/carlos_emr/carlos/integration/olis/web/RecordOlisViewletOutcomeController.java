@@ -47,6 +47,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -66,9 +67,9 @@ public class RecordOlisViewletOutcomeController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
-    private final transient OlisConsentOverrideCoordinator consentCoordinator;
-    private final transient OlisAuditLogService auditLogService;
+    private final ObjectProvider<OlisConfigDao> configDao;
+    private final ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator;
+    private final ObjectProvider<OlisAuditLogService> auditLogService;
     private final transient Clock clock;
 
     /**
@@ -84,9 +85,9 @@ public class RecordOlisViewletOutcomeController extends PageSupport {
     public RecordOlisViewletOutcomeController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao,
-            OlisConsentOverrideCoordinator consentCoordinator,
-            OlisAuditLogService auditLogService,
+            ObjectProvider<OlisConfigDao> configDao,
+            ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator,
+            ObjectProvider<OlisAuditLogService> auditLogService,
             @Qualifier("olisClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
@@ -121,7 +122,7 @@ public class RecordOlisViewletOutcomeController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        OlisConfig config = configDao.findSingleton().orElse(null);
+        OlisConfig config = configDao.getObject().findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -166,7 +167,7 @@ public class RecordOlisViewletOutcomeController extends PageSupport {
                     0);
         }
 
-        DhdrConsentCodes.FinalOutcome finalOutcome = consentCoordinator.completeFhirPcoiSession(
+        DhdrConsentCodes.FinalOutcome finalOutcome = consentCoordinator.getObject().completeFhirPcoiSession(
                 scope,
                 hubTopic,
                 patientContext,
@@ -178,7 +179,7 @@ public class RecordOlisViewletOutcomeController extends PageSupport {
                 dropped);
 
         boolean overrideGranted = finalOutcome == DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED;
-        consentCoordinator.recordPcoiViewletOutcome(
+        consentCoordinator.getObject().recordPcoiViewletOutcome(
                 providerNo,
                 state.demographicNo(),
                 state.blockType(),
@@ -188,7 +189,7 @@ public class RecordOlisViewletOutcomeController extends PageSupport {
                 state.hubTopicHash(),
                 state.transactionLogId());
 
-        auditLogService.recordTransaction(
+        auditLogService.getObject().recordTransaction(
                 providerNo,
                 effectiveDemoNo > 0 ? Integer.valueOf(effectiveDemoNo) : demographicNo,
                 OlisTransactionLog.Transport.FHIR_R4,

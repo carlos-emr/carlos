@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.ConsultationManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -60,7 +59,16 @@ public class EctConEnableReqRespController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PropertyDao propertyDao;
+    private final ConsultationServiceDao serviceDao;
+
+    public EctConEnableReqRespController(SecurityInfoManager securityInfoManager, PropertyDao propertyDao,
+            ConsultationServiceDao serviceDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.propertyDao = propertyDao;
+        this.serviceDao = serviceDao;
+    }
 
     @RequestMapping(path = "/encounter/EnableConRequestResponse", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EnableRequestResponse.jsp")
@@ -77,8 +85,6 @@ public class EctConEnableReqRespController extends PageSupport {
             return NONE;
         }
 
-        PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-        ConsultationServiceDao serviceDao = (ConsultationServiceDao) SpringUtils.getBean(ConsultationServiceDao.class);
 
         ConsultationManager manager = new ConsultationManagerImpl();
 

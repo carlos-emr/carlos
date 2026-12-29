@@ -32,6 +32,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -74,6 +75,9 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * The eReferral work queue page action over the real {@link EReferralRequestDao}: which referrals
@@ -320,8 +324,8 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     }
 
     private ViewEReferralWorkqueueController queue() {
-        return new ViewEReferralWorkqueueController(security, ontario, requestDao,
-                mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class), demographicDao);
+        return new ViewEReferralWorkqueueController(security, ontario, providerOf(requestDao),
+                providerOf(mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class)), demographicDao, registered(CaseManagementManager.class));
     }
 
     private ViewEReferralWorkqueueController after(MockHttpServletRequest page, boolean includeClosed) {

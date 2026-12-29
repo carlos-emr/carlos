@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -70,6 +69,11 @@ public class DocumentRefileController extends PageSupport {
     private String categorykey;
     @FormField
     private String viewstatus;
+    private final SecurityInfoManager securityInfoManager;
+
+    public DocumentRefileController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
@@ -80,9 +84,8 @@ public class DocumentRefileController extends PageSupport {
         HttpServletRequest request = CurrentRequest.getRequest();
         HttpServletResponse response = CurrentRequest.getResponse();
 
-        SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !sim.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc w)");
         }
 
@@ -96,9 +99,9 @@ public class DocumentRefileController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid refileDocumentNo or queueId");
                 return NONE;
             }
-            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(sim, loggedInInfo, queueId);
+            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo, queueId);
             io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireRefileSourceAccess(
-                    sim, loggedInInfo, Integer.parseInt(refileDocumentNo));
+                    securityInfoManager, loggedInInfo, Integer.parseInt(refileDocumentNo));
             try {
                 refileDocument(refileDocumentNo, queueId);
             } catch (SecurityException | Error e) {

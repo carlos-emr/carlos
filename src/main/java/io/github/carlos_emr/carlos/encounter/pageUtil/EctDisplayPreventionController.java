@@ -33,10 +33,13 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
@@ -93,14 +96,18 @@ public class EctDisplayPreventionController extends EctDisplayController {
     private static final String COLOUR_NOT_DOCUMENTED = "#999999";
 
     private final CVCMappingDao cvcMappingDao;
+    private final PreventionDS preventionDS;
+    private final DemographicManager demoManager;
+    private final PreventionManager preventionManager;
 
-    /** Struts-created router: resolves collaborators from the Spring context. */
-    public EctDisplayPreventionController() {
-        this(SpringUtils.getBean(CVCMappingDao.class));
-    }
-
-    EctDisplayPreventionController(CVCMappingDao cvcMappingDao) {
+    EctDisplayPreventionController(CVCMappingDao cvcMappingDao, PreventionDS preventionDS,
+            DemographicManager demoManager, PreventionManager preventionManager,
+            SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
         this.cvcMappingDao = cvcMappingDao;
+        this.preventionDS = preventionDS;
+        this.demoManager = demoManager;
+        this.preventionManager = preventionManager;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -126,10 +133,9 @@ public class EctDisplayPreventionController extends EctDisplayController {
 
             //list warnings first as module items
             Prevention p = PreventionData.getPrevention(loggedInInfo, Integer.valueOf(bean.demographicNo));
-            PreventionDS pf = SpringUtils.getBean(PreventionDS.class); //PreventionDS.getInstance();
 
             try {
-                pf.getMessages(p);
+                preventionDS.getMessages(p);
             } catch (Exception dsException) {
                 return false;
             }
@@ -161,14 +167,10 @@ public class EctDisplayPreventionController extends EctDisplayController {
                 }
 
                 // Read patient demographic and hidden-prevention configuration once for the whole panel.
-                io.github.carlos_emr.carlos.managers.DemographicManager demoManager =
-                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.DemographicManager.class);
                 io.github.carlos_emr.carlos.commn.model.Demographic patientDemo =
-                        demoManager != null ? demoManager.getDemographic(loggedInInfo, bean.demographicNo) : null;
-                io.github.carlos_emr.carlos.managers.PreventionManager preventionManager =
-                        SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class);
+                        demoManager.getDemographic(loggedInInfo, bean.demographicNo);
                 java.util.Set<String> hiddenNames = parseHiddenPreventionNames(
-                        preventionManager != null ? preventionManager.getCustomPreventionItems() : null);
+                        preventionManager.getCustomPreventionItems());
                 java.util.function.Predicate<String> hiddenPredicate = hiddenNames::contains;
 
                 for (int i = 0; i < prevList.size(); i++) {

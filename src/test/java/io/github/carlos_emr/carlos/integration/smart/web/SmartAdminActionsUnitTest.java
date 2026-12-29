@@ -52,6 +52,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * What the buttons of the SMART administration page do on the server.
  *
@@ -89,7 +91,7 @@ class SmartAdminActionsUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldChangeOnlyTheNamedClientAndRedirectAfterPost(boolean enabled) throws Exception {
-        var action = new SetSmartClientEnabledController(security, service);
+        var action = new SetSmartClientEnabledController(security, providerOf(service));
         action.setClientId("FAKE-client");
         action.setEnabled(enabled);
 
@@ -104,7 +106,7 @@ class SmartAdminActionsUnitTest {
     void shouldRefuseClientChangesWithoutWriteAccess() {
         when(security.hasPrivilege(administrator, SmartPrivileges.SMART_ADMIN, "w", (String) null))
                 .thenReturn(false);
-        var action = new SetSmartClientEnabledController(security, service);
+        var action = new SetSmartClientEnabledController(security, providerOf(service));
         action.setClientId("FAKE-client");
         org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(service);
@@ -122,7 +124,7 @@ class SmartAdminActionsUnitTest {
                 mock(SmartClientDao.class), keys, envelopes, null, security, null, null);
         request.setMethod("GET");
 
-        assertThat(new ViewSmartClientsController(security, real).execute()).isEqualTo("success");
+        assertThat(new ViewSmartClientsController(security, providerOf(real)).execute()).isEqualTo("success");
 
         assertThat(request.getAttribute("smartSigningKeys")).asInstanceOf(LIST).singleElement()
                 .hasToString("SmartSigningKeyDto[kid=" + key.getKid() + ", algorithm=ES384, created="
@@ -193,10 +195,10 @@ class SmartAdminActionsUnitTest {
     /** The save button of a form with acceptable entries, on the real service. */
     private SaveSmartClientController saveAction(SmartClientDao clients) {
         SaveSmartClientController action = new SaveSmartClientController(security,
-                new SmartAdminService(
+                providerOf(new SmartAdminService(
                 configuration(), clients, mock(SmartSigningKeyDao.class),
                 new SmartKeyEnvelopeService(new SecretKeySpec(new byte[32], "AES")),
-                null, security, null, null));
+                null, security, null, null)));
         action.setClientId("FAKE-client");
         action.setDisplayName("FAKE App");
         action.setAuthMethod("client_secret_basic");
@@ -210,7 +212,7 @@ class SmartAdminActionsUnitTest {
     @Test
     @DisplayName("should create an RS256 key when the request names no signature type")
     void shouldCreateRs256Key_whenNoTypeIsNamed() throws Exception {
-        RotateSmartSigningKeyController rotate = new RotateSmartSigningKeyController(security, service);
+        RotateSmartSigningKeyController rotate = new RotateSmartSigningKeyController(security, providerOf(service));
         rotate.setActionMode("rotate");
         rotate.execute();
 
@@ -221,7 +223,7 @@ class SmartAdminActionsUnitTest {
     @Test
     @DisplayName("should refuse a signature type CARLOS cannot make instead of failing")
     void shouldRefuseRequest_whenTypeIsUnknown() throws Exception {
-        RotateSmartSigningKeyController action = new RotateSmartSigningKeyController(security, service);
+        RotateSmartSigningKeyController action = new RotateSmartSigningKeyController(security, providerOf(service));
         action.setActionMode("rotate");
         action.setAlgorithm("HS256");
 
@@ -241,7 +243,7 @@ class SmartAdminActionsUnitTest {
         SmartAuditService audit = mock(SmartAuditService.class);
 
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            var action = new RevokeSmartGrantsController(security, revocations(grants, audit));
+            var action = new RevokeSmartGrantsController(security, providerOf(revocations(grants, audit)));
             action.setScope("oneId");
             action.execute();
             log.verify(() -> LogAction.addLogSynchronous(administrator, LogConst.DELETE, LogConst.CON_SMART_GRANTS,
@@ -260,7 +262,7 @@ class SmartAdminActionsUnitTest {
         SmartGrantRevocationCollaborator grants = mock(SmartGrantRevocationCollaborator.class);
         when(grants.revokeByProviderNo(eq("999997"), any())).thenReturn(3);
         SmartAuditService audit = mock(SmartAuditService.class);
-        RevokeSmartGrantsController action = new RevokeSmartGrantsController(security, revocations(grants, audit));
+        RevokeSmartGrantsController action = new RevokeSmartGrantsController(security, providerOf(revocations(grants, audit)));
         action.setScope("provider");
         action.setTargetProviderNo(" 999997 ");
 
@@ -281,7 +283,7 @@ class SmartAdminActionsUnitTest {
         SmartGrantRevocationCollaborator grants = mock(SmartGrantRevocationCollaborator.class);
         when(grants.revokeByClientId(eq(clientId), any())).thenReturn(2);
         SmartAuditService audit = mock(SmartAuditService.class);
-        RevokeSmartGrantsController action = new RevokeSmartGrantsController(security, revocations(grants, audit));
+        RevokeSmartGrantsController action = new RevokeSmartGrantsController(security, providerOf(revocations(grants, audit)));
         action.setScope("client");
         action.setTargetClientId(clientId);
         if (clientId.isEmpty()) {
@@ -310,13 +312,13 @@ class SmartAdminActionsUnitTest {
         showPageAfterRedirect();
         assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.saved");
 
-        RotateSmartSigningKeyController rotate = new RotateSmartSigningKeyController(security, service);
+        RotateSmartSigningKeyController rotate = new RotateSmartSigningKeyController(security, providerOf(service));
         rotate.setActionMode("rotate");
         rotate.execute();
         showPageAfterRedirect();
         assertThat(request.getAttribute("smartOutcome")).isEqualTo("smart.admin.done.rotated");
 
-        WithdrawSmartSigningKeyController withdraw = new WithdrawSmartSigningKeyController(security, service);
+        WithdrawSmartSigningKeyController withdraw = new WithdrawSmartSigningKeyController(security, providerOf(service));
         withdraw.setKid("FAKE-key");
         withdraw.execute();
         showPageAfterRedirect();
@@ -346,7 +348,7 @@ class SmartAdminActionsUnitTest {
         for (String pair : query.split("&")) {
             request.setParameter(pair.replaceFirst("=.*", ""), pair.replaceFirst("[^=]*=?", ""));
         }
-        assertThat(new ViewSmartClientsController(security, service).execute()).isEqualTo("success");
+        assertThat(new ViewSmartClientsController(security, providerOf(service)).execute()).isEqualTo("success");
         request.setMethod("POST");
         response.reset();
     }

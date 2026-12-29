@@ -9,6 +9,7 @@ package io.github.carlos_emr.carlos.appt.status.web;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,6 +30,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 @DisplayName("AppointmentStatusController")
 @Tag("unit")
@@ -352,6 +355,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         private final AppointmentStatusMgr appointmentStatusMgr;
 
         private TestAppointmentStatusController(AppointmentStatusMgr appointmentStatusMgr) {
+            super(registered(SecurityInfoManager.class), registered(AppointmentStatusMgr.class));
             this.appointmentStatusMgr = appointmentStatusMgr;
         }
 

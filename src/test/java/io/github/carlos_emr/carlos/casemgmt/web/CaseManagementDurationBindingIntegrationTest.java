@@ -44,7 +44,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.context.WebApplicationContext;
 
 import java.util.ArrayList;
@@ -54,6 +53,8 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Runs real full saves through the page servlet with its binding of form values.
@@ -292,10 +293,7 @@ class CaseManagementDurationBindingIntegrationTest extends CarlosWebTestBase {
         mockRequest.setRequestURI(PageServletFixture.CONTEXT_PATH + ROUTE);
         List<CaseManagementEntryController> built = new ArrayList<>();
         try (PageServletFixture pages = PageServletFixture.with(CaseManagementEntryController.class, () -> {
-            CaseManagementEntryController action = new CaseManagementEntryController();
-            action.caseManagementMgr = manager;
-            ReflectionTestUtils.setField(action, "securityInfoManager", mockSecurityInfoManager);
-            ReflectionTestUtils.setField(action, "casemgmtNoteLockDao", locks);
+            CaseManagementEntryController action = newController(CaseManagementEntryController.class);
             built.add(action);
             return action;
         })) {

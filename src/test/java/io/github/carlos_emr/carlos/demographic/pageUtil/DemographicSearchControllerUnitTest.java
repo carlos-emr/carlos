@@ -38,6 +38,8 @@ import org.mockito.MockitoAnnotations;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Test suite for {@link DemographicSearchController}.
  *
@@ -83,12 +85,7 @@ class DemographicSearchControllerUnitTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicSearchController();
-
-        // Inject mocks via reflection (fields initialized at declaration time)
-        java.lang.reflect.Field secField = DemographicSearchController.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
+        action = newController(DemographicSearchController.class, mockSecurityInfoManager);
     }
 
     @Nested

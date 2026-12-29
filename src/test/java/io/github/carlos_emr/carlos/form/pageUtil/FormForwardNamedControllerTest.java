@@ -21,9 +21,12 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.form.ClinicalFormService;
+import io.github.carlos_emr.carlos.form.Growth0To36FormService;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
+import io.github.carlos_emr.carlos.form.gate.FormViewVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -54,6 +57,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("FormForwardNamedController Tests")
 @Tag("unit")
 @Tag("form")
@@ -77,6 +82,8 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
     private ServletContext servletContext;
     @Mock
     private RemovedForms removedForms;
+    @Mock
+    private RehabStudyFormService forms;
 
     private FormForwardNamedController action;
 
@@ -107,7 +114,8 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
         when(servletContext.getResource("/WEB-INF/jsp/form/formSF36.jsp")).thenReturn(URI.create("file:/FAKE/formSF36.jsp").toURL());
         registerMock(RemovedForms.class, removedForms);
 
-        action = new FormForwardNamedController();
+        action = newController(FormForwardNamedController.class,
+                new FormViewVersionValidator(forms, mock(Growth0To36FormService.class), mock(ClinicalFormService.class)));
     }
 
     @AfterEach
@@ -214,8 +222,6 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldCheckTheSavedVersion_beforeForwardingToATypedForm() throws Exception {
-        var forms = mock(RehabStudyFormService.class);
-        registerMock(RehabStudyFormService.class, forms);
         when(mockRequest.getParameter("form_link")).thenReturn("formSF36.jsp");
         when(mockRequest.getParameter("formId")).thenReturn("456");
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSF36.jsp?demographic_no=123"))
@@ -230,8 +236,6 @@ class FormForwardNamedControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseBeforeRendering_whenTheSavedVersionIsNotReadable() {
-        var forms = mock(RehabStudyFormService.class);
-        registerMock(RehabStudyFormService.class, forms);
         when(mockRequest.getParameter("form_link")).thenReturn("formSF36");
         when(mockRequest.getParameter("formId")).thenReturn("456");
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSF36.jsp?demographic_no=123"))

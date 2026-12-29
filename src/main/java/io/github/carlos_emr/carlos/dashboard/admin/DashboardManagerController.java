@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Native administration of indicator dashboards at {@code /web/dashboard/admin/DashboardManager}.
@@ -61,17 +60,11 @@ public class DashboardManagerController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient TransactionOperations dashboardWrites;
 
-    /** Create a request-scoped action using the application's dashboard and security beans. */
-    public DashboardManagerController() {
-        this(SpringUtils.getBean(DashboardManager.class), SpringUtils.getBean(SecurityInfoManager.class),
-                new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)));
-    }
-
-    DashboardManagerController(DashboardManager dashboardManager, SecurityInfoManager securityInfoManager,
-            TransactionOperations dashboardWrites) {
+    public DashboardManagerController(DashboardManager dashboardManager, SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager transactionManager) {
         this.dashboardManager = dashboardManager;
         this.securityInfoManager = securityInfoManager;
-        this.dashboardWrites = dashboardWrites;
+        this.dashboardWrites = new TransactionTemplate(transactionManager);
     }
 
     /**

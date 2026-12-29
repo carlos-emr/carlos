@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.util.Objects;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,20 +60,6 @@ public class ManageBillingFormDeleteController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient BillingFormConfigurationService billingFormConfigurationService;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ManageBillingFormDeleteController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(BillingFormConfigurationService.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param billingFormConfigurationService BillingFormConfigurationService the injected collaborator
-     */
     public ManageBillingFormDeleteController(SecurityInfoManager securityInfoManager,
             BillingFormConfigurationService billingFormConfigurationService) {
         this.securityInfoManager = securityInfoManager;

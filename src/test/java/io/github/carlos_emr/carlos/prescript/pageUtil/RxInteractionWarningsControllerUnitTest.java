@@ -29,6 +29,7 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,6 +53,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -64,6 +66,10 @@ import io.github.carlos_emr.carlos.prescript.util.RxInteractionWarningService.Cu
 import io.github.carlos_emr.carlos.prescript.util.SimpleXmlRpcClient;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 /**
  * {@link RxInteractionWarningsController}: the JSON the Rx page fills its interaction markers from
@@ -139,15 +145,21 @@ class RxInteractionWarningsControllerUnitTest {
     }
 
     private RxInteractionWarningsController action(RxInteractionWarningService service) {
-        return new RxInteractionWarningsController(securityInfoManager,
-                new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
-                service, (caller, demographicNo) -> {
-                    assertThat(demographicNo).isEqualTo(PATIENT);
-                    return currentMedications;
-                });
+        return action(service, demographicNo -> {
+            assertThat(demographicNo).isEqualTo(PATIENT);
+            return currentMedications;
+        });
     }
 
-    /** Opens Rx for the patient with one staged ciprofloxacin card. */
+    private RxInteractionWarningsController action(RxInteractionWarningService service,
+            IntFunction<Collection<CurrentDrug>> medications) {
+        var action = spy(new RxInteractionWarningsController(securityInfoManager,
+                new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)), service));
+        doAnswer(call -> medications.apply(call.getArgument(1))).when(action).activeMedications(any(), anyInt());
+        return action;
+    }
+
+    /** Opens Rx for the patient with one staged ciprofloxacin card. */    /** Opens Rx for the patient with one staged ciprofloxacin card. */
     private RxSessionBean stageCipro() {
         RxSessionBean bean = new RxSessionBean();
         bean.setDemographicNo(PATIENT);
@@ -252,9 +264,10 @@ class RxInteractionWarningsControllerUnitTest {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(userPropertyDao);
             spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(settings);
+            spring.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(mock(SystemPreferencesDao.class));
             spring.when(() -> SpringUtils.getBean(DemographicMergeResolver.class)).thenReturn(merges);
             spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
-            new RxInteractionWarningsController().execute();
+            newController(RxInteractionWarningsController.class).execute();
             assertThat(clients.constructed()).hasSize(readable ? 1 : 0);
         }
         assertThat(json().path("status").asText()).isEqualTo(readable ? "checked" : "unavailable");
@@ -303,11 +316,12 @@ class RxInteractionWarningsControllerUnitTest {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(securityInfoManager);
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(userPropertyDao);
             spring.when(() -> SpringUtils.getBean(DemographicExtDao.class)).thenReturn(settings);
+            spring.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(mock(SystemPreferencesDao.class));
             var merges = mock(DemographicMergeResolver.class);
             when(merges.findHead(PATIENT)).thenReturn(PATIENT);
             spring.when(() -> SpringUtils.getBean(DemographicMergeResolver.class)).thenReturn(merges);
             spring.when(() -> SpringUtils.getBean(DrugDao.class)).thenReturn(drugs);
-            new RxInteractionWarningsController().execute();
+            newController(RxInteractionWarningsController.class).execute();
             assertThat(clients.constructed()).as("a coded note must not trigger a drug lookup").isEmpty();
         }
 
@@ -384,11 +398,9 @@ class RxInteractionWarningsControllerUnitTest {
         stageCipro();
         currentMedications = List.of(new CurrentDrug(null, "Synthetic cream"), new CurrentDrug(THEOPHYLLINE, "Theophylline"));
         request.setParameter("demographicNo", String.valueOf(PATIENT));
-        RxInteractionWarningsController failing = new RxInteractionWarningsController(securityInfoManager,
-                new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
-                new RxInteractionWarningService(codes -> {
-                    throw new java.net.SocketTimeoutException("timed out");
-                }), (caller, demographicNo) -> currentMedications);
+        RxInteractionWarningsController failing = action(new RxInteractionWarningService(codes -> {
+            throw new java.net.SocketTimeoutException("timed out");
+        }), demographicNo -> currentMedications);
 
         failing.execute();
 
@@ -401,9 +413,8 @@ class RxInteractionWarningsControllerUnitTest {
     void shouldReturnUnavailable_whenCurrentMedicationsCannotBeRead() throws Exception {
         stageCipro();
         request.setParameter("demographicNo", String.valueOf(PATIENT));
-        RxInteractionWarningsController failing = new RxInteractionWarningsController(securityInfoManager,
-                new RxInteractionWarningLevelResolver(userPropertyDao, mock(DemographicExtDao.class)),
-                new RxInteractionWarningService(codes -> drugRefAnswer), (caller, demographicNo) -> {
+        RxInteractionWarningsController failing = action(new RxInteractionWarningService(codes -> drugRefAnswer),
+                demographicNo -> {
                     throw new IllegalStateException("database down");
                 });
 

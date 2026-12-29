@@ -63,6 +63,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link ManageFaxesController}: the exact-POST 405 gate on the mutator
  * dispatch targets (CancelFax/ResendFax/SetCompleted), the {@code _admin.fax}
@@ -156,7 +158,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ManageFaxesController().execute();
+            String result = newController(ManageFaxesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -179,7 +181,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
         try (var context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new ManageFaxesController();
+            var action = newController(ManageFaxesController.class);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             verifyNoInteractions(faxManager);
             grantAdminFaxWrite(true);
@@ -212,7 +214,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             service.when(FaxManager::isEnabled).thenReturn(true);
             when(faxManager.resendFax(any(), eq("123"), eq("604-555-010"))).thenAnswer(invocation ->
                     io.github.carlos_emr.carlos.fax.provider.FaxDestination.readTyped(invocation.getArgument(2)));
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
             var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());
             assertThat(json.path("success").asBoolean()).isFalse();
             assertThat(json.path("messageKey").asText()).isEqualTo("phone.error.digitCount");
@@ -233,7 +235,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ManageFaxesController().execute();
+            String result = newController(ManageFaxesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -255,7 +257,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            ManageFaxesController action = new ManageFaxesController();
+            ManageFaxesController action = newController(ManageFaxesController.class);
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
@@ -282,7 +284,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            ManageFaxesController action = new ManageFaxesController();
+            ManageFaxesController action = newController(ManageFaxesController.class);
             action.execute();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -301,7 +303,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ManageFaxesController().execute();
+            String result = newController(ManageFaxesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -326,7 +328,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ManageFaxesController().execute();
+            String result = newController(ManageFaxesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -363,7 +365,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
 
             ArgumentCaptor<FaxJob> mergedCaptor = ArgumentCaptor.forClass(FaxJob.class);
             verify(faxJobDao).merge(mergedCaptor.capture());
@@ -391,7 +393,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
             assertThat(response.getContentAsString()).contains("\"success\":false", "manually");
             assertThat(job.getStatus()).isEqualTo(remoteId == null ? FaxJob.STATUS.WAITING : FaxJob.STATUS.SENT);
             verifyNoInteractions(faxProviderClientFactory);
@@ -412,7 +414,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
             assertThat(response.getContentAsString()).contains("\"success\":" + cancelled);
             verify(faxJobDao).cancelBlockedWaitingJob(7);
             verifyNoInteractions(faxProviderClientFactory, faxConfigDao);
@@ -441,7 +443,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
 
             // A local cancellation that lost to the sender must never merge the stale row.
             verifyNoInteractions(faxProviderClientFactory);
@@ -469,7 +471,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
 
             verifyNoInteractions(faxProviderClientFactory);
             verify(faxJobDao, never()).merge(any());
@@ -510,7 +512,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
 
             verify(providerClient).cancelFax(faxConfig, faxJob);
             ArgumentCaptor<FaxJob> mergedCaptor = ArgumentCaptor.forClass(FaxJob.class);
@@ -548,7 +550,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
             try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ManageFaxesController.class)) {
-                new ManageFaxesController().execute();
+                newController(ManageFaxesController.class).execute();
                 assertThat(logs.messages()).anyMatch(message -> message.contains("cancel could not be confirmed"));
                 assertThat(logs.messages().toString()).doesNotContain("PRIVATE_PROVIDER");
                 assertThat(logs.events()).allMatch(event -> event.getThrown() == null);
@@ -577,7 +579,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
 
             // Malformed input is a 400 like the sibling CancelFax, not a 500 through the error page.
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -613,7 +615,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
 
             ArgumentCaptor<FaxJob> mergedCaptor = ArgumentCaptor.forClass(FaxJob.class);
             verify(faxJobDao).merge(mergedCaptor.capture());
@@ -638,7 +640,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            ManageFaxesController action = new ManageFaxesController();
+            ManageFaxesController action = newController(ManageFaxesController.class);
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
@@ -673,7 +675,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ManageFaxesController().execute();
+            String result = newController(ManageFaxesController.class).execute();
 
             assertThat(result).isEqualTo("faxstatus");
             if (invalidDates) {
@@ -699,7 +701,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             verify(faxJobDao, never()).merge(any());
@@ -720,7 +722,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             service.when(FaxManager::isEnabled).thenReturn(enabled);
             if (enabled) when(faxManager.resendFax(any(), eq("123"), eq("4165550100"))).thenReturn(queued);
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
             assertThat(response.getContentAsString()).contains("\"success\":" + queued);
             if (!enabled) verifyNoInteractions(faxManager);
         }
@@ -745,7 +747,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            new ManageFaxesController().execute();
+            newController(ManageFaxesController.class).execute();
             assertThat(response.getContentAsString()).contains("\"success\":false");
             verifyNoInteractions(faxProviderClientFactory);
             if (malformed) verifyNoInteractions(faxJobDao, faxConfigDao);
@@ -765,7 +767,7 @@ class ManageFaxesControllerUnitTest extends CarlosUnitTestBase {
         try (var actions = mockStatic(CurrentRequest.class)) {
             actions.when(CurrentRequest::getRequest).thenReturn(request);
             actions.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new ManageFaxesController().execute()).isEqualTo("faxstatus");
+            assertThat(newController(ManageFaxesController.class).execute()).isEqualTo("faxstatus");
             var start = org.mockito.ArgumentCaptor.forClass(java.util.Date.class);
             var end = org.mockito.ArgumentCaptor.forClass(java.util.Date.class);
             verify(faxJobDao).getFaxStatusByDateDemographicProviderStatusTeam(

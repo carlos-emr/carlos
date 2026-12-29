@@ -68,7 +68,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.workflow.WorkFlowState;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
@@ -91,32 +90,20 @@ public class AddPreventionController extends PageSupport {
 
 
     private final transient SecurityInfoManager securityInfoManager;
-    final transient CVCImmunizationDao cvcImmunizationDao;
-    final transient ConsentDao consentDao;
-    final transient DemographicDao demographicDao;
-    final transient DemographicExtDao demographicExtDao;
-    final transient LookupListDao lookupListDao;
-    final transient LookupListItemDao lookupListItemDao;
-    final transient ProviderDao providerDao;
-    final transient PartialDateDao partialDateDao;
+    private final transient CVCImmunizationDao cvcImmunizationDao;
+    private final transient ConsentDao consentDao;
+    private final transient DemographicDao demographicDao;
+    private final transient DemographicExtDao demographicExtDao;
+    private final transient LookupListDao lookupListDao;
+    private final transient LookupListItemDao lookupListItemDao;
+    private final transient ProviderDao providerDao;
+    private final transient PartialDateDao partialDateDao;
 
     /** How long a repeated submission waits for the first one's save to finish. */
     static final long REPEAT_WAIT_MILLIS = 20_000;
-
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public AddPreventionController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(CVCImmunizationDao.class),
-                SpringUtils.getBean(ConsentDao.class),
-                SpringUtils.getBean(DemographicDao.class),
-                SpringUtils.getBean(DemographicExtDao.class),
-                SpringUtils.getBean(LookupListDao.class),
-                SpringUtils.getBean(LookupListItemDao.class),
-                SpringUtils.getBean(ProviderDao.class),
-                SpringUtils.getBean(PartialDateDao.class));
-    }
+    private final PlatformTransactionManager platformTransactionManager;
+    private final PreventionManager preventionManager;
+    private final WorkFlowDao workFlowDao;
 
     /**
      * Creates the action with explicit collaborators for dependency injection and testing.
@@ -141,7 +128,10 @@ public class AddPreventionController extends PageSupport {
             LookupListDao lookupListDao,
             LookupListItemDao lookupListItemDao,
             ProviderDao providerDao,
-            PartialDateDao partialDateDao) {
+            PartialDateDao partialDateDao,
+            PlatformTransactionManager platformTransactionManager,
+            PreventionManager preventionManager,
+            WorkFlowDao workFlowDao) {
         this.securityInfoManager = securityInfoManager;
         this.cvcImmunizationDao = cvcImmunizationDao;
         this.consentDao = consentDao;
@@ -151,6 +141,9 @@ public class AddPreventionController extends PageSupport {
         this.lookupListItemDao = lookupListItemDao;
         this.providerDao = providerDao;
         this.partialDateDao = partialDateDao;
+        this.platformTransactionManager = platformTransactionManager;
+        this.preventionManager = preventionManager;
+        this.workFlowDao = workFlowDao;
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -400,7 +393,7 @@ public class AddPreventionController extends PageSupport {
             } else {
                 // One outer transaction (PreventionData's own templates join it), so the claim
                 // learns whether the write committed or rolled back.
-                preventionId = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+                preventionId = new TransactionTemplate(platformTransactionManager)
                         .execute(status -> {
                             if (injection) lockPregnancy(loggedInInfo, demographicNo, recordId, deleting);
                             if (reservation != null) reservation.storageStarted();
@@ -433,9 +426,8 @@ public class AddPreventionController extends PageSupport {
         if (claim != null) {
             claim.saved(preventionId);
         }
-        PreventionManager prvMgr = SpringUtils.getBean(PreventionManager.class);
         try {
-            prvMgr.removePrevention(demographicNo);
+            preventionManager.removePrevention(demographicNo);
         } finally {
             // Released only after the cached chart summary is cleared, so a waiting repeat that
             // closes the popup refreshes the opener with the new record in it.
@@ -567,7 +559,7 @@ public class AddPreventionController extends PageSupport {
         String workflowId = recordId == null ? posted : PreventionData.getPreventionKeyValues(recordId).get("workflowId");
         boolean moved = recordId != null && !deleting && !Objects.equals(posted, workflowId);
         WorkFlow pregnancy = moved || workflowId == null || !workflowId.matches("[1-9]\\d{0,8}") ? null
-                : SpringUtils.getBean(WorkFlowDao.class).findForUpdate(Integer.parseInt(workflowId));
+                : workFlowDao.findForUpdate(Integer.parseInt(workflowId));
         if (deleting) return;
         if (pregnancy == null || !WorkFlowState.RHWORKFLOW.equals(pregnancy.getWorkflowType())
                 || pregnancy.getCurrentState() == null || CLOSED.equals(pregnancy.getCurrentState())

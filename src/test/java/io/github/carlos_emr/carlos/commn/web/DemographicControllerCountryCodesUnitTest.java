@@ -35,6 +35,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The country and province pickers of the demographic add/edit pages ({@code /demographicSupport}):
  * both ISO 3166-2 lookups answer only a signed-in caller with demographic read access, like the
@@ -86,7 +88,7 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
         // A signed-in caller would be granted; the anonymous request still must not be.
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
 
-        assertThatThrownBy(() -> new DemographicController().execute())
+        assertThatThrownBy(() -> newController(DemographicController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
@@ -101,7 +103,7 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
     void shouldRefuseCountryLookup_whenDemographicReadIsDenied(String method) {
         request.setParameter("method", method);
 
-        assertThatThrownBy(() -> new DemographicController().execute())
+        assertThatThrownBy(() -> newController(DemographicController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
@@ -118,7 +120,7 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
         request.setParameter("country", "CA");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
 
-        new DemographicController().execute();
+        newController(DemographicController.class).execute();
 
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("\"value\":\"CA-ON\"");

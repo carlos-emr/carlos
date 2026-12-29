@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.commn.model.Icd9;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
@@ -68,7 +67,18 @@ public final class RxReasonController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DrugDao drugDao;
+    private final DrugReasonDao drugReasonDao;
+    private final Icd9Dao icd9Dao;
+
+    public RxReasonController(SecurityInfoManager securityInfoManager, DrugDao drugDao, DrugReasonDao drugReasonDao,
+            Icd9Dao icd9Dao) {
+        this.securityInfoManager = securityInfoManager;
+        this.drugDao = drugDao;
+        this.drugReasonDao = drugReasonDao;
+        this.icd9Dao = icd9Dao;
+    }
 
     @RequestMapping(path = "/carlosrx/RxReason", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "close", view = "/carlosrx/close.html")
@@ -145,7 +155,7 @@ public final class RxReasonController extends PageSupport {
         int demographic = Integer.parseInt(demographicNo);
         RxRequestedPatientAccess.requirePatient(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
                 demographic, "_rx", privilege);
-        Drug drug = SpringUtils.getBean(DrugDao.class).find(drugId);
+        Drug drug = drugDao.find(drugId);
         if (drug == null || drug.getDemographicId() == null || drug.getDemographicId() != demographic) {
             throw new SecurityException("missing required sec object (_rx)");
         }
@@ -185,8 +195,6 @@ public final class RxReasonController extends PageSupport {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
-        DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
-        Icd9Dao icd9Dao = (Icd9Dao) SpringUtils.getBean(Icd9Dao.class);
 
         String codingSystem = request.getParameter("codingSystem");
         String primaryReasonFlagStr = request.getParameter("primaryReasonFlag");
@@ -265,7 +273,6 @@ public final class RxReasonController extends PageSupport {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
-        DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
         String reasonId = request.getParameter("reasonId");
         String archiveReason = request.getParameter(METHOD_ARCHIVE_REASON);
 

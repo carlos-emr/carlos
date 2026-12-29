@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -54,8 +55,8 @@ public class ResumeDhdrSearchController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrResumeViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrResumeViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privilege
@@ -63,7 +64,7 @@ public class ResumeDhdrSearchController extends PageSupport {
      * @param assembler            DhdrResumeViewModelAssembler builds the page
      */
     public ResumeDhdrSearchController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver, DhdrResumeViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver, ObjectProvider<DhdrResumeViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.assembler = assembler;
@@ -83,14 +84,14 @@ public class ResumeDhdrSearchController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!availabilityResolver.resolve().isEnabled()) {
+        if (!availabilityResolver.getObject().resolve().isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
         DhdrWebReplies.applySensitiveHeaders(response);
         DhdrWebReplies.applyPagePolicy(request, response, List.of());
         request.setAttribute("model",
-                assembler.assemble(request.getContextPath(), LocaleUtils.resolveBundleLocale(request)));
+                assembler.getObject().assemble(request.getContextPath(), LocaleUtils.resolveBundleLocale(request)));
         return SUCCESS;
     }
 }

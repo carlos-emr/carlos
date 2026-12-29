@@ -14,6 +14,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.gate.BaseProviderViewGateController;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,6 +28,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class ViewBillingOBECEAController extends BaseProviderViewGateController {
+
+    public ViewBillingOBECEAController(SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+    }
+
     @Override
     protected String getSecurityObject() {
         return "_admin.billing";

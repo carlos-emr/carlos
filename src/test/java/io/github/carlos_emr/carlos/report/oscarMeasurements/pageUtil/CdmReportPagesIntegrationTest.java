@@ -42,6 +42,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The three chronic disease reports from the choice of a group to a refused form, sent through the page servlet
  * and drawn by the real pages.
@@ -94,13 +96,13 @@ class CdmReportPagesIntegrationTest {
                 .bean(MeasurementGroupDao.class, groups).bean(MeasurementTypeDao.class, types)
                 .bean(MeasurementDao.class, measurements).bean(ValidationsDao.class, mock(ValidationsDao.class))
                 .bean(FormsDao.class, REPORTS)
-                .controller(RptSelectCDMReportController.class, RptSelectCDMReportController::new)
+                .controller(RptSelectCDMReportController.class, () -> newController(RptSelectCDMReportController.class))
                 .controller(RptInitializePatientsMetGuidelineCDMReportController.class,
-                        RptInitializePatientsMetGuidelineCDMReportController::new)
+                        () -> newController(RptInitializePatientsMetGuidelineCDMReportController.class))
                 .controller(RptInitializePatientsInAbnormalRangeCDMReportController.class,
-                        RptInitializePatientsInAbnormalRangeCDMReportController::new)
+                        () -> newController(RptInitializePatientsInAbnormalRangeCDMReportController.class))
                 .controller(RptInitializeFrequencyOfRelevantTestsCDMReportController.class,
-                        RptInitializeFrequencyOfRelevantTestsCDMReportController::new)
+                        () -> newController(RptInitializeFrequencyOfRelevantTestsCDMReportController.class))
                 .start();
     }
 

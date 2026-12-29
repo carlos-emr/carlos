@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.managers.ConsultationManager;
@@ -112,7 +113,7 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
                 clinicDao,
                 documentAttachmentManager,
                 nioFileManager,
-                consultationManager);
+                new ConsultationFaxCoverAttachmentsLoader(mock(AttachmentOwnershipService.class), consultationManager));
         action = new ConsultationFaxSubmitController(securityInfoManager, service);
     }
 

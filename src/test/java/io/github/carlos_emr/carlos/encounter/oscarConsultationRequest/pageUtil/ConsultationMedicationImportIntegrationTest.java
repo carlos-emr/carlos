@@ -45,6 +45,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The two medication imports of a consultation request, from stored drug rows to the text put in
  * the form. They must name the medications that the chart lists as current: a specialist reads
@@ -266,7 +268,7 @@ class ConsultationMedicationImportIntegrationTest extends CarlosTestBase {
         response = new MockHttpServletResponse();
         request.setParameter("method", method);
         request.setParameter("demographicNo", String.valueOf(PATIENT));
-        assertThat(new ConsultationClinicalDataController().execute()).isNull();
+        assertThat(newController(ConsultationClinicalDataController.class).execute()).isNull();
         JsonNode json = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(json.path("noteType").asText())
                 .isEqualTo(method.equals(ACTIVE) ? "Medications" : "LongTermMedications");

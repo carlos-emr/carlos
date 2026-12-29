@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.documentManager.DocumentLink;
+import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -56,7 +57,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -70,21 +70,16 @@ public class AddEditHtmlController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final ProgramManager2 programManager2;
+    private final DocumentReviewService documentReviewService;
+    private final OscarAppointmentDao oscarAppointmentDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public AddEditHtmlController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public AddEditHtmlController(SecurityInfoManager securityInfoManager) {
+    public AddEditHtmlController(SecurityInfoManager securityInfoManager, ProgramManager2 programManager2,
+            DocumentReviewService documentReviewService, OscarAppointmentDao oscarAppointmentDao) {
         this.securityInfoManager = securityInfoManager;
+        this.programManager2 = programManager2;
+        this.documentReviewService = documentReviewService;
+        this.oscarAppointmentDao = oscarAppointmentDao;
     }
 
     @RequestMapping(path = "/documentManager/addLink", method = {RequestMethod.GET, RequestMethod.POST})
@@ -214,16 +209,14 @@ public class AddEditHtmlController extends PageSupport {
             currentDoc.setSourceFacility(this.getSourceFacility());
 
             // if the document was added in the context of a program
-            ProgramManager2 programManager = SpringUtils.getBean(ProgramManager2.class);
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            ProgramProvider pp = programManager.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+            ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
             if (pp != null && pp.getProgramId() != null) {
                 currentDoc.setProgramId(pp.getProgramId().intValue());
             }
 
             currentDoc.setAppointmentNo(parsedAppointment);
-            SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentReviewService.class)
-                    .create(actor, currentDoc, this.getReviewDoc());
+            documentReviewService.create(actor, currentDoc, this.getReviewDoc());
         } else {
             currentDoc = new EDoc(this.getDocDesc(), this.getDocType(), "", this.getHtml(), this.getDocCreator(), this.getResponsibleId(), this.getSource(), 'H', this.getObservationDate(), reviewerId, reviewDateTime, this.getFunction(), this.getFunctionId());
             currentDoc.setDocId(this.getMode());
@@ -232,7 +225,7 @@ public class AddEditHtmlController extends PageSupport {
             currentDoc.setDocClass(this.getDocClass());
             currentDoc.setDocSubClass(this.getDocSubClass());
             currentDoc.setSourceFacility(this.getSourceFacility());
-            SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentReviewService.class)
+            documentReviewService
                     .edit(actor, currentDoc, this.getReviewDoc(), false, true,
                             request.getParameter("contentRevision"), request.getParameter("metadataRevision"));
         }
@@ -293,7 +286,7 @@ public class AddEditHtmlController extends PageSupport {
                     return null;
                 }
                 int patientNo = Integer.parseInt(this.getFunctionId());
-                Appointment appointment = SpringUtils.getBean(OscarAppointmentDao.class).find(number);
+                Appointment appointment = oscarAppointmentDao.find(number);
                 if (patientNo <= 0 || appointment == null || appointment.getDemographicNo() != patientNo) {
                     return null;
                 }

@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,12 +44,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class ArchiveViewController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    protected ProgramManager programManager = SpringUtils.getBean(ProgramManager.class);
+    private final ProgramManager programManager;
+
+    public ArchiveViewController(SecurityInfoManager securityInfoManager, ProgramManager programManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.programManager = programManager;
+    }
 
     @RequestMapping(path = "/ArchiveView", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "view", redirect = "/provider/providercontrol")

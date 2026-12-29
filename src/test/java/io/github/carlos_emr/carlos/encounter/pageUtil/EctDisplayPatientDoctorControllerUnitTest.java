@@ -42,6 +42,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Covers the Family Doctor and Referring Doctor left-navigation panels (OSCAR 19's fDoc/rDoc
  * widgets) and the Documents panel's folder naming.
@@ -121,7 +123,7 @@ class EctDisplayPatientDoctorControllerUnitTest extends CarlosUnitTestBase {
         Demographic patient = new Demographic();
         when(resolver.familyDoctorName(viewer, patient)).thenReturn("FAKE-Fam, FAKE-Fiona");
         createAndRegisterMock(SecurityInfoManager.class); // the base panel reads it from Spring
-        EctDisplayFamilyDoctorController panel = new EctDisplayFamilyDoctorController(mock(DemographicManager.class), resolver);
+        EctDisplayFamilyDoctorController panel = newController(EctDisplayFamilyDoctorController.class, mock(DemographicManager.class), resolver);
 
         assertThat(panel.getCmd()).isEqualTo("fDoc");
         assertThat(panel.headingKey()).isEqualTo("demographic.procontact.role.familyDoctor");
@@ -136,7 +138,7 @@ class EctDisplayPatientDoctorControllerUnitTest extends CarlosUnitTestBase {
         Demographic patient = new Demographic();
         when(resolver.referringDoctorName(viewer, patient)).thenReturn("FAKE-Ref, FAKE-Rory");
         createAndRegisterMock(SecurityInfoManager.class); // the base panel reads it from Spring
-        EctDisplayReferringDoctorController panel = new EctDisplayReferringDoctorController(mock(DemographicManager.class), resolver);
+        EctDisplayReferringDoctorController panel = newController(EctDisplayReferringDoctorController.class, mock(DemographicManager.class), resolver);
 
         assertThat(panel.getCmd()).isEqualTo("rDoc");
         assertThat(panel.headingKey()).isEqualTo("demographic.procontact.role.referringDoctor");

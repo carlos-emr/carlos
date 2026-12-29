@@ -21,6 +21,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 class ManageInboxhubControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @NullSource
     @ValueSource(strings = {"displayInboxForm", "displayInboxList", "displayInboxView", "unexpected"})
@@ -31,7 +33,7 @@ class ManageInboxhubControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class);
              MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            assertThat(new ManageInboxhubController().execute()).isEqualTo("unauthorized");
+            assertThat(newController(ManageInboxhubController.class).execute()).isEqualTo("unauthorized");
             assertThat(controllers.constructed()).isEmpty();
         }
     }
@@ -58,7 +60,7 @@ class ManageInboxhubControllerUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             var markers = java.util.List.of("*");
             flags.when(() -> InboxViewModelAssembler.unreadMarkers(items, "999998")).thenReturn(markers);
-            ManageInboxhubController action = new ManageInboxhubController();
+            ManageInboxhubController action = newController(ManageInboxhubController.class);
             assertThat(action.execute()).isEqualTo(result);
             assertThat(action.getQuery().getPage()).isEqualTo(2); assertThat(action.getQuery().getPageSize()).isEqualTo(10);
             assertThat(request.getAttribute("page")).isEqualTo("2");
@@ -88,7 +90,7 @@ class ManageInboxhubControllerUnitTest extends CarlosUnitTestBase {
                  when(mock.getTotalResultsCountBasedOnQuery(any(), eq(categories))).thenReturn(new int[] {2, 3, 4, 9});
              })) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            ManageInboxhubController action = new ManageInboxhubController(); assertThat(action.execute()).isEqualTo("success");
+            ManageInboxhubController action = newController(ManageInboxhubController.class); assertThat(action.execute()).isEqualTo("success");
             assertThat(request.getAttribute("totalDocsCount")).isEqualTo(2);
             assertThat(request.getAttribute("totalLabsCount")).isEqualTo(3);
             assertThat(request.getAttribute("totalHRMCount")).isEqualTo(4);

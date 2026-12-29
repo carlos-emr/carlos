@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -13,12 +14,14 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -41,11 +44,8 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
         request.setRemoteAddr("192.0.2.7");
-        action.request = request;
-        action.response = new MockHttpServletResponse();
         request.getSession().setAttribute("userrole", "doctor");
         request.setParameter("demographicNo", "101");
         request.setParameter("noteId", "501");
@@ -65,11 +65,16 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
         when(manager.filterNotes(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.anyCollection(), org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
                 new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
-        action.caseManagementMgr = manager;
         security = mock(SecurityInfoManager.class);
-        injectDependency(action, "securityInfoManager", security);
         when(security.hasPrivilege(eq(user), anyString(), eq("r"), eq("101"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
+        PageRequests.open(request, new MockHttpServletResponse());
+        action = newController(CaseManagementEntryController.class, manager, security);
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @Test
@@ -227,6 +232,7 @@ class CaseManagementNoteHistoryAuditUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"0", "-1", "2147483648", "not-a-patient"})
     void shouldRefuseHistory_whenStoredOwnerIsInvalid(String owner) {
         note.setDemographic_no(owner);
+        createAndRegisterMock(SystemPreferencesDao.class);
         assertThat(action.history()).isEqualTo("none");
         assertThat(request.getAttribute("history")).isNull();
         logActionMock.verifyNoInteractions();

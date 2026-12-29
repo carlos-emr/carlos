@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -56,8 +55,14 @@ public class EctConDeleteServicesController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private ConsultationServiceDao consultationServiceDao = (ConsultationServiceDao) SpringUtils.getBean(ConsultationServiceDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final ConsultationServiceDao consultationServiceDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctConDeleteServicesController(ConsultationServiceDao consultationServiceDao,
+            SecurityInfoManager securityInfoManager) {
+        this.consultationServiceDao = consultationServiceDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/DelService", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DeleteServices.jsp")

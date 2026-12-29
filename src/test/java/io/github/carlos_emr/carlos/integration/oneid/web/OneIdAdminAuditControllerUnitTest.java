@@ -56,6 +56,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * The list of the ONE ID security audit page: who each event concerns, the pages of a long list and
  * the account filter. FAKE data only.
@@ -149,8 +151,8 @@ class OneIdAdminAuditControllerUnitTest {
             page.grantOnly("_admin.oneid.audit", "r");
             page.request.setParameters(parameters);
             assertThat(new OneIdAdminAuditController(OneIdActionScenario.ontario(), page.securityInfoManager,
-                    runtimeLoader, dao, mock(OneIdTokenCleanupQueueDao.class), mock(OneIdNotificationOutboxDao.class),
-                    mock(OneIdFederatedDenyLatch.class), new OneIdAccountNameResolver(securityDao, providerDao))
+                    providerOf(runtimeLoader), providerOf(dao), providerOf(mock(OneIdTokenCleanupQueueDao.class)), providerOf(mock(OneIdNotificationOutboxDao.class)),
+                    providerOf(mock(OneIdFederatedDenyLatch.class)), providerOf(new OneIdAccountNameResolver(securityDao, providerDao)))
                     .execute()).isEqualTo(PageSupport.SUCCESS);
             return page;
         } catch (Exception | AssertionError failure) {

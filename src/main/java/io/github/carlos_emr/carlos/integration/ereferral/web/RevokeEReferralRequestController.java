@@ -22,11 +22,11 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -58,11 +58,11 @@ public class RevokeEReferralRequestController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private transient CaseManagementManager caseManagementManager;
+    private final CaseManagementManager caseManagementManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralRequestDao requestDao;
-    private final transient EReferralRevocationService revocationService;
+    private final ObjectProvider<EReferralRequestDao> requestDao;
+    private final ObjectProvider<EReferralRevocationService> revocationService;
 
     @FormField
     private String serviceRequestId;
@@ -70,12 +70,14 @@ public class RevokeEReferralRequestController extends PageSupport {
     public RevokeEReferralRequestController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralRequestDao requestDao,
-            EReferralRevocationService revocationService) {
+            ObjectProvider<EReferralRequestDao> requestDao,
+            ObjectProvider<EReferralRevocationService> revocationService,
+            CaseManagementManager caseManagementManager) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.revocationService = Objects.requireNonNull(revocationService, "revocationService");
+        this.caseManagementManager = caseManagementManager;
     }
 
     public void setServiceRequestId(String serviceRequestId) {
@@ -107,7 +109,7 @@ public class RevokeEReferralRequestController extends PageSupport {
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -127,7 +129,7 @@ public class RevokeEReferralRequestController extends PageSupport {
                     + SafeEncode.forUriComponent(serviceRequestId));
             return NONE;
         }
-        EReferralRevocationService.RevocationReceipt receipt = revocationService.revokeAndErasePhi(
+        EReferralRevocationService.RevocationReceipt receipt = revocationService.getObject().revokeAndErasePhi(
                 serviceRequestId, loggedInInfo.getLoggedInProviderNo(), null, UUID.randomUUID().toString(), true);
 
         // The details page says that the partner does not know, so that the clinician can tell them.
@@ -153,10 +155,5 @@ public class RevokeEReferralRequestController extends PageSupport {
         }
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", target);
-    }
-
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
-        this.caseManagementManager = caseManagementManager;
     }
 }

@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Tag;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class EctConAddInstitutionControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
     @Override protected String input() { return "phone"; }
@@ -23,7 +25,7 @@ class EctConAddInstitutionControllerPhoneUnitTest extends DirectoryPhoneWriterTe
         ReflectionTestUtils.setField(row, "phone", shown);
         when(dao.find(Integer.valueOf(37))).thenReturn(row);
         doAnswer(this::written).when(dao).merge(any());
-        var action = new EctConAddInstitutionController();
+        var action = newController(EctConAddInstitutionController.class);
         action.setWhichType(2); action.setId("37"); action.setName("FAKE Institution"); action.setPhone(typed);
         request.setParameter(input(), typed);
         return action.execute();

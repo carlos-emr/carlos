@@ -50,6 +50,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Integration test suite for {@link AddTicklerController} Struts2 action.
  *
@@ -141,17 +143,7 @@ class AddTicklerControllerTest extends CarlosWebTestBase {
         setSessionAttribute(loggedInInfoKey, mockLoggedInInfo);
 
         // Create fresh action instance for each test
-        action = new AddTicklerController();
-
-        // Since AddTicklerController initializes its dependencies at field declaration time,
-        // we need to inject our mocks using reflection
-        java.lang.reflect.Field ticklerManagerField = AddTicklerController.class.getDeclaredField("ticklerManager");
-        ticklerManagerField.setAccessible(true);
-        ticklerManagerField.set(action, mockTicklerManager);
-
-        java.lang.reflect.Field securityManagerField = AddTicklerController.class.getDeclaredField("securityInfoManager");
-        securityManagerField.setAccessible(true);
-        securityManagerField.set(action, mockSecurityInfoManager);
+        action = newController(AddTicklerController.class, mockTicklerManager, mockSecurityInfoManager);
     }
 
     /**

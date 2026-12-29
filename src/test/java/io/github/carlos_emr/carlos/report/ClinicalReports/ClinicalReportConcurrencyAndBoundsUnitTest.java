@@ -48,6 +48,8 @@ import io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalRe
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests verifying per-request denominator copying in {@link ClinicalReportManager},
  * immutable metadata snapshots in {@link ReportEvaluator}, measurement parameter caps,
@@ -181,7 +183,7 @@ class ClinicalReportConcurrencyAndBoundsUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new RunClinicalReportController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RunClinicalReportController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
         }
     }

@@ -48,6 +48,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** The mapped save action drives the real legacy persistence and real H2 link DAO.
  * @since 2026-10-25
  */
@@ -107,7 +109,7 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
                 ReflectionTestUtils.setField(GroupNoteAction.class,"groupNoteDao",groups);
 
                 ReflectionTestUtils.setField(GroupNoteAction.class,"demographicDao",demographics);
-                var action=new GroupNoteSelectController();
+                var action=newController(GroupNoteSelectController.class);
                 assertThat(action.save()).isEqualTo("none");entityManager.flush();entityManager.clear();
                 if(denied) {
                     assertThat(response.getStatus()).isEqualTo(403);
@@ -120,7 +122,7 @@ class GroupNoteSelectionPersistenceIntegrationTest extends CaseManagementNoteDao
                     assertThat(groups.findLinksByNoteId(other.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(303);
                     request.removeParameter("group_client_id");
                     response.reset();
-                    assertThat(new GroupNoteSelectController().save()).isEqualTo("none");entityManager.flush();entityManager.clear();
+                    assertThat(newController(GroupNoteSelectController.class).save()).isEqualTo("none");entityManager.flush();entityManager.clear();
                     assertThat(response.getStatus()).isEqualTo(303);
                     assertThat(groups.findLinksByNoteId(source.getId().intValue())).isEmpty();
                     assertThat(groups.findLinksByNoteId(other.getId().intValue())).extracting(GroupNoteLink::getDemographicNo).containsExactly(303);

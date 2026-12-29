@@ -56,6 +56,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link ProEditPhoneNumController} server-side fax-number validation.
  *
@@ -90,7 +92,7 @@ class ProEditPhoneNumControllerUnitTest {
             wireBeans(springUtils, securityInfoManager, propertyDao);
             LoggedInInfo sessionInfo = grantSession(loggedInInfo, securityInfoManager);
 
-            ProEditPhoneNumController action = new ProEditPhoneNumController();
+            ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
             request.setParameter("faxNumber", "<script>alert(1)</script>");
 
             String result = action.execute();
@@ -120,7 +122,7 @@ class ProEditPhoneNumControllerUnitTest {
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
-            ProEditPhoneNumController action = new ProEditPhoneNumController();
+            ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
             // CR/LF/tab are control characters (log/response-splitting fodder), never valid in a phone
             // or fax number: the server-side constraint allows only a literal space, not all of \s.
             request.setParameter("faxNumber", "416\r\n555\t0100");
@@ -154,7 +156,7 @@ class ProEditPhoneNumControllerUnitTest {
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
-            ProEditPhoneNumController action = new ProEditPhoneNumController();
+            ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
             request.setParameter("faxNumber", number);
 
             String result = action.execute();
@@ -190,7 +192,7 @@ class ProEditPhoneNumControllerUnitTest {
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
-            ProEditPhoneNumController action = new ProEditPhoneNumController();
+            ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
             action.setFaxNumber("5550100");
 
             String result = action.execute();
@@ -221,7 +223,7 @@ class ProEditPhoneNumControllerUnitTest {
             wireBeans(springUtils, securityInfoManager, propertyDao);
             grantSession(loggedInInfo, securityInfoManager);
 
-            ProEditPhoneNumController action = new ProEditPhoneNumController();
+            ProEditPhoneNumController action = newController(ProEditPhoneNumController.class);
 
             String result = action.execute();
 
@@ -280,7 +282,7 @@ class ProEditPhoneNumControllerUnitTest {
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             wireBeans(spring, security, dao);
             grantSession(session, security);
-            assertThat(new ProEditPhoneNumController().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ProEditPhoneNumController.class).execute()).isEqualTo(PageSupport.SUCCESS);
             verify(dao, never()).saveProp(any(UserProperty.class));
         }
     }

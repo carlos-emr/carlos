@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -26,6 +28,7 @@ import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchReques
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
@@ -45,6 +48,8 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * What the user is shown on the way to eConsult, from the chart and after ONE ID: whose eConsult it
  * is, and when it is not opened because Ontario Health's context service does not hold this patient,
@@ -62,6 +67,7 @@ class EConsultPatientContextMessageUnitTest {
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
     private final ContextualLaunchService launchService = mock(ContextualLaunchService.class);
     private final DemographicDao demographicDao = mock(DemographicDao.class);
+    private final CaseManagementManager caseManagementManager = mock(CaseManagementManager.class);
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/econsult");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -69,6 +75,7 @@ class EConsultPatientContextMessageUnitTest {
     void setUp() {
         when(securityInfoManager.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        when(caseManagementManager.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         when(launchService.isEnabled()).thenReturn(true);
         Demographic patient = new Demographic();
         patient.setLastName("FAKE-Gamma");
@@ -259,7 +266,8 @@ class EConsultPatientContextMessageUnitTest {
     }
 
     private String openFromChart() throws IOException {
-        EConsultController action = new EConsultController(securityInfoManager, launchService, demographicDao);
+        EConsultController action = new EConsultController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
+                providerOf(launchService), caseManagementManager, demographicDao);
         action.setDemographicNo("1001");
         action.setEncounterId("FAKE-e1");
         action.setServiceRequestId("FAKE-s1");

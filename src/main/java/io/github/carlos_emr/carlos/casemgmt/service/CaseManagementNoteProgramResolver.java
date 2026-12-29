@@ -21,8 +21,40 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+/*
+ * determineNoteRole was moved here from CaseManagementEntryController:
+ *
+ * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for
+ * Centre for Research on Inner City Health, St. Michael's Hospital,
+ * Toronto, Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package io.github.carlos_emr.carlos.casemgmt.service;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
@@ -146,6 +178,42 @@ public class CaseManagementNoteProgramResolver {
             accessible.put(programId, program);
         }
         return List.copyOf(accessible.values());
+    }
+
+    /**
+     * Decides the program and the reporter role a note is stored with: those of the note's own program when its
+     * provider works in it, otherwise those of the provider's default program.
+     *
+     * @return true when a program was found
+     */
+    public boolean determineNoteRole(CaseManagementNote note, String providerNo, String demographicNo) {
+        if (!CarlosProperties.getInstance().isProgramsEnabled()) {
+            // Clinic notes still require a reporter role, even without a program assignment.
+            note.setReporter_caisi_role("0");
+            return false;
+        }
+        // Determines what program & role to assign the note to
+        boolean programSet = false;
+
+        if (note.getProgram_no() != null && note.getProgram_no().length() > 0 && !"null".equals(note.getProgram_no())) {
+            try {
+                Long programId = Long.valueOf(note.getProgram_no());
+                if (programId > 0) {
+                    ProgramProvider pp = programProviderDao.getProgramProvider(note.getProviderNo(), programId);
+                    if (pp != null) {
+                        note.setReporter_caisi_role(String.valueOf(pp.getRoleId()));
+                        programSet = true;
+                    }
+                }
+            } catch (NumberFormatException e) {
+                // Invalid program number format, skip program provider lookup
+            }
+        }
+
+        if (!programSet) {
+            programSet = assignDefaultProgram(note, providerNo, demographicNo);
+        }
+        return programSet;
     }
 
     /**

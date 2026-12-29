@@ -35,6 +35,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Integration tests for {@link ProviderPropertyController#save()}.
  *
@@ -72,21 +74,7 @@ class ProviderPropertyControllerSaveTest extends CarlosWebTestBase {
         // The stale-date form posts; save() refuses any other method.
         mockRequest.setMethod("POST");
 
-        action = new ProviderPropertyController();
-
-        injectField("securityInfoManager", mockSecurityInfoManager);
-        injectField("userPropertyDAO", mockUserPropertyDAO);
-        injectField("providerManager2", mockProviderManager);
-    }
-
-    private void injectField(String fieldName, Object value) {
-        try {
-            java.lang.reflect.Field f = ProviderPropertyController.class.getDeclaredField(fieldName);
-            f.setAccessible(true);
-            f.set(action, value);
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to inject " + fieldName, e);
-        }
+        action = newController(ProviderPropertyController.class, mockSecurityInfoManager, mockUserPropertyDAO, mockProviderManager);
     }
 
     @Test

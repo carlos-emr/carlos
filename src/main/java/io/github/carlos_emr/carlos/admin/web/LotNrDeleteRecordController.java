@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.commn.model.PreventionsLotNrs;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -55,20 +54,6 @@ public class LotNrDeleteRecordController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient PreventionsLotNrsDao preventionsLotNrsDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public LotNrDeleteRecordController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(PreventionsLotNrsDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param preventionsLotNrsDao PreventionsLotNrsDao the injected collaborator
-     */
     public LotNrDeleteRecordController(SecurityInfoManager securityInfoManager, PreventionsLotNrsDao preventionsLotNrsDao) {
         this.securityInfoManager = securityInfoManager;
         this.preventionsLotNrsDao = preventionsLotNrsDao;

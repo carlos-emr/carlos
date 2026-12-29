@@ -35,26 +35,41 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Previews a Teleplan batch without changing billing or sequence state. */
 @PageController
 public class SimulateTeleplanFileController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ProviderDataDao providerDataDao;
+    private final BillingmasterDAO billingmasterDAO;
+    private final DemographicManager demographicManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
+
+    public SimulateTeleplanFileController(SecurityInfoManager securityInfoManager, ProviderDataDao providerDataDao,
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO, DemographicManager demographicManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.providerDataDao = providerDataDao;
+        this.billingmasterDAO = billingmasterDAO;
+        this.demographicManager = demographicManager;
+    }
 
 
     @RequestMapping(path = {"/billing/CA/BC/SimulateTeleplanFile", "/billing/CA/BC/ViewBillingSim",
@@ -85,8 +100,8 @@ public class SimulateTeleplanFileController extends PageSupport {
             return NONE;
         }
         String dataCenterId = CarlosProperties.getInstance().getProperty("dataCenterId");
-        TeleplanSubmission submission = GenerateTeleplanFileController.newWriter().preview(loggedInInfo,
-                GenerateTeleplanFileController.selectedProviders(provider), dataCenterId, from, through);
+        TeleplanSubmission submission = new TeleplanFileWriter(billingmasterDAO, demographicManager).preview(loggedInInfo,
+                TeleplanSubmissionPage.selectedProviders(providerDataDao, provider), dataCenterId, from, through);
         request.setAttribute("TeleplanHtmlFile", submission.getHtmlFile());
         return SUCCESS;
     }

@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.prescript.data.MedicationTimeline;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -64,7 +63,13 @@ public final class RxAddFavoriteController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DrugDao drugDao;
+
+    public RxAddFavoriteController(SecurityInfoManager securityInfoManager, DrugDao drugDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.drugDao = drugDao;
+    }
 
 
     @RequestMapping(path = "/carlosrx/addFavoriteStaticScript", method = {RequestMethod.GET, RequestMethod.POST})
@@ -243,7 +248,7 @@ public final class RxAddFavoriteController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return false;
         }
-        Drug drug = SpringUtils.getBean(DrugDao.class).find(Integer.parseInt(rawDrugId.trim()));
+        Drug drug = drugDao.find(Integer.parseInt(rawDrugId.trim()));
         if (drug == null || drug.getDemographicId() == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return false;
@@ -318,7 +323,7 @@ public final class RxAddFavoriteController extends PageSupport {
         // A favourite drops that identity, so check the original before copying any fields.
         int sourceId = card.sourceDrugId();
         if (sourceId > 0) {
-            Drug source = SpringUtils.getBean(DrugDao.class).find(sourceId);
+            Drug source = drugDao.find(sourceId);
             if (source == null || !Objects.equals(source.getDemographicId(), patient)) return refuseStaleCard();
             if (!canUseSource(source)) return false;
             if (!Objects.equals(source.getRowVersion(), card.getSourceRowVersion())) return refuseStaleCard();

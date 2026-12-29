@@ -49,6 +49,8 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("DxResearchLoadAssociationsController")
 @Tag("unit")
 @Tag("dxresearch")
@@ -87,7 +89,7 @@ class DxResearchLoadAssociationsControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_dxresearch"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action = new DxResearchLoadAssociationsController();
+        action = newController(DxResearchLoadAssociationsController.class);
     }
 
     @AfterEach
@@ -134,6 +136,7 @@ class DxResearchLoadAssociationsControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         var rebuild = mock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class);
         registerMock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class, rebuild);
+        action = newController(DxResearchLoadAssociationsController.class);
         when(rebuild.rebuildAssociatedDiagnoses(mockLoggedInInfo)).thenReturn(3);
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -148,6 +151,7 @@ class DxResearchLoadAssociationsControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("method", "autoPopulateAssociations");
         var rebuild = mock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class);
         registerMock(io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService.class, rebuild);
+        action = newController(DxResearchLoadAssociationsController.class);
 
         assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_dxresearch w");

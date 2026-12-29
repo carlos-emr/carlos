@@ -51,6 +51,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /** The clinician's search over HL7 from the page to the message for OLIS and back. */
 @Tag("unit")
 @Tag("olis")
@@ -550,10 +552,10 @@ class OlisHl7SearchUnitTest {
     private JsonNode search() throws Exception {
         response = new MockHttpServletResponse();
         PageRequests.response(response);
-        new ExecuteOlisQueryController(olis.rights, olis.availability, settings, charts, olis.gateway,
-                new OlisFhirBundleParser(), olis.coordinator, codeLists,
-                mock(OlisInboxIngestionService.class), new OlisPatientResolver(mock(LabRoutingLookupDao.class),
-                        charts, new DemographicMergeResolver(mock(DemographicMergedDao.class)))).execute();
+        new ExecuteOlisQueryController(olis.rights, olis.availability, providerOf(settings), charts, providerOf(olis.gateway),
+                providerOf(new OlisFhirBundleParser()), providerOf(olis.coordinator), providerOf(codeLists),
+                providerOf(mock(OlisInboxIngestionService.class)), providerOf(new OlisPatientResolver(mock(LabRoutingLookupDao.class),
+                        charts, new DemographicMergeResolver(mock(DemographicMergedDao.class))))).execute();
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 }

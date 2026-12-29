@@ -58,6 +58,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Tests for {@link ProEditColourController}: a save sent by GET or HEAD is refused before anything is written, a bare GET
  * renders the picker instead of clearing the stored colour, and a posted colour must be a hex colour (#7110).
@@ -117,7 +119,7 @@ class ProEditColourControllerUnitTest {
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_pref"), eq("w"), nullable(String.class)))
                     .thenReturn(hasPrefWrite);
 
-            ProEditColourController action = new ProEditColourController();
+            ProEditColourController action = newController(ProEditColourController.class);
             action.setColour(value);
             return new Run(action.execute(), request, response, properties, security);
         }

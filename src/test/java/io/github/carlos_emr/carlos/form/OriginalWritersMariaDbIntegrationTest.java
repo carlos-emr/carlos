@@ -104,6 +104,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Everything outside of the engine that adds a row to the table of a form, with its own data access on the complete schema.
  * A row that one of them adds beside the records of the engine would open as the newest visit of the patient. In the table of
@@ -423,7 +425,7 @@ class OriginalWritersMariaDbIntegrationTest {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new WcbFormController();
+            var action = newController(WcbFormController.class);
             for (var setter : WcbFormController.class.getMethods()) {
                 if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(action, "");
             }

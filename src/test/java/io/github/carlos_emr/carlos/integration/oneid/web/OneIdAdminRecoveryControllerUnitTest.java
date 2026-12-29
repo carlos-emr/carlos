@@ -84,6 +84,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pins the OneId administrator recovery action ({@code OneIdAdminRecoveryController}): the single
  * privilege it asks for whatever the method, which methods it answers and what a GET may carry,
@@ -119,7 +121,7 @@ class OneIdAdminRecoveryControllerUnitTest {
     }
 
     private OneIdAdminRecoveryController action(OneIdActionScenario scenario) {
-        return new OneIdAdminRecoveryController(OneIdActionScenario.ontario(), scenario.securityInfoManager,
+        return newController(OneIdAdminRecoveryController.class, OneIdActionScenario.ontario(), scenario.securityInfoManager,
                 runtimeLoader, linkDao, linkService, lifecycleService, supervisedLinkService,
                 mock(OneIdAccountNameResolver.class));
     }
@@ -240,7 +242,7 @@ class OneIdAdminRecoveryControllerUnitTest {
             scenario.request.setParameter("operation", "disableAndReconcile");
             scenario.request.setParameter("reason", "CREDENTIAL_LOST");
 
-            String result = new OneIdAdminRecoveryController(OneIdActionScenario.notOntario(),
+            String result = newController(OneIdAdminRecoveryController.class, OneIdActionScenario.notOntario(),
                     scenario.securityInfoManager, runtimeLoader, linkDao, linkService, lifecycleService,
                     supervisedLinkService, mock(OneIdAccountNameResolver.class)).execute();
 

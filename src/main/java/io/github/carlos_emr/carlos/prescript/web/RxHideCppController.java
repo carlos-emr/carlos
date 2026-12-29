@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 /**
@@ -71,8 +70,13 @@ public class RxHideCppController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final DrugDao drugDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public RxHideCppController(DrugDao drugDao, SecurityInfoManager securityInfoManager) {
+        this.drugDao = drugDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = {"/carlosrx/hideCpp", "/rx/hideCpp"}, method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {

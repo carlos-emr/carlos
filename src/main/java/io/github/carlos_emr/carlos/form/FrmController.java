@@ -48,7 +48,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -78,7 +77,13 @@ public final class FrmController extends PageSupport {
     private static final String SAVE_ACTION_PREFIX = "save?";
     private final ObjectMapper objectMapper = new ObjectMapper();
     Logger log = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final RemovedForms removedForms;
+
+    public FrmController(SecurityInfoManager securityInfoManager, RemovedForms removedForms) {
+        this.securityInfoManager = securityInfoManager;
+        this.removedForms = removedForms;
+    }
 
     @RequestMapping(path = "/form/formname", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
@@ -381,8 +386,7 @@ public final class FrmController extends PageSupport {
     /** The form that took this page over was removed. What was typed is not saved, but still in the window. */
     private boolean isExplained(String formClassName) {
         try {
-            RemovedForms removed = SpringUtils.getBean(RemovedForms.class);
-            return removed != null && removed.explainUnsaved(request, response, formClassName);
+            return removedForms.explainUnsaved(request, response, formClassName);
         } catch (ServletException | IOException unsent) {
             log.error("Could not explain why a form was not saved", unsent);
             return false;

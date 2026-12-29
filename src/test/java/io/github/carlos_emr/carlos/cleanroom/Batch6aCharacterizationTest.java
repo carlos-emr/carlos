@@ -65,6 +65,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pure black-box characterization tests for Track 1 Batch 6a external contracts:
  * {@code documentManager/ViewDocumentUploader}, {@code documentManager/documentUpload},
@@ -352,12 +354,12 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("document", "42");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(false);
 
-        ViewSplitController missingPrivilegeAction = new ViewSplitController();
+        ViewSplitController missingPrivilegeAction = newController(ViewSplitController.class);
         assertThatThrownBy(missingPrivilegeAction::execute).isInstanceOf(SecurityException.class);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(true);
         request.setParameter("document", "0");
-        ViewSplitController invalidDocAction = new ViewSplitController();
+        ViewSplitController invalidDocAction = newController(ViewSplitController.class);
         assertThat(invalidDocAction.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -373,7 +375,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of());
         when(queueDocumentLinkDao.getQueueFromDocument(42)).thenReturn(List.of());
 
-        ViewSplitController allowedAction = new ViewSplitController();
+        ViewSplitController allowedAction = newController(ViewSplitController.class);
         assertThat(allowedAction.execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     }

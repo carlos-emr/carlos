@@ -29,6 +29,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("lab")
 class ViewPatientSearchControllerUnitTest extends CarlosUnitTestBase {
@@ -50,7 +52,7 @@ class ViewPatientSearchControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new ViewPatientSearchController().execute();
+            return newController(ViewPatientSearchController.class).execute();
         }
     }
 

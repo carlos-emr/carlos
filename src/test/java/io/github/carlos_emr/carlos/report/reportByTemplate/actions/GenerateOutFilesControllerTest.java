@@ -71,6 +71,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Report by Template CSV and XLSX downloads, built on the server from the result the report kept for the
  * session ({@link ReportCsvDownloads}); the request carries only the result's token.
@@ -101,7 +103,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.MethodSource("rawTextCells")
     void shouldRestoreRawTextInXlsx_withoutTurningItIntoAFormula(String raw) throws Exception {
         requestDownload("getXLS", runReport(guardedCsv("value", raw)), "0");
-        assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
         try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new ByteArrayInputStream(response.getContentAsByteArray()))) {
             var cell = workbook.getSheetAt(0).getRow(1).getCell(0);
@@ -114,7 +116,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     @ValueSource(strings = {" 12.50", "42 ", "\t-12.50\r\n", " 0 "})
     void shouldRetainLegacyNumericDetection_forWhitespacePaddedCanonicalNumbers(String raw) throws Exception {
         requestDownload("getXLS", runReport(guardedCsv(" 2026 ", raw)), "0");
-        assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
         try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new ByteArrayInputStream(response.getContentAsByteArray()))) {
             var sheet = workbook.getSheetAt(0);
@@ -128,7 +130,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     @Test
     void shouldRestoreRawHeaderTextInXlsx_whileKeepingItAStringCell() throws Exception {
         requestDownload("getXLS", runReport(guardedCsv("=FAKE header", "FAKE body")), "0");
-        assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
         try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                 new ByteArrayInputStream(response.getContentAsByteArray()))) {
             var cell = workbook.getSheetAt(0).getRow(0).getCell(0);
@@ -141,7 +143,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
     void shouldRetainTheCsvGuardExactly_whenTheRequestedDownloadIsCsv() throws Exception {
         String guarded = guardedCsv("=FAKE header", "+1 555-0123");
         requestDownload("getCSV", runReport(guarded), "0");
-        assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsByteArray()).isEqualTo(guarded.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -270,7 +272,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         void shouldSendTheSameCsvBytes_asThePreviousGeneration(int corpus) throws Exception {
             requestDownload("getCSV", runReport(PREVIOUS_GENERATION[corpus][0]), "0");
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getContentLength()).isEqualTo(response.getContentAsByteArray().length);
             assertThat(sha256(response.getContentAsByteArray())).isEqualTo(PREVIOUS_GENERATION[corpus][1]);
@@ -282,7 +284,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         void shouldMatchReviewedXlsxWorkbooks_forUnchangedAndCorrectedRawCellFixtures(int corpus) throws Exception {
             requestDownload("getXLS", runReport(PREVIOUS_GENERATION[corpus][0]), "0");
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(xlsxContentDigest(response.getContentAsByteArray())).isEqualTo(PREVIOUS_GENERATION[corpus][2]);
         }
@@ -292,7 +294,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         void shouldSendCsvAttachmentHeaders_forCsvDownload() throws Exception {
             requestDownload("getCSV", runReport("name\r\nsynthetic\r\n"), "0");
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("name\r\nsynthetic\r\n");
@@ -308,7 +310,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         void shouldSendXlsxAttachmentHeaders_whenExportingSpreadsheet() throws Exception {
             requestDownload("getXLS", runReport("name,amount\nsynthetic,12.50\n"), "0");
 
-            String result = new GenerateOutFilesController().execute();
+            String result = newController(GenerateOutFilesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -331,7 +333,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         void shouldSendTheNamedQuery_forSequencedReport() throws Exception {
             requestDownload("getCSV", runReport("first\r\n", "second\r\n"), "1");
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("second\r\n");
         }
@@ -342,7 +344,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             requestDownload("getCSV", runReport("name\r\n"), "0");
             request.setParameter("getXLS", "Export");
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getContentType()).isEqualTo("text/csv;charset=UTF-8");
         }
@@ -350,7 +352,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         @Test
         void shouldPreserveTextExactly_whenExportingNumericLookingIdentifiers() throws Exception {
             requestDownload("getXLS", runReport("chart,reference,precision,formula,negativeId,exponent,negativeZero,sixteenDigits\n00123,12345678901234567,1.23456789012345678,=1+1,-001,1e20,-0,1234567890123456\n"), "0");
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
             try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                     new ByteArrayInputStream(response.getContentAsByteArray()))) {
                 var row = workbook.getSheetAt(0).getRow(1);
@@ -365,7 +367,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         @Test
         void shouldKeepNonAsciiDigitsAsText_whenExportingNumericLookingValues() throws Exception {
             requestDownload("getXLS", runReport("arabic,fullwidth,mixed,decimal\n\u0661\u0662,\uff11\uff12,1\u0661,1.\u0661\n"), "0");
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
             try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                     new ByteArrayInputStream(response.getContentAsByteArray()))) {
                 var row = workbook.getSheetAt(0).getRow(1);
@@ -380,7 +382,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         @Test
         void shouldKeepSafeNumbersNumeric_whenExportingCountsAndAmounts() throws Exception {
             requestDownload("getXLS", runReport("2026,amount,zero,maximum\n42,-12.50,0,999999999999999\n"), "0");
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
             try (var workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
                     new ByteArrayInputStream(response.getContentAsByteArray()))) {
                 assertThat(workbook.getSheetAt(0).getRow(0).getCell(0).getStringCellValue()).isEqualTo("2026");
@@ -404,7 +406,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             request.setParameter("getCSV", "Export to CSV");
             request.setParameter("csv", "FAKE-posted,=HYPERLINK(\"x\")\r\n");
 
-            assertRunAgainMessage(new GenerateOutFilesController().execute());
+            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute());
         }
 
         @ParameterizedTest(name = "{0}")
@@ -414,7 +416,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             runReport("name\r\n");
             requestDownload(format, "0".repeat(64), "0");
 
-            assertRunAgainMessage(new GenerateOutFilesController().execute());
+            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute());
         }
 
         @Test
@@ -426,7 +428,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             request.setSession(other);
             requestDownload("getCSV", token, "0");
 
-            assertRunAgainMessage(new GenerateOutFilesController().execute());
+            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute());
         }
 
         @Test
@@ -436,7 +438,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             when(loggedInInfo.getLoggedInProviderNo()).thenReturn("100");
             requestDownload("getCSV", token, "0");
 
-            assertRunAgainMessage(new GenerateOutFilesController().execute());
+            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute());
         }
 
         @Test
@@ -444,7 +446,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         void shouldAskToRunAgain_forQueryWithoutCsv() throws Exception {
             requestDownload("getCSV", runReport("first\r\n", ""), "1");
 
-            assertRunAgainMessage(new GenerateOutFilesController().execute());
+            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute());
         }
 
         @ParameterizedTest(name = "templateid={0}")
@@ -454,7 +456,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             request.setParameter("getCSV", "Export to CSV");
             request.setParameter("templateid", templateId);
 
-            assertRunAgainMessage(new GenerateOutFilesController().execute());
+            assertRunAgainMessage(newController(GenerateOutFilesController.class).execute());
             assertThat(request.getAttribute("templateid")).isEqualTo(expected);
         }
     }
@@ -469,7 +471,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             request.setMethod("GET");
             requestDownload("getCSV", runReport("name\r\n"), "0");
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo("name\r\n");
         }
@@ -481,7 +483,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             request.setMethod(method);
             requestDownload("getCSV", runReport("name\r\n"), "0");
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
@@ -493,7 +495,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         void shouldAnswerBadRequest_whenNoFormatIsNamed() throws Exception {
             request.setParameter("resultToken", runReport("name\r\n"));
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -505,7 +507,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             requestDownload("getCSV", runReport("name\r\n"), "0");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", SecurityInfoManager.READ, null)).thenReturn(false);
 
-            assertThatThrownBy(() -> new GenerateOutFilesController().execute())
+            assertThatThrownBy(() -> newController(GenerateOutFilesController.class).execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin or _report)");
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -517,7 +519,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             request.setSession(new MockHttpSession());
             requestDownload("getCSV", "0".repeat(64), "0");
 
-            assertThatThrownBy(() -> new GenerateOutFilesController().execute())
+            assertThatThrownBy(() -> newController(GenerateOutFilesController.class).execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin or _report)");
         }
@@ -533,7 +535,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             String rows = "a\n".repeat(io.github.carlos_emr.carlos.report.SpreadsheetExport.MAX_ROWS + 1);
             requestDownload("getXLS", runReport(rows), "0");
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             assertThat(response.getHeader("Content-Disposition")).isNull();
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -544,7 +546,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         void shouldRejectMalformedCsv_whenGeneratingXlsx() throws Exception {
             requestDownload("getXLS", runReport("\"unterminated"), "0");
 
-            String result = new GenerateOutFilesController().execute();
+            String result = newController(GenerateOutFilesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -557,7 +559,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
         void shouldRefuseBeforeWriting_whenACellIsTooLongForAWorkbook() throws Exception {
             requestDownload("getXLS", runReport("name,note\nsynthetic," + "x".repeat(32_768) + "\n"), "0");
 
-            String result = new GenerateOutFilesController().execute();
+            String result = newController(GenerateOutFilesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -573,7 +575,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             when(failingResponse.getOutputStream()).thenThrow(new IOException("synthetic server write failure"));
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getHeader("Content-Disposition")).isNull();
             assertThat(response.getHeader("Content-Length")).isNull();
@@ -583,7 +585,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
 
             MockHttpServletResponse retry = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(retry);
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(retry.getStatus()).isEqualTo(200);
             assertThat(retry.getContentAsByteArray()).containsExactly(csv.getBytes(StandardCharsets.UTF_8));
         }
@@ -607,7 +609,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
                     }
                 };
                 servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
-                assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+                assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
             });
             assertThat(stream.failed).isTrue();
             assertThat(stream.transferred.size()).isZero();
@@ -622,7 +624,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
 
             MockHttpServletResponse retry = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(retry);
-            assertThat(new GenerateOutFilesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(GenerateOutFilesController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(retry.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(retry.getContentAsByteArray()).isEqualTo(csv.getBytes(StandardCharsets.UTF_8));
         }
@@ -636,7 +638,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             when(partial.getOutputStream()).thenReturn(stream);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(partial);
 
-            assertThatThrownBy(() -> new GenerateOutFilesController().execute())
+            assertThatThrownBy(() -> newController(GenerateOutFilesController.class).execute())
                     .isInstanceOf(IOException.class).hasMessage("synthetic client disconnect");
             assertThat(stream.transferred.toString(StandardCharsets.UTF_8)).isEqualTo("na");
             verify(partial, never()).reset();
@@ -651,7 +653,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             when(disconnected.getOutputStream()).thenThrow(abort);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(disconnected);
 
-            assertThatThrownBy(() -> new GenerateOutFilesController().execute()).isSameAs(abort);
+            assertThatThrownBy(() -> newController(GenerateOutFilesController.class).execute()).isSameAs(abort);
             verify(disconnected, never()).reset();
             verify(disconnected, never()).getWriter();
         }
@@ -665,7 +667,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             when(failingResponse.getOutputStream()).thenThrow(new IOException("write failed"));
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
-            String result = new GenerateOutFilesController().execute();
+            String result = newController(GenerateOutFilesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(failingResponse).reset();
@@ -684,7 +686,7 @@ class GenerateOutFilesControllerTest extends CarlosUnitTestBase {
             when(failingResponse.getOutputStream()).thenReturn(output);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(failingResponse);
 
-            String result = new GenerateOutFilesController().execute();
+            String result = newController(GenerateOutFilesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(output.failed).isTrue();

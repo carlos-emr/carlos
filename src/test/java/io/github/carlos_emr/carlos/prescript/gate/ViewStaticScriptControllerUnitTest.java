@@ -48,6 +48,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Patient-scoped authorisation for the static-script gate: the page renders, and offers to
  * re-prescribe, the saved drugs of the patient named in the URL, so global {@code _rx} read is not
@@ -101,7 +103,7 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should forward when the caller may read the named patient's Rx")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(new ViewStaticScriptController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewStaticScriptController.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -109,7 +111,7 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenPatientLevelRxReadIsDenied() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewStaticScriptController action = new ViewStaticScriptController();
+        ViewStaticScriptController action = newController(ViewStaticScriptController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -120,7 +122,7 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenPatientRecordAccessIsDenied() {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewStaticScriptController action = new ViewStaticScriptController();
+        ViewStaticScriptController action = newController(ViewStaticScriptController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -131,7 +133,7 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenGlobalRxReadIsDenied() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
-        ViewStaticScriptController action = new ViewStaticScriptController();
+        ViewStaticScriptController action = newController(ViewStaticScriptController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -143,7 +145,7 @@ class ViewStaticScriptControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefusePatientCheck_whenNoPatientNamed() throws Exception {
         request.removeParameter("demographicNo");
 
-        assertThatThrownBy(() -> new ViewStaticScriptController().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(ViewStaticScriptController.class).execute()).isInstanceOf(SecurityException.class);
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 }

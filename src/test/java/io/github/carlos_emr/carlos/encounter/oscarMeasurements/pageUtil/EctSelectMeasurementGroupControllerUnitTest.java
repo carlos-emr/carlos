@@ -52,6 +52,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Focused GET-rejection coverage for {@link EctSelectMeasurementGroupController}, a conditional
  * mutator in {@code MutatorActionGetRejectionContractUnitTest}: only {@code forward=delete}
@@ -96,7 +98,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
 
-        action = new EctSelectMeasurementGroupController();
+        action = newController(EctSelectMeasurementGroupController.class);
         action.setSelectedGroupName(GROUP);
         action.setForward("delete");
     }

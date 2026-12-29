@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -28,7 +27,6 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * The historical group-report bookmark opens {@code TeleplanSubmission.jsp}. Enforces
@@ -64,7 +62,6 @@ public final class ViewBillingTeleplanGroupReportController extends PageSupport 
      * @param siteDao SiteDao enforces active-site filtering when site privacy is active
      * @param providerDao ProviderDao checks whether a practitioner number is shared outside scope
      */
-    @Autowired
     public ViewBillingTeleplanGroupReportController(SecurityInfoManager securityInfoManager,
                                                  ProviderDataDao providerDataDao,
                                                  SiteDao siteDao,
@@ -73,16 +70,6 @@ public final class ViewBillingTeleplanGroupReportController extends PageSupport 
         this.providerDataDao = providerDataDao;
         this.siteDao = siteDao;
         this.providerDao = providerDao;
-    }
-
-    /**
-     * No-argument compatibility constructor for legacy non-Spring instantiation.
-     */
-    public ViewBillingTeleplanGroupReportController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ProviderDataDao.class),
-                null,
-                null);
     }
 
     /**

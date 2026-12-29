@@ -54,6 +54,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests pinning the per-method privilege split on {@link RxUpdateDrugrefController}.
  *
@@ -107,7 +110,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
-        action = new RxUpdateDrugrefController();
+        action = newController(RxUpdateDrugrefController.class);
     }
 
     @AfterEach
@@ -530,7 +533,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private static RxUpdateDrugrefController actionWithClient(RxDrugRef mockDrugRef) {
-        return new RxUpdateDrugrefController() {
+        return new RxUpdateDrugrefController(registered(SecurityInfoManager.class)) {
             @Override
             RxDrugRef createDrugRefClient() {
                 return mockDrugRef;
@@ -659,7 +662,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         when(client.verify()).thenReturn(Map.of("lastUpdate", "old")).thenReturn(null)
                 .thenReturn(Map.of("lastUpdate", "new"));
         var now = new java.util.concurrent.atomic.AtomicLong();
-        var probe = new RxUpdateDrugrefController() {
+        var probe = new RxUpdateDrugrefController(registered(SecurityInfoManager.class)) {
             @Override
             RxDrugRef createDrugRefClient() {
                 return client;

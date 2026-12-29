@@ -61,6 +61,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * BC billing setup opens each bill under its own key and resumes only the bill a request names,
  * so a bill opened in one window is never shown in another (issue #4673).
@@ -117,7 +119,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectZeroPatient_beforeResolvingPatientOrStagingBill() throws Exception {
         request.setParameter("demographic_no", "0");
         request.setParameter("appointment_no", "1");
-        assertThat(new BillingBCSetupController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingBCSetupController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isNull();
     }
@@ -135,7 +137,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         newRequest();
         request.setParameter(BcBillStaging.KEY_PARAMETER, keyA);
 
-        assertThat(new BillingBCSetupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingBCSetupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         BillingSessionBean shown = (BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE);
         assertThat(shown.getPatientNo()).isEqualTo("101");
@@ -150,7 +152,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         openBill("202", "22");
         newRequest();
 
-        assertThat(new BillingBCSetupController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingBCSetupController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         // Told why, as the save step tells it, rather than a bare status.
@@ -176,7 +178,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         newRequest();
         request.setParameter(BcBillStaging.KEY_PARAMETER, key);
 
-        assertThat(new BillingBCSetupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingBCSetupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(BcBillStaging.KEY_ATTRIBUTE)).isEqualTo(key);
     }
 
@@ -187,7 +189,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         BcBillStaging.open(request, fromEncounter);
 
         // The forward keeps this request: no parameters, the key in its attributes.
-        assertThat(new BillingBCSetupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingBCSetupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getPatientNo())
                 .isEqualTo("303");
@@ -206,7 +208,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
 
         newRequest();
         request.setParameter(BcBillStaging.KEY_PARAMETER, key);
-        BillingBCSetupController returned = new BillingBCSetupController();
+        BillingBCSetupController returned = newController(BillingBCSetupController.class);
         assertThat(returned.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(returned.getActionErrors()).containsExactly("Service code: FAKE1 doesn't exist in database");
@@ -216,7 +218,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         // A reload of that form, or a later Go Back, does not show them again.
         newRequest();
         request.setParameter(BcBillStaging.KEY_PARAMETER, key);
-        BillingBCSetupController reloaded = new BillingBCSetupController();
+        BillingBCSetupController reloaded = newController(BillingBCSetupController.class);
         assertThat(reloaded.execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(reloaded.getActionErrors()).isEmpty();
@@ -233,7 +235,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         request.setAttribute("billingcodes", List.of("19937", "19940"));
         request.setAttribute("icd9", "780");
 
-        assertThat(new BillingBCSetupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingBCSetupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         // The bill form builds its own form; it reads this seed, or the bill opened as MSP and blank (#6938).
         BillingCreateBilling2Form seed =
@@ -255,7 +257,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("newWCBClaim", "1");
         request.setAttribute("billingcodes", List.of("19937"));
 
-        assertThat(new BillingBCSetupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingBCSetupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         BillingCreateBilling2Form seed =
                 (BillingCreateBilling2Form) request.getAttribute(BillingBCSetupController.WCB_BILL_SEED);
@@ -318,7 +320,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("appointment_no", "0");
         request.setParameter("newWCBClaim", "1");
         request.setParameter("WCBFormId", report);
-        opened = new BillingBCSetupController();
+        opened = newController(BillingBCSetupController.class);
     }
 
     @Test
@@ -331,7 +333,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
     private String openBill(String demographicNo, String appointmentNo) throws Exception {
         request.setParameter("demographic_no", demographicNo);
         request.setParameter("appointment_no", appointmentNo);
-        assertThat(new BillingBCSetupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingBCSetupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         return (String) request.getAttribute(BcBillStaging.KEY_ATTRIBUTE);
     }
 

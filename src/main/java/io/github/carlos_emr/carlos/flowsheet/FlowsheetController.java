@@ -89,7 +89,6 @@ import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Measur
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
 import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
@@ -113,21 +112,33 @@ public class FlowsheetController extends PageSupport {
             "removeWarning", "removeTarget", "saveFlowsheetItemWarning", "saveFlowsheetItemTarget",
             "saveFlowsheetItem", "reload");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
-    private FlowSheetUserCreatedDao flowsheetUserCreatedDao = SpringUtils.getBean(FlowSheetUserCreatedDao.class);
-    private ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-    private Icd9Dao icd9Dao = SpringUtils.getBean(Icd9Dao.class);
-    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    private MeasurementTypeDao measurementTypeDao = SpringUtils.getBean(MeasurementTypeDao.class);
-    private ValidationsDao validationsDao = SpringUtils.getBean(ValidationsDao.class);
+    private final FlowSheetUserCreatedDao flowsheetUserCreatedDao;
+    private final ProviderDao providerDao;
+    private final Icd9Dao icd9Dao;
+    private final DemographicDao demographicDao;
+    private final MeasurementTypeDao measurementTypeDao;
+    private final ValidationsDao validationsDao;
 
     private SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd HH:mm");
+
+    public FlowsheetController(SecurityInfoManager securityInfoManager, FlowSheetUserCreatedDao flowsheetUserCreatedDao,
+            ProviderDao providerDao, Icd9Dao icd9Dao, DemographicDao demographicDao,
+            MeasurementTypeDao measurementTypeDao, ValidationsDao validationsDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.flowsheetUserCreatedDao = flowsheetUserCreatedDao;
+        this.providerDao = providerDao;
+        this.icd9Dao = icd9Dao;
+        this.demographicDao = demographicDao;
+        this.measurementTypeDao = measurementTypeDao;
+        this.validationsDao = validationsDao;
+    }
 
     @RequestMapping(path = "/admin/Flowsheet", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {

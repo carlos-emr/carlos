@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
@@ -121,6 +122,10 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Lets a partner system and a clinician work on the same referral, with the messages stored in real tables: what a
@@ -3023,7 +3028,7 @@ class EReferralMessageExchangeIntegrationTest {
     private MockHttpServletResponse decide(
             String decision, LocalDateTime correctionReceived, Object contentApplied) throws Exception {
         var action = new ReconcileEReferralCorrectionController(
-                security, availability, requestDao, messaging, audit, mock(EReferralWorkflowService.class));
+                security, availability, providerOf(requestDao), providerOf(messaging), providerOf(audit), providerOf(mock(EReferralWorkflowService.class)), registered(CaseManagementManager.class));
         action.setServiceRequestId(SR);
         action.setDecision(decision);
         action.setCorrectionReceived(correctionReceived.toString());
@@ -3034,7 +3039,7 @@ class EReferralMessageExchangeIntegrationTest {
     }
 
     private MockHttpServletRequest openDetails() throws Exception {
-        var action = new ViewEReferralDetailController(
+        var action = newController(ViewEReferralDetailController.class,
                 security, availability, requestDao, communicationDao, qrDao, messageLogDao, demographicDao,
                 configDao, new SdcQuestionnaireService());
         action.setServiceRequestId(SR);
@@ -3060,7 +3065,7 @@ class EReferralMessageExchangeIntegrationTest {
 
     /** Presses Revoke and returns the page that follows. */
     private String revokeOnPage() throws Exception {
-        var action = new RevokeEReferralRequestController(security, availability, requestDao, revocation);
+        var action = new RevokeEReferralRequestController(security, availability, providerOf(requestDao), providerOf(revocation), registered(CaseManagementManager.class));
         action.setServiceRequestId(SR);
         MockHttpServletResponse response = new MockHttpServletResponse();
         run(action, new MockHttpServletRequest("POST", "/ereferral/revokeRequest"), response);
@@ -3071,8 +3076,8 @@ class EReferralMessageExchangeIntegrationTest {
 
     /** Presses "Convert to eReferral". */
     private void convertOnPage() throws Exception {
-        var action = new ConvertEConsultToReferralController(security, availability, requestDao,
-                new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, audit, clock));
+        var action = new ConvertEConsultToReferralController(security, availability, providerOf(requestDao),
+                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, audit, clock)), registered(CaseManagementManager.class));
         action.setServiceRequestId(SR);
         run(action, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"), new MockHttpServletResponse());
         assertThat(stored().getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);

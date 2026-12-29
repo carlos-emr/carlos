@@ -29,6 +29,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctValid
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 import org.apache.commons.validator.GenericValidator;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +45,7 @@ import java.util.List;
  * {@code pattern}/{@code min}/{@code max} attributes the page renders are user
  * feedback only — this class is the authoritative check.
  */
+@Component
 public class HealthTrackerMeasurementPersister {
 
     /**
@@ -103,6 +106,7 @@ public class HealthTrackerMeasurementPersister {
         this.validation = validation;
     }
 
+    @Autowired
     public HealthTrackerMeasurementPersister(MeasurementDao measurementDao) {
         this(measurementDao, new EctValidation());
     }

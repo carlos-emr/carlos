@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.prevention.PreventionDateService;
 
 /**
@@ -83,23 +82,14 @@ public class RtlPreventionsController extends PageSupport {
 
     private static final Logger logger = LogManager.getLogger(RtlPreventionsController.class);
 
-    private final HttpServletRequest request;
-    private final HttpServletResponse response;
+    private final HttpServletRequest request = CurrentRequest.getRequest();
+    private final HttpServletResponse response = CurrentRequest.getResponse();
     private final SecurityInfoManager securityInfoManager;
     private final PreventionManager preventionManager;
     private final PreventionDateService preventionDates;
 
-    public RtlPreventionsController() {
-        this(CurrentRequest.getRequest(), CurrentRequest.getResponse(),
-                SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(PreventionManager.class),
-                SpringUtils.getBean(PreventionDateService.class));
-    }
-
-    RtlPreventionsController(HttpServletRequest request, HttpServletResponse response,
-            SecurityInfoManager securityInfoManager, PreventionManager preventionManager,
+    public RtlPreventionsController(SecurityInfoManager securityInfoManager, PreventionManager preventionManager,
             PreventionDateService preventionDates) {
-        this.request = request;
-        this.response = response;
         this.securityInfoManager = securityInfoManager;
         this.preventionManager = preventionManager;
         this.preventionDates = preventionDates;

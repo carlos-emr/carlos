@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
+import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -66,6 +67,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * BDD unit tests for {@link HrmInboxListAndCategoryController} covering retired confidentiality
@@ -106,6 +110,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         registerMock(HRMDocumentToDemographicDao.class, hrmDocumentToDemographicDao);
         registerMock(HRMDocumentToProviderDao.class, hrmDocumentToProviderDao);
         registerMock(OscarLogDao.class, oscarLogDao);
+        registerMock(PlatformTransactionManager.class, mock(PlatformTransactionManager.class));
 
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
@@ -130,7 +135,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
     private HrmInboxListAndCategoryController newAction() {
         return new HrmInboxListAndCategoryController(
                 securityInfoManager, hrmDocumentDao, hrmCategoryDao,
-                hrmDocumentToDemographicDao, hrmDocumentToProviderDao);
+                hrmDocumentToDemographicDao, hrmDocumentToProviderDao, registered(HrmReportMutationService.class));
     }
 
     @Test
@@ -201,6 +206,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         cat.setSubClassNameMnemonic("FAKE-DIS");
         cat.setCategoryName("FAKE-Discharge");
         when(hrmDocumentDao.find(77)).thenReturn(doc);
+        when(hrmDocumentDao.findForUpdate(77)).thenReturn(doc);
         when(hrmCategoryDao.find(5)).thenReturn(cat);
 
         response = new MockHttpServletResponse();

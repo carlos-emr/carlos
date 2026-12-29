@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import org.springframework.stereotype.Component;
 
 /**
  * Turns the Health Tracker's flat form-parameter map into typed
@@ -41,6 +42,7 @@ import java.util.function.Function;
  * measurement type that is not on the flowsheet the request named, which is the
  * property the legacy {@code FormUpdate2Action} relied on too.
  */
+@Component
 public class HealthTrackerSubmissionParser {
 
     private final EctMeasurementTypeBeanHandler measurementTypes;

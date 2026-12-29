@@ -11,6 +11,7 @@ import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.billings.ca.on.web.OntarioBillingFailures;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtFailures;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.support.ApplicationBeans;
 
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
@@ -36,7 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PageControllerWiringUnitTest {
 
     /** Fewer than there are. A check that found nothing to look at would pass as well. */
-    private static final int AT_LEAST = 600;
+    private static final int ARGUMENTS = 2000;
+    private static final int BEANS = 600;
 
     private static ApplicationBeans application;
 
@@ -49,8 +52,19 @@ class PageControllerWiringUnitTest {
     void shouldFindOneBean_forEverythingAControllerIsGiven() {
         List<Class<?>> controllers = PageControllers.all();
 
-        assertThat(controllers.stream().flatMap(controller -> ApplicationBeans.given(controller).stream())).hasSizeGreaterThan(AT_LEAST);
+        assertThat(controllers.stream().flatMap(controller -> ApplicationBeans.given(controller).stream())).hasSizeGreaterThan(ARGUMENTS);
         assertThat(controllers.stream().flatMap(controller -> application.problems(controller).stream())).isEmpty();
+    }
+
+    /**
+     * The beans of integrations that a clinic may not use, such as OLIS or ONE ID, are created on first use. As a plain
+     * argument such a bean would be created with the controller, before the handler checks whether the clinic uses the
+     * integration, and a mistake in its settings would close the page instead of being answered by the handler.
+     */
+    @Test
+    void shouldTakeAProvider_forEveryBeanThatIsCreatedOnFirstUse() {
+        assertThat(PageControllers.all().stream().flatMap(controller -> tooEarly(controller).stream())).isEmpty();
+        assertThat(tooEarly(TooEarly.class)).containsExactly("TooEarly creates smartClientDao: take an ObjectProvider<SmartClientDao>");
     }
 
     @Test
@@ -58,6 +72,7 @@ class PageControllerWiringUnitTest {
         assertThat(application.problems(Broken.class)).satisfiesExactly(
                 nothing -> assertThat(nothing).isEqualTo("Broken needs one Phaser \"unknown\" but finds []"),
                 several -> assertThat(several).startsWith("Broken needs one Filter \"anyFilter\" but finds [").contains(", "),
+                provided -> assertThat(provided).isEqualTo("Broken needs one Phaser \"provided\" but finds []"),
                 later -> assertThat(later).isEqualTo("Broken needs one Phaser \"later\" but finds []"),
                 field -> assertThat(field).isEqualTo("Broken needs one Phaser \"field\" but finds []"));
         assertThat(application.problems(Unclear.class)).containsExactly("Unclear has no constructor that Spring would choose");
@@ -70,8 +85,14 @@ class PageControllerWiringUnitTest {
 
         assertThat(Stream.of(definitions.getBeanDefinitionNames())
                 .map(name -> definitions.getBeanDefinition(name).getBeanClassName()))
-                .hasSizeGreaterThan(AT_LEAST).doesNotContainAnyElementsOf(controllers)
+                .hasSizeGreaterThan(BEANS).doesNotContainAnyElementsOf(controllers)
                 .doesNotContain(OntarioBillingFailures.class.getName(), McedtFailures.class.getName());
+    }
+
+    /** The arguments whose beans would be created with the controller although Spring puts off their creation. */
+    private static List<String> tooEarly(Class<?> controller) {
+        return ApplicationBeans.given(controller).stream().filter(application::isCreatedOnFirstUse).map(wanted -> controller.getSimpleName()
+                + " creates " + wanted.getDependencyName() + ": take an ObjectProvider<" + wanted.getDependencyType().getSimpleName() + ">").toList();
     }
 
     /** Asks for what no bean or more than one bean can be. */
@@ -80,11 +101,18 @@ class PageControllerWiringUnitTest {
         @Autowired
         private Phaser field;
 
-        Broken(Phaser unknown, Filter anyFilter, SecurityInfoManager known) {
+        Broken(Phaser unknown, Filter anyFilter, SecurityInfoManager known, ObjectProvider<Phaser> provided) {
         }
 
         @Autowired
         void setLater(Phaser later) {
+        }
+    }
+
+    /** The first argument is the mistake; with the second one, the bean is created when the controller asks for it. */
+    private static final class TooEarly {
+
+        TooEarly(SmartClientDao smartClientDao, ObjectProvider<SmartClientDao> whenNeeded) {
         }
     }
 

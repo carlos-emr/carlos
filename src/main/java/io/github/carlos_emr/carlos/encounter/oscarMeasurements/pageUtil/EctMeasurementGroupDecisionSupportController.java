@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.function.Supplier;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,7 +34,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -56,19 +54,16 @@ public class EctMeasurementGroupDecisionSupportController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
     private final MeasurementManager measurementManager;
-    private final Supplier<List<String>> listedFiles;
 
-    public EctMeasurementGroupDecisionSupportController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(MeasurementManager.class),
-                MeasurementManager::getFlowsheetDsHTML);
-    }
-
-    EctMeasurementGroupDecisionSupportController(SecurityInfoManager securityInfoManager,
-                                              MeasurementManager measurementManager,
-                                              Supplier<List<String>> listedFiles) {
+    public EctMeasurementGroupDecisionSupportController(SecurityInfoManager securityInfoManager,
+                                              MeasurementManager measurementManager) {
         this.securityInfoManager = securityInfoManager;
         this.measurementManager = measurementManager;
-        this.listedFiles = listedFiles;
+    }
+
+    /** The decision support pages in the clinic's folder; a method of its own because it reads the disk. */
+    List<String> listedFiles() {
+        return MeasurementManager.getFlowsheetDsHTML();
     }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/MeasurementGroupDecisionSupport",
@@ -98,7 +93,7 @@ public class EctMeasurementGroupDecisionSupportController extends PageSupport {
         }
         if (request.getParameter("add") != null) {
             // Only a file the Add page lists; its "Select Decision Support" placeholder ("-1") is not one.
-            if (htmlName == null || !listedFiles.get().contains(htmlName)) {
+            if (htmlName == null || !listedFiles().contains(htmlName)) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }

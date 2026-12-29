@@ -36,6 +36,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("security")
 @DisplayName("MsgDisplayDemographicMessagesController")
@@ -64,7 +66,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            MsgDisplayDemographicMessagesController action = new MsgDisplayDemographicMessagesController();
+            MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
             action.setMessageNo(new String[]{"100"});
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -108,7 +110,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MsgDisplayDemographicMessagesController action = new MsgDisplayDemographicMessagesController();
+            MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
 
             assertThat(action.execute()).isEqualTo("demoMsg");
 
@@ -139,7 +141,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MsgDisplayDemographicMessagesController action = new MsgDisplayDemographicMessagesController();
+            MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
 
             assertThat(action.execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(404);
@@ -172,7 +174,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
             servletActionContext.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
 
-            MsgDisplayDemographicMessagesController action = new MsgDisplayDemographicMessagesController();
+            MsgDisplayDemographicMessagesController action = newController(MsgDisplayDemographicMessagesController.class);
 
             assertThat(action.execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(404);
@@ -204,7 +206,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
             access.when(() -> MsgAttachmentAccess.find(login, 41)).thenReturn(message);
             access.when(() -> MsgAttachmentAccess.find(login, 42)).thenReturn(message);
             org.mockito.Mockito.doThrow(new IllegalStateException()).when(mappings).remove(42, 123);
-            var action = new MsgDisplayDemographicMessagesController();
+            var action = newController(MsgDisplayDemographicMessagesController.class);
             action.setMessageNo(new String[]{"41", "42"});
             org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
             org.mockito.Mockito.verify(mappings).remove(41, 123);
@@ -292,7 +294,7 @@ class MsgDisplayDemographicMessagesControllerUnitTest extends CarlosUnitTestBase
                 servlet.when(CurrentRequest::getRequest).thenReturn(request);
                 servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
                 access.when(() -> MsgAttachmentAccess.canReadChart(login, "123")).thenReturn(true);
-                var action = new MsgDisplayDemographicMessagesController();
+                var action = newController(MsgDisplayDemographicMessagesController.class);
                 if (selection != null) {
                     action.setMessageNo(selection);
                 }

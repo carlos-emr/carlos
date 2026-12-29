@@ -43,11 +43,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockServletContext;
-import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 @Tag("unit")
 @DisplayName("Consultation chart panel")
@@ -58,11 +58,7 @@ class EctDisplayConsultControllerUnitTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(security.hasPrivilege(loggedInInfo, "_con", "r", null)).thenReturn(true);
-        WebApplicationContext context = mock(WebApplicationContext.class);
-        when(context.getBean(UserPropertyDAO.class)).thenReturn(mock(UserPropertyDAO.class));
-        MockServletContext servletContext = new MockServletContext();
-        servletContext.setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
-        MockHttpServletRequest request = new MockHttpServletRequest(servletContext);
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
         request.setContextPath("/carlos");
         EctSessionBean session = new EctSessionBean();
@@ -82,7 +78,7 @@ class EctDisplayConsultControllerUnitTest {
                      })) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            EctDisplayConsultController action = spy(new EctDisplayConsultController());
+            EctDisplayConsultController action = spy(newController(EctDisplayConsultController.class, mock(UserPropertyDAO.class)));
             doReturn("Consultations").when(action).getText(anyString());
             NavBarDisplayDAO panel = new NavBarDisplayDAO();
 
@@ -139,11 +135,7 @@ class EctDisplayConsultControllerUnitTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(security.hasPrivilege(loggedInInfo, "_con", "r", null)).thenReturn(true);
-        WebApplicationContext context = mock(WebApplicationContext.class);
-        when(context.getBean(UserPropertyDAO.class)).thenReturn(mock(UserPropertyDAO.class));
-        MockServletContext servletContext = new MockServletContext();
-        servletContext.setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
-        MockHttpServletRequest request = new MockHttpServletRequest(servletContext);
+        MockHttpServletRequest request = new MockHttpServletRequest();
         request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
         request.setContextPath("/carlos");
         EctSessionBean session = new EctSessionBean();
@@ -164,7 +156,7 @@ class EctDisplayConsultControllerUnitTest {
                      })) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            EctDisplayConsultController action = spy(new EctDisplayConsultController());
+            EctDisplayConsultController action = spy(newController(EctDisplayConsultController.class, mock(UserPropertyDAO.class)));
             doReturn("Consultations").when(action).getText(anyString());
             NavBarDisplayDAO panel = new NavBarDisplayDAO();
 

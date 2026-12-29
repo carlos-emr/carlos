@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -80,6 +81,10 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * The Ontario eReferral settings page: the partner credential and the reasons a save is refused.
  *
@@ -111,6 +116,7 @@ class EReferralSettingsUnitTest {
     private EReferralMessageLogDao messageLogDao;
     private EReferralCredentialVaultDao vaultDao;
     private SmartAuditService auditService;
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private SmartSigningKeyDao signingKeyDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -348,15 +354,15 @@ class EReferralSettingsUnitTest {
         List<EReferralMessageLog> rows = new ArrayList<>();
         doAnswer(call -> rows.add(call.getArgument(0))).when(messageLogDao).persist(any());
 
-        var send = new SendEReferralMessageController(
-                security, availability, configDao, requestDao, communicationDao, messageLogDao, clock);
+        var send = newController(SendEReferralMessageController.class,
+                security, availability, configDao, requestDao, communicationDao, messageLogDao, clock, transactions);
         send.setServiceRequestId("fake-sr");
         send.setMessageText("FAKE message");
         run(send, "POST", "/ereferral/sendMessage");
         assertThat(rows).hasSize(queued).allMatch(EReferralSettingsUnitTest::isQueued);
 
-        var convert = new ConvertEConsultToReferralController(security, availability, requestDao,
-                new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, auditService, clock));
+        var convert = new ConvertEConsultToReferralController(security, availability, providerOf(requestDao),
+                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, auditService, clock)), registered(CaseManagementManager.class));
         convert.setServiceRequestId("fake-sr");
         run(convert, "POST", "/ereferral/convertToReferral");
         assertThat(rows).hasSize(queued + 1);
@@ -439,10 +445,8 @@ class EReferralSettingsUnitTest {
     void shouldNotSaveSettings_whenTheChangeCannotBeRecorded() {
         logAction.when(() -> LogAction.addLogStrict(any(LoggedInInfo.class), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("FAKE no audit"));
-        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
 
         assertThatThrownBy(() -> save(action -> {
-            action.setTransactionManager(transactions);
             action.setEnabled(true);
         })).hasMessage("FAKE no audit");
 
@@ -454,7 +458,7 @@ class EReferralSettingsUnitTest {
     void shouldSayMessageWasNotQueued_whenRequeueingIsRefused() throws Exception {
         when(security.hasPrivilege(any(), eq("_admin.ereferral"), any(), isNull())).thenReturn(true);
         var requeue = new RequeueEReferralMessageController(security, availability,
-                new EReferralRetryWorkerService(availability, configDao, messageLogDao, auditService, clock));
+                providerOf(new EReferralRetryWorkerService(availability, configDao, messageLogDao, auditService, clock)));
         requeue.setMessageLogId(5L);
 
         run(requeue, "POST", "/admin/ereferral/requeueMessage");
@@ -584,9 +588,9 @@ class EReferralSettingsUnitTest {
 
     private String save(SmartKeyEnvelopeService envelopeService, Consumer<SaveEReferralSettingsController> entries)
             throws Exception {
-        var action = new SaveEReferralSettingsController(security, availability, configDao, messageLogDao,
-                new EReferralPartnerCredentialService(vaultDao, envelopeService, clock), new SmartOriginValidator(),
-                auditService, clock);
+        var action = new SaveEReferralSettingsController(security, availability, providerOf(configDao), providerOf(messageLogDao),
+                providerOf(new EReferralPartnerCredentialService(vaultDao, envelopeService, clock)), providerOf(new SmartOriginValidator()),
+                providerOf(auditService), clock, transactions);
         entries.accept(action);
         return run(action, "POST", "/admin/ereferral/saveSettings");
     }
@@ -596,16 +600,16 @@ class EReferralSettingsUnitTest {
             "saved,FAKE,-", "other,1,-"})
     @DisplayName("should tell the page which button led to it")
     void shouldReportOutcome_forKnownParameters(String name, String value, String messageKey) throws Exception {
-        assertThat(run(new ViewEReferralSettingsController(security, availability, configDao, messageLogDao,
-                new EReferralPartnerCredentialService(vaultDao, envelope, clock)), "GET",
+        assertThat(run(new ViewEReferralSettingsController(security, availability, providerOf(configDao), providerOf(messageLogDao),
+                providerOf(new EReferralPartnerCredentialService(vaultDao, envelope, clock))), "GET",
                 "/admin/ereferral/viewSettings", name, value)).isEqualTo("success");
 
         assertThat(request.getAttribute("ereferralSettingsOutcome")).isEqualTo(messageKey);
     }
 
     private String view() throws Exception {
-        return run(new ViewEReferralSettingsController(security, availability, configDao, messageLogDao,
-                new EReferralPartnerCredentialService(vaultDao, envelope, clock)), "GET", "/admin/ereferral/viewSettings");
+        return run(new ViewEReferralSettingsController(security, availability, providerOf(configDao), providerOf(messageLogDao),
+                providerOf(new EReferralPartnerCredentialService(vaultDao, envelope, clock))), "GET", "/admin/ereferral/viewSettings");
     }
 
     private String run(PageSupport action, String method, String path, String... parameter) throws Exception {

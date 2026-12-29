@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -54,20 +53,6 @@ public class DemographicMergeRecordController extends PageSupport {
 
     private final transient DemographicDao demographicDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public DemographicMergeRecordController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(DemographicDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param demographicDao DemographicDao the injected collaborator
-     */
     public DemographicMergeRecordController(SecurityInfoManager securityInfoManager, DemographicDao demographicDao) {
         this.securityInfoManager = securityInfoManager;
         this.demographicDao = demographicDao;

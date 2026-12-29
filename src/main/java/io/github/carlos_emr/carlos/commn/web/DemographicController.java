@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -68,13 +67,21 @@ public class DemographicController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-    private DemographicArchiveDao demographicArchiveDao = SpringUtils.getBean(DemographicArchiveDao.class);
-    private DemographicExtArchiveDao demographicExtArchiveDao = SpringUtils.getBean(DemographicExtArchiveDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final DemographicDao demographicDao;
+    private final DemographicArchiveDao demographicArchiveDao;
+    private final DemographicExtArchiveDao demographicExtArchiveDao;
+    private final SecurityInfoManager securityInfoManager;
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    public DemographicController(DemographicDao demographicDao, DemographicArchiveDao demographicArchiveDao,
+            DemographicExtArchiveDao demographicExtArchiveDao, SecurityInfoManager securityInfoManager) {
+        this.demographicDao = demographicDao;
+        this.demographicArchiveDao = demographicArchiveDao;
+        this.demographicExtArchiveDao = demographicExtArchiveDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/demographicSupport", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {

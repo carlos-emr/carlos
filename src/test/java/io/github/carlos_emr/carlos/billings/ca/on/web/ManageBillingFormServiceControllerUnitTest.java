@@ -57,6 +57,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pins the round-7 S1 contract on
  * {@link ManageBillingFormServiceController}: a fat-fingered service-order
@@ -127,7 +129,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group1_service1", "K005A");
         request.setParameter("group1_service1_order", "1,2");  // non-numeric
 
-        ManageBillingFormServiceController action = new ManageBillingFormServiceController();
+        ManageBillingFormServiceController action = newController(ManageBillingFormServiceController.class);
         String result = action.execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -147,7 +149,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group1_service1", "K005A");
         request.setParameter("group1_service1_order", "2");
 
-        ManageBillingFormServiceController action = new ManageBillingFormServiceController();
+        ManageBillingFormServiceController action = newController(ManageBillingFormServiceController.class);
         String result = action.execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -168,7 +170,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group1_service1", "K005A");
         request.setParameter("group1_service1_order", "abc");
 
-        ManageBillingFormServiceController action = org.mockito.Mockito.spy(new ManageBillingFormServiceController());
+        ManageBillingFormServiceController action = org.mockito.Mockito.spy(newController(ManageBillingFormServiceController.class));
         org.mockito.Mockito.doReturn("Order parse failed")
                 .when(action).getText(org.mockito.ArgumentMatchers.anyString(),
                         org.mockito.ArgumentMatchers.any(String[].class));
@@ -186,7 +188,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("group3_service19", serviceCode);
         request.setParameter("group3_service19_order", "7");
 
-        new ManageBillingFormServiceController().execute();
+        newController(ManageBillingFormServiceController.class).execute();
 
         ArgumentCaptor<List<CtlBillingService>> rows = ArgumentCaptor.captor();
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), rows.capture());
@@ -209,7 +211,7 @@ class ManageBillingFormServiceControllerUnitTest extends CarlosUnitTestBase {
         }
         request.setParameter("group1_service0_order", "invalid");
 
-        new ManageBillingFormServiceController().execute();
+        newController(ManageBillingFormServiceController.class).execute();
 
         ArgumentCaptor<List<CtlBillingService>> rows = ArgumentCaptor.captor();
         verify(billingFormConfigurationService).replaceServiceCodes(eq("42"), rows.capture());

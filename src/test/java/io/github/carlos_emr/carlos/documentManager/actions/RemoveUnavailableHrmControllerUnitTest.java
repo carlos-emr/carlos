@@ -16,6 +16,8 @@ import org.springframework.mock.web.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class RemoveUnavailableHrmControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
@@ -44,7 +46,7 @@ class RemoveUnavailableHrmControllerUnitTest extends CarlosUnitTestBase {
     @Test void shouldRefuseUnauthorizedRequest_beforeHandlingTheMethod() throws Exception {
         request.setMethod("GET");
         when(security.hasPrivilege(actor, "_con", "w", (String) null)).thenReturn(false);
-        new RemoveUnavailableHrmController().execute();
+        newController(RemoveUnavailableHrmController.class).execute();
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(service);
     }
@@ -52,37 +54,37 @@ class RemoveUnavailableHrmControllerUnitTest extends CarlosUnitTestBase {
         for (String method : new String[]{"GET", "HEAD"}) {
             request.setMethod(method); response = new MockHttpServletResponse();
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            new RemoveUnavailableHrmController().execute();
+            newController(RemoveUnavailableHrmController.class).execute();
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
         verifyNoInteractions(service);
     }
     @Test void shouldReturnSuccess_onlyAfterTheServiceCompletes() throws Exception {
-        new RemoveUnavailableHrmController().execute();
+        newController(RemoveUnavailableHrmController.class).execute();
         verify(service).remove(actor, "opaque", null, null);
         assertThat(response.getContentAsString()).isEqualTo("{\"success\":true}");
     }
     @Test void returnsTheRefreshedVersionOnlyWhenTheServiceVerifiedTheForm() throws Exception {
         request.setParameter("consultationVersion", "before");
         when(service.remove(actor, "opaque", null, "before")).thenReturn("after");
-        new RemoveUnavailableHrmController().execute();
+        newController(RemoveUnavailableHrmController.class).execute();
         assertThat(response.getHeader("X-Consultation-Version")).isEqualTo("after");
         assertThat(response.getContentAsString()).isEqualTo("{\"success\":true}");
     }
     @Test void shouldReturnConflict_whenTheSelectionIsExpired() throws Exception {
         doThrow(new IllegalArgumentException()).when(service).remove(actor, "opaque", null, null);
-        new RemoveUnavailableHrmController().execute();
+        newController(RemoveUnavailableHrmController.class).execute();
         assertThat(response.getStatus()).isEqualTo(409);
     }
     @Test void shouldReturnForbidden_whenThePatientIsInaccessible() throws Exception {
         doThrow(new SecurityException()).when(service).remove(actor, "opaque", null, null);
-        new RemoveUnavailableHrmController().execute();
+        newController(RemoveUnavailableHrmController.class).execute();
         assertThat(response.getStatus()).isEqualTo(403);
     }
     @Test void shouldReturnServerError_withoutASuccessBody_whenTheTransactionFails() throws Exception {
         doThrow(new IllegalStateException("synthetic failure")).when(service).remove(actor, "opaque", null, null);
-        new RemoveUnavailableHrmController().execute();
+        newController(RemoveUnavailableHrmController.class).execute();
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsString()).doesNotContain("success");
     }

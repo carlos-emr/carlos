@@ -584,8 +584,8 @@ public class BillingDocumentErrorReportUploadController extends PageSupport impl
         }
 
         // Atomic apply: any per-row failure rolls back every prior
-        // ver="##" (HIN-flagged-invalid) mark in this file. Fetch via
-        // SpringUtils so the @Transactional proxy applies (direct
+        // ver="##" (HIN-flagged-invalid) mark in this file. The
+        // injected service is the @Transactional proxy (direct
         // construction would bypass it).
         try {
             BillingObecOutputApplyService.ApplyResult applyResult =

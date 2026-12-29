@@ -60,6 +60,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Every save of a chart note stores a new revision while the group links stay on the revision that was open when
  * the group was chosen. These tests drive the group page and its save against real rows for a note in that state.
@@ -164,7 +166,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         link(signed, RIGHT);
         request.setMethod("GET");
 
-        assertThat(new GroupNoteSelectController().execute()).isEqualTo("success");
+        assertThat(newController(GroupNoteSelectController.class).execute()).isEqualTo("success");
 
         assertThat(currentMembers()).extracting(GroupNoteSelectController.Member::id).containsExactlyInAnyOrder("202", "203");
     }
@@ -174,7 +176,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         link(signed, RIGHT);
         request.setMethod("GET");
 
-        assertThat(new GroupNoteSelectController().execute()).isEqualTo("success");
+        assertThat(newController(GroupNoteSelectController.class).execute()).isEqualTo("success");
 
         assertThat(currentMembers()).filteredOn(GroupNoteSelectController.Member::earlierVersion)
                 .extracting(GroupNoteSelectController.Member::id).containsExactly("203");
@@ -185,7 +187,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     void shouldReportHowManyChartsHoldTheNote_whenTheSelectionIsSaved() throws Exception {
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
-        GroupNoteSelectController action = new GroupNoteSelectController();
+        GroupNoteSelectController action = newController(GroupNoteSelectController.class);
 
         assertThat(action.save()).isEqualTo("none");
 
@@ -200,7 +202,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     void shouldWithdrawEveryRecipient_whenTheGroupIsClearedAfterTheNoteWasSavedAgain() throws Exception {
         request.setMethod("POST");
 
-        assertThat(new GroupNoteSelectController().save()).isEqualTo("none");
+        assertThat(newController(GroupNoteSelectController.class).save()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
@@ -213,7 +215,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
 
-        assertThat(new GroupNoteSelectController().save()).isEqualTo("none");
+        assertThat(newController(GroupNoteSelectController.class).save()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
@@ -227,7 +229,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
 
-        assertThat(new GroupNoteSelectController().save()).isEqualTo("none");
+        assertThat(newController(GroupNoteSelectController.class).save()).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(activeRecipients(shared)).containsExactlyInAnyOrder(RIGHT, WRONG);

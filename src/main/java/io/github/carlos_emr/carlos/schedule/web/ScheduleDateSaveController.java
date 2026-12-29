@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -73,32 +72,16 @@ public final class ScheduleDateSaveController extends PageSupport {
     private static final Pattern CALENDAR_DATE = Pattern.compile("(\\d{4})-(\\d{1,2})-(\\d{1,2})");
 
     private final transient SecurityInfoManager securityInfoManager;
-    private transient ScheduleDateOverrideService overrideService;
+    private final transient ScheduleDateOverrideService overrideService;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ScheduleDateSaveController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), null);
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager authorization manager
-     * @param overrideService ScheduleDateOverrideService optional override service (null resolves lazily from Spring)
+     * @param securityInfoManager authorization manager
+     * @param overrideService reads and replaces a provider's schedule of one day
      */
     public ScheduleDateSaveController(SecurityInfoManager securityInfoManager,
             ScheduleDateOverrideService overrideService) {
         this.securityInfoManager = securityInfoManager;
         this.overrideService = overrideService;
-    }
-
-    private ScheduleDateOverrideService overrideService() {
-        if (overrideService == null) {
-            overrideService = SpringUtils.getBean(ScheduleDateOverrideService.class);
-        }
-        return overrideService;
     }
 
     /**
@@ -175,13 +158,13 @@ public final class ScheduleDateSaveController extends PageSupport {
                     ruleSchedule.active.charAt(0));
         }
 
-        if (!overrideService().replaceOverride(providerNo, date, replacement)) {
+        if (!overrideService.replaceOverride(providerNo, date, replacement)) {
             return badRequest(request, "error.refusal.scheduleDateIncomplete", "The schedule's provider does not exist.");
         }
 
         // Committed. Refresh the calendar's copy of the day from the database; if that read fails, the
         // copy is marked for the month view to reload and the save is still acknowledged.
-        ScheduleCalendarCache.refreshDay(session, providerNo, date, () -> overrideService().currentOverride(providerNo, date));
+        ScheduleCalendarCache.refreshDay(session, providerNo, date, () -> overrideService.currentOverride(providerNo, date));
         return SUCCESS;
     }
 

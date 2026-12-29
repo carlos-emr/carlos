@@ -70,7 +70,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode" %>
 
 
-<%@ page import="io.github.carlos_emr.carlos.commn.web.ContactController" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.service.ContactDirectoryService" %>
 
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicRelationship" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.ProvinceNames" %>
@@ -408,7 +408,7 @@
                                                                         ContactDao contactDao = (ContactDao) SpringUtils.getBean(ContactDao.class);
                                                                         DemographicContactDao dContactDao = (DemographicContactDao) SpringUtils.getBean(DemographicContactDao.class);
                                                                         List<DemographicContact> dContacts = dContactDao.findByDemographicNo(demographic.getDemographicNo());
-                                                                        dContacts = ContactController.fillContactNames(dContacts);
+                                                                        dContacts = SpringUtils.getBean(ContactDirectoryService.class).fillContactNames(dContacts);
                                                                         for (DemographicContact dContact : dContacts) {
                                                                             String sdm = (dContact.getSdm() != null && dContact.getSdm().equals("true")) ? "<span title=\"SDM\" >/SDM</span>" : "";
                                                                             String ec = (dContact.getEc() != null && dContact.getEc().equals("true")) ? "<span title=\"Emergency Contact\" >/EC</span>" : "";

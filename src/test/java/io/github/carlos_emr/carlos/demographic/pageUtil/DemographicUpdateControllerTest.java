@@ -42,6 +42,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Test suite for {@link DemographicUpdateController}.
  *
@@ -74,11 +76,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicUpdateController();
-
-        java.lang.reflect.Field secField = DemographicUpdateController.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
+        action = newController(DemographicUpdateController.class, mockSecurityInfoManager, mockDemographicDao);
     }
 
     @AfterEach
@@ -92,7 +90,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
     @CsvSource({"pronouns,Pronouns,A", "gender,Gender,A", "pronouns,Pronouns,😀", "gender,Gender,😀"})
     void shouldRejectOverlongFields_whenPostedWithoutBrowserValidation(String field, String label, String character) throws Exception {
         allowPrivilege("_demographic", "w");
-        replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
         mockRequest.setMethod("POST");
         addRequestParameter("demographic_no", "123");
         String invalid = character.repeat(26);
@@ -150,20 +147,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldRestoreSecurityServiceAndRefuseWrite_whenTransientReferenceIsAbsent() throws Exception {
-        java.lang.reflect.Field field = DemographicUpdateController.class.getDeclaredField("securityInfoManager");
-        field.setAccessible(true);
-        field.set(action, null);
-        mockRequest.setMethod("POST");
-        denyPrivilege("_demographic", "w");
-
-        assertThatThrownBy(() -> executeAction(action))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required sec object (_demographic)");
-        verifySecurityCheck("_demographic", "w");
-    }
-
-    @Test
     @DisplayName("should return methodNotAllowed when request is GET")
     void shouldReturnMethodNotAllowed_whenRequestIsGet() throws Exception {
         allowPrivilege("_demographic", "w");
@@ -185,7 +168,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
     @DisplayName("should return validationError when province exceeds twenty characters")
     void shouldReturnValidationError_whenProvinceExceedsTwentyCharacters() throws Exception {
         allowPrivilege("_demographic", "w");
-        replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
         mockRequest.setMethod("POST");
         addRequestParameter("demographic_no", "123");
         addRequestParameter("province", "X".repeat(Demographic.PROVINCE_MAX_LENGTH + 1));
@@ -209,7 +191,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
     @DisplayName("should return validationError when last name exceeds fifty characters")
     void shouldReturnValidationError_whenLastNameExceedsFiftyCharacters() throws Exception {
         allowPrivilege("_demographic", "w");
-        replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
         mockRequest.setMethod("POST");
         addRequestParameter("demographic_no", "123");
         addRequestParameter("last_name", "X".repeat(Demographic.LAST_NAME_MAX_LENGTH + 1));
@@ -236,7 +217,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         // Issue #5869: these fields were cut silently under an empty sql_mode. The alert is TEXT (D244).
         int limit = "alert".equals(field) ? io.github.carlos_emr.carlos.commn.model.DemographicCust.ALERT_MAX_LENGTH : 255;
         allowPrivilege("_demographic", "w");
-        replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
         mockRequest.setMethod("POST");
         addRequestParameter("demographic_no", "123");
         addRequestParameter(field, character.repeat(limit + 1));
@@ -253,7 +233,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
     @DisplayName("should accept a full-length alert and report only the field that is too long")
     void shouldAcceptFullLengthAlert_whenAnotherFieldIsTooLong() throws Exception {
         allowPrivilege("_demographic", "w");
-        replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
         mockRequest.setMethod("POST");
         addRequestParameter("demographic_no", "123");
         addRequestParameter("alert", "😀".repeat(io.github.carlos_emr.carlos.commn.model.DemographicCust.ALERT_MAX_LENGTH));
@@ -280,7 +259,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         @BeforeEach
         void setUpPatient() {
             allowPrivilege("_demographic", "w");
-            replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
             mockRequest.setMethod("POST");
             addRequestParameter("demographic_no", "123");
             demographic = new Demographic(123);
@@ -371,8 +349,8 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         @BeforeEach
         void setUpWaitingList() {
             nestedMocks = MockitoAnnotations.openMocks(this);
-            replaceSpringUtilsBean(WaitingListAvailabilityService.class, mockWaitingListAvailability);
-            replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
+            action = newController(DemographicUpdateController.class, mockSecurityInfoManager, mockDemographicDao,
+                    mockWaitingListAvailability);
             allowPrivilege("_demographic", "w");
             providerPreference.setMyGroupNo("clinicA");
             setSessionAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference);
@@ -507,7 +485,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
     void shouldRejectImpossibleThreeBoxDate_beforeAnyWrite(String yearParam, String monthParam,
                                                           String dayParam, String label) throws Exception {
         allowPrivilege("_demographic", "w");
-        replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
         mockRequest.setMethod("POST");
         addRequestParameter("demographic_no", "123");
         addRequestParameter(yearParam, "2026");

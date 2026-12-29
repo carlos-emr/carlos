@@ -78,6 +78,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * A failure after the eForm is stored must not be answered as a replayed submission (issue #4424,
  * {@code docs/ui-tests/app-findings-log.md} finding 168).
@@ -206,7 +208,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
 
     /** An action whose getText answers from the shipped English bundle (the application does not run here). */
     private AddEFormController action() {
-        AddEFormController action = spy(new AddEFormController());
+        AddEFormController action = spy(newController(AddEFormController.class));
         doAnswer(call -> bundleText(call.getArgument(0))).when(action).getText(anyString());
         doAnswer(call -> bundleText(call.getArgument(0), (Object[]) call.getArgument(1)))
                 .when(action).getText(anyString(), any(String[].class));

@@ -21,7 +21,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -40,15 +39,7 @@ public final class ViewProviderUpdateProviderController extends PageSupport {
     private final transient UserAdminTargetValidator targetValidator;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ViewProviderUpdateProviderController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(UserAdminTargetValidator.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager the privilege checker
      * @param targetValidator     UserAdminTargetValidator target provider scope validator

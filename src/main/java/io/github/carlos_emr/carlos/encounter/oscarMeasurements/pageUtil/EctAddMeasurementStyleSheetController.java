@@ -54,7 +54,6 @@ import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -79,8 +78,14 @@ public class EctAddMeasurementStyleSheetController extends PageSupport implement
 
     // An instance field like its siblings: a static one was resolved when the class was first
     // loaded, which is before a Spring context exists in a unit test.
-    private transient MeasurementCSSLocationDao dao = SpringUtils.getBean(MeasurementCSSLocationDao.class);
-    private transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final MeasurementCSSLocationDao dao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctAddMeasurementStyleSheetController(MeasurementCSSLocationDao dao,
+            SecurityInfoManager securityInfoManager) {
+        this.dao = dao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/AddMeasurementStyleSheet",
             method = {RequestMethod.GET, RequestMethod.POST})

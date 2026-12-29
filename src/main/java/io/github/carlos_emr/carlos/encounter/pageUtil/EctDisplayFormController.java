@@ -34,6 +34,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
@@ -41,14 +42,11 @@ import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
-import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver;
 import io.github.carlos_emr.carlos.form.engine.operation.HistoryMarkResolver.Mark;
-import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
-import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -67,6 +65,15 @@ public class EctDisplayFormController extends EctDisplayController {
 
     private String cmd = "forms";
     private String menuId = "1";
+    private final FormHistory formHistory;
+    private final StartedFormMarkResolver marks;
+
+    public EctDisplayFormController(SecurityInfoManager securityInfoManager, OscarAppointmentDao oscarAppointmentDao,
+            FormHistory formHistory, StartedFormMarkResolver marks) {
+        super(securityInfoManager, oscarAppointmentDao);
+        this.formHistory = formHistory;
+        this.marks = marks;
+    }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
@@ -77,7 +84,7 @@ public class EctDisplayFormController extends EctDisplayController {
         } else {
             try {
                 // First, because somebody with the right of billing alone gets no box when no form asks for it.
-                ChartForms forms = SpringUtils.getBean(FormHistory.class).chart(loggedInInfo, Integer.parseInt(bean.demographicNo));
+                ChartForms forms = formHistory.chart(loggedInInfo, Integer.parseInt(bean.demographicNo));
                 String winName = "Forms" + bean.demographicNo;
 
                 // set text for lefthand module title
@@ -103,7 +110,7 @@ public class EctDisplayFormController extends EctDisplayController {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                     item.setDate(form.edited() == null ? null : Timestamp.valueOf(form.edited()));
                     String title = StringUtils.maxLenString(form.label(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    Mark mark = mark(loggedInInfo, form);
+                    Mark mark = marks.mark(loggedInInfo, form);
                     if (mark == Mark.WAITING) title = "*" + title + "*";
                     String unknown = mark == Mark.UNKNOWN ? getText("form.engine.history.reportUnknown") : null;
                     item.setTitle(warning(form.problem()) + question(unknown) + SafeEncode.forHtmlContent(unknown == null ? title : title + ": " + unknown));
@@ -170,19 +177,6 @@ public class EctDisplayFormController extends EctDisplayController {
     /** Beside the sentence, which can be cut off in the narrow column. */
     private static String question(String sentence) {
         return sentence == null ? "" : "<i class=\"fa-solid fa-circle-question\" aria-hidden=\"true\"></i> ";
-    }
-
-    /** Whether a requisition still waits for its report. */
-    public static Mark mark(LoggedInInfo user, HistoryEntry form) {
-        if (form.formId() == null && form.ref().source().equals("formLabReq07")) { // not a package yet
-            try {
-                return LabRequestReportLink.getLinkByRequestId("formLabReq07", (long) form.ref().id()).get("report_id") == null ? Mark.WAITING : Mark.NONE;
-            } catch (RuntimeException failure) {
-                logger.warn("The report of a requisition could not be looked up: {}", LogSafe.exceptionTrace(failure));
-                return Mark.UNKNOWN;
-            }
-        }
-        return SpringUtils.getBean(HistoryMarkResolver.class).mark(user, form);
     }
 
     @Override

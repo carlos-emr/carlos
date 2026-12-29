@@ -50,6 +50,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Patient locks on the legacy Ontario CML and MDS report views. Global {@code _lab} read must not
  * open a report, or any version the JSP renders beside it, whose actual source-typed routing owner
@@ -123,8 +125,8 @@ class LabSegmentDisplayPatientLockUnitTest extends CarlosUnitTestBase {
 
     private String execute(Gate gate) throws Exception {
         return switch (gate) {
-            case CML -> new ViewCMLDisplayController().execute();
-            case MDS -> new ViewSegmentDisplayController().execute();
+            case CML -> newController(ViewCMLDisplayController.class).execute();
+            case MDS -> newController(ViewSegmentDisplayController.class).execute();
         };
     }
 

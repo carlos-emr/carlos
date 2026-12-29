@@ -41,6 +41,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -96,6 +97,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registeredProvider;
 
 /**
  * Clean-room unit tests for Batch 11c SMART-protected FHIR R4 RESTful read &amp;
@@ -822,8 +829,8 @@ class FhirR4RestAndRetryUnitTest {
             PageRequests.response(wqResp);
 
             var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController(
-                    sec, onAvail, reqDao, mock(EReferralCommunicationDao.class),
-                    mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+                    sec, onAvail, providerOf(reqDao), providerOf(mock(EReferralCommunicationDao.class)),
+                    mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), registered(CaseManagementManager.class));
             assertThat(wqAction.execute()).isEqualTo("success");
             @SuppressWarnings("unchecked")
             List<EReferralRequest> visible = (List<EReferralRequest>) wqReq.getAttribute("ereferralRequests");
@@ -857,7 +864,7 @@ class FhirR4RestAndRetryUnitTest {
             PageRequests.request(sendReq);
             PageRequests.response(sendResp);
 
-            var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController(
+            var sendAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController.class,
                     sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
             sendAction.setServiceRequestId("fake-sr-1001");
             sendAction.setMessageText("FAKE clinician clarification");
@@ -887,9 +894,9 @@ class FhirR4RestAndRetryUnitTest {
             PageRequests.request(saveReq);
             PageRequests.response(saveResp1);
 
-            var saveAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController(sec, onAvail, cfgDao, msgLogDao,
-                    mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class),
-                    new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator(), null, fixedClock);
+            var saveAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController(sec, onAvail, providerOf(cfgDao), providerOf(msgLogDao),
+                    providerOf(mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService.class)),
+                    providerOf(new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator()), registeredProvider(SmartAuditService.class), fixedClock, registered(PlatformTransactionManager.class));
             saveAction.setPccgEndpointUrl("http://insecure.example.test/pccg");
             saveAction.execute();
             assertThat(saveResp1.getStatus()).isEqualTo(400);
@@ -1276,7 +1283,7 @@ class FhirR4RestAndRetryUnitTest {
                 MockHttpServletResponse sendResp = new MockHttpServletResponse();
                 PageRequests.request(sendReq);
                 PageRequests.response(sendResp);
-                var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController(
+                var sendAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController.class,
                         sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
                 sendAction.setServiceRequestId("fake-sr-multi-comm");
                 sendAction.setMessageText(bodyText);

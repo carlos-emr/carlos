@@ -34,6 +34,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewAddRxCommentController")
 @Tag("unit")
 @Tag("security")
@@ -87,7 +89,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonPost_beforeLookup(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(new ViewAddRxCommentController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewAddRxCommentController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -102,7 +104,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(
                 any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(null);
 
-        assertThatThrownBy(() -> new ViewAddRxCommentController().execute())
+        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -116,7 +118,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"),
                 eq(SecurityInfoManager.WRITE), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewAddRxCommentController().execute())
+        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -128,7 +130,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMalformedId_afterCoarseAuthorizationBeforeLookup() throws Exception {
         request.setParameter("scriptNo", "not-an-id");
 
-        assertThat(new ViewAddRxCommentController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewAddRxCommentController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.WRITE, null);
@@ -142,7 +144,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"),
                 eq(SecurityInfoManager.WRITE), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewAddRxCommentController().execute())
+        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -156,7 +158,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(
                 any(jakarta.servlet.http.HttpServletRequest.class))).thenReturn(null);
 
-        assertThatThrownBy(() -> new ViewAddRxCommentController().execute())
+        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -168,7 +170,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnNotFound_whenPrescriptionMissing() throws Exception {
         when(prescriptionDao.find(SCRIPT_NO)).thenReturn(null);
 
-        assertThat(new ViewAddRxCommentController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewAddRxCommentController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verify(prescriptionDao, never()).updatePrescriptionsByScriptNo(any(Integer.class), any());
@@ -180,7 +182,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         Prescription prescription = prescription(PROVIDER_NO + "-other");
         when(prescriptionDao.find(SCRIPT_NO)).thenReturn(prescription);
 
-        assertThatThrownBy(() -> new ViewAddRxCommentController().execute())
+        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -194,7 +196,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"),
                 eq(SecurityInfoManager.WRITE), eq(String.valueOf(DEMOGRAPHIC_NO)))).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewAddRxCommentController().execute())
+        assertThatThrownBy(() -> newController(ViewAddRxCommentController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
@@ -209,7 +211,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
                 eq(SecurityInfoManager.WRITE), eq(String.valueOf(DEMOGRAPHIC_NO)))).thenReturn(true);
         when(prescriptionDao.updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food")).thenReturn(1);
 
-        assertThat(new ViewAddRxCommentController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewAddRxCommentController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
         verify(prescriptionDao).updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food");
@@ -223,7 +225,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
                 eq(SecurityInfoManager.WRITE), eq(String.valueOf(DEMOGRAPHIC_NO)))).thenReturn(true);
         when(prescriptionDao.updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food")).thenReturn(0);
 
-        assertThat(new ViewAddRxCommentController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewAddRxCommentController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
         verify(prescriptionDao).updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food");
@@ -245,7 +247,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.WRITE,
                 String.valueOf(DEMOGRAPHIC_NO))).thenReturn(true);
         when(prescriptionDao.updatePrescriptionsByScriptNo(SCRIPT_NO, comment)).thenReturn(1);
-        assertThat(new ViewAddRxCommentController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewAddRxCommentController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
         verify(prescriptionDao).updatePrescriptionsByScriptNo(SCRIPT_NO, comment);
     }
@@ -254,7 +256,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should reject an absent comment without modifying the prescription")
     void shouldRejectAbsentComment_beforeLookup() throws Exception {
         request.removeParameter("comment");
-        assertThat(new ViewAddRxCommentController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewAddRxCommentController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(prescriptionDao);
     }
@@ -270,7 +272,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
                 String.valueOf(DEMOGRAPHIC_NO))).thenReturn(true);
         when(prescriptionDao.updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food")).thenReturn(0);
         when(prescriptionDao.hasExactComments(SCRIPT_NO, "Take with food")).thenReturn(exact);
-        assertThat(new ViewAddRxCommentController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewAddRxCommentController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(exact ? 204 : 409);
         verify(prescriptionDao).hasExactComments(SCRIPT_NO, "Take with food");
     }

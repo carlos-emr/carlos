@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("security")
 class EctAddShortMeasurementControllerUnitTest extends CarlosUnitTestBase {
@@ -44,7 +46,7 @@ class EctAddShortMeasurementControllerUnitTest extends CarlosUnitTestBase {
                              anyString(), anyString(), any(String[].class), anyString(), any(), isNull()))) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            var action = new EctAddShortMeasurementController();
+            var action = newController(EctAddShortMeasurementController.class);
             assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
             verify(transactions).rollback(status);
             verify(transactions, never()).commit(any());
@@ -80,7 +82,7 @@ class EctAddShortMeasurementControllerUnitTest extends CarlosUnitTestBase {
              var writer = mockConstruction(FollowupManagement.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new EctAddShortMeasurementController();
+            var action = newController(EctAddShortMeasurementController.class);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             assertThat(writer.constructed()).isEmpty();
             when(security.isAllowedAccessToPatientRecord(actor, 102)).thenReturn(true);

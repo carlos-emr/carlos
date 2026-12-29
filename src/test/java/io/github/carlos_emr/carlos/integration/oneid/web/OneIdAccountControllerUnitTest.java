@@ -60,6 +60,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * What the ONE ID account page shows as the session's connection and which controls it offers
  * ({@link OneIdAccountController}).
@@ -362,8 +364,8 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
 
     private OneIdAccountController action(OneIdActionScenario scenario) {
         return new OneIdAccountController(
-                OneIdActionScenario.ontario(), scenario.securityInfoManager, profileLoader,
-                accountLinkDao, browserGrantDao, uaoService, CLOCK);
+                OneIdActionScenario.ontario(), scenario.securityInfoManager, providerOf(profileLoader),
+                providerOf(accountLinkDao), providerOf(browserGrantDao), providerOf(uaoService), CLOCK);
     }
 
     /** An active grant inside every limit. */

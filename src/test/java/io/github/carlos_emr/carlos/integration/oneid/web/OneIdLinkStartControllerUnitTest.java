@@ -55,6 +55,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The local proof a signed-in user gives before a ONE ID is linked: how many passwords are checked,
  * what is recorded about a refused one, and what the user is told. FAKE data only.
@@ -216,7 +218,7 @@ class OneIdLinkStartControllerUnitTest extends CarlosUnitTestBase {
         user.setLoggedInSecurity(login);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        OneIdLinkStartController action = new OneIdLinkStartController(
+        OneIdLinkStartController action = newController(OneIdLinkStartController.class,
                 privileges, securityManager, securityDao, mfaManager, OneIdActionScenario.ontario(), flow, rateLimiter, CLOCK);
         action.setLocalPassword(password);
         PageRequests.open(request, response);

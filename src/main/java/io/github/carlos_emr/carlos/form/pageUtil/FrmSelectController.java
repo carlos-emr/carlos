@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 @PageController
@@ -60,7 +59,13 @@ public class FrmSelectController extends PageSupport {
 
 
     private static Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final EncounterFormDao encounterFormDao;
+
+    public FrmSelectController(SecurityInfoManager securityInfoManager, EncounterFormDao encounterFormDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.encounterFormDao = encounterFormDao;
+    }
 
     /**
      * Applies the requested Select Forms mutation and returns the setup route so Struts
@@ -98,7 +103,7 @@ public class FrmSelectController extends PageSupport {
         String fwd = this.getForward();
         if (fwd != null) {
             // Hide, Up and Down change the forms at one place; shared places would move or hide every form there.
-            ShownEncounterForms.renumber((EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class));
+            ShownEncounterForms.renumber(encounterFormDao);
             if (fwd.compareTo("add") == 0) {
                 logger.debug("the add button is pressed");
 
@@ -139,7 +144,6 @@ public class FrmSelectController extends PageSupport {
     }
 
     private void addForm(String formName) {
-        EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
         List<EncounterForm> encounterForms = encounterFormDao.findAll();
 
         int maxCurrentDisplayCount = 0;
@@ -160,7 +164,6 @@ public class FrmSelectController extends PageSupport {
     }
 
     private void deleteForm(String formName) {
-        EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
         List<EncounterForm> encounterForms = encounterFormDao.findAll();
 
         // go through the forms list and set this form display to 0
@@ -181,7 +184,6 @@ public class FrmSelectController extends PageSupport {
     }
 
     private void moveUpOne(String formName) {
-        EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
         List<EncounterForm> encounterForms = encounterFormDao.findAll();
 
         int oldPosition = -1;
@@ -206,7 +208,6 @@ public class FrmSelectController extends PageSupport {
     }
 
     private void moveDown(String formName) {
-        EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
         List<EncounterForm> encounterForms = encounterFormDao.findAll();
 
         int oldPosition = -1;

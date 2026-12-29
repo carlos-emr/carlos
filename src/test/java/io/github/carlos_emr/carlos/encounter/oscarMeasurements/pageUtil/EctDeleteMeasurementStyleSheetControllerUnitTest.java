@@ -24,6 +24,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBase {
     private MeasurementGroupStyleDao styles;
@@ -56,7 +58,7 @@ class EctDeleteMeasurementStyleSheetControllerUnitTest extends CarlosUnitTestBas
         row.setId(91);
         row.setCssId(27);
         when(styles.findByCssId(27)).thenReturn(List.of(row));
-        action = spy(new EctDeleteMeasurementStyleSheetController());
+        action = spy(newController(EctDeleteMeasurementStyleSheetController.class));
         action.setDeleteCheckbox(new String[]{"27"});
     }
 

@@ -55,6 +55,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Optional source refill facts must survive both legacy loading paths without inventing zero. */
 @Tag("unit")
 @Tag("prescription")
@@ -118,7 +120,7 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
                     when(mock.getEnable()).thenReturn("on");
                 })) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = spy(new EctDisplayRxController()); doReturn("Medications").when(action).getText(anyString());
+            var action = spy(newController(EctDisplayRxController.class)); doReturn("Medications").when(action).getText(anyString());
             var bean = new EctSessionBean(); bean.setDemographicNo("11"); bean.providerNo = "999998";
             var display = new NavBarDisplayDAO(); assertThat(action.getInfo(bean, request, display)).isTrue();
             assertThat(display.numItems()).isEqualTo(1);

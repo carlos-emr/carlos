@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -72,8 +71,16 @@ public class DxResearchUpdateController extends PageSupport {
     private static final DateTimeFormatter CALENDAR_DAY = DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT)
             .withResolverStyle(ResolverStyle.STRICT);
 
-    private final transient PartialDateDao partialDateDao = (PartialDateDao) SpringUtils.getBean(PartialDateDao.class);
-    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final PartialDateDao partialDateDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final DxresearchDAO dxresearchDAO;
+
+    public DxResearchUpdateController(PartialDateDao partialDateDao, SecurityInfoManager securityInfoManager,
+            DxresearchDAO dxresearchDAO) {
+        this.partialDateDao = partialDateDao;
+        this.securityInfoManager = securityInfoManager;
+        this.dxresearchDAO = dxresearchDAO;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
@@ -114,8 +121,7 @@ public class DxResearchUpdateController extends PageSupport {
 
         PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
                 demographicNo, "_dxresearch", "u");
-        DxresearchDAO dao = SpringUtils.getBean(DxresearchDAO.class);
-        Dxresearch research = dao.find(ConversionUtils.fromIntString(did));
+        Dxresearch research = dxresearchDAO.find(ConversionUtils.fromIntString(did));
         if (research == null || !Integer.valueOf(demographicNoInt).equals(research.getDemographicNo())) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -139,7 +145,7 @@ public class DxResearchUpdateController extends PageSupport {
         }
         research.setUpdateDate(new Date());
 
-        dao.merge(research);
+        dxresearchDAO.merge(research);
 
 
         StringBuffer forward = new StringBuffer(request.getContextPath() + "/oscarResearch/dxresearch/setupDxResearch");

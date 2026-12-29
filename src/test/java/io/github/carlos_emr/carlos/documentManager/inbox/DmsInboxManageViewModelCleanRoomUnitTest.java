@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.service.InboxDateSearchTypeResolver;
 import io.github.carlos_emr.carlos.daos.security.SecObjectNameDao;
 import io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -70,6 +71,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Clean-room unit tests for {@link InboxViewModelAssembler}, {@link InboxIndexViewModel},
@@ -91,6 +94,7 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() throws Exception {
+        registerMock(OlisFeatureAvailability.class, new OlisFeatureAvailability());
         securityInfoManager = mock(SecurityInfoManager.class);
         inboxResultsDao = mock(InboxResultsDao.class);
         inboxCategoryDao = mock(InboxCategoryDao.class);
@@ -248,7 +252,7 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
         request.setParameter("status", "-1");
         request.setParameter("abnormalStatus", "bogusValue");
 
-        String result = new DmsInboxManageController().prepareForIndexPage();
+        String result = newController(DmsInboxManageController.class).prepareForIndexPage();
 
         assertThat(result).isEqualTo("dms_index");
         assertThat(request.getAttribute("searchProviderNo")).isEqualTo("-1");
@@ -280,7 +284,7 @@ class DmsInboxManageViewModelCleanRoomUnitTest extends CarlosUnitTestBase {
                         nullable(Date.class), nullable(Date.class)))
                         .thenReturn(new ArrayList<>()));
              var hrm = mockConstruction(HRMResultsData.class)) {
-            String result = new DmsInboxManageController().prepareForContentPage();
+            String result = newController(DmsInboxManageController.class).prepareForContentPage();
 
             assertThat(result).isEqualTo("dms_page");
             assertThat(request.getAttribute("pageNum")).isEqualTo(2);

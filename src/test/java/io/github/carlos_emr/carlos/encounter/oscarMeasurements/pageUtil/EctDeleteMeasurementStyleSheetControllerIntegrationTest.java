@@ -27,6 +27,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Each real DAO call completes its transaction, just as it does in the web action. */
 @Tag("integration")
 @Tag("measurement")
@@ -126,7 +128,7 @@ class EctDeleteMeasurementStyleSheetControllerIntegrationTest extends CarlosTest
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-            EctDeleteMeasurementStyleSheetController action = new EctDeleteMeasurementStyleSheetController();
+            EctDeleteMeasurementStyleSheetController action = newController(EctDeleteMeasurementStyleSheetController.class);
             action.setDeleteCheckbox(new String[]{String.valueOf(cssId)});
             return action.execute();
         }

@@ -5,6 +5,7 @@ import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -35,7 +36,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.hibernate.exception.SnapshotIsolationException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -57,6 +60,7 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.Set;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -76,14 +80,12 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     private CasemgmtNoteLock lock;
     private CaseManagementEntryFormBean form;
     private CaseManagementNote note;
+    private SecurityInfoManager security;
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         request.setParameter("demographicNo", "101");
         request.setParameter("nId", "501");
         request.setParameter("noteId", "501");
@@ -94,18 +96,15 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        var security = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_eChart", "w", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_casemgmt.notes", "w", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
-        injectDependency(action, "securityInfoManager", security);
         manager = mock(CaseManagementManager.class);
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(manager.filterNotes(any(), any(), anyCollection(), any())).thenAnswer(call ->
                 new ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
-        action.caseManagementMgr = manager;
         locks = mock(CasemgmtNoteLockDao.class);
-        injectDependency(action, "casemgmtNoteLockDao", locks);
         OwnedNoteLockSaves.runWhileHeld(manager, locks);
         lock = new CasemgmtNoteLock();
         lock.setId(10L);
@@ -129,15 +128,18 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         form.setCaseNote(note);
         form.setIssueCheckList(new ArrayList<>());
         request.getSession().setAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.formKey(request, "101"), form);
-        WebApplicationContext context = mock(WebApplicationContext.class);
-        ProgramManager programManager = mock(ProgramManager.class);
-        AdmissionManager admissionManager = mock(AdmissionManager.class);
-        when(context.getBean(ProgramManager.class)).thenReturn(programManager);
-        when(context.getBean(AdmissionManager.class)).thenReturn(admissionManager);
-        doReturn(context).when(action).getSpringContext();
+        createAndRegisterMock(ProgramManager.class);
+        createAndRegisterMock(AdmissionManager.class);
+        PageRequests.open(request, response);
+        action = spy(newController(CaseManagementEntryController.class, manager, security, locks));
         doReturn("Unsaved draft").when(action).getCaseNote_note();
         doReturn("Note saved").when(action).getText("note.saved");
         doNothing().when(action).addActionMessage(anyString());
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     private RuntimeException snapshotConflict() {
@@ -669,7 +671,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(programs.getProgramBeans("999998", null)).thenReturn(List.of(
                 new LabelValueBean("Authenticated default", "11"), new LabelValueBean("Other program", "22")));
         when(programs.getDefaultProgramId("999998")).thenReturn(11);
-        WebApplicationContext context = action.getSpringContext();
+        WebApplicationContext context = mock(WebApplicationContext.class);
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         String expectedProgram = captured ? "7" : "0";
@@ -927,7 +929,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(programs.getProgramBeans("999998", null)).thenReturn(List.of(
                 new LabelValueBean("Authenticated default", "11"), new LabelValueBean("Other program", "22")));
         when(programs.getDefaultProgramId("999998")).thenReturn(11);
-        WebApplicationContext context = action.getSpringContext();
+        WebApplicationContext context = mock(WebApplicationContext.class);
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         when(manager.hasAccessRight("note-read-only", "access", "999998", "101", "0")).thenReturn(readOnly);
@@ -1194,7 +1196,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         request.setParameter("ageatonset", "44");
         request.getSession().setAttribute(ChartSessionKeys.lastSavedNoteText("101"), "Previous chart text");
         CaseManagementNoteExtDAO extensions = mock(CaseManagementNoteExtDAO.class);
-        injectDependency(action, "caseManagementNoteExtDao", extensions);
+        registerMock(CaseManagementNoteExtDAO.class, extensions);
         Issue issue = new Issue();
         issue.setId(73L);
         issue.setCode("SocHistory");
@@ -1223,8 +1225,8 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         issue.setRole("doctor");
         CaseManagementIssueDAO patientIssues = mock(CaseManagementIssueDAO.class);
         IssueDAO issues = mock(IssueDAO.class);
-        injectDependency(action, "caseManagementIssueDao", patientIssues);
-        injectDependency(action, "issueDao", issues);
+        registerMock(CaseManagementIssueDAO.class, patientIssues);
+        registerMock(IssueDAO.class, issues);
         when(issues.findIssueByCode("TEST73")).thenReturn(issue);
         CaseManagementIssue existing = new CaseManagementIssue();
         existing.setId(74L);
@@ -1345,7 +1347,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         when(manager.canWriteIssue(eq(login), same(issue), eq(7))).thenReturn(true);
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(71L)).thenReturn(issue);
-        injectDependency(action, "caseManagementIssueDao", issues);
+        registerMock(CaseManagementIssueDAO.class, issues);
         var checkbox = new CheckBoxBean();
         checkbox.setIssue(issue);
         form.getIssueCheckList().add(checkbox);
@@ -1555,11 +1557,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         var second = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
         doAnswer(call -> {
             // The second request has an action of its own, as in the application.
-            action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
-            action.caseManagementMgr = manager;
-            injectDependency(action, "securityInfoManager",
-                    org.springframework.test.util.ReflectionTestUtils.getField(first, "securityInfoManager"));
-            injectDependency(action, "casemgmtNoteLockDao", locks);
+            action = spy(newController(CaseManagementEntryController.class, manager, security, locks));
             doReturn("Note saved").when(action).getText("note.saved");
             doNothing().when(action).addActionMessage(anyString());
             second.set(java.util.concurrent.CompletableFuture.supplyAsync(() -> {

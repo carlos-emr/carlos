@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -231,6 +232,8 @@ abstract class DemographicExportExecuteUnitTestBase extends DemographicExportAct
                 // synchronous test stream
             }
         });
+        // Built again: the base class built it before the mocks above were registered.
+        action = newController(DemographicExportController.class);
         action.setTemplate(String.valueOf(DemographicExportController.CMS4));
         action.setPatientSet(PATIENT_SET);
         action.setProviderNo("-1");

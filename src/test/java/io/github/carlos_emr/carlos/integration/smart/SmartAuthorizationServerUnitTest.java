@@ -128,6 +128,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Unit tests for Track 2 Batch 11a SMART-on-FHIR v2.0 Authorization Server protocol, cryptography,
  * scope enforcement, replay safety, Direct ONE ID live verification, common platform gating,
@@ -495,7 +498,7 @@ class SmartAuthorizationServerUnitTest {
             PageRequests.clear();
             PageRequests.request(request);
             PageRequests.response(new MockHttpServletResponse());
-            new io.github.carlos_emr.carlos.login.LogoutController().logout();
+            newController(io.github.carlos_emr.carlos.login.LogoutController.class).logout();
 
             assertThat(departing.isInvalid()).isTrue();
             assertThat(sessions.getRegisteredSession(42)).isSameAs(local ? second.getSession() : null);
@@ -573,7 +576,7 @@ class SmartAuthorizationServerUnitTest {
         request.setSecure(true);
         staff.setSession(request.getSession());
         request.getSession().setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-        var action = new CreateSmartLaunchController(securityInfoManager, launchService);
+        var action = new CreateSmartLaunchController(securityInfoManager, providerOf(launchService));
         action.setDemographicNo(1001);
         String handle;
         try {

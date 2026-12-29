@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -57,31 +58,25 @@ public class OneIdAdminAuditController extends OneIdControllerSupport {
     private static final int DEFAULT_PAGE_SIZE = 50;
     private static final int MAX_PAGE = 10_000;
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdProfileRuntimeLoader runtimeLoader;
-    private final transient OneIdSecurityAuditDao auditDao;
-    private final transient OneIdTokenCleanupQueueDao cleanupQueueDao;
-    private final transient OneIdNotificationOutboxDao outboxDao;
-    private final transient OneIdFederatedDenyLatch denyLatch;
-    private final transient OneIdAccountNameResolver nameResolver;
+    private final OneIdFeatureAvailability availability;
+    private final SecurityInfoManager securityInfoManager;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader;
+    private final ObjectProvider<OneIdSecurityAuditDao> auditDao;
+    private final ObjectProvider<OneIdTokenCleanupQueueDao> cleanupQueueDao;
+    private final ObjectProvider<OneIdNotificationOutboxDao> outboxDao;
+    private final ObjectProvider<OneIdFederatedDenyLatch> denyLatch;
+    private final ObjectProvider<OneIdAccountNameResolver> nameResolver;
 
-    /** Default Struts constructor using lazy Spring bean resolution. */
-    public OneIdAdminAuditController() {
-        this(new OneIdFeatureAvailability(), null, null, null, null, null, null, null);
-    }
-
-    /** Constructor for deterministic unit testing. */
     public OneIdAdminAuditController(
             OneIdFeatureAvailability availability,
             SecurityInfoManager securityInfoManager,
-            OneIdProfileRuntimeLoader runtimeLoader,
-            OneIdSecurityAuditDao auditDao,
-            OneIdTokenCleanupQueueDao cleanupQueueDao,
-            OneIdNotificationOutboxDao outboxDao,
-            OneIdFederatedDenyLatch denyLatch,
-            OneIdAccountNameResolver nameResolver) {
-        this.availability = availability != null ? availability : new OneIdFeatureAvailability();
+            ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader,
+            ObjectProvider<OneIdSecurityAuditDao> auditDao,
+            ObjectProvider<OneIdTokenCleanupQueueDao> cleanupQueueDao,
+            ObjectProvider<OneIdNotificationOutboxDao> outboxDao,
+            ObjectProvider<OneIdFederatedDenyLatch> denyLatch,
+            ObjectProvider<OneIdAccountNameResolver> nameResolver) {
+        this.availability = availability;
         this.securityInfoManager = securityInfoManager;
         this.runtimeLoader = runtimeLoader;
         this.auditDao = auditDao;
@@ -97,8 +92,7 @@ public class OneIdAdminAuditController extends OneIdControllerSupport {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();
 
-        SecurityInfoManager sim = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        requirePrivilege(sim, req, OneIdPrivileges.ADMIN_AUDIT, "r");
+        requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_AUDIT, "r");
 
         applySensitiveHeaders(resp);
 
@@ -111,10 +105,10 @@ public class OneIdAdminAuditController extends OneIdControllerSupport {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdProfileRuntimeLoader loader = resolveBean(runtimeLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = runtimeLoader.getObject();
         byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(loader.getTrustRoots().getDeploymentId());
 
-        OneIdAccountNameResolver names = resolveBean(nameResolver, OneIdAccountNameResolver.class);
+        OneIdAccountNameResolver names = nameResolver.getObject();
         String account = blankToNull(req.getParameter("securityNo"));
         Integer secNoFilter = account != null ? names.findSecurityNo(account).orElse(null) : null;
         String eventType = blankToNull(req.getParameter("eventType"));
@@ -128,14 +122,14 @@ public class OneIdAdminAuditController extends OneIdControllerSupport {
             // Searching without the filter would show the events of every account instead.
             req.setAttribute("oneIdAuditAccountUnknown", Boolean.TRUE);
         } else {
-            OneIdSecurityAuditDao dao = resolveBean(auditDao, OneIdSecurityAuditDao.class);
+            OneIdSecurityAuditDao dao = auditDao.getObject();
             rows = dao.findFiltered(deployBytes, secNoFilter, eventType, supportRef, offset, DEFAULT_PAGE_SIZE);
             total = dao.countFiltered(deployBytes, secNoFilter, eventType, supportRef);
         }
 
-        OneIdTokenCleanupQueueDao queueDao = resolveBean(cleanupQueueDao, OneIdTokenCleanupQueueDao.class);
-        OneIdNotificationOutboxDao notifDao = resolveBean(outboxDao, OneIdNotificationOutboxDao.class);
-        OneIdFederatedDenyLatch latch = resolveBean(denyLatch, OneIdFederatedDenyLatch.class);
+        OneIdTokenCleanupQueueDao queueDao = cleanupQueueDao.getObject();
+        OneIdNotificationOutboxDao notifDao = outboxDao.getObject();
+        OneIdFederatedDenyLatch latch = denyLatch.getObject();
 
         req.setAttribute("oneIdAuditRows", rows);
         req.setAttribute("oneIdAccountNames", names.describe(rows.stream()

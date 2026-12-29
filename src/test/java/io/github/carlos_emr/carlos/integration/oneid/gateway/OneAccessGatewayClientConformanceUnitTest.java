@@ -114,6 +114,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Tier 1 protocol conformance tests for {@link OneAccessGatewayClient},
  * {@link OneAccessGatewayTransactionLogService}, and {@link OneIdAdminGatewayLogController} against an
@@ -829,8 +831,8 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
         OneIdAdminGatewayLogController action = new OneIdAdminGatewayLogController(
                 new OneIdFeatureAvailability(() -> "ON"),
                 securityInfoManager,
-                profileLoader,
-                txLogDao);
+                providerOf(profileLoader),
+                providerOf(txLogDao));
 
         PageRequests.clear();
         // 1. POST rejected with 405.
@@ -1455,8 +1457,8 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
         OneIdAdminGatewayLogController action = new OneIdAdminGatewayLogController(
                 new OneIdFeatureAvailability(() -> "ON"),
                 securityInfoManager,
-                profileLoader,
-                txLogDao);
+                providerOf(profileLoader),
+                providerOf(txLogDao));
 
         PageRequests.clear();
         try {

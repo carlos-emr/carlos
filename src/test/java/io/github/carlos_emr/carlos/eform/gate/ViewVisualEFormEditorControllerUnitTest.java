@@ -46,6 +46,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests for {@link ViewVisualEFormEditorController}, the gate that opens the Visual eForm Editor
  * blank or pre-loaded with {@code ?fid=<id>} (issue #3166).
@@ -98,7 +100,7 @@ class ViewVisualEFormEditorControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(mockRequest.getRequestDispatcher(EDITOR_VIEW)).thenReturn(mockDispatcher);
 
-        action = new ViewVisualEFormEditorController(mockEFormDao);
+        action = new ViewVisualEFormEditorController(mockEFormDao, registered(SecurityInfoManager.class));
     }
 
     @AfterEach

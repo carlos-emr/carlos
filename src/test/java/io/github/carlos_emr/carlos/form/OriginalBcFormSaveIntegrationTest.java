@@ -50,6 +50,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * What stands in the record after the original British Columbia pages were saved more than once: the requests go through the save
  * action and the record classes into the shipped tables.
@@ -151,7 +153,7 @@ class OriginalBcFormSaveIntegrationTest {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            String outcome = new FrmController().execute();
+            String outcome = newController(FrmController.class).execute();
             String next = response.getRedirectedUrl() == null ? response.getForwardedUrl() : response.getRedirectedUrl();
             return next == null ? outcome : next;
         }

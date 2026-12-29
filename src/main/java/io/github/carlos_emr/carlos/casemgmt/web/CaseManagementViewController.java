@@ -51,6 +51,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
 import org.owasp.encoder.Encode;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -66,7 +67,6 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.Colour;
 import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
-import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -77,8 +77,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
 import io.github.carlos_emr.carlos.utility.CppUtils;
 import io.github.carlos_emr.carlos.utility.JsDateSerializer;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
@@ -117,84 +115,25 @@ public class CaseManagementViewController extends PageSupport {
     /** Expected format for check_issue parameters: two numeric parts separated by a dot, each up to 10 digits. */
     private static final Pattern CHECK_ISSUE_PATTERN = Pattern.compile("\\d{1,10}\\.\\d{1,10}");
 
-    private transient IssueDAO issueDao;
-    private transient CaseManagementNoteDAO caseManagementNoteDao;
-    private transient SecUserRoleDao secUserRoleDao;
-    private transient GroupNoteDao groupNoteDao;
-    private transient DemographicDao demographicDao;
-    private transient BillingONCHeader1Dao billingONCHeader1Dao;
-    private transient NoteService noteService;
-    private transient TicklerManager ticklerManager;
-    protected transient CaseManagementManager caseManagementMgr;
-    protected transient ClientImageManager clientImageMgr;
-    protected transient ProgramManager programMgr;
-    protected transient RolesManager roleMgr;
-    protected transient SecurityInfoManager securityInfoManager;
+    private final CaseManagementNoteDAO caseManagementNoteDao;
+    private final SecUserRoleDao secUserRoleDao;
+    private final GroupNoteDao groupNoteDao;
+    private final DemographicDao demographicDao;
+    private final BillingONCHeader1Dao billingONCHeader1Dao;
+    private final NoteService noteService;
+    private final TicklerManager ticklerManager;
+    private final CaseManagementManager caseManagementMgr;
+    private final ClientImageManager clientImageMgr;
+    private final ProgramManager programMgr;
+    private final RolesManager roleMgr;
+    private final SecurityInfoManager securityInfoManager;
+    private final CaseManagementIssueListLoader issueList;
+    private final CdsTemporalReadService cdsTemporalReadService;
+    private final EchartDisplayPreferenceResolver echartDisplayPreferenceResolver;
+    private final SystemPreferencesDao systemPreferencesDao;
 
-    /**
-     * Constructs a {@code CaseManagementViewController} resolving collaborators via {@link SpringUtils}.
-     */
-    public CaseManagementViewController() {
-        this(SpringUtils.getBean(IssueDAO.class),
-                SpringUtils.getBean(CaseManagementNoteDAO.class),
-                SpringUtils.getBean(SecUserRoleDao.class),
-                SpringUtils.getBean(GroupNoteDao.class),
-                SpringUtils.getBean(DemographicDao.class),
-                SpringUtils.getBean(BillingONCHeader1Dao.class),
-                SpringUtils.getBean(NoteService.class),
-                SpringUtils.getBean(TicklerManager.class),
-                SpringUtils.getBean(CaseManagementManager.class),
-                SpringUtils.getBean(ClientImageManager.class),
-                SpringUtils.getBean(ProgramManager.class),
-                SpringUtils.getBean(RolesManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * @deprecated Retained for callers compiled before the note issue links were loaded with the chart.
-     * Use the constructor without the separate issue-note DAO.
-     */
-    @Deprecated(since = "2026.08", forRemoval = false)
     @SuppressWarnings("java:S107")
-    public CaseManagementViewController(IssueDAO issueDao,
-            CaseManagementNoteDAO caseManagementNoteDao,
-            SecUserRoleDao secUserRoleDao,
-            GroupNoteDao groupNoteDao,
-            DemographicDao demographicDao,
-            CaseManagementIssueNotesDao cmeIssueNotesDao,
-            BillingONCHeader1Dao billingONCHeader1Dao,
-            NoteService noteService,
-            TicklerManager ticklerManager,
-            CaseManagementManager caseManagementMgr,
-            ClientImageManager clientImageMgr,
-            ProgramManager programMgr,
-            RolesManager roleMgr,
-            SecurityInfoManager securityInfoManager) {
-        this(issueDao, caseManagementNoteDao, secUserRoleDao, groupNoteDao, demographicDao,
-                billingONCHeader1Dao, noteService, ticklerManager, caseManagementMgr, clientImageMgr,
-                programMgr, roleMgr, securityInfoManager);
-    }
-
-    /**
-     * Constructs a {@code CaseManagementViewController} with explicit collaborator dependencies.
-     *
-     * @param issueDao IssueDAO for clinical issue lookups
-     * @param caseManagementNoteDao CaseManagementNoteDAO for clinical note queries
-     * @param secUserRoleDao SecUserRoleDao for security role lookups
-     * @param groupNoteDao GroupNoteDao for group note persistence
-     * @param demographicDao DemographicDao for patient demographic lookups
-     * @param billingONCHeader1Dao BillingONCHeader1Dao for Ontario billing lookups
-     * @param noteService NoteService for note operations
-     * @param ticklerManager TicklerManager for tickler operations
-     * @param caseManagementMgr CaseManagementManager for case management operations
-     * @param clientImageMgr ClientImageManager for patient photo lookups
-     * @param programMgr ProgramManager for the program search options
-     * @param roleMgr RolesManager for role management
-     * @param securityInfoManager SecurityInfoManager for authorization checks
-     */
-    @SuppressWarnings("java:S107")
-    public CaseManagementViewController(IssueDAO issueDao,
-            CaseManagementNoteDAO caseManagementNoteDao,
+    public CaseManagementViewController(@Qualifier("caseManagementNoteDAO") CaseManagementNoteDAO caseManagementNoteDao,
             SecUserRoleDao secUserRoleDao,
             GroupNoteDao groupNoteDao,
             DemographicDao demographicDao,
@@ -205,8 +144,11 @@ public class CaseManagementViewController extends PageSupport {
             ClientImageManager clientImageMgr,
             ProgramManager programMgr,
             RolesManager roleMgr,
-            SecurityInfoManager securityInfoManager) {
-        this.issueDao = issueDao;
+            SecurityInfoManager securityInfoManager,
+            CaseManagementIssueListLoader issueList,
+            CdsTemporalReadService cdsTemporalReadService,
+            EchartDisplayPreferenceResolver echartDisplayPreferenceResolver,
+            SystemPreferencesDao systemPreferencesDao) {
         this.caseManagementNoteDao = caseManagementNoteDao;
         this.secUserRoleDao = secUserRoleDao;
         this.groupNoteDao = groupNoteDao;
@@ -219,14 +161,10 @@ public class CaseManagementViewController extends PageSupport {
         this.programMgr = programMgr;
         this.roleMgr = roleMgr;
         this.securityInfoManager = securityInfoManager;
-    }
-
-    /** A container service is not action state; reacquire it if the action was deserialized. */
-    private SecurityInfoManager securityInfoManager() {
-        if (securityInfoManager == null) {
-            securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        }
-        return securityInfoManager;
+        this.issueList = issueList;
+        this.cdsTemporalReadService = cdsTemporalReadService;
+        this.echartDisplayPreferenceResolver = echartDisplayPreferenceResolver;
+        this.systemPreferencesDao = systemPreferencesDao;
     }
 
     static {
@@ -364,8 +302,8 @@ public class CaseManagementViewController extends PageSupport {
         String patient = requestPatientOrBadRequest();
         if (patient == null) return false;
         LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        PatientRecordAccess.require(securityInfoManager(), login, patient, "_eChart", "w");
-        PatientRecordAccess.require(securityInfoManager(), login, patient, "_casemgmt.notes", "w");
+        PatientRecordAccess.require(securityInfoManager, login, patient, "_eChart", "w");
+        PatientRecordAccess.require(securityInfoManager, login, patient, "_casemgmt.notes", "w");
         CaseManagementCPP existing = caseManagementMgr.getCPP(patient);
         CaseManagementCPP submitted = getCpp();
         submitted.setId(existing == null ? null : existing.getId());
@@ -391,8 +329,8 @@ public class CaseManagementViewController extends PageSupport {
 
         String demoNo = requestPatientOrBadRequest();
         if (demoNo == null) return NONE;
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_casemgmt.notes", "r");
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         logger.debug("is client in program");
@@ -443,8 +381,8 @@ public class CaseManagementViewController extends PageSupport {
 
         String demoNo = requestPatientOrBadRequest();
         if (demoNo == null) return NONE;
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_casemgmt.notes", "r");
 
         logger.debug("is client in program");
         // need to check to see if the client is in our program domain
@@ -457,20 +395,14 @@ public class CaseManagementViewController extends PageSupport {
         logger.debug("client in program {}", current - start);
         start = current;
 
-        if (demographicDao != null) {
-            Demographic demo = demographicDao.getClientByDemographicNo(Integer.valueOf(demoNo));
-            String demoName = demo == null ? ""
-                    : (StringUtils.defaultString(demo.getFirstName()) + " " + StringUtils.defaultString(demo.getLastName())).trim();
-            String demoAge = demo == null ? "" : demo.getAge();
-            String demoDob = demo == null ? "" : demo.getFormattedDob();
-            request.setAttribute("casemgmt_demoName", demoName);
-            request.setAttribute("casemgmt_demoAge", demoAge);
-            request.setAttribute("casemgmt_demoDOB", demoDob);
-        } else {
-            request.setAttribute("casemgmt_demoName", getDemoName(demoNo));
-            request.setAttribute("casemgmt_demoAge", getDemoAge(demoNo));
-            request.setAttribute("casemgmt_demoDOB", getDemoDOB(demoNo));
-        }
+        Demographic demo = demographicDao.getClientByDemographicNo(Integer.valueOf(demoNo));
+        String demoName = demo == null ? ""
+                : (StringUtils.defaultString(demo.getFirstName()) + " " + StringUtils.defaultString(demo.getLastName())).trim();
+        String demoAge = demo == null ? "" : demo.getAge();
+        String demoDob = demo == null ? "" : demo.getFormattedDob();
+        request.setAttribute("casemgmt_demoName", demoName);
+        request.setAttribute("casemgmt_demoAge", demoAge);
+        request.setAttribute("casemgmt_demoDOB", demoDob);
         request.setAttribute("demographicNo", demoNo);
 
         logger.debug("client Image?");
@@ -541,7 +473,7 @@ public class CaseManagementViewController extends PageSupport {
         logger.debug("Get Allergies");
         List<Allergy> allergies = this.caseManagementMgr.getAllergies(demoNo);
         request.setAttribute("Allergies", allergies);
-        request.setAttribute("AllergyRecordedLabels", SpringUtils.getBean(CdsTemporalReadService.class)
+        request.setAttribute("AllergyRecordedLabels", cdsTemporalReadService
                 .allergyRecordedLabels(allergies));
         current = System.currentTimeMillis();
         logger.debug("Get Allergies {}", current - start);
@@ -554,8 +486,7 @@ public class CaseManagementViewController extends PageSupport {
             prescriptions = caseManagementMgr.getPrescriptions(loggedInInfo, Integer.parseInt(demoNo), viewAll);
 
             request.setAttribute("Prescriptions", prescriptions);
-            request.setAttribute("PrescriptionDateLabels", SpringUtils.getBean(
-                    CdsTemporalReadService.class)
+            request.setAttribute("PrescriptionDateLabels", cdsTemporalReadService
                     .medicationStartLabels(prescriptions));
 
             // Setup RX bean start
@@ -647,7 +578,7 @@ public class CaseManagementViewController extends PageSupport {
         boolean hideInactiveIssues = Boolean.parseBoolean(this.getHideActiveIssue());
 
         ArrayList<CheckBoxBean> checkBoxBeanList = new ArrayList<CheckBoxBean>();
-        addLocalIssues(providerNo, checkBoxBeanList, demographicNo, hideInactiveIssues, Integer.valueOf(programId));
+        issueList.addLocalIssues(loggedInInfo, providerNo, checkBoxBeanList, demographicNo, hideInactiveIssues, Integer.valueOf(programId));
 
         sortIssues(checkBoxBeanList);
         request.setAttribute("Issues", checkBoxBeanList);
@@ -761,18 +692,6 @@ public class CaseManagementViewController extends PageSupport {
             public int compare(CheckBoxBean o1, CheckBoxBean o2) {
                 if (o1.getIssueDisplay() != null && o2.getIssueDisplay() != null && o1.getIssueDisplay().code != null) {
                     return (o1.getIssueDisplay().code.compareTo(o2.getIssueDisplay().code));
-                } else return (0);
-            }
-        };
-
-        Collections.sort(checkBoxBeanList, cbbComparator);
-    }
-
-    public void sortIssuesByOrderId(ArrayList<CheckBoxBean> checkBoxBeanList) {
-        Comparator<CheckBoxBean> cbbComparator = new Comparator<CheckBoxBean>() {
-            public int compare(CheckBoxBean o1, CheckBoxBean o2) {
-                if (o1.getIssueDisplay() != null && o2.getIssueDisplay() != null && o1.getIssueDisplay().sortOrderId != null && o2.getIssueDisplay().sortOrderId != null) {
-                    return (o1.getIssueDisplay().sortOrderId.compareTo(o2.getIssueDisplay().sortOrderId));
                 } else return (0);
             }
         };
@@ -916,7 +835,7 @@ public class CaseManagementViewController extends PageSupport {
         logger.debug("Get stale note date {}", System.currentTimeMillis() - startTime);
 
         ArrayList<CheckBoxBean> checkBoxBeanList = new ArrayList<CheckBoxBean>();
-        addLocalIssues(providerNo, checkBoxBeanList, demographicId, false, Integer.valueOf(programId));
+        issueList.addLocalIssues(loggedInInfo, providerNo, checkBoxBeanList, demographicId, false, Integer.valueOf(programId));
         sortIssues(checkBoxBeanList);
         request.setAttribute("cme_issues", checkBoxBeanList);
 
@@ -965,9 +884,6 @@ public class CaseManagementViewController extends PageSupport {
         }
         if (noteIds.isEmpty()) {
             return Collections.emptyMap();
-        }
-        if (caseManagementNoteDao == null) {
-            caseManagementNoteDao = SpringUtils.getBean(CaseManagementNoteDAO.class);
         }
         return caseManagementNoteDao.getTimelineIssues(noteIds);
     }
@@ -1093,49 +1009,6 @@ public class CaseManagementViewController extends PageSupport {
     }
 
 
-    protected void addLocalIssues(String providerNo, ArrayList<CheckBoxBean> checkBoxBeanList, Integer demographicNo, boolean hideInactiveIssues, Integer programId) {
-        List<CaseManagementIssue> localIssues = caseManagementMgr.getIssues(demographicNo, hideInactiveIssues ? false : null);
-
-        for (CaseManagementIssue cmi : localIssues) {
-            CheckBoxBean checkBoxBean = new CheckBoxBean();
-
-            checkBoxBean.setIssue(cmi);
-
-            IssueDisplay issueDisplay = getIssueDisplay(providerNo, programId, cmi);
-            checkBoxBean.setIssueDisplay(issueDisplay);
-
-            checkBoxBean.setUsed(caseManagementNoteDao.haveIssue(cmi.getIssue().getCode(), demographicNo));
-
-            checkBoxBeanList.add(checkBoxBean);
-        }
-    }
-
-    protected IssueDisplay getIssueDisplay(String providerNo, Integer programId, CaseManagementIssue cmi) {
-        IssueDisplay issueDisplay = new IssueDisplay();
-
-        var actor = request == null ? null : LoggedInInfo.getLoggedInInfoFromSession(request);
-        issueDisplay.writeAccess = actor != null && providerNo.equals(actor.getLoggedInProviderNo())
-                && caseManagementMgr.canWriteIssue(actor, cmi, programId);
-
-        issueDisplay.acute = cmi.isAcute() ? "acute" : "chronic";
-        issueDisplay.certain = cmi.isCertain() ? "certain" : "uncertain";
-
-        long issueId = cmi.getIssue_id();
-        Issue issue = issueDao.getIssue(issueId);
-
-        issueDisplay.code = issue.getCode();
-        issueDisplay.codeType = CarlosProperties.getInstance().getProperty("COMMUNITY_ISSUE_CODETYPE").toUpperCase(Locale.ROOT);
-        issueDisplay.description = issue.getDescription();
-        issueDisplay.location = "local";
-        issueDisplay.major = cmi.isMajor() ? "major" : "not major";
-        issueDisplay.priority = issue.getPriority();
-        issueDisplay.resolved = cmi.isResolved() ? "resolved" : "unresolved";
-        issueDisplay.role = issue.getRole();
-        issueDisplay.sortOrderId = issue.getSortOrderId();
-
-        return issueDisplay;
-    }
-
     /**
      * Loads a shortened note for display or editing under the originating chart's read policy.
      * Owned notes use the program's reporter-role filter. A recipient may expand an
@@ -1151,8 +1024,8 @@ public class CaseManagementViewController extends PageSupport {
         String patient = requestPatientOrBadRequest();
         if (patient == null) return NONE;
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, patient, "_eChart", "r");
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, patient, "_casemgmt.notes", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_casemgmt.notes", "r");
         String programId = ChartProgramContext.resolve(request);
 
         String nId = null;
@@ -1214,18 +1087,15 @@ public class CaseManagementViewController extends PageSupport {
      * encounter. Otherwise it shows as typed, line breaks kept, as on release/2026.08 before.
      */
     private boolean isNoteFormattingShown(LoggedInInfo loggedInInfo, CaseManagementNote note) {
-        // The clinic property first: it is off by default, and then no bean or issue is read.
+        // The clinic property first: it is off by default, and then no issue is read.
         return NoteMarkdown.isClinicEnabled()
-                && SpringUtils.getBean(EchartDisplayPreferenceResolver.class)
-                        .isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo())
+                && echartDisplayPreferenceResolver.isNoteFormattingShown(loggedInInfo.getLoggedInProviderNo())
                 && new NoteDisplayLocal(loggedInInfo, note).isTypedEncounterNote();
     }
 
     private boolean isGroupNotesEnabled() {
         try {
-            io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao prefs =
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-            return prefs != null && prefs.isReadBooleanPreference(
+            return systemPreferencesDao.isReadBooleanPreference(
                     io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes);
         } catch (RuntimeException e) {
             return false;
@@ -1278,8 +1148,8 @@ public class CaseManagementViewController extends PageSupport {
         if (demoNo == null) {
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_casemgmt.notes", "r");
         Collection<CaseManagementNote> notes = null;
 
         String appointmentNo = request.getParameter("appointment_no");
@@ -1422,8 +1292,8 @@ public class CaseManagementViewController extends PageSupport {
         if (demoNo == null) {
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_casemgmt.notes", "r");
 
         String providerNo;
         try {
@@ -1620,7 +1490,7 @@ public class CaseManagementViewController extends PageSupport {
     }
 
     private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {
-        return canReadIssueCode(securityInfoManager(), loggedInInfo, demoNo, code);
+        return canReadIssueCode(securityInfoManager, loggedInInfo, demoNo, code);
     }
 
     /**
@@ -1642,7 +1512,7 @@ public class CaseManagementViewController extends PageSupport {
     }
 
     private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
-        return resolveLiveRoleCsv(securityInfoManager(), loggedInInfo);
+        return resolveLiveRoleCsv(securityInfoManager, loggedInInfo);
     }
 
     /**
@@ -1677,8 +1547,8 @@ public class CaseManagementViewController extends PageSupport {
         if (demoNo == null) {
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_casemgmt.notes", "r");
         if (!caseManagementMgr.isClientInProgramDomain(providerNo, demoNo)) {
             throw new SecurityException("Patient program domain access denied");
         }
@@ -1827,8 +1697,8 @@ public class CaseManagementViewController extends PageSupport {
             return NONE;
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, "_dxresearch", SecurityInfoManager.WRITE, demoNo)
-                || !securityInfoManager().isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demoNo))) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dxresearch", SecurityInfoManager.WRITE, demoNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demoNo))) {
             throw new SecurityException("missing required sec object (_dxresearch)");
         }
         String codingSystem = null;
@@ -1899,29 +1769,6 @@ public class CaseManagementViewController extends PageSupport {
         else if (noteDisplay.containsIssue("Concerns")) return (colour.ongoingConcerns);
         else if (noteDisplay.containsIssue("Reminders")) return (colour.reminders);
         else return colour.prevention;
-    }
-
-    public static CaseManagementNote getLatestCppNote(String demographicNo, long issueId, int appointmentNo, boolean filterByAppointment) {
-        CaseManagementManager caseManagementMgr = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
-        Collection<CaseManagementNote> notes = caseManagementMgr.getActiveNotes(demographicNo, new String[]{String.valueOf(issueId)});
-        List<CaseManagementNote> filteredNotes = new ArrayList<CaseManagementNote>();
-
-        if (notes.size() == 0) {
-            return null;
-        }
-        if (filterByAppointment) {
-            for (CaseManagementNote note : notes) {
-                if (note.getAppointmentNo() == appointmentNo) {
-                    filteredNotes.add(note);
-                }
-            }
-            if (filteredNotes.size() == 0) {
-                return null;
-            }
-        } else {
-            filteredNotes.addAll(notes);
-        }
-        return filteredNotes.iterator().next();
     }
 
     public static String getCppAdditionalData(Long noteId, String issueCode, List<CaseManagementNoteExt> noteExts, CppPreferencesUIBean prefsBean) {
@@ -2072,8 +1919,8 @@ public class CaseManagementViewController extends PageSupport {
         if (demoNo == null) {
             return NONE;
         }
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_eChart", "r");
-        PatientRecordAccess.require(securityInfoManager(), loggedInInfo, demoNo, "_casemgmt.notes", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_eChart", "r");
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demoNo, "_casemgmt.notes", "r");
 
         logger.debug("is client in program");
         // need to check to see if the client is in our program domain
@@ -2440,20 +2287,7 @@ public class CaseManagementViewController extends PageSupport {
     public void setFormId(long formId) {
         this.formId = formId;
     }
-    public String getDemoName(String demoNo) {
-        if (demoNo == null) return "";
-        return caseManagementMgr.getDemoName(demoNo);
-    }
 
-    public String getDemoAge(String demoNo) {
-        if (demoNo == null) return "";
-        return caseManagementMgr.getDemoAge(demoNo);
-    }
-
-    public String getDemoDOB(String demoNo) {
-        if (demoNo == null) return "";
-        return caseManagementMgr.getDemoDOB(demoNo);
-    }
     /**
      * Whether this patient's chart view should offer to restore the patient's unsaved draft: yes,
      * unless this patient's editor has just signalled that it is restoring the draft, in which case

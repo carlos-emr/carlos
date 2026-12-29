@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -59,6 +60,8 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Which patient Ontario Health's context service holds when a clinical application is launched:
@@ -253,7 +256,9 @@ class ContextualLaunchPatientContextUnitTest {
         try {
             PageRequests.request(request);
             PageRequests.response(new MockHttpServletResponse());
-            assertThat(new EConsultResumeController(securityInfoManager, launchService).execute()).isEqualTo("success");
+            var resume = new EConsultResumeController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
+                    providerOf(launchService));
+            assertThat(resume.execute()).isEqualTo("success");
         } finally {
             PageRequests.clear();
         }
@@ -329,7 +334,10 @@ class ContextualLaunchPatientContextUnitTest {
         try {
             PageRequests.request(request);
             PageRequests.response(response);
-            EConsultController action = new EConsultController(securityInfoManager, launchService, demographicDao);
+            CaseManagementManager programs = mock(CaseManagementManager.class);
+            when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+            EConsultController action = new EConsultController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
+                    providerOf(launchService), programs, demographicDao);
             action.setDemographicNo(String.valueOf(demographicNo));
             action.execute();
         } finally {

@@ -50,6 +50,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Regression coverage for schedule provider-group creation gates, and for the Delete of
  * Search/Edit/Delete Groups, which {@link AdminNewGroupController} performs (issue #4515).
@@ -209,7 +211,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         denyPrivilege(SCHEDULE_GROUP_CREATE_OBJECT, "w");
         mockRequest.setMethod("POST");
 
-        AdminSaveMyGroupController action = new AdminSaveMyGroupController();
+        AdminSaveMyGroupController action = newController(AdminSaveMyGroupController.class);
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining(SCHEDULE_GROUP_CREATE_OBJECT);
@@ -220,7 +222,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
     void shouldReturnSuccess_whenSavingWithPost() throws Exception {
         mockRequest.setMethod("POST");
 
-        assertThat(executeAction(new AdminSaveMyGroupController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(AdminSaveMyGroupController.class))).isEqualTo(PageSupport.SUCCESS);
 
         verifySecurityCheck(SCHEDULE_GROUP_CREATE_OBJECT, "w");
     }
@@ -230,7 +232,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
     void shouldReturn405_whenSavingWithGet() throws Exception {
         mockRequest.setMethod("GET");
 
-        assertThat(executeAction(new AdminSaveMyGroupController())).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(newController(AdminSaveMyGroupController.class))).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
         // Security is checked before method validation so unauthorized callers do not learn route behavior.

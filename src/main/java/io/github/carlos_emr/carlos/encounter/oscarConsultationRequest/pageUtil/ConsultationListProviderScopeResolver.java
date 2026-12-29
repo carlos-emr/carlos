@@ -29,11 +29,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultationMrpOptionDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
 /**
  * Resolves which most responsible providers (MRPs) a user may filter the Consultations list by.
@@ -57,20 +60,29 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * @since 2026-09-30
  */
+@Service
 public class ConsultationListProviderScopeResolver {
 
     private final SecurityInfoManager securityInfoManager;
     private final ProviderDataDao providerDataDao;
     private final BooleanSupplier multisitesEnabled;
 
+    @Autowired
+    public ConsultationListProviderScopeResolver(SecurityInfoManager securityInfoManager,
+                                                 ProviderDataDao providerDataDao) {
+        this(securityInfoManager, providerDataDao, IsPropertiesOn::isMultisitesEnable);
+    }
+
     /**
+     * Test constructor.
+     *
      * @param securityInfoManager SecurityInfoManager used for the privacy security objects
      * @param providerDataDao     ProviderDataDao used to list the providers in scope
      * @param multisitesEnabled   BooleanSupplier reporting whether multisite mode is on
      */
-    public ConsultationListProviderScopeResolver(SecurityInfoManager securityInfoManager,
-                                                 ProviderDataDao providerDataDao,
-                                                 BooleanSupplier multisitesEnabled) {
+    ConsultationListProviderScopeResolver(SecurityInfoManager securityInfoManager,
+                                          ProviderDataDao providerDataDao,
+                                          BooleanSupplier multisitesEnabled) {
         this.securityInfoManager = securityInfoManager;
         this.providerDataDao = providerDataDao;
         this.multisitesEnabled = multisitesEnabled;

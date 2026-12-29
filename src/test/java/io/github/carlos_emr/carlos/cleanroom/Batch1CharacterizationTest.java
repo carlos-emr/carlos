@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import jakarta.servlet.http.HttpServletRequest;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -205,7 +204,7 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
                 loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                         .thenReturn(loggedInInfo);
 
-                ViewClinicNbrManageController action = instantiateViewClinicNbrManage(security, clinicNbrDao);
+                ViewClinicNbrManageController action = new ViewClinicNbrManageController(security, clinicNbrDao);
                 assertThatThrownBy(action::execute)
                         .isInstanceOf(SecurityException.class)
                         .hasMessageContaining("_admin");
@@ -227,49 +226,5 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
             assertThat(moveMohAction).isTrue();
             assertThat(clinicNbrViewAction).isTrue();
         }
-    }
-
-    private static ViewClinicNbrManageController instantiateViewClinicNbrManage(
-            SecurityInfoManager security, ClinicNbrDao clinicNbrDao) throws Exception {
-        Constructor<?>[] publicConstructors = ViewClinicNbrManageController.class.getConstructors();
-        assertThat(publicConstructors)
-                .as("ViewClinicNbrManageController must declare a public constructor")
-                .isNotEmpty();
-
-        Constructor<?> selected = null;
-        for (Constructor<?> ctor : publicConstructors) {
-            for (Class<?> paramType : ctor.getParameterTypes()) {
-                if (paramType == SecurityInfoManager.class) {
-                    if (selected == null || ctor.getParameterCount() > selected.getParameterCount()) {
-                        selected = ctor;
-                    }
-                    break;
-                }
-            }
-        }
-        if (selected == null) {
-            for (Constructor<?> ctor : publicConstructors) {
-                if (ctor.getParameterCount() == 0) {
-                    selected = ctor;
-                    break;
-                }
-            }
-        }
-        if (selected == null) {
-            selected = publicConstructors[0];
-        }
-
-        Class<?>[] paramTypes = selected.getParameterTypes();
-        Object[] args = new Object[paramTypes.length];
-        for (int i = 0; i < paramTypes.length; i++) {
-            if (paramTypes[i] == SecurityInfoManager.class) {
-                args[i] = security;
-            } else if (paramTypes[i] == ClinicNbrDao.class) {
-                args[i] = clinicNbrDao;
-            } else {
-                args[i] = mock(paramTypes[i]);
-            }
-        }
-        return (ViewClinicNbrManageController) selected.newInstance(args);
     }
 }

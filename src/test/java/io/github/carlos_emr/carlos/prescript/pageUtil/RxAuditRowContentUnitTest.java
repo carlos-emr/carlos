@@ -63,6 +63,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * What the Rx module writes into the audit log's {@code data} column: ids that let the row be tied
  * to the records it is about, never the drug name, the instructions, a diagnostic code or a free
@@ -162,7 +164,7 @@ class RxAuditRowContentUnitTest {
     @Test
     void shouldAuditDeleteByDrugIdOnly_whenTheDrugListIsDeleted() throws Exception {
         Drug drug = storedDrug(77);
-        RxDeleteRxController action = new RxDeleteRxController();
+        RxDeleteRxController action = newController(RxDeleteRxController.class);
         action.setDrugList("77");
 
         action.execute();
@@ -178,7 +180,7 @@ class RxAuditRowContentUnitTest {
         Drug drug = storedDrug(77);
         request.setParameter("deleteRxId", "rxRow_77");
 
-        new RxDeleteRxController().Delete2();
+        newController(RxDeleteRxController.class).Delete2();
 
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.DELETE, LogConst.CON_PRESCRIPTION, "77",
                 "192.0.2.7", PATIENT, null));
@@ -198,7 +200,7 @@ class RxAuditRowContentUnitTest {
         request.setParameter("jsonDxSearch", "250");
         request.setParameter("comments", "FAKE-COMMENT poorly controlled");
 
-        String result = new RxReasonController().execute();
+        String result = newController(RxReasonController.class).execute();
 
         assertThat(result).isEqualTo("close");
         // The diagnostic code (250) and the comment are clinical content: the row names the medication row.
@@ -223,7 +225,7 @@ class RxAuditRowContentUnitTest {
 
         // The action ends by looking up a localized message, which needs a Struts container this
         // unit test does not start; the audit row under test is written before that lookup.
-        org.assertj.core.api.Assertions.catchThrowable(() -> new RxReasonController().execute());
+        org.assertj.core.api.Assertions.catchThrowable(() -> newController(RxReasonController.class).execute());
 
         Mockito.verify(dependency(DrugReasonDao.class)).merge(reason);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.ARCHIVE, LogConst.CON_DRUGREASON, "3",
@@ -240,7 +242,7 @@ class RxAuditRowContentUnitTest {
         when(first.getAuditString()).thenReturn(DRUG_TEXT);
         when(second.getAuditString()).thenReturn(DRUG_TEXT);
         when(second.Print(any(LoggedInInfo.class))).thenReturn(true);
-        RxRePrescribeController action = new RxRePrescribeController();
+        RxRePrescribeController action = newController(RxRePrescribeController.class);
         action.setDrugList("9");
 
         String result;
@@ -267,7 +269,7 @@ class RxAuditRowContentUnitTest {
 
         try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO)).thenReturn(List.of(only)))) {
-            new RxRePrescribeController().reprint2();
+            newController(RxRePrescribeController.class).reprint2();
         }
 
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.REPRINT, LogConst.CON_PRESCRIPTION, "9",
@@ -282,7 +284,7 @@ class RxAuditRowContentUnitTest {
         request.setParameter("scriptNo", "9");
         try (MockedConstruction<RxPrescriptionData> ignored = mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.getPrescriptionsByScriptNo(9, DEMOGRAPHIC_NO)).thenReturn(List.of(line)))) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new RxRePrescribeController().reprint2())
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(RxRePrescribeController.class).reprint2())
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("Could not record prescription reprint");
         }
@@ -294,7 +296,7 @@ class RxAuditRowContentUnitTest {
         Drug foreign = mock(Drug.class);
         when(foreign.getDemographicId()).thenReturn(DEMOGRAPHIC_NO + 1);
         when(dependency(DrugDao.class).find(78)).thenReturn(foreign);
-        RxDeleteRxController action = new RxDeleteRxController();
+        RxDeleteRxController action = newController(RxDeleteRxController.class);
         action.setDrugList("78");
 
         action.execute();

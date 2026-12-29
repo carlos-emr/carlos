@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
@@ -57,6 +56,7 @@ import java.util.*;
  * @version 1.0
  */
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -70,10 +70,19 @@ public class ViewBillingPreferencesController
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final BillingPreferencesDAO dao = SpringUtils.getBean(BillingPreferencesDAO.class);
-    private final PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
-    private final ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final BillingPreferencesDAO dao;
+    private final PropertyDao propertyDao;
+    private final ProviderDao providerDao;
+
+    public ViewBillingPreferencesController(SecurityInfoManager securityInfoManager,
+            @Qualifier("billingPreferencesDAO") BillingPreferencesDAO dao, PropertyDao propertyDao,
+            ProviderDao providerDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.dao = dao;
+        this.propertyDao = propertyDao;
+        this.providerDao = providerDao;
+    }
 
     @RequestMapping(path = "/billing/CA/BC/viewBillingPreferencesAction",
             method = {RequestMethod.GET, RequestMethod.POST})

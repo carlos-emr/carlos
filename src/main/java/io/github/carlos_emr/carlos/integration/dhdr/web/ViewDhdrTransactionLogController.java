@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -76,10 +77,10 @@ public class ViewDhdrTransactionLogController extends PageSupport {
     private static final Logger LOG = LogManager.getLogger(ViewDhdrTransactionLogController.class);
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrAuditFilterValidator validator;
-    private final transient DhdrTransactionLogLoader loader;
-    private final transient DhdrTransactionLogViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrAuditFilterValidator> validator;
+    private final ObjectProvider<DhdrTransactionLogLoader> loader;
+    private final ObjectProvider<DhdrTransactionLogViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privilege
@@ -90,10 +91,10 @@ public class ViewDhdrTransactionLogController extends PageSupport {
      * @param assembler            DhdrTransactionLogViewModelAssembler builds the page's model
      */
     public ViewDhdrTransactionLogController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrAuditFilterValidator validator,
-            DhdrTransactionLogLoader loader,
-            DhdrTransactionLogViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrAuditFilterValidator> validator,
+            ObjectProvider<DhdrTransactionLogLoader> loader,
+            ObjectProvider<DhdrTransactionLogViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
@@ -115,7 +116,7 @@ public class ViewDhdrTransactionLogController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isOntario()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -132,29 +133,29 @@ public class ViewDhdrTransactionLogController extends PageSupport {
         DhdrWebReplies.applySensitiveHeaders(response);
         if (availability.state() == DhdrAvailability.State.SCHEMA_NOT_READY) {
             request.setAttribute("model",
-                    assembler.assemble(filters, List.of(), null, null, Problem.UNREADABLE, bundle));
+                    assembler.getObject().assemble(filters, List.of(), null, null, Problem.UNREADABLE, bundle));
             return SUCCESS;
         }
-        DhdrAuditFilterValidator.Result<DhdrTransactionLogCommand> result = validator.transactionLog(filters);
+        DhdrAuditFilterValidator.Result<DhdrTransactionLogCommand> result = validator.getObject().transactionLog(filters);
         if (!result.isValid()) {
-            request.setAttribute("model", assembler.assemble(filters, result.errors(), null, null, null, bundle));
+            request.setAttribute("model", assembler.getObject().assemble(filters, result.errors(), null, null, null, bundle));
             return SUCCESS;
         }
         DhdrTransactionLogPages pages;
         try {
-            pages = loader.load(result.command());
+            pages = loader.getObject().load(result.command());
         } catch (SecurityException denied) {
             throw denied;
         } catch (RuntimeException unreadable) {
             LOG.error("The DHDR transaction log could not be read: {}", unreadable.getClass().getName());
             request.setAttribute("model",
-                    assembler.assemble(filters, List.of(), result.command(), null, Problem.FAILED, bundle));
+                    assembler.getObject().assemble(filters, List.of(), result.command(), null, Problem.FAILED, bundle));
             return SUCCESS;
         }
         // The audit row says that the log was read, and which pages; never the filters.
         LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_DHDR, "transactionLog", null,
                 "transactionLog dhdrPage=" + pages.dhdr().page() + " cmsPage=" + pages.cms().page());
-        request.setAttribute("model", assembler.assemble(filters, List.of(), result.command(), pages, null, bundle));
+        request.setAttribute("model", assembler.getObject().assemble(filters, List.of(), result.command(), pages, null, bundle));
         return SUCCESS;
     }
 }

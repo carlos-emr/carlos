@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
 
@@ -112,25 +111,14 @@ public class MsgCreateMessageController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient MessengerDemographicManager messengerDemographicManager;
+    private final PlatformTransactionManager platformTransactionManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MsgCreateMessageController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(MessengerDemographicManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param messengerDemographicManager MessengerDemographicManager the injected collaborator
-     */
     public MsgCreateMessageController(SecurityInfoManager securityInfoManager,
-            MessengerDemographicManager messengerDemographicManager) {
+            MessengerDemographicManager messengerDemographicManager,
+            PlatformTransactionManager platformTransactionManager) {
         this.securityInfoManager = securityInfoManager;
         this.messengerDemographicManager = messengerDemographicManager;
+        this.platformTransactionManager = platformTransactionManager;
     }
 
     /**
@@ -426,7 +414,7 @@ public class MsgCreateMessageController extends PageSupport {
             final String sendSubject = subject;
             final String sendTo = sentToWho;
             final ArrayList<MsgProviderData> recipients = providerListing;
-            messageId = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).execute(status -> {
+            messageId = new TransactionTemplate(platformTransactionManager).execute(status -> {
                 if (claim != null) {
                     claim.storageStarted();
                 }

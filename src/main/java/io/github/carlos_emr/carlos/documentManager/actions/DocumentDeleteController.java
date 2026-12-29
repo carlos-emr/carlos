@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityRespo
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -67,6 +66,11 @@ public class DocumentDeleteController extends PageSupport {
     private String categorykey;
     @FormField
     private String source;
+    private final SecurityInfoManager securityInfoManager;
+
+    public DocumentDeleteController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
@@ -78,9 +82,8 @@ public class DocumentDeleteController extends PageSupport {
         HttpServletRequest request = CurrentRequest.getRequest();
         HttpServletResponse response = CurrentRequest.getResponse();
 
-        SecurityInfoManager sim = SpringUtils.getBean(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null || !sim.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc w)");
         }
 
@@ -94,7 +97,7 @@ public class DocumentDeleteController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid delDocumentNo");
                 return NONE;
             }
-            requireDocumentWriteAccess(sim, loggedInInfo, delDocumentNo);
+            requireDocumentWriteAccess(securityInfoManager, loggedInInfo, delDocumentNo);
             deleteDocument(delDocumentNo);
         }
 

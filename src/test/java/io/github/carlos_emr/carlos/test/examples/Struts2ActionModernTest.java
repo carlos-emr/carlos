@@ -36,6 +36,8 @@ import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Example test for Struts2 2Actions showing how to handle
  * ServletActionContext and SpringUtils.getBean() patterns.
@@ -56,17 +58,7 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
 
         // Create action instance
-        action = new AddTicklerController();
-
-        // Since AddTicklerController initializes its dependencies at field declaration time,
-        // we need to inject our mocks using reflection
-        java.lang.reflect.Field ticklerManagerField = AddTicklerController.class.getDeclaredField("ticklerManager");
-        ticklerManagerField.setAccessible(true);
-        ticklerManagerField.set(action, mockTicklerManager);
-
-        java.lang.reflect.Field securityManagerField = AddTicklerController.class.getDeclaredField("securityInfoManager");
-        securityManagerField.setAccessible(true);
-        securityManagerField.set(action, mockSecurityInfoManager);
+        action = newController(AddTicklerController.class, mockTicklerManager, mockSecurityInfoManager);
     }
 
     private void allowTicklerForPatient(int patient) {
@@ -209,21 +201,6 @@ class Struts2ActionModernTest extends CarlosWebTestBase {
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("missing required sec object");
         }
-    }
-
-    @Test
-    @DisplayName("Should verify SpringUtils anti-pattern handling")
-    void testSpringUtilsAntiPattern() throws Exception {
-        // This test verifies that we can inject mocks despite the SpringUtils anti-pattern
-        // The action uses SpringUtils.getBean() at field initialization, but we override
-        // it with reflection in setUp()
-
-        // Verify the action has our mock injected
-        java.lang.reflect.Field ticklerManagerField = AddTicklerController.class.getDeclaredField("ticklerManager");
-        ticklerManagerField.setAccessible(true);
-        TicklerManager managerInAction = (TicklerManager) ticklerManagerField.get(action);
-
-        assertThat(managerInAction).isSameAs(mockTicklerManager);
     }
 
     @Test

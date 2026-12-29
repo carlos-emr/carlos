@@ -33,13 +33,11 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 import java.io.IOException;
 import java.util.Optional;
-import java.util.function.BiFunction;
 
 /**
  * {@code POST encounter/chartspace/noteSearch}: the patient's encounter notes that contain the
@@ -63,22 +61,17 @@ public class ChartSpaceNoteSearchController extends PageSupport {
     private final transient ChartSpaceRequestValidator validator;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ChartSpaceNoteSearchLoader loader;
-    private final transient BiFunction<HttpServletRequest, LoggedInInfo, String> programs;
 
-    @Autowired
     public ChartSpaceNoteSearchController(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
                                        ChartSpaceNoteSearchLoader loader) {
-        this(validator, securityInfoManager, loader, ChartProgramContext::resolveForPrint);
-    }
-
-    /** Test seam: {@code programs} replaces the chart program lookup, which reads the database. */
-    ChartSpaceNoteSearchController(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
-                                ChartSpaceNoteSearchLoader loader,
-                                BiFunction<HttpServletRequest, LoggedInInfo, String> programs) {
         this.validator = validator;
         this.securityInfoManager = securityInfoManager;
         this.loader = loader;
-        this.programs = programs;
+    }
+
+    /** The chart's program; a method of its own because it reads the database, which a unit test replaces. */
+    String chartProgram(HttpServletRequest request, LoggedInInfo login) {
+        return ChartProgramContext.resolveForPrint(request, login);
     }
 
     @RequestMapping(path = "/encounter/chartspace/noteSearch", method = {RequestMethod.GET, RequestMethod.POST})
@@ -115,7 +108,7 @@ public class ChartSpaceNoteSearchController extends PageSupport {
         }
 
         // The chart's program, read as the block endpoint reads it; never issued or widened here.
-        String programId = programs.apply(request, validated.get().loggedInInfo());
+        String programId = chartProgram(request, validated.get().loggedInInfo());
         if ("1".equals(request.getParameter("fresh"))) {
             loader.forget(validated.get().demographicNo());
         }

@@ -48,6 +48,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("View print demographic label audit logging")
 @Tag("unit")
 @Tag("demographic")
@@ -100,22 +102,22 @@ class ViewPrintDemographicLabelAuditLoggingUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintDemoLabel() throws Exception {
-        assertThat(execute(new ViewPrintDemoLabelController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(newController(ViewPrintDemoLabelController.class))).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintClientLabLabel() throws Exception {
-        assertThat(execute(new ViewPrintClientLabLabelController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(newController(ViewPrintClientLabLabelController.class))).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintDemoChartLabel() throws Exception {
-        assertThat(execute(new ViewPrintDemoChartLabelController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(newController(ViewPrintDemoChartLabelController.class))).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldAuditDemographicRead_whenViewingPrintAddressLabel() throws Exception {
-        assertThat(execute(new ViewPrintAddressLabelController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(newController(ViewPrintAddressLabelController.class))).isEqualTo(PageSupport.SUCCESS);
     }
 
     private String execute(PageSupport action) throws Exception {

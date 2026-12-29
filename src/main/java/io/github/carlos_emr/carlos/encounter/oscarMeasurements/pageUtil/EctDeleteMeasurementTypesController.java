@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementTypeDeleted;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 
@@ -66,10 +65,19 @@ public class EctDeleteMeasurementTypesController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private MeasurementTypeDao measurementTypeDao = SpringUtils.getBean(MeasurementTypeDao.class);
-    private MeasurementGroupDao measurementGroupDao = SpringUtils.getBean(MeasurementGroupDao.class);
-    private MeasurementTypeDeletedDao measurementTypeDeletedDao = SpringUtils.getBean(MeasurementTypeDeletedDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final MeasurementTypeDao measurementTypeDao;
+    private final MeasurementGroupDao measurementGroupDao;
+    private final MeasurementTypeDeletedDao measurementTypeDeletedDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public EctDeleteMeasurementTypesController(MeasurementTypeDao measurementTypeDao,
+            MeasurementGroupDao measurementGroupDao, MeasurementTypeDeletedDao measurementTypeDeletedDao,
+            SecurityInfoManager securityInfoManager) {
+        this.measurementTypeDao = measurementTypeDao;
+        this.measurementGroupDao = measurementGroupDao;
+        this.measurementTypeDeletedDao = measurementTypeDeletedDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteMeasurementTypes",
             method = {RequestMethod.GET, RequestMethod.POST})

@@ -22,7 +22,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,6 +31,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public class MasterRecordAddressController extends PageSupport {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private final SecurityInfoManager securityInfoManager;
+    private final MasterRecordAddressDirectory masterRecordAddressDirectory;
+
+    public MasterRecordAddressController(SecurityInfoManager securityInfoManager,
+            MasterRecordAddressDirectory masterRecordAddressDirectory) {
+        this.securityInfoManager = securityInfoManager;
+        this.masterRecordAddressDirectory = masterRecordAddressDirectory;
+    }
 
     @RequestMapping(path = "/demographic/MasterRecordAddress", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
@@ -44,14 +51,13 @@ public class MasterRecordAddressController extends PageSupport {
             return NONE;
         }
         var user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (user == null || !SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(user, "_demographic", "w", null)) {
+        if (user == null || !securityInfoManager.hasPrivilege(user, "_demographic", "w", null)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
         }
         List<MasterRecordAddressDirectory.Address> results;
         try {
-            results = SpringUtils.getBean(MasterRecordAddressDirectory.class)
-                    .search(request.getParameter("term"), request.getParameter("region"));
+            results = masterRecordAddressDirectory.search(request.getParameter("term"), request.getParameter("region"));
         } catch (IllegalArgumentException invalid) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;

@@ -3,12 +3,25 @@ package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
+import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.TicklerManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 /** Dedicated suggested-text route; request parameters cannot select the tickler editor. */
 @PageController
 public class EditTicklerTextSuggestController extends EditTicklerController {
+
+    public EditTicklerTextSuggestController(TicklerManager ticklerManager, SecurityInfoManager securityInfoManager,
+            TicklerAttachmentService ticklerAttachmentService, PlatformTransactionManager platformTransactionManager,
+            TicklerTextSuggestDao ticklerTextSuggestDao) {
+        super(ticklerManager, securityInfoManager, ticklerAttachmentService, platformTransactionManager,
+                ticklerTextSuggestDao);
+    }
+
     @Override
     protected boolean suggestedTextRoute() { return true; }
 

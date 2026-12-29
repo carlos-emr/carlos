@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -58,20 +57,6 @@ public class ProviderTemplateController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient EncounterTemplateDao encounterTemplateDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ProviderTemplateController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(EncounterTemplateDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param encounterTemplateDao EncounterTemplateDao the injected collaborator
-     */
     public ProviderTemplateController(SecurityInfoManager securityInfoManager, EncounterTemplateDao encounterTemplateDao) {
         this.securityInfoManager = securityInfoManager;
         this.encounterTemplateDao = encounterTemplateDao;

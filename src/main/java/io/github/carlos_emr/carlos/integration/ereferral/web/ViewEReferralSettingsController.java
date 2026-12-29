@@ -36,13 +36,13 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -59,25 +59,16 @@ public class ViewEReferralSettingsController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralConfigDao configDao;
-    private final transient EReferralMessageLogDao messageLogDao;
-    private final transient EReferralPartnerCredentialService credentialService;
-
-    public ViewEReferralSettingsController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(SmartFeatureAvailability.class),
-                SpringUtils.getBean(EReferralConfigDao.class),
-                SpringUtils.getBean(EReferralMessageLogDao.class),
-                SpringUtils.getBean(EReferralPartnerCredentialService.class));
-    }
+    private final ObjectProvider<EReferralConfigDao> configDao;
+    private final ObjectProvider<EReferralMessageLogDao> messageLogDao;
+    private final ObjectProvider<EReferralPartnerCredentialService> credentialService;
 
     public ViewEReferralSettingsController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralConfigDao configDao,
-            EReferralMessageLogDao messageLogDao,
-            EReferralPartnerCredentialService credentialService) {
+            ObjectProvider<EReferralConfigDao> configDao,
+            ObjectProvider<EReferralMessageLogDao> messageLogDao,
+            ObjectProvider<EReferralPartnerCredentialService> credentialService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -105,9 +96,9 @@ public class ViewEReferralSettingsController extends PageSupport {
             return NONE;
         }
 
-        EReferralConfig config = configDao.findSingleton().orElseGet(EReferralConfig::new);
+        EReferralConfig config = configDao.getObject().findSingleton().orElseGet(EReferralConfig::new);
         boolean canWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null);
-        fillPage(request, config, messageLogDao.findDeadLettered(50), credentialService.isStored(), canWrite);
+        fillPage(request, config, messageLogDao.getObject().findDeadLettered(50), credentialService.getObject().isStored(), canWrite);
         // The buttons of this page put what they did in the address they lead back to.
         for (String outcome : List.of("saved", "requeued")) {
             if ("1".equals(request.getParameter(outcome))) {

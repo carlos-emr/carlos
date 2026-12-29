@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmHead
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetWriter;
 import io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizations;
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -59,10 +58,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctImmCreateImmunizationSetConfigController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
+
+    public EctImmCreateImmunizationSetConfigController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
 
     public String webizeNewLines(String str) {

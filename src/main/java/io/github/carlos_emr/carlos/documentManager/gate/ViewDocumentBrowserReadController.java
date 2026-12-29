@@ -69,6 +69,10 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewDocumentBrowserReadController extends ViewDocumentReadController {
 
+    public ViewDocumentBrowserReadController(SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+    }
+
     @Override
     protected String afterPrivilegeGranted(HttpServletRequest request,
                                            HttpServletResponse response,

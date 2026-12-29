@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.tickler.TicklerData;
 
@@ -62,20 +61,6 @@ public class AddTicklerController extends PageSupport {
     private final transient TicklerManager ticklerManager;
     private final transient SecurityInfoManager securityInfoManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public AddTicklerController() {
-        this(SpringUtils.getBean(TicklerManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param ticklerManager TicklerManager the injected collaborator
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
     public AddTicklerController(TicklerManager ticklerManager, SecurityInfoManager securityInfoManager) {
         this.ticklerManager = ticklerManager;
         this.securityInfoManager = securityInfoManager;

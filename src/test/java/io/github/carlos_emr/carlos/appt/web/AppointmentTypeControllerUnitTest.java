@@ -14,6 +14,7 @@ import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -32,18 +33,30 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static org.mockito.Mockito.verifyNoInteractions;
+
 @DisplayName("AppointmentTypeController")
 @Tag("unit")
 @Tag("appointment")
 class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
 
     private AppointmentTypeDao appointmentTypeDao;
+    private SiteDao siteDao;
     private TestAppointmentTypeController action;
 
     @BeforeEach
     void setUpAction() {
         appointmentTypeDao = mock(AppointmentTypeDao.class);
-        action = new TestAppointmentTypeController(appointmentTypeDao);
+        siteDao = mock(SiteDao.class);
+        action = new TestAppointmentTypeController();
+    }
+
+    /** Only a clinic with several sites has its sites read. */
+    @AfterEach
+    void verifyNoSiteIsRead_unlessMultisitesAreEnabled() {
+        if (!action.multisitesEnabled) {
+            verifyNoInteractions(siteDao);
+        }
     }
 
     @Test
@@ -79,12 +92,12 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
 
         mockRequest.removeAllParameters();
         mockRequest.setMethod("GET");
-        TestAppointmentTypeController listAction = new TestAppointmentTypeController(appointmentTypeDao);
+        TestAppointmentTypeController listAction = new TestAppointmentTypeController();
         assertThat(executeAction(listAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(listAction.getActionMessages()).containsExactly("appointment.type.saved.message");
 
         // Single-shot: a refresh of the list must not repeat it.
-        TestAppointmentTypeController refreshed = new TestAppointmentTypeController(appointmentTypeDao);
+        TestAppointmentTypeController refreshed = new TestAppointmentTypeController();
         assertThat(executeAction(refreshed)).isEqualTo(PageSupport.SUCCESS);
         assertThat(refreshed.getActionMessages()).isEmpty();
     }
@@ -176,13 +189,12 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldAcceptLocation_whenMultisiteNameAtFullLength() throws Exception {
-        SiteDao siteDao = mock(SiteDao.class);
         Site site = mock(Site.class);
         String siteName = "s".repeat(255);
         when(site.getName()).thenReturn(siteName);
         when(site.getSiteId()).thenReturn(7);
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
-        action.enableMultisites(siteDao);
+        action.enableMultisites();
         configureSave("15");
         action.setName("Multisite Type");
         action.setLocation(siteName);
@@ -197,11 +209,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"0", "Unknown Site"})
     void shouldRejectLocation_whenUnknownAndMultisitesEnabled(String location) throws Exception {
-        SiteDao siteDao = mock(SiteDao.class);
         Site site = mock(Site.class);
         when(site.getName()).thenReturn("Main Site");
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
-        action.enableMultisites(siteDao);
+        action.enableMultisites();
         configureSave("15");
         action.setName("Multisite Type");
         action.setLocation(location);
@@ -215,11 +226,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
     @NullSource
     @ValueSource(strings = {"", "   "})
     void shouldAcceptBlankLocation_whenMultisitesEnabled(String blankLocation) throws Exception {
-        SiteDao siteDao = mock(SiteDao.class);
         Site site = mock(Site.class);
         when(site.getName()).thenReturn("Main Site");
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
-        action.enableMultisites(siteDao);
+        action.enableMultisites();
         configureSave("15");
         action.setName("Unassigned Type");
         action.setLocation(blankLocation);
@@ -236,11 +246,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         AppointmentType existing = mock(AppointmentType.class);
         when(existing.getLocation()).thenReturn("Retired Site");
         when(appointmentTypeDao.find(42)).thenReturn(existing);
-        SiteDao siteDao = mock(SiteDao.class);
         Site site = mock(Site.class);
         when(site.getName()).thenReturn("Main Site");
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
-        action.enableMultisites(siteDao);
+        action.enableMultisites();
         configureSave("15");
         addRequestParameter("id", "42");
         action.setId(42);
@@ -257,9 +266,8 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldAllowFreeTextLocation_whenMultisiteHasNoActiveSites() throws Exception {
-        SiteDao siteDao = mock(SiteDao.class);
         when(siteDao.getAllActiveSites()).thenReturn(List.of());
-        action.enableMultisites(siteDao);
+        action.enableMultisites();
         configureSave("15");
         action.setName("Remote Type");
         action.setLocation("Remote");
@@ -345,11 +353,10 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldTrimSiteNames_whenBuildingLocationOptions() throws Exception {
-        SiteDao siteDao = mock(SiteDao.class);
         Site site = mock(Site.class);
         when(site.getName()).thenReturn("  MHI Beaches  ");
         when(siteDao.getAllActiveSites()).thenReturn(List.of(site));
-        action.enableMultisites(siteDao);
+        action.enableMultisites();
 
         assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
 
@@ -406,12 +413,12 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
 
         mockRequest.removeAllParameters();
         mockRequest.setMethod("GET");
-        TestAppointmentTypeController redirectedAction = new TestAppointmentTypeController(appointmentTypeDao);
+        TestAppointmentTypeController redirectedAction = new TestAppointmentTypeController();
         assertThat(executeAction(redirectedAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(redirectedAction.getActionMessages())
                 .containsExactly("appointment.type.deleted.message");
 
-        TestAppointmentTypeController refreshedAction = new TestAppointmentTypeController(appointmentTypeDao);
+        TestAppointmentTypeController refreshedAction = new TestAppointmentTypeController();
         assertThat(executeAction(refreshedAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(refreshedAction.getActionMessages()).isEmpty();
     }
@@ -425,14 +432,14 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         mockRequest.removeAllParameters();
         mockRequest.setMethod("POST");
         addRequestParameter("oper", "bogus");
-        TestAppointmentTypeController rejected = new TestAppointmentTypeController(appointmentTypeDao);
+        TestAppointmentTypeController rejected = new TestAppointmentTypeController();
         assertThat(executeAction(rejected)).isEqualTo("failure");
         assertThat(rejected.getActionErrors()).containsExactly("appointment.type.oper.error");
         assertThat(rejected.getActionMessages()).isEmpty();
 
         mockRequest.removeAllParameters();
         mockRequest.setMethod("GET");
-        TestAppointmentTypeController listAction = new TestAppointmentTypeController(appointmentTypeDao);
+        TestAppointmentTypeController listAction = new TestAppointmentTypeController();
         assertThat(executeAction(listAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(listAction.getActionMessages()).containsExactly("appointment.type.deleted.message");
     }
@@ -444,7 +451,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         // A stale page's save must not render the previous notice on its own response; its own
         // newer outcome supersedes the pending one for the render that follows.
         mockRequest.removeAllParameters();
-        TestAppointmentTypeController saveAction = new TestAppointmentTypeController(appointmentTypeDao);
+        TestAppointmentTypeController saveAction = new TestAppointmentTypeController();
         mockRequest.setMethod("POST");
         addRequestParameter("oper", "save");
         saveAction.setName("Intervening Save");
@@ -454,7 +461,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
 
         mockRequest.removeAllParameters();
         mockRequest.setMethod("GET");
-        TestAppointmentTypeController listAction = new TestAppointmentTypeController(appointmentTypeDao);
+        TestAppointmentTypeController listAction = new TestAppointmentTypeController();
         assertThat(executeAction(listAction)).isEqualTo(PageSupport.SUCCESS);
         assertThat(listAction.getActionMessages()).containsExactly("appointment.type.saved.message");
     }
@@ -537,26 +544,11 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
         action.setDuration(duration);
     }
 
-    private static final class TestAppointmentTypeController extends AppointmentTypeController {
-        private final AppointmentTypeDao appointmentTypeDao;
-        private SiteDao siteDao;
+    private final class TestAppointmentTypeController extends AppointmentTypeController {
         private boolean multisitesEnabled;
 
-        private TestAppointmentTypeController(AppointmentTypeDao appointmentTypeDao) {
-            this.appointmentTypeDao = appointmentTypeDao;
-        }
-
-        @Override
-        protected AppointmentTypeDao getAppointmentTypeDao() {
-            return appointmentTypeDao;
-        }
-
-        @Override
-        protected SiteDao getSiteDao() {
-            if (siteDao == null) {
-                throw new AssertionError("Site DAO should not be accessed when multisite mode is disabled");
-            }
-            return siteDao;
+        private TestAppointmentTypeController() {
+            super(mockSecurityInfoManager, appointmentTypeDao, siteDao);
         }
 
         @Override
@@ -564,8 +556,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
             return multisitesEnabled;
         }
 
-        private void enableMultisites(SiteDao siteDao) {
-            this.siteDao = siteDao;
+        private void enableMultisites() {
             this.multisitesEnabled = true;
         }
 

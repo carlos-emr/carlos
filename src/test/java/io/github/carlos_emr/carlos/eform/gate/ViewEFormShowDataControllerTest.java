@@ -40,6 +40,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewEFormShowDataController Tests")
 @Tag("unit")
 @Tag("eform")
@@ -89,7 +91,7 @@ class ViewEFormShowDataControllerTest extends CarlosUnitTestBase {
         form.setDemographicId(123);
         when(forms.find(12)).thenReturn(form);
         when(mockRequest.getParameter("fdid")).thenReturn("12");
-        action = new ViewEFormShowDataController();
+        action = newController(ViewEFormShowDataController.class);
     }
 
     @AfterEach

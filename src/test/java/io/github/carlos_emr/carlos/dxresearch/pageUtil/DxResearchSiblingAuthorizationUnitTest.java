@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
-import java.lang.reflect.Field;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -27,28 +26,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Both sibling routes must use the clinical package's existing SecurityException-to-403 mapping. */
 @Tag("unit")
 @Tag("dxresearch")
 @Isolated("Temporarily replaces shared action security managers")
 @Execution(ExecutionMode.SAME_THREAD)
 class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
-    private AutoCloseable replaceSecurity(boolean items, SecurityInfoManager security) throws Exception {
-        Class<?> type = items ? DxResearchLoadQuickListItemsController.class : DxResearchCodeSearchController.class;
-        Field field = type.getDeclaredField("securityInfoManager");
-        field.setAccessible(true);
-        Object previous = field.get(null);
-        field.set(null, security);
-        return () -> field.set(null, previous);
-    }
-
     private PageSupport action(boolean items) {
         if (items) {
-            var action = new DxResearchLoadQuickListItemsController();
+            var action = newController(DxResearchLoadQuickListItemsController.class);
             action.setQuickListName("FAKE sibling");
             return action;
         }
-        return new DxResearchCodeSearchController();
+        return newController(DxResearchCodeSearchController.class);
     }
 
     @ParameterizedTest
@@ -61,7 +53,6 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         request.setParameter("codeType", "icd9");
         try (var servlet = mockStatic(CurrentRequest.class);
-             var restoredSecurity = replaceSecurity(items, security);
              var searches = mockConstruction(dxCodeSearchBeanHandler.class);
              var lists = mockConstruction(dxQuickListItemsHandler.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
@@ -90,7 +81,6 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_research1", "250.0");
         when(security.hasPrivilege(login, "_dxresearch", "r", null)).thenReturn(true);
         try (var servlet = mockStatic(CurrentRequest.class);
-             var restoredSecurity = replaceSecurity(items, security);
              var searches = mockConstruction(dxCodeSearchBeanHandler.class);
              var lists = mockConstruction(dxQuickListItemsHandler.class);
              var systems = mockConstruction(dxResearchCodingSystem.class)) {

@@ -67,6 +67,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link HealthTrackerUpdateController}.
  *
@@ -430,7 +432,7 @@ class HealthTrackerUpdateControllerUnitTest {
         try (var spring = mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
             spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
                     .thenReturn(securityInfoManager);
-            var wired = new HealthTrackerUpdateController();
+            var wired = newController(HealthTrackerUpdateController.class);
             var service = org.springframework.test.util.ReflectionTestUtils.getField(wired, "submissionService");
             assertThat(org.springframework.test.util.ReflectionTestUtils.getField(service, "security")).isSameAs(securityInfoManager);
         }

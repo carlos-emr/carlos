@@ -41,6 +41,8 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Regression coverage for clearing Messenger attachments and its missing-bean redirect. Clear
  * drops only the attachments of the compose window it was pressed in (issue #4673).
@@ -64,7 +66,7 @@ class MsgClearMessageControllerTest extends CarlosWebTestBase {
 
         mockResponse = spy(new MockHttpServletResponse());
         setUpPageRequest();
-        action = new MsgClearMessageController();
+        action = newController(MsgClearMessageController.class);
     }
 
     @Test

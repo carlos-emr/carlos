@@ -40,6 +40,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 class ViewSplitControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final CtlDocumentDao links = mock(CtlDocumentDao.class);
@@ -64,7 +66,7 @@ class ViewSplitControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("document", "42");
         when(security.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_edoc"), eq("r"), org.mockito.ArgumentMatchers.nullable(String.class))).thenReturn(true);
-        action = new ViewSplitController();
+        action = newController(ViewSplitController.class);
     }
 
     @AfterEach

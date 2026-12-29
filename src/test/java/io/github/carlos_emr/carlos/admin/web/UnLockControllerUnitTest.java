@@ -29,6 +29,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class UnLockControllerUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager privileges;
@@ -71,7 +73,7 @@ class UnLockControllerUnitTest extends CarlosUnitTestBase {
         Security permitted = new Security();
         permitted.setUserName("permitted");
         when(accounts.findByProviderSite("900001")).thenReturn(List.of(permitted));
-        action = new UnLockController();
+        action = newController(UnLockController.class);
     }
 
     @AfterEach

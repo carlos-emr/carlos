@@ -76,6 +76,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Exercises the inside-lab batch action through its file and handler boundaries.
  * @since 2026-09-20
  */
@@ -439,7 +441,7 @@ class InsideLabUploadControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            InsideLabUploadController action = new InsideLabUploadController();
+            InsideLabUploadController action = newController(InsideLabUploadController.class);
             if (source != null) {
                 action.setImportFiles(List.of(source.toFile()));
                 action.setImportFilesFileName(List.of(source.getFileName().toString()));

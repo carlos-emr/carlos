@@ -40,6 +40,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -54,13 +55,13 @@ public class CreateSmartLaunchController extends PageSupport {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartEhrLaunchService launchService;
+    private final ObjectProvider<SmartEhrLaunchService> launchService;
     @FormField
     private int demographicNo;
     @FormField
     private String clientId;
 
-    public CreateSmartLaunchController(SecurityInfoManager securityInfoManager, SmartEhrLaunchService launchService) {
+    public CreateSmartLaunchController(SecurityInfoManager securityInfoManager, ObjectProvider<SmartEhrLaunchService> launchService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.launchService = Objects.requireNonNull(launchService, "launchService");
     }
@@ -105,7 +106,7 @@ public class CreateSmartLaunchController extends PageSupport {
             throw new SecurityException("missing required sec object (" + SmartPrivileges.DEMOGRAPHIC + ")");
         }
         try {
-            var launch = launchService.createEhrLaunch(staff, demographicNo, null, null, null, null, clientId);
+            var launch = launchService.getObject().createEhrLaunch(staff, demographicNo, null, null, null, null, clientId);
             String issuer = launch.fhirBaseUrl();
             if (issuer == null || issuer.isBlank()) {
                 response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);

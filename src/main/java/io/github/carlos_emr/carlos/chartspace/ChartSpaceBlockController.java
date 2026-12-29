@@ -28,11 +28,9 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -87,15 +85,8 @@ public class ChartSpaceBlockController extends PageSupport {
     // The request's keys parameter: widget id -> the key of the definition its box was built from.
     private transient Map<String, String> widgetKeys;
 
-    @Autowired
     public ChartSpaceBlockController(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
-                                  ChartSpaceWidgetResolver widgets, SecurityInfoManager securityInfoManager) {
-        this(validator, blocks, widgets, ChartSpaceRoleChecks.legacy(securityInfoManager));
-    }
-
-    /** Test seam: {@code roles} replaces the legacy role checks of the navbar gate. */
-    ChartSpaceBlockController(ChartSpaceRequestValidator validator, ChartSpaceBlockResolver blocks,
-                           ChartSpaceWidgetResolver widgets, ChartSpaceRoleChecks roles) {
+                                  ChartSpaceWidgetResolver widgets, ChartSpaceRoleChecks roles) {
         this.validator = validator;
         this.blocks = blocks;
         this.widgets = widgets;

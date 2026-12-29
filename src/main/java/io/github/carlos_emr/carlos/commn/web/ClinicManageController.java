@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.commn.dto.ClinicFormDto;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences.CLINIC_SETTINGS_KEYS;
 import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -58,13 +57,20 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class ClinicManageController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private ClinicDAO clinicDAO = SpringUtils.getBean(ClinicDAO.class);
-    private SystemPreferencesDao systemPreferencesDao = SpringUtils.getBean(SystemPreferencesDao.class);
+    private final ClinicDAO clinicDAO;
+    private final SystemPreferencesDao systemPreferencesDao;
+
+    public ClinicManageController(SecurityInfoManager securityInfoManager, ClinicDAO clinicDAO,
+            SystemPreferencesDao systemPreferencesDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.clinicDAO = clinicDAO;
+        this.systemPreferencesDao = systemPreferencesDao;
+    }
 
     @RequestMapping(path = "/admin/ManageClinic", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
@@ -167,9 +173,7 @@ public class ClinicManageController extends PageSupport {
             prefUpdates.put(CLINIC_SETTINGS_KEYS.rx_interaction_warning_level, String.valueOf(rxLevel));
             prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_group_notes, String.valueOf(dto.isEnableGroupNotes()));
             prefUpdates.put(CLINIC_SETTINGS_KEYS.enable_encounter_time, String.valueOf(dto.isEnableEncounterTime()));
-            if (systemPreferencesDao != null) {
-                systemPreferencesDao.upsertPreferences(prefUpdates);
-            }
+            systemPreferencesDao.upsertPreferences(prefUpdates);
 
             LogAction.addLogSynchronous(loggedInInfo, "ClinicManage.update",
                     "enable_digital_signatures=" + dto.isEnableDigitalSignatures()
@@ -193,9 +197,6 @@ public class ClinicManageController extends PageSupport {
     }
 
     private void populateClinicSettings(ClinicFormDto dto) {
-        if (systemPreferencesDao == null) {
-            return;
-        }
         dto.setEnableDigitalSignatures(systemPreferencesDao.isReadBooleanPreference(CLINIC_SETTINGS_KEYS.enable_digital_signatures));
         dto.setRxInteractionWarningLevel(systemPreferencesDao.getReadIntPreference(CLINIC_SETTINGS_KEYS.rx_interaction_warning_level, 0, 0, 4));
         dto.setEnableGroupNotes(systemPreferencesDao.isReadBooleanPreference(CLINIC_SETTINGS_KEYS.enable_group_notes));

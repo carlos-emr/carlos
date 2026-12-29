@@ -78,6 +78,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Clean-room unit tests for {@link ViewDocumentUploaderController},
  * {@link DocumentIntakeUploadController}, {@link DocumentUploadService}, and {@code documentUploader.jsp}.
@@ -248,7 +250,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         existing.setValue(UserProperty.PENDINGDOCS);
         when(userPropertyDao.getProp("999998", UserProperty.UPLOAD_DOCUMENT_DESTINATION)).thenReturn(existing);
 
-        DocumentIntakeUploadController action = new DocumentIntakeUploadController();
+        DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
@@ -265,7 +267,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(badUpload.getContent()).thenReturn(new File("/etc/passwd"));
         when(badUpload.getOriginalName()).thenReturn("passwd.pdf");
 
-        DocumentIntakeUploadController action = new DocumentIntakeUploadController();
+        DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
         action.withUploadedFiles(List.of(badUpload));
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -292,7 +294,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
 
             UploadedFile uploaded = mockUploadedFile("filedata", stagedUpload.toFile(), "lab scan 1.pdf");
-            DocumentIntakeUploadController action = new DocumentIntakeUploadController();
+            DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(uploaded));
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
@@ -307,7 +309,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             // Second identical upload triggers CREATE_NEW collision error.
             response = new MockHttpServletResponse();
             servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            DocumentIntakeUploadController dupAction = new DocumentIntakeUploadController();
+            DocumentIntakeUploadController dupAction = newController(DocumentIntakeUploadController.class);
             dupAction.withUploadedFiles(List.of(uploaded));
             dupAction.execute();
             JsonNode dupRoot = JSON.readTree(response.getContentAsString());
@@ -330,7 +332,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             request.setParameter("queue", "1");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
 
-            DocumentIntakeUploadController nonPdfAction = new DocumentIntakeUploadController();
+            DocumentIntakeUploadController nonPdfAction = newController(DocumentIntakeUploadController.class);
             nonPdfAction.withUploadedFiles(List.of(mockUploadedFile("filedata", emptyPdf.toFile(), "note.txt")));
             nonPdfAction.execute();
             assertThat(JSON.readTree(response.getContentAsString()).get(0).get("error").asText())
@@ -338,7 +340,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             response = new MockHttpServletResponse();
             servletContextMock.when(CurrentRequest::getResponse).thenReturn(response);
-            DocumentIntakeUploadController emptyAction = new DocumentIntakeUploadController();
+            DocumentIntakeUploadController emptyAction = newController(DocumentIntakeUploadController.class);
             emptyAction.withUploadedFiles(List.of(mockUploadedFile("filedata", emptyPdf.toFile(), "empty.pdf")));
             emptyAction.execute();
             assertThat(JSON.readTree(response.getContentAsString()).get(0).get("error").asText())
@@ -363,7 +365,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_queue.9", "r", (String) null)).thenReturn(false);
 
-            DocumentIntakeUploadController action = new DocumentIntakeUploadController();
+            DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "report.pdf")));
             action.execute();
 
@@ -396,7 +398,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             request.setParameter("queue", "-1");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
 
-            DocumentIntakeUploadController action = new DocumentIntakeUploadController();
+            DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "orphan.pdf")));
             action.execute();
 
@@ -436,7 +438,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             request.setParameter("source", "scanner");
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)).thenReturn(true);
 
-            DocumentIntakeUploadController action = new DocumentIntakeUploadController();
+            DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "scan.pdf")));
             action.execute();
 

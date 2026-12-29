@@ -70,6 +70,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The page on which an administrator assigns organisations (UAO) to clinicians, on the real tables:
  * what the audit keeps of each change (OntarioMD SSO06.03 asks who changed whose assignment, what
@@ -286,7 +288,7 @@ class OneIdAdminUaoIntegrationTest extends CarlosTestBase {
                 page.request.setParameter("friendlyName", name);
             }
             page.request.setParameter("defaultAuthority", String.valueOf(byDefault));
-            assertThat(new OneIdAdminUaoController(OneIdActionScenario.ontario(), page.securityInfoManager, loader,
+            assertThat(newController(OneIdAdminUaoController.class, OneIdActionScenario.ontario(), page.securityInfoManager, loader,
                     uaoDao, auditService, grantDao, cleanupDao, providerDao, securityDao).execute())
                     .isEqualTo(PageSupport.SUCCESS);
             String errorKey = (String) page.request.getAttribute("oneIdUaoErrorKey");

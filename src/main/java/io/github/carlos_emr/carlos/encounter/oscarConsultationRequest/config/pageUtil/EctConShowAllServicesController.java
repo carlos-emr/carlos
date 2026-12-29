@@ -45,7 +45,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -55,7 +54,14 @@ public class EctConShowAllServicesController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ConsultationServiceDao consultationServiceDao;
+
+    public EctConShowAllServicesController(SecurityInfoManager securityInfoManager,
+            ConsultationServiceDao consultationServiceDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.consultationServiceDao = consultationServiceDao;
+    }
 
     @RequestMapping(path = "/encounter/ShowAllServices", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/ShowAllServices.jsp")
@@ -76,7 +82,7 @@ public class EctConShowAllServicesController extends PageSupport {
             return NONE;
         }
 
-        if (SpringUtils.getBean(ConsultationServiceDao.class).find(Integer.parseInt(serviceId)) == null) {
+        if (consultationServiceDao.find(Integer.parseInt(serviceId)) == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Consultation service not found");
             return NONE;
         }

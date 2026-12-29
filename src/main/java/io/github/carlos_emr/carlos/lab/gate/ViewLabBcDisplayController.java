@@ -23,7 +23,6 @@ import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -40,7 +39,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewLabBcDisplayController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+
+    public ViewLabBcDisplayController(SecurityInfoManager securityInfoManager,
+            PatientLabRoutingDao patientLabRoutingDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+    }
 
     @RequestMapping(path = "/lab/CA/BC/ViewLabDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/lab/CA/BC/labDisplay.jsp")
@@ -58,8 +64,7 @@ public final class ViewLabBcDisplayController extends PageSupport {
             CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        PatientLabRoutingDao routings = SpringUtils.getBean(PatientLabRoutingDao.class);
-        LabPatientAccess.requireLab(securityInfoManager, routings, loggedInInfo, labNo, "BCP");
+        LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, "BCP");
 
         return SUCCESS;
     }

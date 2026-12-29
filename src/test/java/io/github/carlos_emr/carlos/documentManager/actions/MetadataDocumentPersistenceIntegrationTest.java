@@ -32,6 +32,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Real production action and JPA row locks; only HTTP identity/access decisions are mocked. */
 @Tag("integration")
 @Tag("document")
@@ -120,7 +122,7 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
             });
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            ManageDocumentController action = new ManageDocumentController();
+            ManageDocumentController action = newController(ManageDocumentController.class);
             if (ajax) action.documentUpdateAjax(); else action.documentUpdate();
             return response;
         }

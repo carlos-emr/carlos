@@ -40,6 +40,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 abstract class ThirdPartyAddressFormPhoneTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -63,7 +65,7 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(actor);
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(BillingThirdPartyService.class)).thenReturn(service);
-            if (bc()) new OnAddEdit3rdAddrController().execute();
+            if (bc()) newController(OnAddEdit3rdAddrController.class).execute();
             else new OnThirdPartyAddressEditController(security, service).execute();
         }
     }

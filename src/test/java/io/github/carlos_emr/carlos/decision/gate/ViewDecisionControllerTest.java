@@ -37,6 +37,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link ViewDecisionController}, the privilege + HTTP-method
  * gate for clinical decision-support JSPs.
@@ -89,7 +91,7 @@ class ViewDecisionControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        action = new ViewDecisionController();
+        action = newController(ViewDecisionController.class);
     }
 
     @AfterEach

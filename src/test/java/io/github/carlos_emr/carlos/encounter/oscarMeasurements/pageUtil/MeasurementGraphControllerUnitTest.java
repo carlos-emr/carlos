@@ -49,6 +49,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link MeasurementGraphController} logout redirect short-circuiting.
  */
@@ -95,7 +97,7 @@ class MeasurementGraphControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return NONE when graph session is unauthenticated")
     void shouldReturnNone_whenGraphSessionUnauthenticated() throws Exception {
-        MeasurementGraphController action = new MeasurementGraphController();
+        MeasurementGraphController action = newController(MeasurementGraphController.class);
 
         String result = action.execute();
 
@@ -120,7 +122,7 @@ class MeasurementGraphControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         try (MockedStatic<io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString> names =
                      mockStatic(io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString.class)) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> new MeasurementGraphController().execute())
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute())
                     .isInstanceOf(SecurityException.class);
             names.verifyNoInteractions();
         }
@@ -150,7 +152,7 @@ class MeasurementGraphControllerUnitTest extends CarlosUnitTestBase {
                      mockStatic(io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString.class)) {
             names.when(io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString::getInstance)
                     .thenThrow(new IllegalStateException("past the gate"));
-            return org.assertj.core.api.Assertions.catchThrowable(() -> new MeasurementGraphController().execute());
+            return org.assertj.core.api.Assertions.catchThrowable(() -> newController(MeasurementGraphController.class).execute());
         }
     }
 

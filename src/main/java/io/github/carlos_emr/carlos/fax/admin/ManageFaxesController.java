@@ -50,20 +50,24 @@ import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxJobDao;
 import io.github.carlos_emr.carlos.commn.model.FaxClientLog;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
+import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClient;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderClientFactory;
 import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
 import io.github.carlos_emr.carlos.managers.FaxManager;
+import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.form.JSONUtil;
 import io.github.carlos_emr.carlos.fax.action.FaxController;
@@ -77,10 +81,29 @@ public class ManageFaxesController extends FaxController {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private final Logger log = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final FaxProviderClientFactory faxProviderClientFactory = SpringUtils.getBean(FaxProviderClientFactory.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final FaxProviderClientFactory faxProviderClientFactory;
 
-    private final FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
+    private final FaxManager faxManager;
+    private final FaxJobDao faxJobDao;
+    private final FaxConfigDao faxConfigDao;
+    private final FaxClientLogDao faxClientLogDao;
+
+    public ManageFaxesController(SecurityInfoManager securityInfoManager,
+            FaxProviderClientFactory faxProviderClientFactory, FaxManager faxManager, FaxJobDao faxJobDao,
+            FaxConfigDao faxConfigDao, FaxClientLogDao faxClientLogDao,
+            DocumentAttachmentManager documentAttachmentManager, NioFileManager nioFileManager,
+            EFormRenderApprovalService renderApprovalService, EFormDataDao eFormDataDao,
+            CtlDocumentDao ctlDocumentDao) {
+        super(faxManager, documentAttachmentManager, securityInfoManager, nioFileManager, renderApprovalService,
+                eFormDataDao, faxConfigDao, ctlDocumentDao);
+        this.securityInfoManager = securityInfoManager;
+        this.faxProviderClientFactory = faxProviderClientFactory;
+        this.faxManager = faxManager;
+        this.faxJobDao = faxJobDao;
+        this.faxConfigDao = faxConfigDao;
+        this.faxClientLogDao = faxClientLogDao;
+    }
 
     @RequestMapping(path = "/admin/ManageFaxes", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "faxstatus", view = "/WEB-INF/jsp/admin/faxStatusResults.jspf")
@@ -152,7 +175,6 @@ public class ManageFaxesController extends FaxController {
             return NONE;
         }
 
-        FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
         String localOnly = request.getParameter("localOnly");
         if (localOnly != null) {
             // A stale migration screen must never fall through to a remote cancellation.
@@ -165,7 +187,6 @@ public class ManageFaxesController extends FaxController {
             JSONUtil.jsonResponse(response, result);
             return NONE;
         }
-        FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
         FaxJob faxJob = faxJobDao.find(faxJobRowId);
         if (faxJob == null) {
             sendErrorQuietly(HttpServletResponse.SC_BAD_REQUEST, "Unknown fax job");
@@ -360,8 +381,6 @@ public class ManageFaxesController extends FaxController {
             }
         }
 
-        FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
-        FaxClientLogDao faxClientLogDao = SpringUtils.getBean(FaxClientLogDao.class);
 
         List<FaxJob> faxJobList = faxJobDao.getFaxStatusByDateDemographicProviderStatusTeam(demographic_no, provider_no, statusStr, teamStr, dateBegin, dateEnd);
 
@@ -384,7 +403,6 @@ public class ManageFaxesController extends FaxController {
 
 
         String id = request.getParameter("jobId");
-        FaxJobDao faxJobDao = SpringUtils.getBean(FaxJobDao.class);
 
         FaxJob faxJob;
         try {

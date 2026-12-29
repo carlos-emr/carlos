@@ -46,14 +46,17 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -69,9 +72,20 @@ public class ReportStatusUpdateController extends PageSupport {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final DocumentDao documentDao;
+    private final QueueDocumentLinkDao queueDocumentLinkDao;
+    private final PatientLabRoutingDao patientLabRoutingDao;
 
-    public ReportStatusUpdateController() {
+    public ReportStatusUpdateController(SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager, @Qualifier("documentDao") DocumentDao documentDao,
+            QueueDocumentLinkDao queueDocumentLinkDao, PatientLabRoutingDao patientLabRoutingDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.documentDao = documentDao;
+        this.queueDocumentLinkDao = queueDocumentLinkDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
     }
 
     
@@ -239,16 +253,16 @@ public class ReportStatusUpdateController extends PageSupport {
         io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(
                 securityInfoManager, info, id);
         var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                platformTransactionManager);
         transaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         return java.util.Objects.requireNonNull(transaction.execute(status -> {
-            if (SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DocumentDao.class).findForPageMutation(document) == null) {
+            if (documentDao.findForPageMutation(document) == null) {
                 throw new SecurityException("Document is not available");
             }
             io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(
                     securityInfoManager, info, id);
-            for (var queue : SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao.class)
+            for (var queue : queueDocumentLinkDao
                     .getQueueFromDocument(document)) {
                 if (queue.getStatus() != null && !"I".equals(queue.getStatus())) {
                     io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(
@@ -305,10 +319,9 @@ public class ReportStatusUpdateController extends PageSupport {
         }
     }
 
-    private static String getDemographicIdFromLab(String labType, int labNo) {
+    private String getDemographicIdFromLab(String labType, int labNo) {
         String demographicID = "";
-        PatientLabRoutingDao dao = SpringUtils.getBean(PatientLabRoutingDao.class);
-        for (PatientLabRouting r : dao.findByLabNoAndLabType(labNo, labType)) {
+        for (PatientLabRouting r : patientLabRoutingDao.findByLabNoAndLabType(labNo, labType)) {
             demographicID = "" + r.getDemographicNo();
         }
         return demographicID;

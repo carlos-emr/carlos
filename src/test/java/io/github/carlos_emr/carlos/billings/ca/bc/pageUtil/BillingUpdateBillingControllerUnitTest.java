@@ -69,6 +69,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** POST-only guard coverage for the BC billing update action. */
 @DisplayName("BillingUpdateBillingController")
 @Tag("unit")
@@ -115,7 +117,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectGetBeforeBillingWrites_whenUpdateSubmittedWithoutPost() throws Exception {
         request.setMethod("GET");
 
-        String result = new BillingUpdateBillingController().execute();
+        String result = newController(BillingUpdateBillingController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -136,7 +138,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         BillingmasterDAO billingmasterDao = mock(BillingmasterDAO.class);
         registerBillingDaos(billingmasterDao);
 
-        BillingUpdateBillingController action = new BillingUpdateBillingController();
+        BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
         action.setBillingNo(billingNo);
         String result = action.execute();
 
@@ -161,7 +163,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         when(billingmasterDao.lockClaimLines(123)).thenReturn(List.of(line));
         registerBillingDaos(billingmasterDao);
 
-        BillingUpdateBillingController action = new BillingUpdateBillingController();
+        BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
         action.setBillingNo("123");
         action.setMessageNotes("FAKE note");
         String result = action.execute();
@@ -182,7 +184,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         when(billingmasterDao.lockClaimLines(123)).thenReturn(List.of(line));
         registerBillingDaos(billingmasterDao);
 
-        BillingUpdateBillingController action = new BillingUpdateBillingController();
+        BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
         action.setBillingNo("123");
         String result = action.execute();
 
@@ -201,7 +203,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "999998");
         registerBillingDaos(mock(BillingmasterDAO.class));
 
-        BillingUpdateBillingController action = new BillingUpdateBillingController();
+        BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
         action.setBillingNo("101");
         action.setReceiptBillingNo(new String[]{"101", "102"});
         String result = action.execute();
@@ -219,7 +221,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn("BC");
         try (PageServletFixture pages = PageServletFixture.with(BillingUpdateBillingController.class,
-                BillingUpdateBillingController::new);
+                () -> newController(BillingUpdateBillingController.class));
              MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             MockHttpServletRequest posted = pages.signedIn("POST", "/billing/CA/BC/UpdateBilling");
@@ -240,7 +242,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "999998");
         registerBillingDaos(mock(BillingmasterDAO.class));
 
-        BillingUpdateBillingController action = new BillingUpdateBillingController();
+        BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
         action.setBillingNo("123");
         String result = action.execute();
 
@@ -255,7 +257,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         BillingmasterDAO billingmasterDao = mock(BillingmasterDAO.class);
         registerBillingDaos(billingmasterDao);
 
-        BillingUpdateBillingController action = new BillingUpdateBillingController();
+        BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
         action.setBillingNo("101");
         action.setReceiptBillingNo(new String[]{"101", "102&receipt=no"});
         String result = action.execute();
@@ -275,7 +277,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         BillRecipientsDao recipients = mock(BillRecipientsDao.class);
         registerMock(BillRecipientsDao.class, recipients);
 
-        BillingUpdateBillingController action = new BillingUpdateBillingController();
+        BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
         action.setBillingNo("123");
         action.setRecipientPostal("98101-1234");
         String result = action.execute();
@@ -293,7 +295,7 @@ class BillingUpdateBillingControllerUnitTest extends CarlosUnitTestBase {
         BillRecipientsDao recipients = mock(BillRecipientsDao.class);
         registerMock(BillRecipientsDao.class, recipients);
 
-        BillingUpdateBillingController action = new BillingUpdateBillingController();
+        BillingUpdateBillingController action = newController(BillingUpdateBillingController.class);
         action.setBillingNo("123");
         action.setRecipientPostal("v6b 1a1");
         String result = action.execute();

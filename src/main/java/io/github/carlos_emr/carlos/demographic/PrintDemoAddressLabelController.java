@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -81,15 +80,12 @@ public class PrintDemoAddressLabelController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger logger = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final UserPropertyDAO propertyDao;
 
-    /**
-     * Constructs a new PrintDemoAddressLabelController instance.
-     *
-     * <p>This constructor initializes the action with default settings. Request and response
-     * objects are automatically injected by Struts2 via ServletActionContext.</p>
-     */
-    public PrintDemoAddressLabelController() {
+    public PrintDemoAddressLabelController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.propertyDao = propertyDao;
     }
 
     /**
@@ -139,7 +135,6 @@ public class PrintDemoAddressLabelController extends PageSupport {
         }
 
         String curUser_no = loggedInInfo.getLoggedInProviderNo();
-        UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty prop;
         String defaultPrinterName = "";
         prop = propertyDao.getProp(curUser_no, UserProperty.DEFAULT_PRINTER_PDF_ADDRESS_LABEL);

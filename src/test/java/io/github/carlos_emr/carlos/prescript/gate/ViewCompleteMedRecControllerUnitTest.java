@@ -46,6 +46,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * {@link ViewCompleteMedRecController}: the read-only gate the favourites side link opens, in place of
  * the POST-only favourite write action it used to hit (#3908).
@@ -92,7 +94,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should forward to the page when the caller is authorised for the named patient")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(new ViewCompleteMedRecController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewCompleteMedRecController.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -100,7 +102,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenGlobalPrivilegeIsDenied() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_measurement"), eq("w"), isNull())).thenReturn(false);
 
-        ViewCompleteMedRecController action = new ViewCompleteMedRecController();
+        ViewCompleteMedRecController action = newController(ViewCompleteMedRecController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
@@ -111,7 +113,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenPatientLevelPrivilegeIsDenied() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewCompleteMedRecController action = new ViewCompleteMedRecController();
+        ViewCompleteMedRecController action = newController(ViewCompleteMedRecController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
@@ -122,7 +124,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenPatientRecordAccessIsDenied() {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewCompleteMedRecController action = new ViewCompleteMedRecController();
+        ViewCompleteMedRecController action = newController(ViewCompleteMedRecController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
@@ -136,7 +138,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
         request.removeParameter("demographicNo");
         if (patient != null) request.setParameter("demographicNo", patient);
         request.setParameter("demographic_no", String.valueOf(DEMOGRAPHIC_NO));
-        assertThat(new ViewCompleteMedRecController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewCompleteMedRecController.class).execute()).isEqualTo(PageSupport.NONE);
     }
 
 }

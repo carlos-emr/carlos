@@ -36,6 +36,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The preference that chooses which drug profile links the prescription page shows, from the page
  * through Struts to the stored value and back. The page and the action agree only on the name of
@@ -62,7 +64,7 @@ class RxProfileViewPreferenceJspIntegrationTest {
     static void startServer() throws Exception {
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
-                .controller(ProviderPropertyController.class, ProviderPropertyController::new)
+                .controller(ProviderPropertyController.class, () -> newController(ProviderPropertyController.class))
                 .bean(ProviderManager2.class, mock(ProviderManager2.class))
                 .bean(SecurityInfoManager.class, SECURITY)
                 .bean(UserPropertyDAO.class, PROPERTIES)

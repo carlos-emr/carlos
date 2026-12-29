@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -76,25 +75,6 @@ public class ProviderRoleController extends PageSupport {
     private final transient SecuserroleDao secuserroleDao;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ProviderRoleController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(UserAdminTargetValidator.class), SpringUtils.getBean(SecuserroleDao.class));
-    }
-
-    /**
-     * @deprecated Supply the target validator and role DAO as well when constructing the action explicitly.
-     */
-    @Deprecated(since = "2026.08", forRemoval = false)
-    public ProviderRoleController(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, SpringUtils.getBean(UserAdminTargetValidator.class),
-                SpringUtils.getBean(SecuserroleDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
      * @param securityInfoManager SecurityInfoManager the privilege checker
      * @param targetValidator     UserAdminTargetValidator target-scope and assignable-role validator
      * @param secuserroleDao      SecuserroleDao role-assignment lookup for {@code roleId} ownership binding

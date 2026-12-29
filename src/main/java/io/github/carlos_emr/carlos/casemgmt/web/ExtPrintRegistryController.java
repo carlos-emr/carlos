@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import java.io.IOException;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -46,7 +47,6 @@ import io.github.carlos_emr.carlos.casemgmt.util.ExtPrint;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -58,13 +58,20 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class ExtPrintRegistryController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final Map<String, ExtPrint> printExtensions;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
     private static Logger logger = MiscUtils.getLogger();
+
+    /** @param printExtensions the configured extensions by the name of their bean */
+    public ExtPrintRegistryController(SecurityInfoManager securityInfoManager, Map<String, ExtPrint> printExtensions) {
+        this.securityInfoManager = securityInfoManager;
+        this.printExtensions = printExtensions;
+    }
 
     /**
      * Registers an extension using the authenticated POST contract.
@@ -98,8 +105,7 @@ public class ExtPrintRegistryController extends PageSupport {
         // The print renderer resolves extPrint + name. Only configured extensions may consume
         // global registry slots; arbitrary aliases must not exhaust the shared capacity.
         if (name == null || name.isBlank() || name.length() > 256 || !("extPrint" + name).equals(bean)
-                || !SpringUtils.getBeanFactory().containsBean(bean)
-                || !SpringUtils.getBeanFactory().isTypeMatch(bean, ExtPrint.class)) {
+                || !printExtensions.containsKey(bean)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown print extension");
             return NONE;
         }

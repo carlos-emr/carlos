@@ -20,6 +20,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
     @Test
@@ -49,7 +51,7 @@ class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         try (var context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
-            var action = new EctDisplayContactsController();
+            var action = newController(EctDisplayContactsController.class);
             assertThat(action.getInfo(bean, request, panel)).isTrue();
         }
         assertThat(panel.getItem(0).getTitle()).endsWith(display);

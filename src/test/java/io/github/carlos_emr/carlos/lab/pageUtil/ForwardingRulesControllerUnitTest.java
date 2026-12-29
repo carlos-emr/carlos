@@ -32,6 +32,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
 
@@ -70,7 +72,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
             context.when(CurrentRequest::getResponse).thenReturn(response);
             request.setMethod(verb);
 
-            assertThat(new ForwardingRulesController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -82,7 +84,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("providerNo", PROVIDER);
 
-        assertThat(new ForwardingRulesController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(dao);
     }
 
@@ -102,7 +104,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         when(dao.findRules(PROVIDER)).thenReturn(List.<Object[]>of(new Object[]{activeRule, recipient}));
         when(dao.findCurrentByProviderNo(PROVIDER)).thenReturn(List.of(activeRule));
 
-        assertThat(new ForwardingRulesController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(directFiling.getArchive()).isEqualTo("1");
         assertThat(activeRule.getStatus()).isEqualTo("N");
         verify(dao).merge(directFiling);
@@ -122,7 +124,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         IncomingLabRules rule = new IncomingLabRules();
         when(dao.findByProviderNoAndFrwdProvider(PROVIDER, "100")).thenReturn(List.of(rule));
 
-        assertThat(new ForwardingRulesController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(rule.getArchive()).isEqualTo("1");
         verify(dao).merge(rule);
     }
@@ -142,7 +144,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
             request.addParameter("providerNo", owner);
         }
 
-        assertThatThrownBy(new ForwardingRulesController()::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(newController(ForwardingRulesController.class)::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }
 
@@ -151,7 +153,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("providerNo", "100");
 
-        assertThatThrownBy(new ForwardingRulesController()::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(newController(ForwardingRulesController.class)::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }
 
@@ -168,7 +170,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("providerNo", PROVIDER);
 
-        assertThatThrownBy(new ForwardingRulesController()::execute).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(newController(ForwardingRulesController.class)::execute).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }
 
@@ -179,7 +181,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         IncomingLabRules rule = new IncomingLabRules();
         when(dao.findByProviderNo(owner)).thenReturn(List.of(rule));
 
-        assertThat(new ForwardingRulesController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ForwardingRulesController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(rule.getArchive()).isEqualTo("1");
         verify(dao).merge(rule);
     }

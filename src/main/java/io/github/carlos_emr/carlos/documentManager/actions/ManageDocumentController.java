@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory;
 import io.github.carlos_emr.carlos.documentManager.DocumentLink;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
@@ -68,12 +69,10 @@ import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
@@ -152,37 +151,41 @@ public class ManageDocumentController extends PageSupport {
     private final transient CtlDocumentDao ctlDocumentDao;
     private final transient ProviderInboxRoutingDao providerInboxRoutingDAO;
     private final transient SecurityInfoManager securityInfoManager;
+    private final DemographicDao demographicDao;
+    private final DemographicMergedDao demographicMergedDao;
+    private final DocumentAssignmentHistory documentAssignmentHistory;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final SecRoleDao secRoleDao;
+    private final ProgramManager2 programManager2;
+    private final CaseManagementManager caseManagementManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ManageDocumentController() {
-        this(SpringUtils.getBean(DocumentDao.class),
-                SpringUtils.getBean(QueueDao.class),
-                SpringUtils.getBean(CtlDocumentDao.class),
-                SpringUtils.getBean(ProviderInboxRoutingDao.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param documentDao DocumentDao the injected collaborator
-     * @param queueDao QueueDao the injected collaborator
-     * @param ctlDocumentDao CtlDocumentDao the injected collaborator
-     * @param providerInboxRoutingDAO ProviderInboxRoutingDao the injected collaborator
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
     public ManageDocumentController(DocumentDao documentDao,
             QueueDao queueDao,
             CtlDocumentDao ctlDocumentDao,
             ProviderInboxRoutingDao providerInboxRoutingDAO,
-            SecurityInfoManager securityInfoManager) {
+            SecurityInfoManager securityInfoManager,
+            DemographicDao demographicDao,
+            DemographicMergedDao demographicMergedDao,
+            DocumentAssignmentHistory documentAssignmentHistory,
+            PatientLabRoutingDao patientLabRoutingDao,
+            PlatformTransactionManager platformTransactionManager,
+            SecRoleDao secRoleDao,
+            ProgramManager2 programManager2,
+            CaseManagementManager caseManagementManager) {
         this.documentDao = documentDao;
         this.queueDao = queueDao;
         this.ctlDocumentDao = ctlDocumentDao;
         this.providerInboxRoutingDAO = providerInboxRoutingDAO;
         this.securityInfoManager = securityInfoManager;
+        this.demographicDao = demographicDao;
+        this.demographicMergedDao = demographicMergedDao;
+        this.documentAssignmentHistory = documentAssignmentHistory;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+        this.platformTransactionManager = platformTransactionManager;
+        this.secRoleDao = secRoleDao;
+        this.programManager2 = programManager2;
+        this.caseManagementManager = caseManagementManager;
     }
 
     private static final String DOCUMENT_DIR = CarlosProperties.getInstance().getDocumentDirectory();
@@ -432,8 +435,8 @@ public class ManageDocumentController extends PageSupport {
             int destination = Integer.parseInt(patient);
             // Merges take this same patient-row lock before retiring the chart. Inactive charts
             // remain selectable when the viewer's active-only filter is cleared.
-            if (!SpringUtils.getBean(DemographicDao.class).lockForMerge(destination)
-                    || !SpringUtils.getBean(DemographicMergedDao.class).findCurrentByDemographicNo(destination).isEmpty()) {
+            if (!demographicDao.lockForMerge(destination)
+                    || !demographicMergedDao.findCurrentByDemographicNo(destination).isEmpty()) {
                 throw new IllegalArgumentException("The selected patient chart is no longer available");
             }
         }
@@ -468,8 +471,7 @@ public class ManageDocumentController extends PageSupport {
 
         reconcileMetadataRoutes(info, documentId, target, owners, formerPatients);
         if (newAssignment || !formerPatients.isEmpty()) {
-            SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory.class)
-                    .record(info, document, formerPatients, target, newAssignment);
+            documentAssignmentHistory.record(info, document, formerPatients, target, newAssignment);
         }
     }
 
@@ -488,23 +490,22 @@ public class ManageDocumentController extends PageSupport {
 
     private void reconcileMetadataRoutes(LoggedInInfo info, int documentId, int target,
                                          Set<Integer> owners, Set<Integer> formerPatients) {
-        PatientLabRoutingDao routes = SpringUtils.getBean(PatientLabRoutingDao.class);
         Set<Integer> routed = new HashSet<>();
-        for (PatientLabRouting route : routes.findByLabNoAndLabTypeForUpdate(documentId, LabResultData.DOCUMENT)) {
+        for (PatientLabRouting route : patientLabRoutingDao.findByLabNoAndLabTypeForUpdate(documentId, LabResultData.DOCUMENT)) {
             Integer owner = route.getDemographicNo();
             if (owners.contains(owner) && routed.add(owner)) continue;
             if (owner != null && owner > 0 && !owners.contains(owner)) {
                 IncomingDocumentCapacityResponse.requirePatientDocumentWriteAccess(securityInfoManager, info, owner.toString());
                 formerPatients.add(owner);
             }
-            routes.remove(route);
+            patientLabRoutingDao.remove(route);
         }
         if (!routed.contains(target)) {
             PatientLabRouting route = new PatientLabRouting();
             route.setDemographicNo(target);
             route.setLabNo(documentId);
             route.setLabType(LabResultData.DOCUMENT);
-            routes.persist(route);
+            patientLabRoutingDao.persist(route);
         }
     }
 
@@ -555,7 +556,7 @@ public class ManageDocumentController extends PageSupport {
 
     private <T> T metadataTransaction(java.util.function.Supplier<T> mutation) {
         org.springframework.transaction.support.TransactionTemplate transaction = new org.springframework.transaction.support.TransactionTemplate(
-                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                platformTransactionManager);
         transaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
         int[] completion = {-1}; // No callback yet means no mutation; unknown completion must prohibit replay.
@@ -836,8 +837,6 @@ public class ManageDocumentController extends PageSupport {
         HttpSession se = request.getSession();
         String user_no = (String) se.getAttribute("user"); // NOSONAR javabugs:S2259 - getSession() never returns null
         String prog_no = new EctProgram(se).getProgram(user_no);
-        WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext()); // NOSONAR javabugs:S2259 - getSession() never returns null
-        CaseManagementManager cmm = (CaseManagementManager) ctx.getBean(CaseManagementManager.class);
         cmn.setProviderNo("-1"); // set the providers no to be -1 so the editor appear as 'System'.
         Provider provider = EDocUtil.getProvider(user_no);
         String provFirstName = "";
@@ -854,7 +853,6 @@ public class ManageDocumentController extends PageSupport {
         cmn.setSigning_provider_no("-1");
         cmn.setProgram_no(prog_no);
 
-        SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
         SecRole doctorRole = secRoleDao.findByName("doctor");
         cmn.setReporter_caisi_role(doctorRole.getId().toString());
 
@@ -863,7 +861,7 @@ public class ManageDocumentController extends PageSupport {
         cmn.setHistory(strNote);
         cmn.setPosition(0);
 
-        Long note_id = cmm.saveNoteSimpleReturnID(cmn);
+        Long note_id = caseManagementManager.saveNoteSimpleReturnID(cmn);
         // Debugging purposes on the live server
         MiscUtils.getLogger().info("Document Note ID: {}", note_id);
 
@@ -1771,8 +1769,7 @@ public class ManageDocumentController extends PageSupport {
             EDoc newDoc = new EDoc(documentDescription, docType, originalSanitized, "", user, user, source, 'A', formattedDate, "", "", DEMOGRAPHIC_MODULE, demographic_no, false);
 
             // if the document was added in the context of a program
-            ProgramManager2 programManager = SpringUtils.getBean(ProgramManager2.class);
-            ProgramProvider pp = programManager.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+            ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
             if (pp != null && pp.getProgramId() != null) {
                 newDoc.setProgramId(pp.getProgramId().intValue());
             }
@@ -1827,7 +1824,6 @@ public class ManageDocumentController extends PageSupport {
                 LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENT, doc_no, request.getRemoteAddr(), demographic_no);
                 routeDocumentToProviders(flagproviders, doc_no);
 
-                PatientLabRoutingDao patientLabRoutingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
                 List<PatientLabRouting> patientLabRoutingList = patientLabRoutingDao.findByLabNoAndLabType(Integer.parseInt(doc_no), docType);
                 if (patientLabRoutingList == null || patientLabRoutingList.isEmpty()) {
                     PatientLabRouting patientLabRouting = new PatientLabRouting();
@@ -1870,8 +1866,7 @@ public class ManageDocumentController extends PageSupport {
                 || !securityInfoManager.isAllowedAccessToPatientRecord(info, patientNo)) {
             throw new SecurityException("You do not have access to this patient's records.");
         }
-        if (SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class)
-                .getDemographic(String.valueOf(patientNo)) == null) {
+        if (demographicDao.getDemographic(String.valueOf(patientNo)) == null) {
             throw new IllegalArgumentException("The patient could not be found.");
         }
     }

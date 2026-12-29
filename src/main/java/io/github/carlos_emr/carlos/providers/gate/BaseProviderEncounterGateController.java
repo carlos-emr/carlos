@@ -17,12 +17,19 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.dao.EncounterDao;
 import io.github.carlos_emr.carlos.commn.model.Encounter;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Supplies the exact encounter whose stored patient passed the chart read checks. */
 abstract class BaseProviderEncounterGateController extends BaseProviderViewGateController {
+
+    private final EncounterDao encounterDao;
+    protected BaseProviderEncounterGateController(EncounterDao encounterDao, SecurityInfoManager securityInfoManager) {
+        super(securityInfoManager);
+        this.encounterDao = encounterDao;
+    }
+
     /**
      * Checks the stored patient before making this encounter available to the view.
      *
@@ -41,7 +48,7 @@ abstract class BaseProviderEncounterGateController extends BaseProviderViewGateC
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Encounter encounter = SpringUtils.getBean(EncounterDao.class).find(Integer.parseInt(id));
+        Encounter encounter = encounterDao.find(Integer.parseInt(id));
         if (encounter == null || encounter.getDemographicNo() <= 0) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;

@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.integration.mcedt;
 
 import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_UPLOAD_DETAILS;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
@@ -131,7 +132,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
 
     /** The page servlet with this controller; the mocks decide who may use it. */
     private static PageServletFixture pages(SecurityInfoManager rights) {
-        return PageServletFixture.with(rights, UpdateController.class, UpdateController::new);
+        return PageServletFixture.with(rights, UpdateController.class, () -> newController(UpdateController.class));
     }
 
     private SecurityInfoManager allowed() {

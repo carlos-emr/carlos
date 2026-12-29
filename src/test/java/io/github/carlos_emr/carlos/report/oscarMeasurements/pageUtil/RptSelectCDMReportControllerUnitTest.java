@@ -59,6 +59,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The CDM entry page posts the chosen group as {@code value(CDMgroup)}. The form binder does not take
  * that name to {@code setValue}, so before the fix the action saw a {@code null} group and every CDM
@@ -130,7 +132,7 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should build the report rows for the group posted as value(CDMgroup)")
     void shouldBuildRows_fromPostedMappedGroupParameter() throws Exception {
         when(request.getParameter("value(CDMgroup)")).thenReturn(GROUP);
-        RptSelectCDMReportController action = new RptSelectCDMReportController();
+        RptSelectCDMReportController action = newController(RptSelectCDMReportController.class);
         action.setForward("patientWhoMetGuideline");
 
         String result = action.execute();
@@ -154,7 +156,7 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should prefer a value set through setValue over the request parameter")
     void shouldPreferSetValue_overRequestParameter() {
         when(request.getParameter("value(CDMgroup)")).thenReturn("from-request");
-        RptSelectCDMReportController action = new RptSelectCDMReportController();
+        RptSelectCDMReportController action = newController(RptSelectCDMReportController.class);
         action.setValue("CDMgroup", "from-setter");
 
         assertThat(action.getValue("CDMgroup")).isEqualTo("from-setter");

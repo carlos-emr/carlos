@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -76,7 +75,13 @@ public class BillingInvoiceController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final BillingONManager billingManager;
+
+    public BillingInvoiceController(SecurityInfoManager securityInfoManager, BillingONManager billingManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingManager = billingManager;
+    }
 
     @RequestMapping(path = "/BillingInvoice", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {
@@ -330,7 +335,6 @@ public class BillingInvoiceController extends PageSupport {
     }
 
     private void addPrintedBillingComment(Integer invoiceNo, Locale locale) {
-        BillingONManager billingManager = SpringUtils.getBean(BillingONManager.class);
         try {
             billingManager.addPrintedBillingComment(invoiceNo, locale);
         } catch (RuntimeException e) {

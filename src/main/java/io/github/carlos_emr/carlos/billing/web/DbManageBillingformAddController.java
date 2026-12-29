@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -70,9 +69,16 @@ public class DbManageBillingformAddController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private CtlBillingServiceDao ctlBillingServiceDao = SpringUtils.getBean(CtlBillingServiceDao.class);
-    private CtlDiagCodeDao ctlDiagCodeDao = SpringUtils.getBean(CtlDiagCodeDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final CtlBillingServiceDao ctlBillingServiceDao;
+    private final CtlDiagCodeDao ctlDiagCodeDao;
+
+    public DbManageBillingformAddController(SecurityInfoManager securityInfoManager,
+            CtlBillingServiceDao ctlBillingServiceDao, CtlDiagCodeDao ctlDiagCodeDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.ctlBillingServiceDao = ctlBillingServiceDao;
+        this.ctlDiagCodeDao = ctlDiagCodeDao;
+    }
 
     /**
      * Creates a new generic billing service type with three groups and a diagnostic

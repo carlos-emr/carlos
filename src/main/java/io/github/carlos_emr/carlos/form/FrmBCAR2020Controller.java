@@ -37,7 +37,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 
@@ -57,24 +56,7 @@ public class FrmBCAR2020Controller extends PageSupport {
     private final transient BCAR2020FormSaveService formSaveService;
     private final transient SecurityInfoManager securityInfoManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public FrmBCAR2020Controller() {
-        this(SpringUtils.getBean(FormBCAR2020Dao.class),
-                SpringUtils.getBean(BCAR2020FormSaveService.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param bcar2020Dao FormBCAR2020Dao DAO for BCAR 2020 form records
-     * @param formSaveService BCAR2020FormSaveService service that persists BCAR 2020 versions
-     * @param securityInfoManager SecurityInfoManager authorization manager
-     */
-    public FrmBCAR2020Controller(FormBCAR2020Dao bcar2020Dao,
-            BCAR2020FormSaveService formSaveService,
+    public FrmBCAR2020Controller(FormBCAR2020Dao bcar2020Dao, BCAR2020FormSaveService formSaveService,
             SecurityInfoManager securityInfoManager) {
         this.bcar2020Dao = bcar2020Dao;
         this.formSaveService = formSaveService;

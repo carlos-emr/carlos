@@ -52,6 +52,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Set Appointment Card Preferences shows what the card prints (issue #5134): the saved value, else
  * the older APPT_CARD_* value an upgraded install holds, so the next save carries it over.
@@ -83,7 +85,7 @@ class ProviderPropertyControllerAppointmentCardUnitTest extends CarlosUnitTestBa
         servlet.when(CurrentRequest::getResponse).thenReturn(response);
         request.getSession().setAttribute("user", PROVIDER);
         when(userProperties.getProp(anyString(), anyString())).thenReturn(null);
-        action = new ProviderPropertyController();
+        action = newController(ProviderPropertyController.class);
     }
 
     @AfterEach

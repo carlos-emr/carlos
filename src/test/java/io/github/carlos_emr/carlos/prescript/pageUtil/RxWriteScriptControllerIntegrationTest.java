@@ -59,6 +59,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Tests for {@link RxWriteScriptController}.
  *
@@ -77,6 +79,10 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
     @Mock
     private RxManager mockRxManager;
 
+    @Mock
+    private io.github.carlos_emr.carlos.managers.RxSourceVersionValidator versions;
+
+    private RxStashSaveService stashSaves;
     private RxWriteScriptController action;
 
     @BeforeEach
@@ -86,14 +92,14 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService.class, receipts);
         replaceSpringUtilsBean(DrugDao.class, mockDrugDao);
         replaceSpringUtilsBean(RxManager.class, mockRxManager);
-        var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
         replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
         // Patient-level Rx access (the shared Rx write check, #3908) is granted unless a test denies it.
         when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         // MockHttpServletRequest defaults to no method; the mutating entry points require POST.
         mockRequest.setMethod("POST");
-        action = new RxWriteScriptController();
+        stashSaves = newController(RxStashSaveService.class);
+        action = newController(RxWriteScriptController.class, stashSaves);
     }
 
     /**
@@ -301,8 +307,6 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         drug.setCdsCurrentness("CURRENT");
         drug.setRowVersion(4L);
         when(mockDrugDao.find(id)).thenReturn(drug);
-        var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
         assertThat(executeActionMethod(action, "updateLongTermStatus")).isEqualTo(PageSupport.NONE);
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isTrue();
         verify(versions).updateImportedLongTerm(any(), eq(patient), eq(id), eq(4L), eq(true));
@@ -663,8 +667,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         var status = new org.springframework.transaction.support.SimpleTransactionStatus();
         when(txManager.getTransaction(any())).thenReturn(status);
         replaceSpringUtilsBean(org.springframework.transaction.PlatformTransactionManager.class, txManager);
-        var versions = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class, versions);
+        action = newController(RxWriteScriptController.class, stashSaves);
         String rollbackResult = executeActionMethod(action, "updateLongTermStatus");
         assertThat(rollbackResult).isEqualTo(PageSupport.NONE);
         assertThat(OBJECT_MAPPER.readTree(getMockResponse().getContentAsString()).get("success").asBoolean()).isFalse();
@@ -803,7 +806,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(foreignDrugId, ownedDrugId), java.util.Map.of(),
+            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(foreignDrugId, ownedDrugId), java.util.Map.of(),
                     "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
@@ -832,7 +835,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(firstDrugId, secondDrugId), java.util.Map.of(),
+            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(firstDrugId, secondDrugId), java.util.Map.of(),
                     "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
@@ -854,7 +857,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         bean.getReRxDrugIdList().add("not-a-number");
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(), java.util.Map.of(), "127.0.0.1", "audit");
+            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(), java.util.Map.of(), "127.0.0.1", "audit");
 
             // A skipped drug is never archived, so it must not appear in the audit trail either.
             logAction.verifyNoInteractions();
@@ -978,7 +981,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(ownedDrugId), java.util.Map.of(), "127.0.0.1", "audit");
+            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(ownedDrugId), java.util.Map.of(), "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
             verifyAudited(logAction, ownedDrugId);
@@ -1006,7 +1009,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(savedDrugId), java.util.Map.of(), "127.0.0.1", "audit");
+            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(savedDrugId), java.util.Map.of(), "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
             verifyNotAudited(logAction, tickedOnlyDrugId);
@@ -1036,7 +1039,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
                 .thenReturn(true);
 
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(deniedDrugId, ownedDrugId), java.util.Map.of(),
+            stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(deniedDrugId, ownedDrugId), java.util.Map.of(),
                     "127.0.0.1", "audit");
 
             commitAuditTransaction(logAction);
@@ -1172,7 +1175,7 @@ class RxWriteScriptControllerIntegrationTest extends CarlosWebTestBase {
         bean.getReRxDrugIdList().add("3003");
         when(mockRxManager.archiveDrug(any(), eq(3003), eq(1001), eq(Drug.REPRESCRIBED), any())).thenReturn(true);
         try (MockedStatic<LogAction> logAction = mockStatic(LogAction.class)) {
-            assertThat(action.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(3003), java.util.Map.of(), "127.0.0.1", "audit")).isTrue();
+            assertThat(stashSaves.archiveReRxDrugs(mockLoggedInInfo, bean, Set.of(3003), java.util.Map.of(), "127.0.0.1", "audit")).isTrue();
             verifyAudited(logAction, 3003);
             TestTransaction.flagForRollback();
             TestTransaction.end();

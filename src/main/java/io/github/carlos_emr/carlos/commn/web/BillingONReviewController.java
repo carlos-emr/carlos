@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.JsDateSerializer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author mweston4
@@ -64,15 +63,22 @@ public class BillingONReviewController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private ClinicDAO clinicDao = (ClinicDAO) SpringUtils.getBean(ClinicDAO.class);
-    private DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final ClinicDAO clinicDao;
+    private final DemographicDao demographicDao;
+    private final SecurityInfoManager securityInfoManager;
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     static {
         SimpleModule module = new SimpleModule();
         module.addSerializer(java.sql.Date.class, new JsDateSerializer());
         objectMapper.registerModule(module);
+    }
+
+    public BillingONReviewController(ClinicDAO clinicDao, DemographicDao demographicDao,
+            SecurityInfoManager securityInfoManager) {
+        this.clinicDao = clinicDao;
+        this.demographicDao = demographicDao;
+        this.securityInfoManager = securityInfoManager;
     }
 
     @RequestMapping(path = "/BillingONReview", method = {RequestMethod.GET, RequestMethod.POST})

@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Objects;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -37,13 +38,13 @@ public class AcknowledgeOlisAlertController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisAlertEventDao alertEventDao;
+    private final ObjectProvider<OlisAlertEventDao> alertEventDao;
     private final transient Clock clock;
 
     public AcknowledgeOlisAlertController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisAlertEventDao alertEventDao,
+            ObjectProvider<OlisAlertEventDao> alertEventDao,
             @Qualifier("olisClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
@@ -80,7 +81,7 @@ public class AcknowledgeOlisAlertController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (alertEventDao.acknowledge(alertId.longValue(), loggedInInfo.getLoggedInProviderNo(), clock.instant())
+        if (alertEventDao.getObject().acknowledge(alertId.longValue(), loggedInInfo.getLoggedInProviderNo(), clock.instant())
                 .isEmpty()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;

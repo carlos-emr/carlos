@@ -70,6 +70,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("JSON response header regression tests")
 @Tag("unit")
 @Tag("web")
@@ -147,7 +149,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         registerFlowsheetActionBeans(mock(FlowSheetUserCreatedDao.class), validationsDao);
         when(validationsDao.findAll()).thenReturn(List.of(newValidation("José 東京")));
 
-        new FlowsheetController().getValidations();
+        newController(FlowsheetController.class).getValidations();
 
         String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
@@ -172,7 +174,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
                      mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             flowsheetConfigMock.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(flowsheetConfig);
 
-            new FlowsheetController().deleteFlowsheet();
+            newController(FlowsheetController.class).deleteFlowsheet();
         }
 
         String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
@@ -204,7 +206,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(userPropertyDAO.getProp(eq("999998"), eq(UserProperty.LAB_MACRO_JSON))).thenReturn(macroProperty);
 
-        assertThat(new ReportMacroController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ReportMacroController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
         assertThat(response.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());
@@ -232,9 +234,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         when(measurementDao.findMeasurementByTypeAndDate(eq(123), eq("bp"), any(), any()))
                 .thenReturn(List.of(measurement));
 
-        MeasurementDataController action = new MeasurementDataController();
-        injectDependency(action, "measurementDao", measurementDao);
-        injectDependency(action, "securityInfoManager", securityInfoManager);
+        MeasurementDataController action = newController(MeasurementDataController.class, measurementDao, securityInfoManager);
 
         action.getDataByType();
 
@@ -263,9 +263,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         grantMeasurementRead(securityInfoManager);
         when(measurementDao.findByType(eq(123), eq("bp"))).thenReturn(List.of(measurement));
 
-        MeasurementDataController action = new MeasurementDataController();
-        injectDependency(action, "measurementDao", measurementDao);
-        injectDependency(action, "securityInfoManager", securityInfoManager);
+        MeasurementDataController action = newController(MeasurementDataController.class, measurementDao, securityInfoManager);
 
         action.getMeasurementsByType();
 
@@ -297,10 +295,7 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         when(appointmentDao.getAppointmentHistory(123)).thenReturn(List.of());
         when(measurementDao.getMeasurements(eq(123), any(String[].class))).thenReturn(measurements);
 
-        MeasurementDataController action = new MeasurementDataController();
-        injectDependency(action, "measurementDao", measurementDao);
-        injectDependency(action, "appointmentDao", appointmentDao);
-        injectDependency(action, "securityInfoManager", securityInfoManager);
+        MeasurementDataController action = newController(MeasurementDataController.class, measurementDao, appointmentDao, securityInfoManager);
 
         action.getLatestValues();
 

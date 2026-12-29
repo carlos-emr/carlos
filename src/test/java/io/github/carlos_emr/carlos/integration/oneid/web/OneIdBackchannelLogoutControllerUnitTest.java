@@ -43,6 +43,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Unit tests for {@link OneIdBackchannelLogoutController}, including captured form-body
  * token extraction, duplicate/malformed body rejection, and allowlisted JSON responses.
@@ -59,7 +61,7 @@ class OneIdBackchannelLogoutControllerUnitTest {
             OneIdLogoutService logoutService,
             HttpServletRequest req,
             HttpServletResponse resp) {
-        return new OneIdBackchannelLogoutController(availability, logoutService) {
+        return new OneIdBackchannelLogoutController(availability, providerOf(logoutService)) {
             @Override
             protected HttpServletRequest request() {
                 return req;

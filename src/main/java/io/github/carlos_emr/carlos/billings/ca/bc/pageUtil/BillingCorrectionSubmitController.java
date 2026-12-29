@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -65,8 +64,14 @@ public final class BillingCorrectionSubmitController extends PageSupport {
     /** Request attribute telling the result page that the invoice changed after the correction started. */
     static final String STALE_ATTRIBUTE = "correctionStale";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private BillingCorrectionSubmitService submitService = SpringUtils.getBean(BillingCorrectionSubmitService.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final BillingCorrectionSubmitService submitService;
+
+    public BillingCorrectionSubmitController(SecurityInfoManager securityInfoManager,
+            BillingCorrectionSubmitService submitService) {
+        this.securityInfoManager = securityInfoManager;
+        this.submitService = submitService;
+    }
 
     @RequestMapping(path = "/billing/CA/BC/BillingCorrectionSubmit", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionSubmit.jsp")

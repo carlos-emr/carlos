@@ -13,7 +13,6 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.locks.Lock;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.util.WebUtils;
@@ -81,12 +80,8 @@ public class ViewScheduleWorkspaceController extends PageSupport {
     private final transient SiteDao siteDao;
     private final transient ScheduleViewContextLoader viewContextLoader;
     private final transient ProviderDao providerDao;
-    private final boolean multisites;
 
     /**
-     * Creates the action; Struts asks Spring for a new one per request. Whether sites apply comes
-     * from the {@code multisites} property.
-     *
      * @param validator           checks the page request and the caller's read privileges
      * @param assembler           builds the page's view model
      * @param securityInfoManager decides which sites this login is offered
@@ -94,27 +89,21 @@ public class ViewScheduleWorkspaceController extends PageSupport {
      * @param viewContextLoader   the session's site and schedule view, read as one snapshot
      * @param providerDao         reads the provider names other pages take from the session
      */
-    @Autowired
     public ViewScheduleWorkspaceController(ScheduleWorkspaceRequestValidator validator,
                                        ScheduleWorkspaceViewModelAssembler assembler,
                                        SecurityInfoManager securityInfoManager, SiteDao siteDao,
                                        ScheduleViewContextLoader viewContextLoader, ProviderDao providerDao) {
-        this(validator, assembler, securityInfoManager, siteDao, viewContextLoader, providerDao,
-                IsPropertiesOn.isMultisitesEnable());
-    }
-
-    ViewScheduleWorkspaceController(ScheduleWorkspaceRequestValidator validator,
-                                ScheduleWorkspaceViewModelAssembler assembler,
-                                SecurityInfoManager securityInfoManager, SiteDao siteDao,
-                                ScheduleViewContextLoader viewContextLoader, ProviderDao providerDao,
-                                boolean multisites) {
         this.validator = validator;
         this.assembler = assembler;
         this.securityInfoManager = securityInfoManager;
         this.siteDao = siteDao;
         this.viewContextLoader = viewContextLoader;
         this.providerDao = providerDao;
-        this.multisites = multisites;
+    }
+
+    /** Whether sites apply, from the {@code multisites} property. */
+    boolean multisites() {
+        return IsPropertiesOn.isMultisitesEnable();
     }
 
     /**
@@ -149,7 +138,7 @@ public class ViewScheduleWorkspaceController extends PageSupport {
         ScheduleRangeComposer.ViewContext view = viewContextLoader.load(request, page.providerNo());
         String siteBefore = view.rememberedSite();
         String site = request.getParameter("site");
-        boolean siteChosen = site != null && multisites;
+        boolean siteChosen = site != null && multisites();
         if (siteChosen) {
             List<Site> offered = SiteChoice.offeredSites(siteDao, page.providerNo(),
                     SiteChoice.hasAccessPrivacy(securityInfoManager, page.loggedInInfo()));

@@ -45,6 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Execute the actual new-row actions without an enclosing test transaction. */
 @Tag("integration")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -152,7 +154,7 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
             site.setBgColor("#aabbcc");
             site.setStatus((byte) 1);
             req.setParameter("site.phone", TYPED);
-            var action = new SitesManageController();
+            var action = newController(SitesManageController.class);
             action.setSite(site);
             assertThat(action.execute()).isEqualTo("list");
         }

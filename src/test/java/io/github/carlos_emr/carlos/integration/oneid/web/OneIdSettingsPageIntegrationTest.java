@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAcces
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileConfigService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.ProfileSecrets;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import org.jsoup.Connection;
@@ -76,6 +77,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registeredProvider;
 
 /**
  * The ONE ID settings page with its real action and service: the page is rendered, its form is filled in
@@ -384,7 +388,7 @@ class OneIdSettingsPageIntegrationTest {
         OneIdProfileRuntimeLoader active = new OneIdProfileRuntimeLoader(configDao, trustRoots, ontario,
                 cipher((byte) 7), null);
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            assertThat(new OneIdJwksController(ontario, active, keystoreAccess).execute()).isEqualTo("none");
+            assertThat(new OneIdJwksController(ontario, providerOf(active), providerOf(keystoreAccess), registeredProvider(OneIdRateLimiter.class)).execute()).isEqualTo("none");
             return JWKSet.parse(scenario.response.getContentAsString()).getKeys().stream().map(JWK::getKeyID).toList();
         }
     }
@@ -441,7 +445,7 @@ class OneIdSettingsPageIntegrationTest {
                     scenario.loggedInInfo, "_admin.oneid.config", "w", null)).thenReturn(true);
             fields.forEach(field -> scenario.request.addParameter(field.key(), field.value()));
             assertThat(new OneIdAdminSettingsController(OneIdActionScenario.ontario(), scenario.securityInfoManager,
-                    service, loader).execute()).isEqualTo("success");
+                    providerOf(service), providerOf(loader)).execute()).isEqualTo("success");
             names = Collections.list(scenario.request.getAttributeNames());
         }
         return server.request(PAGE).header("Accept-Language", language)

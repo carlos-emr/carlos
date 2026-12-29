@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnMohFilesViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.WebUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,7 +44,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -74,22 +72,12 @@ public class OnMohFilesController extends PageSupport {
     private final transient OnMohFilesViewModelAssembler viewModelAssembler;
 
     /**
-     * Fallback no-arg constructor for Struts instantiation paths without Spring constructor wiring.
-     */
-    public OnMohFilesController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(OnMohFileTransferService.class),
-                SpringUtils.getBean(OnMohFilesViewModelAssembler.class));
-    }
-
-    /**
-     * Constructor-injected entry point for Spring prototype creation and unit testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager privilege verification collaborator
      * @param fileTransferService OnMohFileTransferService download and archive transfer collaborator
      * @param viewModelAssembler OnMohFilesViewModelAssembler directory snapshot and view-model builder
      */
-    @Autowired
     public OnMohFilesController(
             SecurityInfoManager securityInfoManager,
             OnMohFileTransferService fileTransferService,

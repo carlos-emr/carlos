@@ -39,6 +39,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Presses the button that the immunization set list shows in each language, and hands what the
  * browser would send to the action behind it.
@@ -144,7 +146,7 @@ class ImmunizationSetListJspIntegrationTest {
         PageRequests.clear();
         PageRequests.request(request);
         PageRequests.response(response);
-        EctImmInitConfigDeleteImmuSetController action = new EctImmInitConfigDeleteImmuSetController();
+        EctImmInitConfigDeleteImmuSetController action = newController(EctImmInitConfigDeleteImmuSetController.class);
         request.setParameter("chkSetId", "41");
         request.setParameter(name, value);
         assertThat(FormBinder.bind(action, request, Locale.CANADA)).isEmpty();

@@ -51,10 +51,6 @@ public final class ViewTabAlertsRefreshController extends BaseProviderViewGateCo
             // Scratch pad: the window that refreshes it is itself a provider-area page.
             "oscar_scratch", "_appointment");
 
-    public ViewTabAlertsRefreshController() {
-        super();
-    }
-
     ViewTabAlertsRefreshController(SecurityInfoManager securityInfoManager) {
         super(securityInfoManager);
     }

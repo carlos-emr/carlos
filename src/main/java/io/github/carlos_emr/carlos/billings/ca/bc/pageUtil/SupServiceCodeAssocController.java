@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO;
@@ -45,6 +44,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -68,10 +68,17 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class SupServiceCodeAssocController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
+    private final SupServiceCodeAssocDAO supServiceCodeAssocDAO;
+
+    public SupServiceCodeAssocController(SecurityInfoManager securityInfoManager,
+            @Qualifier("supServiceCodeAssocDAO") SupServiceCodeAssocDAO supServiceCodeAssocDAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.supServiceCodeAssocDAO = supServiceCodeAssocDAO;
+    }
 
     /**
      * Main execution method that handles service code association operations.
@@ -125,16 +132,15 @@ public class SupServiceCodeAssocController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        SupServiceCodeAssocDAO dao = SpringUtils.getBean(SupServiceCodeAssocDAO.class);
         if (mutation && validateForm()) {
             if (MODE_DELETE.equals(actionMode)) {
                 if (id == null || !id.matches("[1-9][0-9]*")) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                dao.deleteServiceCodeAssociation(id);
+                supServiceCodeAssocDAO.deleteServiceCodeAssociation(id);
             } else {
-                dao.saveOrUpdateServiceCodeAssociation(primaryCode, secondaryCode);
+                supServiceCodeAssocDAO.saveOrUpdateServiceCodeAssociation(primaryCode, secondaryCode);
             }
             try {
                 response.sendRedirect(request.getContextPath() + "/billing/CA/BC/supServiceCodeAssocAction");
@@ -153,7 +159,7 @@ public class SupServiceCodeAssocController extends PageSupport {
             response.setStatus(400);
             return NONE;
         }
-        var page = dao.getServiceCodeAssociationsPage(requestedPage);
+        var page = supServiceCodeAssocDAO.getServiceCodeAssociationsPage(requestedPage);
         request.setAttribute("list", page.getRows());
         io.github.carlos_emr.carlos.utility.ServerTablePage.publish(request, page,
                 "/billing/CA/BC/supServiceCodeAssocAction", "get", java.util.Map.of("actionMode", new String[]{"view"}));

@@ -160,6 +160,11 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Dedicated regression tests for all verified security findings remediated on PR #7562
@@ -422,7 +427,7 @@ class Pr7562SecurityRemediationUnitTest {
         req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse resp = new MockHttpServletResponse();
         withPageRequest(req, resp, () -> {
-            ViewSmartClientsController action = new ViewSmartClientsController(sec, failingAdmin);
+            ViewSmartClientsController action = new ViewSmartClientsController(sec, providerOf(failingAdmin));
             assertThat(action.execute()).isEqualTo("none");
         });
         assertThat(resp.getStatus()).isEqualTo(503);
@@ -596,7 +601,7 @@ class Pr7562SecurityRemediationUnitTest {
                     mock(SmartClientDao.class), mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
                     null, sec, audit, FIXED_CLOCK);
             service.setRevocationCollaborator(revCollab);
-            RevokeSmartGrantsController action = new RevokeSmartGrantsController(sec, service);
+            RevokeSmartGrantsController action = new RevokeSmartGrantsController(sec, providerOf(service));
             action.setScope("client");
             action.setTargetClientId(CLIENT_ID);
             action.execute();
@@ -828,9 +833,9 @@ class Pr7562SecurityRemediationUnitTest {
             req.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse resp = new MockHttpServletResponse();
             withPageRequest(req, resp, () -> {
-                ViewEReferralWorkqueueController action = new ViewEReferralWorkqueueController(sec, onAvail, reqDao,
-                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class),
-                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
+                ViewEReferralWorkqueueController action = new ViewEReferralWorkqueueController(sec, onAvail, providerOf(reqDao),
+                        providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class)),
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), registered(CaseManagementManager.class));
                 action.setDemographicNo(badDemo);
                 action.execute();
             });
@@ -857,10 +862,9 @@ class Pr7562SecurityRemediationUnitTest {
             req.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse resp = new MockHttpServletResponse();
             withPageRequest(req, resp, () -> {
-                ViewEReferralWorkqueueController action = new ViewEReferralWorkqueueController(sec, onAvail, reqDao,
-                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class),
-                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
-                action.setCaseManagementManager(cmMgr);
+                ViewEReferralWorkqueueController action = new ViewEReferralWorkqueueController(sec, onAvail, providerOf(reqDao),
+                        providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class)),
+                        org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), cmMgr);
                 action.execute();
             });
             @SuppressWarnings("unchecked")
@@ -881,10 +885,9 @@ class Pr7562SecurityRemediationUnitTest {
             pdfReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse pdfResp = new MockHttpServletResponse();
             assertThatThrownBy(() -> withPageRequest(pdfReq, pdfResp, () -> {
-                EReferralPdfDownloadController pdfAction = new EReferralPdfDownloadController(
+                EReferralPdfDownloadController pdfAction = newController(EReferralPdfDownloadController.class,
                         onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
-                        new SdcQuestionnaireService(), mock(EReferralPdfComposer.class), conOnlySec);
-                pdfAction.setCaseManagementManager(cmMgr);
+                        new SdcQuestionnaireService(), mock(EReferralPdfComposer.class), conOnlySec, cmMgr);
                 pdfAction.setServiceRequestId("FAKE-sr-2");
                 pdfAction.execute();
             })).isInstanceOf(SecurityException.class);
@@ -893,10 +896,9 @@ class Pr7562SecurityRemediationUnitTest {
             printReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse printResp = new MockHttpServletResponse();
             assertThatThrownBy(() -> withPageRequest(printReq, printResp, () -> {
-                PrintEReferralPacketController printAction = new PrintEReferralPacketController(
+                PrintEReferralPacketController printAction = newController(PrintEReferralPacketController.class,
                         conOnlySec, onAvail, reqDao, mock(EReferralQuestionnaireResponseDao.class),
-                        new SdcQuestionnaireService(), mock(EReferralPdfComposer.class));
-                printAction.setCaseManagementManager(cmMgr);
+                        new SdcQuestionnaireService(), mock(EReferralPdfComposer.class), cmMgr);
                 printAction.setServiceRequestId("FAKE-sr-2");
                 printAction.execute();
             })).isInstanceOf(SecurityException.class);
@@ -914,7 +916,7 @@ class Pr7562SecurityRemediationUnitTest {
                     MockHttpServletResponse resp = new MockHttpServletResponse();
                     assertThatThrownBy(() -> withPageRequest(req, resp, () -> {
                         RevokeEReferralRequestController a = new RevokeEReferralRequestController(
-                                sec, onAvail, reqDao, mock(EReferralRevocationService.class));
+                                sec, onAvail, providerOf(reqDao), providerOf(mock(EReferralRevocationService.class)), registered(CaseManagementManager.class));
                         a.setServiceRequestId("FAKE-sr-rev");
                         a.execute();
                     })).isInstanceOf(SecurityException.class);
@@ -923,7 +925,7 @@ class Pr7562SecurityRemediationUnitTest {
                     MockHttpServletRequest req = postReq(staff, "/carlos/ereferral/sendMessage");
                     MockHttpServletResponse resp = new MockHttpServletResponse();
                     assertThatThrownBy(() -> withPageRequest(req, resp, () -> {
-                        SendEReferralMessageController a = new SendEReferralMessageController(
+                        SendEReferralMessageController a = newController(SendEReferralMessageController.class,
                                 sec, onAvail, mock(EReferralConfigDao.class), reqDao,
                                 mock(EReferralCommunicationDao.class), mock(EReferralMessageLogDao.class), FIXED_CLOCK);
                         a.setServiceRequestId("FAKE-sr-rev");
@@ -936,9 +938,9 @@ class Pr7562SecurityRemediationUnitTest {
                     MockHttpServletResponse resp = new MockHttpServletResponse();
                     assertThatThrownBy(() -> withPageRequest(req, resp, () -> {
                         ReconcileEReferralCorrectionController a = new ReconcileEReferralCorrectionController(sec, onAvail,
-                                reqDao,
-                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class),
-                                null, mock(EReferralWorkflowService.class));
+                                providerOf(reqDao),
+                                providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class)),
+                                providerOf(mock(SmartAuditService.class)), providerOf(mock(EReferralWorkflowService.class)), registered(CaseManagementManager.class));
                         a.setServiceRequestId("FAKE-sr-rev");
                         a.execute();
                     })).isInstanceOf(SecurityException.class);
@@ -948,7 +950,7 @@ class Pr7562SecurityRemediationUnitTest {
                     MockHttpServletResponse resp = new MockHttpServletResponse();
                     assertThatThrownBy(() -> withPageRequest(req, resp, () -> {
                         ConvertEConsultToReferralController a = new ConvertEConsultToReferralController(
-                                sec, onAvail, reqDao, mock(EReferralWorkflowService.class));
+                                sec, onAvail, providerOf(reqDao), providerOf(mock(EReferralWorkflowService.class)), registered(CaseManagementManager.class));
                         a.setServiceRequestId("FAKE-sr-rev");
                         a.execute();
                     })).isInstanceOf(SecurityException.class);
@@ -961,10 +963,13 @@ class Pr7562SecurityRemediationUnitTest {
         when(sec.hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", "1002")).thenReturn(true);
         when(sec.hasPrivilege(staff, SmartPrivileges.EREFERRAL_CLINICAL, "w", "1002")).thenReturn(true);
         EReferralRevocationService revSvc = mock(EReferralRevocationService.class);
+        CaseManagementManager everyPatient = mock(CaseManagementManager.class);
+        when(everyPatient.isClientInProgramDomain("999998", "1002")).thenReturn(true);
         MockHttpServletRequest revConflictReq = postReq(staff, "/carlos/ereferral/revoke");
         MockHttpServletResponse revConflictResp = new MockHttpServletResponse();
         withPageRequest(revConflictReq, revConflictResp, () -> {
-            RevokeEReferralRequestController a = new RevokeEReferralRequestController(sec, onAvail, reqDao, revSvc);
+            RevokeEReferralRequestController a = new RevokeEReferralRequestController(
+                    sec, onAvail, providerOf(reqDao), providerOf(revSvc), everyPatient);
             a.setServiceRequestId("FAKE-sr-rev");
             a.execute();
         });
@@ -1422,14 +1427,13 @@ class Pr7562SecurityRemediationUnitTest {
         detReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         MockHttpServletResponse detResp = new MockHttpServletResponse();
         withPageRequest(detReq, detResp, () -> {
-            var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController(detailSec, onAvail, refReqDao,
+            var detAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController.class, detailSec, onAvail, refReqDao,
                     mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
                     mock(EReferralConfigDao.class),
-                    new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
+                    new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService(), cm);
             when(cm.isClientInProgramDomain("999998", "1001")).thenReturn(true);
-            detAction.setCaseManagementManager(cm);
             detAction.setServiceRequestId("FAKE-sr-map");
             assertThat(detAction.getServiceRequestId()).isEqualTo("FAKE-sr-map");
             assertThat(detAction.execute()).isEqualTo("success");
@@ -1439,13 +1443,12 @@ class Pr7562SecurityRemediationUnitTest {
         // ViewEReferralDetailController CAISI denial throws SecurityException.
         when(cm.isClientInProgramDomain("999998", "1001")).thenReturn(false);
         assertThatThrownBy(() -> withPageRequest(detReq, new MockHttpServletResponse(), () -> {
-            var detAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController(detailSec, onAvail, refReqDao,
+            var detAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController.class, detailSec, onAvail, refReqDao,
                     mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class),
                     org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class),
                     mock(EReferralConfigDao.class),
-                    new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
-            detAction.setCaseManagementManager(cm);
+                    new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService(), cm);
             detAction.setServiceRequestId("FAKE-sr-map");
             detAction.execute();
         })).isInstanceOf(SecurityException.class);
@@ -1456,17 +1459,15 @@ class Pr7562SecurityRemediationUnitTest {
         ecReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         MockHttpServletResponse ecBadResp = new MockHttpServletResponse();
         withPageRequest(ecReq, ecBadResp, () -> {
-            var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController(
-                    detailSec, launchServiceMock);
-            ecAction.setCaseManagementManager(cm);
+            var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
+                    detailSec, launchServiceMock, cm, onAvail);
             ecAction.setDemographicNo("0");
             ecAction.execute();
         });
         assertThat(ecBadResp.getStatus()).isEqualTo(400);
         assertThatThrownBy(() -> withPageRequest(ecReq, new MockHttpServletResponse(), () -> {
-            var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController(
-                    detailSec, launchServiceMock);
-            ecAction.setCaseManagementManager(cm);
+            var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
+                    detailSec, launchServiceMock, cm, onAvail);
             ecAction.setDemographicNo("1001");
             ecAction.execute();
         })).isInstanceOf(SecurityException.class);
@@ -1481,11 +1482,9 @@ class Pr7562SecurityRemediationUnitTest {
         MockHttpServletRequest sendErrReq = postReq(staff, "/carlos/ereferral/sendMessage");
         MockHttpServletResponse sendErrResp = new MockHttpServletResponse();
         withPageRequest(sendErrReq, sendErrResp, () -> {
-            var sendAction = new SendEReferralMessageController(
+            var sendAction = newController(SendEReferralMessageController.class,
                     detailSec, onAvail, mock(EReferralConfigDao.class), refReqDao,
-                    mock(EReferralCommunicationDao.class), mock(EReferralMessageLogDao.class), FIXED_CLOCK);
-            sendAction.setTransactionManager(null);
-            sendAction.setCaseManagementManager(cm);
+                    mock(EReferralCommunicationDao.class), mock(EReferralMessageLogDao.class), FIXED_CLOCK, mock(PlatformTransactionManager.class), cm);
             sendAction.setServiceRequestId("FAKE-sr-err");
             sendAction.setMessageText("FAKE note");
             sendAction.execute();
@@ -1729,8 +1728,8 @@ class Pr7562SecurityRemediationUnitTest {
             ecGetReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse ecNanResp = new MockHttpServletResponse();
             withPageRequest(ecGetReq, ecNanResp, () -> {
-                var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController(
-                        erefOnlySec, launchServiceMock);
+                var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
+                        erefOnlySec, launchServiceMock, onAvail);
                 ecAction.setDemographicNo(badDemo);
                 ecAction.execute();
             });
@@ -1744,9 +1743,8 @@ class Pr7562SecurityRemediationUnitTest {
         ecRootReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         MockHttpServletResponse ecRootResp = new MockHttpServletResponse();
         withPageRequest(ecRootReq, ecRootResp, () -> {
-            var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController(
-                    erefOnlySec, launchServiceMock);
-            ecAction.setCaseManagementManager(cm);
+            var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
+                    erefOnlySec, launchServiceMock, cm, onAvail, mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
             ecAction.setDemographicNo("1001");
             assertThat(ecAction.execute()).isEqualTo("chooseOrganisation");
         });
@@ -1758,9 +1756,8 @@ class Pr7562SecurityRemediationUnitTest {
         ecSuReq.setContextPath("/carlos");
         ecSuReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
         withPageRequest(ecSuReq, new MockHttpServletResponse(), () -> {
-            var ecAction = new io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController(
-                    erefOnlySec, launchServiceMock);
-            ecAction.setCaseManagementManager(cm);
+            var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
+                    erefOnlySec, launchServiceMock, cm, onAvail, mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
             ecAction.setDemographicNo("1001");
             assertThat(ecAction.execute()).isEqualTo("stepUp");
         });

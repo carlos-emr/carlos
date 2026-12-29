@@ -27,6 +27,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Pins the method boundary before both the create and update paths of the editor save. */
 @Tag("unit")
 @Tag("security")
@@ -45,7 +47,7 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
                     MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
                 servlet.when(CurrentRequest::getRequest).thenReturn(request);
                 servlet.when(CurrentRequest::getResponse).thenReturn(response);
-                HtmlEditController action = new HtmlEditController();
+                HtmlEditController action = newController(HtmlEditController.class);
                 action.setFid(fid);
                 action.setFormName("Synthetic template");
                 action.setFormHtml("Synthetic replacement");
@@ -70,7 +72,7 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new MockHttpServletRequest("POST", "/eform/editForm"));
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            assertThatThrownBy(() -> new HtmlEditController().execute())
+            assertThatThrownBy(() -> newController(HtmlEditController.class).execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.eform or _admin)");
             forms.verifyNoInteractions();
@@ -94,7 +96,7 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
             forms.when(() -> EFormUtil.saveEForm("Synthetic template", "Subject", "template.html",
                     html, false, false, "")).thenReturn("43");
-            HtmlEditController action = new HtmlEditController();
+            HtmlEditController action = newController(HtmlEditController.class);
             action.setFid(fid);
             action.setFormName("Synthetic template");
             action.setFormSubject("Subject");

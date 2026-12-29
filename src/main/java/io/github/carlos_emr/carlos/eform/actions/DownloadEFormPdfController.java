@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Re-renders an already-saved eForm as a downloadable PDF, using a clinician's exact approval for a
@@ -83,15 +82,6 @@ public class DownloadEFormPdfController extends PageSupport {
     private final EFormRenderApprovalService renderApprovalService;
     private final DemographicManager demographicManager;
     private final EFormDataDao eFormDataDao;
-
-    /** Struts instantiates this action reflectively, so the dependencies are resolved here. */
-    public DownloadEFormPdfController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(DocumentAttachmentManager.class),
-                SpringUtils.getBean(EFormRenderApprovalService.class),
-                SpringUtils.getBean(DemographicManager.class),
-                SpringUtils.getBean(EFormDataDao.class));
-    }
 
     DownloadEFormPdfController(SecurityInfoManager securityInfoManager,
             DocumentAttachmentManager documentAttachmentManager,

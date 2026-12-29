@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -66,7 +65,14 @@ public class EctAddShortMeasurementController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PlatformTransactionManager platformTransactionManager;
+
+    public EctAddShortMeasurementController(SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+    }
 
     @RequestMapping(path = "/oscarMeasurement/AddShortMeasurement", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
@@ -122,7 +128,7 @@ public class EctAddShortMeasurementController extends PageSupport {
             for (String patient : demos) requirePatient(actor, patient);
             FollowupManagement fup = new FollowupManagement();
 
-            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+            new TransactionTemplate(platformTransactionManager)
                     .executeWithoutResult(status -> fup.markFollowupProcedure(
                             followUpType, followUpValue, demos, providerNo, new Date(), comment));
             
@@ -176,7 +182,7 @@ public class EctAddShortMeasurementController extends PageSupport {
         if (followUpType != null && !nextContactMethods.isEmpty()) {
             FollowupManagement fup = new FollowupManagement();
             Date observed = new Date();
-            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+            new TransactionTemplate(platformTransactionManager)
                     .executeWithoutResult(status -> nextContactMethods.forEach((method, patients) ->
                             fup.markFollowupProcedure(followUpType, method, patients.toArray(String[]::new),
                                     providerNo, observed, null)));

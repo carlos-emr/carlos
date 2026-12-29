@@ -30,6 +30,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Privilege and HTTP-method contract tests for the shared
  * {@link ViewClinicalController}. This single class is the authorization gate for
@@ -62,7 +64,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should deny when _eChart r is missing")
     void shouldDeny_whenEChartReadMissing() {
-        assertThatThrownBy(() -> executeAction(new ViewClinicalController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewClinicalController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
     }
@@ -71,7 +73,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     @DisplayName("should return success when _eChart r is granted")
     void shouldAllow_whenEChartReadGranted() throws Exception {
         allowPrivilege("_eChart", "r");
-        assertThat(executeAction(new ViewClinicalController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(ViewClinicalController.class))).isEqualTo(PageSupport.SUCCESS);
         verifySecurityCheck("_eChart", "r");
     }
 
@@ -79,21 +81,21 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     void shouldOpenCreationForm_forFlowsheetAdministratorWithoutChartAccess() throws Exception {
         allowPrivilege("_admin.flowsheet", "w");
 
-        assertThat(new ViewClinicalController().newFlowsheet()).isEqualTo(PageSupport.SUCCESS);
-        assertThatThrownBy(() -> executeAction(new ViewClinicalController()))
+        assertThat(newController(ViewClinicalController.class).newFlowsheet()).isEqualTo(PageSupport.SUCCESS);
+        assertThatThrownBy(() -> executeAction(newController(ViewClinicalController.class)))
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_eChart");
     }
 
     @Test
     void shouldOpenCreationForm_forGeneralAdministrator() throws Exception {
         allowPrivilege("_admin", "w");
-        assertThat(new ViewClinicalController().newFlowsheet()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewClinicalController.class).newFlowsheet()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
     void shouldRefuseCreationForm_whenNoAdministratorIsAuthenticated() {
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", null);
-        assertThatThrownBy(() -> new ViewClinicalController().newFlowsheet())
+        assertThatThrownBy(() -> newController(ViewClinicalController.class).newFlowsheet())
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
     }
 
@@ -101,7 +103,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     void shouldRefuseCreationForm_forChartReaderWithoutFlowsheetAdministration() {
         allowPrivilege("_eChart", "r");
 
-        assertThatThrownBy(() -> new ViewClinicalController().newFlowsheet())
+        assertThatThrownBy(() -> newController(ViewClinicalController.class).newFlowsheet())
                 .isInstanceOf(SecurityException.class).hasMessageContaining("_admin.flowsheet");
     }
 
@@ -117,7 +119,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, null);
 
-        assertThatThrownBy(() -> executeAction(new ViewClinicalController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewClinicalController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
     }
@@ -133,7 +135,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
     void shouldDeny_whenOnlyUnrelatedPrivilegeGranted() {
         allowPrivilege("_admin", "r");
 
-        assertThatThrownBy(() -> executeAction(new ViewClinicalController()))
+        assertThatThrownBy(() -> executeAction(newController(ViewClinicalController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
     }
@@ -144,7 +146,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("POST");
 
-        String result = executeAction(new ViewClinicalController());
+        String result = executeAction(newController(ViewClinicalController.class));
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -157,7 +159,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("PUT");
 
-        String result = executeAction(new ViewClinicalController());
+        String result = executeAction(newController(ViewClinicalController.class));
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -169,7 +171,7 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("DELETE");
 
-        String result = executeAction(new ViewClinicalController());
+        String result = executeAction(newController(ViewClinicalController.class));
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -181,6 +183,6 @@ class ViewClinicalControllerTest extends CarlosWebTestBase {
         allowPrivilege("_eChart", "r");
         mockRequest.setMethod("HEAD");
 
-        assertThat(executeAction(new ViewClinicalController())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(newController(ViewClinicalController.class))).isEqualTo(PageSupport.SUCCESS);
     }
 }

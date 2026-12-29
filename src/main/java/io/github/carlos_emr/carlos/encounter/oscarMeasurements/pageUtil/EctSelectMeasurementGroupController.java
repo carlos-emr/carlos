@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -68,10 +67,18 @@ public class EctSelectMeasurementGroupController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private MeasurementGroupStyleDao styleDao = SpringUtils.getBean(MeasurementGroupStyleDao.class);
-    private MeasurementGroupDao groupDao = SpringUtils.getBean(MeasurementGroupDao.class);
-    private MeasurementManager measurementManager = SpringUtils.getBean(MeasurementManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final MeasurementGroupStyleDao styleDao;
+    private final MeasurementGroupDao groupDao;
+    private final MeasurementManager measurementManager;
+
+    public EctSelectMeasurementGroupController(SecurityInfoManager securityInfoManager,
+            MeasurementGroupStyleDao styleDao, MeasurementGroupDao groupDao, MeasurementManager measurementManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.styleDao = styleDao;
+        this.groupDao = groupDao;
+        this.measurementManager = measurementManager;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/SelectMeasurementGroup",
             method = {RequestMethod.GET, RequestMethod.POST})

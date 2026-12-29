@@ -29,6 +29,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for the session-toggle action behind {@code Provider/showPersonal}.
  *
@@ -52,7 +54,7 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
     @DisplayName("should return NONE and set showPersonal true when attribute is absent")
     void shouldReturnNoneAndSetTrue_whenAttributeAbsent() {
         withMockedContext(true, request -> {
-            DisplayPersonalInfoAppointmentController action = new DisplayPersonalInfoAppointmentController();
+            DisplayPersonalInfoAppointmentController action = newController(DisplayPersonalInfoAppointmentController.class);
 
             String result = action.toggle();
 
@@ -70,7 +72,7 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
     void shouldReturnNoneAndSetFalse_whenPreviouslyTrue() {
         withMockedContext(true, request -> {
             request.getSession().setAttribute("showPersonal", Boolean.TRUE);
-            DisplayPersonalInfoAppointmentController action = new DisplayPersonalInfoAppointmentController();
+            DisplayPersonalInfoAppointmentController action = newController(DisplayPersonalInfoAppointmentController.class);
 
             String result = action.toggle();
 
@@ -88,7 +90,7 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
     void shouldReturnNoneAndSetTrue_whenPreviouslyFalse() {
         withMockedContext(true, request -> {
             request.getSession().setAttribute("showPersonal", Boolean.FALSE);
-            DisplayPersonalInfoAppointmentController action = new DisplayPersonalInfoAppointmentController();
+            DisplayPersonalInfoAppointmentController action = newController(DisplayPersonalInfoAppointmentController.class);
 
             String result = action.toggle();
 
@@ -106,7 +108,7 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
     @DisplayName("should throw SecurityException when _demographic read privilege is missing")
     void shouldThrowSecurityException_whenPrivilegeMissing() {
         withMockedContext(false, request -> {
-            DisplayPersonalInfoAppointmentController action = new DisplayPersonalInfoAppointmentController();
+            DisplayPersonalInfoAppointmentController action = newController(DisplayPersonalInfoAppointmentController.class);
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)

@@ -55,6 +55,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Focused GET-rejection coverage for {@link MsgViewMessageController}, a conditional mutator in
  * {@code MutatorActionGetRejectionContractUnitTest}: viewing a message is a GET, but
@@ -123,7 +125,7 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
 
         // Constructed after the static mocks: the action captures the request and its managers
         // in field initializers.
-        String result = new MsgViewMessageController().execute();
+        String result = newController(MsgViewMessageController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -148,7 +150,7 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
         when(messengerDemographicManager.getAttachedDemographicNameMap(any(), eq(100)))
                 .thenReturn(java.util.Map.of(42, "FAKE-Doe, Pat"));
 
-        assertThat(new MsgViewMessageController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(MsgViewMessageController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         // Issue #4673: in the session, a second window opening another message at the same time
         // could replace these between the action and the page it forwards to.
@@ -172,7 +174,7 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
         shown.setMessageId("100");
         when(messagingManager.getInboxMessage(any(), eq(100))).thenReturn(shown);
 
-        assertThat(new MsgViewMessageController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(MsgViewMessageController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         // ViewMessage.jsp offers Write to Encounter for the linked patient equal to demographic_no.
         assertThat(request.getAttribute("demographic_no")).isEqualTo("42");
@@ -192,7 +194,7 @@ class MsgViewMessageControllerUnitTest extends CarlosUnitTestBase {
         shown.setMessageId("100");
         when(messagingManager.getInboxMessage(any(), eq(100))).thenReturn(shown);
 
-        assertThat(new MsgViewMessageController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(MsgViewMessageController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("demographic_no")).isNull();
         assertThat(request.getAttribute("from")).isEqualTo(from);

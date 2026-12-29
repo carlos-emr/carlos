@@ -62,6 +62,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link EmailSendController}: redirect safety, and sending only the attachments the
  * window's own compose staged for the email's patient (#4425).
@@ -124,7 +126,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
 
         MockHttpServletResponse response = new MockHttpServletResponse();
-        EmailSendController action = new EmailSendController();
+        EmailSendController action = newController(EmailSendController.class);
         action.request = request;
         action.response = response;
 
@@ -155,7 +157,7 @@ class EmailSendControllerComposeWindowUnitTest extends CarlosUnitTestBase {
         if (key != null) {
             request.setParameter(EmailAttachmentStaging.KEY_PARAMETER, key);
         }
-        EmailSendController action = new EmailSendController(ownership);
+        EmailSendController action = newController(EmailSendController.class, ownership);
         action.request = request;
         action.response = new MockHttpServletResponse();
         return action;

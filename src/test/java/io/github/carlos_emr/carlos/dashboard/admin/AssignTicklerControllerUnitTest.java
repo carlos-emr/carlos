@@ -1,11 +1,14 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.dashboard.admin;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -13,7 +16,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -28,11 +30,8 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(AssignTicklerController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/AssignTickler");
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         var user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4245");
         when(user.getLoggedInSecurity()).thenReturn(mock(Security.class));
@@ -41,8 +40,8 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(user), anyString(), anyString(), isNull())).thenReturn(true);
         ticklers = mock(TicklerManager.class);
         when(ticklers.addTickler(eq(user), any())).thenReturn(true);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        ReflectionTestUtils.setField(action, "ticklerManager", ticklers);
+        PageRequests.open(request, response);
+        action = new AssignTicklerController(security, ticklers, mock(ProviderManager2.class));
         request.setParameter("demographics", "101,102");
         request.setParameter("serviceDate", "12-31-2030");
         request.setParameter("serviceTime", "10:30 AM");
@@ -52,6 +51,11 @@ class AssignTicklerControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("message", "");
         request.setParameter("messageAppend", "Follow up");
         request.setParameter("ticklerSubmission", TicklerSubmission.issue(request.getSession(), "101,102"));
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @ParameterizedTest

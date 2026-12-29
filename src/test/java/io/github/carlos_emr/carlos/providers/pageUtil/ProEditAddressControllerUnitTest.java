@@ -32,6 +32,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
 
@@ -67,7 +69,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(verb);
         request.addParameter(parameter, "");
 
-        assertThat(new ProEditAddressController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProEditAddressController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -78,7 +80,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderCurrentSettings_whenRequestHasNoAddressParameters(String verb) throws Exception {
         request.setMethod(verb);
 
-        assertThat(new ProEditAddressController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProEditAddressController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("status")).isNull();
         verifyNoInteractions(dao);
     }
@@ -87,7 +89,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAddressRequest_forUnsupportedVerb() throws Exception {
         request.setMethod("DELETE");
 
-        assertThat(new ProEditAddressController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProEditAddressController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(dao);
@@ -97,7 +99,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAddressSave_withoutPreferenceWrite() {
         request.setMethod("POST");
         when(security.hasPrivilege(info, "_pref", "w", null)).thenReturn(false);
-        ProEditAddressController action = new ProEditAddressController();
+        ProEditAddressController action = newController(ProEditAddressController.class);
         action.setAddress("1 Test Street");
 
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
@@ -113,7 +115,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         existingCity.setProviderNo(PROVIDER);
         existingCity.setValue("Old City");
         when(dao.getProp(PROVIDER, "rxCity")).thenReturn(existingCity);
-        ProEditAddressController action = new ProEditAddressController();
+        ProEditAddressController action = newController(ProEditAddressController.class);
         action.setAddress("1 Test Street");
         action.setCity("Test City");
         action.setProvince("BC");

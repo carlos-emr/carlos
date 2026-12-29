@@ -51,6 +51,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for demographic add-record field length validation.
  *
@@ -89,19 +91,7 @@ class DemographicAddRecordControllerTest extends CarlosWebTestBase {
         String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         setSessionAttribute(key, mockLoggedInInfo);
 
-        action = new DemographicAddRecordController();
-
-        java.lang.reflect.Field secField = DemographicAddRecordController.class.getDeclaredField("securityInfoManager");
-        secField.setAccessible(true);
-        secField.set(action, mockSecurityInfoManager);
-
-        java.lang.reflect.Field demographicDaoField = DemographicAddRecordController.class.getDeclaredField("demographicDao");
-        demographicDaoField.setAccessible(true);
-        demographicDaoField.set(action, mockDemographicDao);
-
-        java.lang.reflect.Field custDaoField = DemographicAddRecordController.class.getDeclaredField("demographicCustDao");
-        custDaoField.setAccessible(true);
-        custDaoField.set(action, mockDemographicCustDao);
+        action = newController(DemographicAddRecordController.class, mockSecurityInfoManager, mockDemographicDao, mockDemographicCustDao);
     }
 
     private void postValidNewPatient() {

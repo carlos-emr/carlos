@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
@@ -82,12 +81,26 @@ public class ReportMacroController extends PageSupport {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private TicklerDao ticklerDao = SpringUtils.getBean(TicklerDao.class);
-    private TicklerAttachmentService ticklerAttachmentService = SpringUtils.getBean(TicklerAttachmentService.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final TicklerDao ticklerDao;
+    private final TicklerAttachmentService ticklerAttachmentService;
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private final UserPropertyDAO userPropertyDAO;
+    private final CtlDocumentDao ctlDocumentDao;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+
+    public ReportMacroController(SecurityInfoManager securityInfoManager, TicklerDao ticklerDao,
+            TicklerAttachmentService ticklerAttachmentService, UserPropertyDAO userPropertyDAO,
+            CtlDocumentDao ctlDocumentDao, PatientLabRoutingDao patientLabRoutingDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.ticklerDao = ticklerDao;
+        this.ticklerAttachmentService = ticklerAttachmentService;
+        this.userPropertyDAO = userPropertyDAO;
+        this.ctlDocumentDao = ctlDocumentDao;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+    }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @RequestMapping(path = "/oscarMDS/RunMacro", method = {RequestMethod.GET, RequestMethod.POST})
@@ -115,8 +128,7 @@ public class ReportMacroController extends PageSupport {
             return NONE;
         }
 
-        UserPropertyDAO upDao = SpringUtils.getBean(UserPropertyDAO.class);
-        UserProperty up = upDao.getProp(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), UserProperty.LAB_MACRO_JSON);
+        UserProperty up = userPropertyDAO.getProp(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), UserProperty.LAB_MACRO_JSON);
 
         MacroOutcome outcome = MacroOutcome.notRun();
 
@@ -336,16 +348,16 @@ public class ReportMacroController extends PageSupport {
      * Files the audit row under the patient the acknowledged item belongs to, not the one the request
      * names, so that it appears in that patient's audit trail. An unmatched item has no patient.
      */
-    private static void logAcknowledgement(LoggedInInfo loggedInInfo, int itemNo, String labType) {
+    private void logAcknowledgement(LoggedInInfo loggedInInfo, int itemNo, String labType) {
         boolean document = LabResultData.DOCUMENT.equals(StringUtils.trimToEmpty(labType));
         String patient = null;
         if (document) {
-            CtlDocument link = SpringUtils.getBean(CtlDocumentDao.class).getCtrlDocument(itemNo);
+            CtlDocument link = ctlDocumentDao.getCtrlDocument(itemNo);
             if (link != null && link.isDemographicDocument() && link.getId().getModuleId() > 0) {
                 patient = link.getId().getModuleId().toString();
             }
         } else {
-            patient = LabPatientAccess.auditPatient(SpringUtils.getBean(PatientLabRoutingDao.class), itemNo, labType);
+            patient = LabPatientAccess.auditPatient(patientLabRoutingDao, itemNo, labType);
         }
         LogAction.addLogSynchronous(loggedInInfo, LogConst.ACK, document ? LogConst.CON_DOCUMENT : LogConst.CON_MDS_LAB,
                 Integer.toString(itemNo), patient, "labType=" + labType);
@@ -416,7 +428,6 @@ public class ReportMacroController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private boolean skipComment(String providerNo) {
-        UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty uProp = userPropertyDAO.getProp(providerNo, UserProperty.LAB_ACK_COMMENT);
         boolean skipComment = false;
         if (uProp != null && uProp.getValue().equalsIgnoreCase("yes")) {

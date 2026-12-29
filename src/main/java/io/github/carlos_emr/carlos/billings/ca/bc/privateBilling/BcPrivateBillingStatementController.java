@@ -38,7 +38,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -85,7 +84,7 @@ public class BcPrivateBillingStatementController extends PageSupport {
     private final transient BcPayeeAndClinicDisplayResolver payeeAndClinicResolver;
 
     /**
-     * Constructs the action with its required Spring collaborators.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager privilege and patient-access enforcement service
      * @param statementRepository read-only BC private billing query repository
@@ -94,7 +93,6 @@ public class BcPrivateBillingStatementController extends PageSupport {
      * @param billingPreferencesDao BC provider billing preferences DAO
      * @param payeeAndClinicResolver shared BC payee and clinic display resolver
      */
-    @Autowired
     public BcPrivateBillingStatementController(SecurityInfoManager securityInfoManager,
                                             BcPrivateBillingStatementRepository statementRepository,
                                             ProviderDao providerDao,

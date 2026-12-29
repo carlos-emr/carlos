@@ -57,6 +57,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for the LOINC mapping writes of Customize Measurements:
  * {@link EctAddMeasurementMapController} (routes AddMeasurementMap and NewMeasurementMap) and
@@ -121,7 +123,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.addParameter("identifier", "WT,FLOWSHEET,FAKE Weight");
             request.addParameter("loinc_code", "X12345");
 
-            assertThat(new EctAddMeasurementMapController().execute()).isEqualTo(EctAddMeasurementMapController.NONE);
+            assertThat(newController(EctAddMeasurementMapController.class).execute()).isEqualTo(EctAddMeasurementMapController.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(mapDao, security);
@@ -132,7 +134,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.addParameter("identifier", "WT,FLOWSHEET,FAKE Weight, adult");
             request.addParameter("loinc_code", "X12345");
 
-            assertThat(new EctAddMeasurementMapController().execute()).isEqualTo("success");
+            assertThat(newController(EctAddMeasurementMapController.class).execute()).isEqualTo("success");
             ArgumentCaptor<MeasurementMap> mapping = ArgumentCaptor.forClass(MeasurementMap.class);
             verify(mapDao).persist(mapping.capture());
             assertThat(mapping.getValue().getIdentCode()).isEqualTo("WT");
@@ -147,7 +149,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.addParameter("identifier", identifier);
             request.addParameter("loinc_code", loinc);
 
-            assertThat(new EctAddMeasurementMapController().execute()).isEqualTo("failure");
+            assertThat(newController(EctAddMeasurementMapController.class).execute()).isEqualTo("failure");
             verify(mapDao, never()).persist(any());
         }
 
@@ -157,13 +159,13 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.addParameter("loinc_code", "X12345");
             when(mapDao.findByLoincCodeAndLabType("X12345", "FLOWSHEET")).thenReturn(List.of(new MeasurementMap()));
 
-            assertThat(new EctAddMeasurementMapController().execute()).isEqualTo("failedcheck");
+            assertThat(newController(EctAddMeasurementMapController.class).execute()).isEqualTo("failedcheck");
             verify(mapDao, never()).persist(any());
         }
 
         @Test
         void shouldRenderTheForm_whenPostedWithoutASelection() throws Exception {
-            assertThat(new EctAddMeasurementMapController().execute()).isEqualTo("continue");
+            assertThat(newController(EctAddMeasurementMapController.class).execute()).isEqualTo("continue");
             verifyNoInteractions(mapDao);
         }
 
@@ -175,7 +177,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
                 request.addParameter(param, value);
             }
 
-            assertThat(new EctAddMeasurementMapController().execute()).isEqualTo("continue");
+            assertThat(newController(EctAddMeasurementMapController.class).execute()).isEqualTo("continue");
             assertThat(response.getStatus()).isEqualTo(200);
             verifyNoInteractions(mapDao);
         }
@@ -185,7 +187,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.setMethod("GET");
             when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
 
-            EctAddMeasurementMapController action = new EctAddMeasurementMapController();
+            EctAddMeasurementMapController action = newController(EctAddMeasurementMapController.class);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
             verifyNoInteractions(mapDao);
         }
@@ -201,7 +203,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.setMethod(method);
             request.addParameter("id", "12");
 
-            assertThat(new EctRemoveMeasurementMapController().execute()).isEqualTo(EctRemoveMeasurementMapController.NONE);
+            assertThat(newController(EctRemoveMeasurementMapController.class).execute()).isEqualTo(EctRemoveMeasurementMapController.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             verifyNoInteractions(mapDao, recycleBinDao, security);
         }
@@ -211,7 +213,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.setMethod("GET");
             request.addParameter("searchstring", "FAKE");
 
-            assertThat(new EctRemoveMeasurementMapController().execute()).isEqualTo("continue");
+            assertThat(newController(EctRemoveMeasurementMapController.class).execute()).isEqualTo("continue");
             assertThat(response.getStatus()).isEqualTo(200);
             verifyNoInteractions(mapDao, recycleBinDao);
         }
@@ -228,7 +230,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.addParameter("id", "12");
             request.addParameter("provider_no", "1");
 
-            assertThat(new EctRemoveMeasurementMapController().execute()).isEqualTo("success");
+            assertThat(newController(EctRemoveMeasurementMapController.class).execute()).isEqualTo("success");
             verify(mapDao).remove(12);
             ArgumentCaptor<RecycleBin> entry = ArgumentCaptor.forClass(RecycleBin.class);
             verify(recycleBinDao).persist(entry.capture());
@@ -240,7 +242,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
         void shouldReportFailureWithoutWriting_whenNoMappingRowIsChosen(String id) throws Exception {
             request.addParameter("id", id);
 
-            assertThat(new EctRemoveMeasurementMapController().execute()).isEqualTo("failure");
+            assertThat(newController(EctRemoveMeasurementMapController.class).execute()).isEqualTo("failure");
             verifyNoInteractions(mapDao, recycleBinDao);
         }
 
@@ -255,7 +257,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.addParameter("type", "FLOWSHEET");
             request.addParameter("loinc_code", "X67890");
 
-            assertThat(new EctRemoveMeasurementMapController().execute()).isEqualTo("success");
+            assertThat(newController(EctRemoveMeasurementMapController.class).execute()).isEqualTo("success");
             ArgumentCaptor<MeasurementMap> mapping = ArgumentCaptor.forClass(MeasurementMap.class);
             verify(mapDao).persist(mapping.capture());
             assertThat(mapping.getValue().getLoincCode()).isEqualTo("X67890");
@@ -271,7 +273,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             request.addParameter("type", "FLOWSHEET");
             request.addParameter("loinc_code", loinc);
 
-            assertThat(new EctRemoveMeasurementMapController().execute()).isEqualTo("failure");
+            assertThat(newController(EctRemoveMeasurementMapController.class).execute()).isEqualTo("failure");
             verifyNoInteractions(mapDao, recycleBinDao);
         }
     }

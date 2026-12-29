@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyService;
 import io.github.carlos_emr.carlos.billings.ca.on.web.OnThirdPartyAddressEditController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -50,7 +49,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class OnAddEdit3rdAddrController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final BillingThirdPartyService billingThirdPartyService;
+
+    public OnAddEdit3rdAddrController(SecurityInfoManager securityInfoManager,
+            BillingThirdPartyService billingThirdPartyService) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingThirdPartyService = billingThirdPartyService;
+    }
 
     /**
      * Enforces the gate contract (privilege and POST-only where applicable) and
@@ -81,7 +87,7 @@ public final class OnAddEdit3rdAddrController extends PageSupport {
         }
 
         request.setAttribute("addrModel", OnThirdPartyAddressEditController.assembleViewModel(
-                request, response, SpringUtils.getBean(BillingThirdPartyService.class)));
+                request, response, billingThirdPartyService));
         return SUCCESS;
     }
 }

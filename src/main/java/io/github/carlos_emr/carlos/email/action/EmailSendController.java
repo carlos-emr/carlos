@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -115,18 +114,7 @@ public class EmailSendController extends PageSupport {
     static final String ATTACHMENTS_REFUSED_MESSAGE = "This email was not sent: this window has expired,"
             + " or its attachments do not belong to this patient. Close it and start the email again.";
 
-    /** Struts-created: resolves the collaborators from Spring. */
-    public EmailSendController() {
-        this(SpringUtils.getBean(AttachmentOwnershipService.class));
-    }
-
-    EmailSendController(AttachmentOwnershipService attachmentOwnershipService) {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(EmailManager.class),
-                SpringUtils.getBean(EformDataManager.class), SpringUtils.getBean(EmailComposeManager.class),
-                SpringUtils.getBean(DemographicManager.class), attachmentOwnershipService);
-    }
-
-    EmailSendController(SecurityInfoManager securityInfoManager, EmailManager emailManager,
+    public EmailSendController(SecurityInfoManager securityInfoManager, EmailManager emailManager,
             EformDataManager eformDataManager, EmailComposeManager emailComposeManager,
             DemographicManager demographicManager, AttachmentOwnershipService attachmentOwnershipService) {
         this.securityInfoManager = securityInfoManager;

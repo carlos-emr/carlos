@@ -54,8 +54,6 @@ public class DeleteDemographicRelationshipController extends PageSupport {
     private final transient DemographicRelationshipService relationships;
 
     /**
-     * Creates the per-request action for legacy relationship removal.
-     *
      * @param securityInfoManager the demographic module access policy
      * @param relationships the service that validates and archives the relationship pair
      */

@@ -58,6 +58,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Ownership checks for {@link EctDeleteDataController}.
  *
@@ -100,7 +102,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(MeasurementDao.class, measurementDao);
         registerMock(MeasurementsDeletedDao.class, measurementsDeletedDao);
-        action = new EctDeleteDataController();
+        action = newController(EctDeleteDataController.class);
     }
 
     @AfterEach

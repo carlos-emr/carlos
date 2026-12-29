@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.app.mvc;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
+import io.github.carlos_emr.carlos.test.support.ControllerFactory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -114,6 +115,19 @@ public final class PageServletFixture implements AutoCloseable {
         root.registerBean("carlosMethodSecurity", CarlosMethodSecurity.class, () -> new CarlosMethodSecurity(rights));
         root.refresh();
         return root;
+    }
+
+    /**
+     * Controllers that get the mocks that the test has registered; see {@link ControllerFactory}. The registered
+     * {@link SecurityInfoManager} decides about the rights that the addresses declare.
+     */
+    public static PageServletFixture withRegisteredMocks(Class<?>... controllers) {
+        Map<Class<?>, Supplier<?>> all = new LinkedHashMap<>();
+        for (Class<?> controller : controllers) {
+            all.put(controller, () -> ControllerFactory.newController(controller));
+        }
+        ApplicationContext root = root(ControllerFactory.registered(SecurityInfoManager.class));
+        return new PageServletFixture(application -> createContext(application, root, all));
     }
 
     /** The context of the page servlet with controllers that Spring builds. */

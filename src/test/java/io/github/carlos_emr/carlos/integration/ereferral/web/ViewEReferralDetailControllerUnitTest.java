@@ -54,6 +54,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Whose referral the details page says it is.
  *
@@ -176,7 +178,7 @@ class ViewEReferralDetailControllerUnitTest {
     }
 
     private ViewEReferralDetailController details() {
-        ViewEReferralDetailController action = new ViewEReferralDetailController(security,
+        ViewEReferralDetailController action = newController(ViewEReferralDetailController.class, security,
                 new SmartFeatureAvailability(() -> "ON"), requestDao, mock(EReferralCommunicationDao.class),
                 mock(EReferralQuestionnaireResponseDao.class),
                 mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class), demographicDao,

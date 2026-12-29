@@ -42,6 +42,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("FaxController incomplete eForm render approval")
 @Tag("unit")
 @Tag("fast")
@@ -307,7 +309,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
     }
 
     private static FaxController eFormAction() {
-        FaxController action = new FaxController();
+        FaxController action = newController(FaxController.class);
         action.setTransactionType("eform");
         action.setTransactionId(42);
         action.setDemographicNo(123);

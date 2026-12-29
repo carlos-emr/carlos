@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -97,22 +96,6 @@ public class LogReportController extends PageSupport {
     private final transient ProviderDataDao providerDataDao;
     private final transient OscarLogDao oscarLogDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public LogReportController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ProviderDataDao.class),
-                SpringUtils.getBean(OscarLogDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param providerDataDao ProviderDataDao the injected collaborator
-     * @param oscarLogDao OscarLogDao the injected collaborator
-     */
     public LogReportController(SecurityInfoManager securityInfoManager,
             ProviderDataDao providerDataDao,
             OscarLogDao oscarLogDao) {

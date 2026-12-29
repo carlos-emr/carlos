@@ -23,10 +23,10 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteSaveResult;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -60,6 +61,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -93,11 +95,8 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
 
     @BeforeEach
     void setUp() {
-        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
 
         request.setParameter("demographicNo", "101");
         request.setParameter("noteId", "501");
@@ -112,16 +111,13 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
         when(security.hasPrivilege(user, "_eChart", "w", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_casemgmt.notes", "w", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
-        injectDependency(action, "securityInfoManager", security);
 
         manager = mock(CaseManagementManager.class);
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         when(manager.filterNotes(any(), any(), anyCollection(), any())).thenAnswer(inv ->
                 new ArrayList<>(inv.<java.util.Collection<CaseManagementNote>>getArgument(2)));
-        action.caseManagementMgr = manager;
 
         lockDao = mock(CasemgmtNoteLockDao.class);
-        injectDependency(action, "casemgmtNoteLockDao", lockDao);
         CasemgmtNoteLock lock = new CasemgmtNoteLock();
         lock.setId(10L);
         lock.setNoteId(501L);
@@ -139,6 +135,13 @@ class Batch8b1IssueNoteSaveJsonAndAlphaHandlerCleanRoomUnitTest extends CarlosUn
         existingNote.setRevision("2");
         existingNote.setProgram_no("7");
         when(manager.getNote("501")).thenReturn(existingNote);
+        PageRequests.open(request, response);
+        action = newController(CaseManagementEntryController.class, manager, security, lockDao);
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @Test

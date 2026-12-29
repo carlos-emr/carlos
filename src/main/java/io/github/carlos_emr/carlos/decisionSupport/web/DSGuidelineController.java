@@ -57,7 +57,6 @@ import io.github.carlos_emr.carlos.decisionSupport.model.DecisionSupportExceptio
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 
@@ -71,16 +70,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class DSGuidelineController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private DSService dsService = SpringUtils.getBean(DSService.class);
+    private final DSService dsService;
 
-    public DSGuidelineController() {
+    public DSGuidelineController(SecurityInfoManager securityInfoManager, DSService dsService) {
 
+        this.securityInfoManager = securityInfoManager;
+        this.dsService = dsService;
     }
 
 

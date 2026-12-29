@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.stereotype.Component;
 
 /**
  * Turns the annotation viewer's JSON payload into validated
@@ -56,6 +57,7 @@ import java.util.Set;
  *
  * @since 2026-09
  */
+@Component
 public class DocumentAnnotationParser {
 
     public static final int MAX_ANNOTATIONS = 500;

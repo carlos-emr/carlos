@@ -49,6 +49,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Actual action, XML rules, native DAO reads, and FrmRecordHelp inserts against isolated H2.
  * Authentication/demographics and the measurement DAO are mocked: this proves real form-row
@@ -229,7 +231,7 @@ class FrmVtRetentionIntegrationTest {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new FrmFormController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID")).isEqualTo(before);
@@ -247,7 +249,7 @@ class FrmVtRetentionIntegrationTest {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            FrmFormController action = new FrmFormController();
+            FrmFormController action = newController(FrmFormController.class);
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(action.getActionErrors()).isEmpty();
         }

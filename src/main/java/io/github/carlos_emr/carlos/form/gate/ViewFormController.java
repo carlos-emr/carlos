@@ -28,7 +28,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -46,9 +45,16 @@ public class ViewFormController extends PageSupport {
 
     private static final int MAX_CAUSE_DEPTH = 16;
 
-    private SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
-    private final FormViewVersionValidator versions = new FormViewVersionValidator();
+    private final SecurityInfoManager securityInfoManager;
+    private final FormViewVersionValidator versions;
+    private final RemovedForms removedForms;
+
+    public ViewFormController(SecurityInfoManager securityInfoManager, FormViewVersionValidator versions,
+            RemovedForms removedForms) {
+        this.securityInfoManager = securityInfoManager;
+        this.versions = versions;
+        this.removedForms = removedForms;
+    }
 
     @RequestMapping(path = "/form/*", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws ServletException, IOException {
@@ -73,7 +79,7 @@ public class ViewFormController extends PageSupport {
             // leads to the records of a chart, so it needs the same access as the page had.
             boolean chart = PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo) != null;
             if (chart) PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_form", SecurityInfoManager.READ);
-            if (!chart || !SpringUtils.getBean(RemovedForms.class).explainPage(request, response, "/" + actionName, FormViewRoutes.isOriginalView(actionName))) {
+            if (!chart || !removedForms.explainPage(request, response, "/" + actionName, FormViewRoutes.isOriginalView(actionName))) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
             }
             return NONE;
@@ -104,8 +110,8 @@ public class ViewFormController extends PageSupport {
     }
 
     /** A form that was removed after it had saved records is no fault of the server, and says so. */
-    private static boolean uninstalled(HttpServletRequest request, HttpServletResponse response, String action) throws ServletException, IOException {
-        return SpringUtils.getBean(RemovedForms.class).explainUninstalled(request, response, "/" + action);
+    private boolean uninstalled(HttpServletRequest request, HttpServletResponse response, String action) throws ServletException, IOException {
+        return removedForms.explainUninstalled(request, response, "/" + action);
     }
 
     private static void dispatch(HttpServletRequest request, HttpServletResponse response, String internalView)

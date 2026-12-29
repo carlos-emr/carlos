@@ -41,12 +41,12 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -73,12 +73,11 @@ public class EConsultController extends PageSupport {
     /** The page's status when the window is back from ONE ID and nothing has been launched yet. */
     private static final String STATUS_CONTINUE = "CONTINUE";
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient SmartFeatureAvailability availability;
-    private final transient boolean resolveLaunchLazily;
-    private transient ContextualLaunchService contextualLaunchService;
-    private transient CaseManagementManager caseManagementManager;
-    private transient DemographicDao demographicDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final SmartFeatureAvailability availability;
+    private final ObjectProvider<ContextualLaunchService> contextualLaunchService;
+    private final CaseManagementManager caseManagementManager;
+    private final DemographicDao demographicDao;
 
     @FormField
     private String demographicNo;
@@ -87,43 +86,17 @@ public class EConsultController extends PageSupport {
     @FormField
     private String serviceRequestId;
 
-    public EConsultController() {
-        this.securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-        SmartFeatureAvailability resolvedAvailability = resolveOptionalBean(SmartFeatureAvailability.class);
-        this.availability = resolvedAvailability != null ? resolvedAvailability : new SmartFeatureAvailability();
-        this.resolveLaunchLazily = true;
-        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
-        this.demographicDao = resolveOptionalBean(DemographicDao.class);
-    }
-
     public EConsultController(
             SecurityInfoManager securityInfoManager,
-            ContextualLaunchService contextualLaunchService) {
-        this(securityInfoManager, contextualLaunchService, (SmartFeatureAvailability) null);
-    }
-
-    public EConsultController(
-            SecurityInfoManager securityInfoManager,
-            ContextualLaunchService contextualLaunchService,
-            SmartFeatureAvailability availability) {
-        this.securityInfoManager = securityInfoManager;
-        this.contextualLaunchService = contextualLaunchService;
-        this.availability = availability;
-        this.resolveLaunchLazily = false;
-    }
-
-    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
-    public EConsultController(
-            SecurityInfoManager securityInfoManager,
-            ContextualLaunchService contextualLaunchService,
+            SmartFeatureAvailability availability,
+            ObjectProvider<ContextualLaunchService> contextualLaunchService,
+            CaseManagementManager caseManagementManager,
             DemographicDao demographicDao) {
-        this(securityInfoManager, contextualLaunchService);
-        this.demographicDao = demographicDao;
-    }
-
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.availability = availability;
+        this.contextualLaunchService = contextualLaunchService;
         this.caseManagementManager = caseManagementManager;
+        this.demographicDao = demographicDao;
     }
 
     public String getDemographicNo() {
@@ -181,7 +154,7 @@ public class EConsultController extends PageSupport {
         if (!hasGlobalRead) {
             throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
-        if (availability != null && !availability.isOntarioBillingRegion()) {
+        if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
@@ -199,7 +172,7 @@ public class EConsultController extends PageSupport {
             throw new SecurityException("missing required sec object (_demographic/_con)");
         }
 
-        ContextualLaunchService launchService = resolveContextualLaunchService();
+        ContextualLaunchService launchService = OptionalBean.orNull(contextualLaunchService);
         if (launchService == null) {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return NONE;
@@ -259,7 +232,7 @@ public class EConsultController extends PageSupport {
     private String showPage(HttpServletRequest request, HttpServletResponse response,
             String status, int patientNo, String resultName) {
         response.setHeader("X-Frame-Options", "DENY");
-        Demographic patient = demographicDao == null ? null : demographicDao.getDemographicById(patientNo);
+        Demographic patient = demographicDao.getDemographicById(patientNo);
         request.setAttribute("econsultPatientName", patient == null ? "" : patient.getFormattedName());
         request.setAttribute("econsultDemographicNo", patientNo);
         request.setAttribute("econsultEncounterId", encounterId);
@@ -278,21 +251,6 @@ public class EConsultController extends PageSupport {
             return parsed > 0 ? parsed : -1;
         } catch (NumberFormatException ignored) {
             return -1;
-        }
-    }
-
-    private ContextualLaunchService resolveContextualLaunchService() {
-        if (contextualLaunchService == null && resolveLaunchLazily) {
-            contextualLaunchService = resolveOptionalBean(ContextualLaunchService.class);
-        }
-        return contextualLaunchService;
-    }
-
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
         }
     }
 }

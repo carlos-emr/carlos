@@ -21,6 +21,8 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 class SupServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -50,7 +52,7 @@ class SupServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
         });
         bundleText = null;
         // getText formats every bundle text with MessageFormat; the default-value overload passes it no arguments.
-        action = new SupServiceCodeAssocController() {
+        action = new SupServiceCodeAssocController(registered(SecurityInfoManager.class), registered(SupServiceCodeAssocDAO.class)) {
             @Override public String getText(String key) { return text(key, new Object[0]); }
             @Override public String getText(String key, String defaultValue) { return text(key, new Object[0]); }
             @Override public String getText(String key, String[] args) { return text(key, args); }

@@ -57,7 +57,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
@@ -65,12 +64,16 @@ public class RptDemographicReportController extends PageSupport {
     private static final Set<String> QUERY_CRITERIA_INTENTS = Set.of(
             "Run Query", "Save Query", "Add to Study", "Run Query And Save to Patient Set");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private RptDemographicReport2Form form = submittedForm(request);
+
+    public RptDemographicReportController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/report/DemographicReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp")

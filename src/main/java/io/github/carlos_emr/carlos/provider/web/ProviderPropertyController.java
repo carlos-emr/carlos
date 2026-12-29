@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
@@ -143,10 +142,29 @@ public class ProviderPropertyController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private ProviderManager2 providerManager2 = SpringUtils.getBean(ProviderManager2.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final ProviderManager2 providerManager2;
+    private final SecurityInfoManager securityInfoManager;
 
-    private UserPropertyDAO userPropertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
+    private final UserPropertyDAO userPropertyDAO;
+    private final ProviderDocumentQueueService providerDocumentQueueService;
+    private final QueueDao queueDao;
+    private final CtlBillingServiceDao ctlBillingServiceDao;
+    private final ProviderDao providerDao;
+    private final ProviderSiteDao providerSiteDao;
+
+    public ProviderPropertyController(ProviderManager2 providerManager2, SecurityInfoManager securityInfoManager,
+            UserPropertyDAO userPropertyDAO, ProviderDocumentQueueService providerDocumentQueueService,
+            QueueDao queueDao, CtlBillingServiceDao ctlBillingServiceDao, ProviderDao providerDao,
+            ProviderSiteDao providerSiteDao) {
+        this.providerManager2 = providerManager2;
+        this.securityInfoManager = securityInfoManager;
+        this.userPropertyDAO = userPropertyDAO;
+        this.providerDocumentQueueService = providerDocumentQueueService;
+        this.queueDao = queueDao;
+        this.ctlBillingServiceDao = ctlBillingServiceDao;
+        this.providerDao = providerDao;
+        this.providerSiteDao = providerSiteDao;
+    }
 
     @RequestMapping(path = "/setProviderStaleDate", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
@@ -371,9 +389,8 @@ public class ProviderPropertyController extends PageSupport {
      *
      * @param request
      */
-    public static void updateOrCreateProviderProperties(HttpServletRequest request) {
+    public void updateOrCreateProviderProperties(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
-        UserPropertyDAO propertyDAO = SpringUtils.getBean(UserPropertyDAO.class);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         List<UserProperty> userProperties = new ArrayList<>();
@@ -381,14 +398,14 @@ public class ProviderPropertyController extends PageSupport {
         UserProperty property;
 
         propertyValue = StringUtils.trimToNull(request.getParameter(UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS));
-        property = propertyDAO.getProp(providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
+        property = userPropertyDAO.getProp(providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
         if (property == null) {
             property = new UserProperty();
             property.setProviderNo(providerNo);
             property.setName(UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
         }
         property.setValue(String.valueOf(Boolean.parseBoolean(propertyValue)));
-        propertyDAO.saveProp(property);
+        userPropertyDAO.saveProp(property);
 
     }
 
@@ -611,9 +628,8 @@ public class ProviderPropertyController extends PageSupport {
         }
         UserProperty prop;
         try {
-            var service = SpringUtils.getBean(ProviderDocumentQueueService.class);
-            prop = createsQueue ? service.createDefaultQueue(providerNo, defaultQ)
-                    : service.selectDefaultQueue(providerNo, defaultQ);
+            prop = createsQueue ? providerDocumentQueueService.createDefaultQueue(providerNo, defaultQ)
+                    : providerDocumentQueueService.selectDefaultQueue(providerNo, defaultQ);
         } catch (RuntimeException e) {
             logger.error("Unable to save default document queue ({})", e.getClass().getSimpleName());
             return defaultDocQueueNotSaved();
@@ -652,7 +668,6 @@ public class ProviderPropertyController extends PageSupport {
         if (prop == null) {
             prop = new UserProperty();
         }
-        QueueDao queueDao = (QueueDao) SpringUtils.getBean(QueueDao.class);
         List<Hashtable> queues = queueDao.getQueues();
         Collection<LabelValueBean> viewChoices = new ArrayList<LabelValueBean>();
         viewChoices.add(new LabelValueBean("None", "-1"));
@@ -1179,8 +1194,7 @@ public class ProviderPropertyController extends PageSupport {
             UdrugrefId = new UserProperty();
 
         ArrayList<LabelValueBean> serviceList = new ArrayList<LabelValueBean>();
-        CtlBillingServiceDao dao = SpringUtils.getBean(CtlBillingServiceDao.class);
-        for (io.github.carlos_emr.carlos.billings.ca.on.dto.UniqueServiceTypeRow service : dao.getUniqueServiceTypes())
+        for (io.github.carlos_emr.carlos.billings.ca.on.dto.UniqueServiceTypeRow service : ctlBillingServiceDao.getUniqueServiceTypes())
             serviceList.add(new LabelValueBean(service.serviceType(), service.serviceTypeName()));
         serviceList.add(new LabelValueBean("None", ""));
 
@@ -1221,8 +1235,7 @@ public class ProviderPropertyController extends PageSupport {
         this.userPropertyDAO.saveProp(saveProperty);
 
         ArrayList<LabelValueBean> serviceList = new ArrayList<LabelValueBean>();
-        CtlBillingServiceDao dao = SpringUtils.getBean(CtlBillingServiceDao.class);
-        for (io.github.carlos_emr.carlos.billings.ca.on.dto.UniqueServiceTypeRow service : dao.getUniqueServiceTypes())
+        for (io.github.carlos_emr.carlos.billings.ca.on.dto.UniqueServiceTypeRow service : ctlBillingServiceDao.getUniqueServiceTypes())
             serviceList.add(new LabelValueBean(service.serviceType(), service.serviceTypeName()));
 
         request.setAttribute("dropOpts", serviceList);
@@ -2068,7 +2081,6 @@ public class ProviderPropertyController extends PageSupport {
                     return invalidTicklerAssignee();
                 }
             } else {
-                ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
                 Provider assignee = StringUtils.isBlank(value) ? null : providerDao.getProvider(value);
                 if (assignee == null || !"1".equals(assignee.getStatus()) || "-1".equals(value)) {
                     return invalidTicklerAssignee();
@@ -2115,12 +2127,10 @@ public class ProviderPropertyController extends PageSupport {
      */
     private List<Provider> activeProvidersForDropdown(LoggedInInfo loggedInInfo, String providerNo) {
         if (isSiteRestricted(loggedInInfo)) {
-            ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
             List<Provider> shared = providerSiteDao.findActiveProvidersBySharedSites(providerNo);
             return shared == null ? new ArrayList<>() : new ArrayList<>(shared);
         }
-        ProviderDao dao = SpringUtils.getBean(ProviderDao.class);
-        List<Provider> active = dao.getProviders(true);
+        List<Provider> active = providerDao.getProviders(true);
         return active == null ? new ArrayList<>() : new ArrayList<>(active);
     }
 

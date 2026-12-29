@@ -59,7 +59,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -72,8 +71,16 @@ public class EctConAddSpecialistController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) SpringUtils.getBean(ProfessionalSpecialistDao.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final ProfessionalSpecialistDao professionalSpecialistDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final ProfessionalSpecialistsManager professionalSpecialistsManager;
+
+    public EctConAddSpecialistController(ProfessionalSpecialistDao professionalSpecialistDao,
+            SecurityInfoManager securityInfoManager, ProfessionalSpecialistsManager professionalSpecialistsManager) {
+        this.professionalSpecialistDao = professionalSpecialistDao;
+        this.securityInfoManager = securityInfoManager;
+        this.professionalSpecialistsManager = professionalSpecialistsManager;
+    }
 
     @RequestMapping(path = "/encounter/AddSpecialist", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
@@ -201,7 +208,7 @@ public class EctConAddSpecialistController extends PageSupport {
 
     private boolean saveSpecialist(ProfessionalSpecialist specialist, PhoneColumnForm phones, PhoneFormResult checked) throws IOException {
         try {
-            phones.save(checked, () -> SpringUtils.getBean(ProfessionalSpecialistsManager.class).saveProfessionalSpecialist(
+            phones.save(checked, () -> professionalSpecialistsManager.saveProfessionalSpecialist(
                     LoggedInInfo.getLoggedInInfoFromSession(request), specialist), specialist::getId);
             return true;
         } catch (IllegalArgumentException e) {

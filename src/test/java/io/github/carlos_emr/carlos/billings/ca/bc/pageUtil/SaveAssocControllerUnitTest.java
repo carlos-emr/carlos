@@ -53,6 +53,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Saving a BC service/diagnostic code association: the save ignored its own checks, so a diagnosis was stored with no
  * service code, a second association for a code already associated, or codes that do not exist (issue #4941; #4439
@@ -91,7 +93,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
             when(mock.assocExists(CODE)).thenReturn(true);
         });
         // The key and the code stand in for the message.
-        action = new SaveAssocController() {
+        action = new SaveAssocController(registered(SecurityInfoManager.class)) {
             @Override
             public String getText(String key, String[] args) {
                 return key + ":" + String.join(",", args);

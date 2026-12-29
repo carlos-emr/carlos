@@ -29,6 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("fast")
 @ExtendWith(MockInvocationReleaseExtension.class)
@@ -52,7 +54,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
         session = mockStatic(LoggedInInfo.class);
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
         when(security.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)).thenReturn(true);
-        action = new VaccineCatalogueController();
+        action = newController(VaccineCatalogueController.class);
     }
 
     @AfterEach

@@ -57,6 +57,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link RxDeleteAllergyController} ID parameter validation and deletion flow.
  * Covers missing, blank, and invalid IDs returning bad request, plus successful deletion
@@ -128,7 +130,7 @@ class RxDeleteAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(patients.findForUpdate(123)).thenReturn(new Demographic());
         registerMock(DemographicDao.class, patients);
         when(mockRxPatient.getActiveAllergies()).thenReturn(new Allergy[0]);
-        action = new RxDeleteAllergyController();
+        action = newController(RxDeleteAllergyController.class);
     }
 
     @AfterEach

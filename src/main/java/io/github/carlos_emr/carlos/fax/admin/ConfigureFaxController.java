@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.JSONUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -74,8 +73,8 @@ public class ConfigureFaxController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final FaxManager faxManager;
     /** Sentinel value sent by the UI to indicate a stored password should not be overwritten. */
     public static final String PASSWORD_MASK_SENTINEL = "**********";
     private static final String DEFAULT_ERROR_MESSAGE = "There was a problem saving your configuration. Check the logs for details.";
@@ -89,6 +88,18 @@ public class ConfigureFaxController extends PageSupport {
     }
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private final FaxConfigDao faxConfigDao;
+    private final FaxProviderClientFactory faxProviderClientFactory;
+    private final FaxImporter faxImporter;
+
+    public ConfigureFaxController(SecurityInfoManager securityInfoManager, FaxManager faxManager,
+            FaxConfigDao faxConfigDao, FaxProviderClientFactory faxProviderClientFactory, FaxImporter faxImporter) {
+        this.securityInfoManager = securityInfoManager;
+        this.faxManager = faxManager;
+        this.faxConfigDao = faxConfigDao;
+        this.faxProviderClientFactory = faxProviderClientFactory;
+        this.faxImporter = faxImporter;
+    }
 
     /**
      * Dispatches request methods for configure/scheduler endpoints.
@@ -159,7 +170,6 @@ public class ConfigureFaxController extends PageSupport {
         }
 
         try {
-            FaxConfigDao faxConfigDao = SpringUtils.getBean(FaxConfigDao.class);
             List<FaxConfig> savedFaxConfigList = faxConfigDao.findAll(null, null);
             List<FaxConfig> faxConfigList = new ArrayList<FaxConfig>();
             List<Integer> failedBackoffResets = new ArrayList<>();
@@ -393,7 +403,7 @@ public class ConfigureFaxController extends PageSupport {
                 return NONE;
             }
             FaxConfig stored = configId != null
-                    ? SpringUtils.getBean(FaxConfigDao.class).find(configId.intValue())
+                    ? faxConfigDao.find(configId.intValue())
                     : null;
             if (stored != null && !FaxRouting.supported(stored)) {
                 throw new ConfigurationValidationException("This account is disabled and requires manual migration.");
@@ -414,7 +424,7 @@ public class ConfigureFaxController extends PageSupport {
             // Drop the request copy of the credential as soon as the probe carries it.
             faxPassword = null;
 
-            FaxProviderClient client = SpringUtils.getBean(FaxProviderClientFactory.class).getClient(probe);
+            FaxProviderClient client = faxProviderClientFactory.getClient(probe);
             client.verifyConnection(probe);
             resetVerifiedAccountBackoff(configId, probe, backoffProbe);
             sendJsonSuccess(text("admin.configureFax.test.success",
@@ -642,7 +652,6 @@ public class ConfigureFaxController extends PageSupport {
         try {
             requireLoggedInWithPrivilege("_admin.fax", "r");
 
-            FaxImporter faxImporter = SpringUtils.getBean(FaxImporter.class);
             FaxImporter.PendingInbox inbox = faxImporter.listPendingIncomingFaxes();
 
             ObjectNode jsonObject = objectMapper.createObjectNode();
@@ -722,7 +731,7 @@ public class ConfigureFaxController extends PageSupport {
 
     private void resetPollingBackoff(Integer accountId) {
         if (accountId != null) {
-            SpringUtils.getBean(FaxImporter.class).resetPollingBackoff(accountId);
+            faxImporter.resetPollingBackoff(accountId);
         }
     }
 
@@ -731,7 +740,7 @@ public class ConfigureFaxController extends PageSupport {
             return null;
         }
         try {
-            return SpringUtils.getBean(FaxImporter.class).beginPollingBackoffProbe(accountId);
+            return faxImporter.beginPollingBackoffProbe(accountId);
         } catch (RuntimeException failure) {
             MiscUtils.getLogger().warn("Could not check fax polling backoff before verification ({})",
                     failure.getClass().getSimpleName());
@@ -745,7 +754,7 @@ public class ConfigureFaxController extends PageSupport {
             return;
         }
         try {
-            FaxConfig persisted = SpringUtils.getBean(FaxConfigDao.class).find(accountId.intValue());
+            FaxConfig persisted = faxConfigDao.find(accountId.intValue());
             if (persisted != null && persisted.getProviderType() == probe.getProviderType()
                     && Objects.equals(persisted.getFaxUser(), probe.getFaxUser())
                     && Objects.equals(persisted.getFaxPasswd(), probe.getFaxPasswd())) {

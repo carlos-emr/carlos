@@ -93,12 +93,9 @@ public final class OneIdStatusController extends OneIdControllerSupport {
             Map.entry("SESSION_NOT_READY", "oneid.status.sessionNotReady")
     );
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient SecurityInfoManager securityInfoManager;
+    private final OneIdFeatureAvailability availability;
+    private final SecurityInfoManager securityInfoManager;
 
-    public OneIdStatusController() {
-        this(null, null);
-    }
 
     OneIdStatusController(OneIdFeatureAvailability availability, SecurityInfoManager securityInfoManager) {
         this.availability = availability;
@@ -117,9 +114,8 @@ public final class OneIdStatusController extends OneIdControllerSupport {
             return rejectMethod(resp, "GET, HEAD");
         }
 
-        OneIdFeatureAvailability avail = availability != null ? availability : new OneIdFeatureAvailability();
-        if (!avail.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, avail);
+        if (!availability.isOntarioBillingRegion()) {
+            return sendUnavailable(resp, availability);
         }
         applySensitiveHeaders(resp);
 
@@ -135,7 +131,7 @@ public final class OneIdStatusController extends OneIdControllerSupport {
         LoggedInInfo signedIn = LoggedInInfo.getLoggedInInfoFromSession(req);
         req.setAttribute("oneIdSessionOpen", signedIn != null);
         req.setAttribute("oneIdAccountPageAllowed", signedIn != null
-                && resolveBean(securityInfoManager, SecurityInfoManager.class)
+                && securityInfoManager
                         .hasPrivilege(signedIn, OneIdPrivileges.USE, "r", null));
         return SUCCESS;
     }

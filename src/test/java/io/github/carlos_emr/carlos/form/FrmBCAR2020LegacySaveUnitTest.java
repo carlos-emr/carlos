@@ -39,6 +39,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Exercises the real retired record through both overloads and its two remaining action callers (#5836). */
 @Tag("unit")
 @Tag("form")
@@ -126,7 +128,7 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
         request.setParameter("formId", formId);
         request.setParameter("submit", "update".equals(operation) ? "save" : operation);
         if ("update".equals(operation)) request.setParameter("update", "true");
-        assertThat(new FrmController().execute()).isEqualTo("failure");
+        assertThat(newController(FrmController.class).execute()).isEqualTo("failure");
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getRedirectedUrl()).isNull();
@@ -138,7 +140,7 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"0", "7"})
     void shouldReturnErrorWithoutASuccessAudit_throughThePregnancyAction(String formId) throws Exception {
         request.setParameter("formId", formId);
-        assertThat(new PregnancyController().saveFormAjax()).isNull();
+        assertThat(newController(PregnancyController.class).saveFormAjax()).isNull();
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("value").asText()).isEqualTo("error");
         assertThat(response.getContentType()).startsWith("application/json");
         logActionMock.verifyNoInteractions();

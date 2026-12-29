@@ -39,12 +39,9 @@ import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -62,15 +59,7 @@ public class AppointmentStatusController extends PageSupport {
     private final transient AppointmentStatusMgr appointmentStatusMgr;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public AppointmentStatusController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(AppointmentStatusMgr.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager authorization manager
      * @param appointmentStatusMgr AppointmentStatusMgr appointment status service
@@ -238,10 +227,6 @@ public class AppointmentStatusController extends PageSupport {
             apptColor = isValidColor(appointmentStatus.getColor())
                     ? appointmentStatus.getColor() : DEFAULT_COLOR;
         }
-    }
-
-    public WebApplicationContext getApptContext() {
-        return WebApplicationContextUtils.getRequiredWebApplicationContext(CurrentRequest.getServletContext());
     }
 
     public AppointmentStatusMgr getApptStatusMgr() {

@@ -59,6 +59,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -82,13 +83,13 @@ public class PrintOlisReportController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
+    private final ObjectProvider<OlisConfigDao> configDao;
     private final transient Hl7TextMessageDao hl7TextMessageDao;
     private final transient PatientLabRoutingDao patientLabRoutingDao;
-    private final transient OlisFhirBundleParser fhirBundleParser;
-    private final transient OlisHl7v251ResponseParser hl7Parser;
-    private final transient OlisLabPdfComposer pdfComposer;
-    private final transient OlisConsentOverrideCoordinator consentCoordinator;
+    private final ObjectProvider<OlisFhirBundleParser> fhirBundleParser;
+    private final ObjectProvider<OlisHl7v251ResponseParser> hl7Parser;
+    private final ObjectProvider<OlisLabPdfComposer> pdfComposer;
+    private final ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator;
     private final transient Clock clock;
 
     /**
@@ -108,13 +109,13 @@ public class PrintOlisReportController extends PageSupport {
     public PrintOlisReportController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao,
+            ObjectProvider<OlisConfigDao> configDao,
             Hl7TextMessageDao hl7TextMessageDao,
             PatientLabRoutingDao patientLabRoutingDao,
-            OlisFhirBundleParser fhirBundleParser,
-            OlisHl7v251ResponseParser hl7Parser,
-            OlisLabPdfComposer pdfComposer,
-            OlisConsentOverrideCoordinator consentCoordinator,
+            ObjectProvider<OlisFhirBundleParser> fhirBundleParser,
+            ObjectProvider<OlisHl7v251ResponseParser> hl7Parser,
+            ObjectProvider<OlisLabPdfComposer> pdfComposer,
+            ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator,
             @Qualifier("olisClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
@@ -152,7 +153,7 @@ public class PrintOlisReportController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        OlisConfig config = configDao.findSingleton().orElse(null);
+        OlisConfig config = configDao.getObject().findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -172,7 +173,7 @@ public class PrintOlisReportController extends PageSupport {
             return NONE;
         }
 
-        byte[] pdfBytes = pdfComposer.compose(resolved.reports(), resolved.incomplete(), clock.instant());
+        byte[] pdfBytes = pdfComposer.getObject().compose(resolved.reports(), resolved.incomplete(), clock.instant());
         audit(loggedInInfo, LogConst.READ, labNo, resolved.demographicNo());
         OlisWebReplies.applySensitiveHeaders(response);
         response.setStatus(HttpServletResponse.SC_OK);
@@ -288,7 +289,7 @@ public class PrintOlisReportController extends PageSupport {
         boolean needsOverride = clientRequestedOverride || stored.overrideVerified();
         boolean verifiedOverride = false;
         if (needsOverride) {
-            verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
+            verifiedOverride = consentCoordinator.getObject().hasVerifiedActiveOverride(
                     providerNo, callerDemographicNo, stored.transport());
             if (!verifiedOverride) {
                 return ResolvedReport.refused(callerDemographicNo);
@@ -329,7 +330,7 @@ public class PrintOlisReportController extends PageSupport {
                 : OlisTransactionLog.Transport.FHIR_R4;
         boolean verifiedOverride = false;
         if (clientRequestedOverride) {
-            verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
+            verifiedOverride = consentCoordinator.getObject().hasVerifiedActiveOverride(
                     providerNo, callerDemographicNo, requiredTransport);
             if (!verifiedOverride) {
                 return ResolvedReport.refused(callerDemographicNo);
@@ -337,14 +338,14 @@ public class PrintOlisReportController extends PageSupport {
         }
         try {
             List<OlisNormalizedReport> list = isHl7
-                    ? hl7Parser.parse(payload).reports()
-                    : fhirBundleParser.parse(payload, verifiedOverride).reports();
+                    ? hl7Parser.getObject().parse(payload).reports()
+                    : fhirBundleParser.getObject().parse(payload, verifiedOverride).reports();
             List<OlisNormalizedReport> asked = askedReports(list, reportIndex);
             if (asked.isEmpty()) {
                 return ResolvedReport.error(HttpServletResponse.SC_NOT_FOUND);
             }
             if (!verifiedOverride && asked.stream().anyMatch(PrintOlisReportController::claimsOverride)) {
-                verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
+                verifiedOverride = consentCoordinator.getObject().hasVerifiedActiveOverride(
                         providerNo, callerDemographicNo, requiredTransport);
                 if (!verifiedOverride) {
                     return ResolvedReport.refused(callerDemographicNo);

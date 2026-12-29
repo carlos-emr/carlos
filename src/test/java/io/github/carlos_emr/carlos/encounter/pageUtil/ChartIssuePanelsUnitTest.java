@@ -19,6 +19,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -44,10 +45,11 @@ import static org.mockito.Mockito.when;
 class ChartIssuePanelsUnitTest extends CarlosUnitTestBase {
 
     private final CaseManagementManager issues = mock(CaseManagementManager.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
 
     @BeforeEach
     void openAChartWithAnOpenAndAResolvedIssue() {
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        registerMock(SecurityInfoManager.class, security);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         createAndRegisterMock(SecObjPrivilegeDao.class);
@@ -61,6 +63,8 @@ class ChartIssuePanelsUnitTest extends CarlosUnitTestBase {
     void shouldListTheIssuesOfTheService_whenSpringBuildsTheBox(String address, String listed) throws Exception {
         try (GenericApplicationContext root = new GenericApplicationContext()) {
             root.registerBean("caseManagementManager", CaseManagementManager.class, () -> issues);
+            root.registerBean(SecurityInfoManager.class, () -> security);
+            root.registerBean(OscarAppointmentDao.class, () -> mock(OscarAppointmentDao.class));
             root.refresh();
             try (PageServletFixture pages = new PageServletFixture(root, EctDisplayIssuesController.class,
                     EctDisplayResolvedIssuesController.class)) {

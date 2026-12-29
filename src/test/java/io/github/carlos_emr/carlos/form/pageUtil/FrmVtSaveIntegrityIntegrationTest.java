@@ -84,6 +84,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The Vascular Tracker save (issue #4674) through the real action, its XML rules and the real form-row insert
  * against an isolated H2 database, inside a real JDBC transaction.
@@ -240,7 +242,7 @@ class FrmVtSaveIntegrityIntegrationTest {
 
     /** The action under test, with the redisplay and message lookups (which need the running application) stubbed. */
     private FrmFormController action() throws Exception {
-        FrmFormController action = spy(new FrmFormController());
+        FrmFormController action = spy(newController(FrmFormController.class));
         doAnswer(invocation -> invocation.getArgument(0) + ":" + String.join("|", (String[]) invocation.getArgument(1)))
                 .when(action).getText(anyString(), any(String[].class));
         doAnswer(invocation -> invocation.getArgument(0)).when(action).getText(anyString());

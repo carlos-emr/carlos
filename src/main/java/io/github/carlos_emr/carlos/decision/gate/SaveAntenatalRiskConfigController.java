@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * POST-only mutation endpoint for the shared antenatal risk configuration.
@@ -55,19 +54,7 @@ public final class SaveAntenatalRiskConfigController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient AntenatalRiskConfigService configService;
 
-    /**
-     * Creates the action as Struts instantiates it, one per request.
-     *
-     * <p>Struts constructs this class by name rather than as a Spring bean, so the
-     * collaborators are resolved here. {@link AntenatalRiskConfigService} reads
-     * {@code DOCUMENT_DIR} lazily, so a misconfigured install fails on save with a
-     * displayable storage error rather than failing construction on every request.
-     */
-    public SaveAntenatalRiskConfigController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), new AntenatalRiskConfigService());
-    }
-
-    SaveAntenatalRiskConfigController(
+    public SaveAntenatalRiskConfigController(
             SecurityInfoManager securityInfoManager, AntenatalRiskConfigService configService) {
         this.securityInfoManager = securityInfoManager;
         this.configService = configService;

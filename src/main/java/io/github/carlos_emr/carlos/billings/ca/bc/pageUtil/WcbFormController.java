@@ -66,13 +66,13 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
  */
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -81,10 +81,19 @@ public class WcbFormController extends PageSupport {
     /** A saved form's id, as the form posts it back in {@code wcbFormId}; a new form posts 0. */
     private static final Pattern SAVED_FORM_ID = Pattern.compile("[1-9]\\d{0,8}");
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
+    private final OriginalFormTable originalFormTable;
+    private final BillingmasterDAO billingmasterDAO;
+
+    public WcbFormController(SecurityInfoManager securityInfoManager, OriginalFormTable originalFormTable,
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.originalFormTable = originalFormTable;
+        this.billingmasterDAO = billingmasterDAO;
+    }
 
     @RequestMapping(path = "/billing/CA/BC/formwcb", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "newbill", forward = "/billing?newWCBClaim=1")
@@ -128,13 +137,13 @@ public class WcbFormController extends PageSupport {
         try {
             // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
             // must not get a second one beside it, which would then be sent to billing.
-            SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb");
+            originalFormTable.requireWritable("wcb");
             wcb = getWCB();
             wcb.setProvider_no((String) request.getSession().getAttribute("user"));
             if (wcb.getFormCreated() == null) wcb.setFormCreated(new Date());
             if (wcb.getFormEdited() == null) wcb.setFormEdited(new Date());
             wcb.setStatus("W");
-            SpringUtils.getBean(BillingmasterDAO.class).save(wcb);
+            billingmasterDAO.save(wcb);
         } catch (SecurityException denied) {
             throw denied;
         } catch (StaleFormRevisionException _) {

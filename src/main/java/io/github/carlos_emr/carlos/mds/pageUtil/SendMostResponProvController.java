@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
@@ -75,12 +74,6 @@ public class SendMostResponProvController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
     private final ProviderDao providerDao;
-
-    /** Struts builds this action with its no-arg constructor; the beans are resolved here once. */
-    public SendMostResponProvController() {
-        this(SpringUtils.getBean(DemographicManager.class), SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class), SpringUtils.getBean(ProviderDao.class));
-    }
 
     SendMostResponProvController(DemographicManager demographicManager, SecurityInfoManager securityInfoManager,
                               HRMDocumentToDemographicDao hrmDocumentToDemographicDao, ProviderDao providerDao) {

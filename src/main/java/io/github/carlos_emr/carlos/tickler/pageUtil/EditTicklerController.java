@@ -49,8 +49,8 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.commons.lang3.time.DateUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -84,29 +84,19 @@ public class EditTicklerController extends PageSupport {
     private final transient TicklerManager ticklerManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient TicklerAttachmentService ticklerAttachmentService;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final TicklerTextSuggestDao ticklerTextSuggestDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public EditTicklerController() {
-        this(SpringUtils.getBean(TicklerManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(TicklerAttachmentService.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param ticklerManager TicklerManager the injected collaborator
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param ticklerAttachmentService TicklerAttachmentService the injected collaborator
-     */
     public EditTicklerController(TicklerManager ticklerManager,
             SecurityInfoManager securityInfoManager,
-            TicklerAttachmentService ticklerAttachmentService) {
+            TicklerAttachmentService ticklerAttachmentService,
+            PlatformTransactionManager platformTransactionManager,
+            TicklerTextSuggestDao ticklerTextSuggestDao) {
         this.ticklerManager = ticklerManager;
         this.securityInfoManager = securityInfoManager;
         this.ticklerAttachmentService = ticklerAttachmentService;
+        this.platformTransactionManager = platformTransactionManager;
+        this.ticklerTextSuggestDao = ticklerTextSuggestDao;
     }
 
     /**
@@ -153,7 +143,7 @@ public class EditTicklerController extends PageSupport {
         if (!requirePost()) return NONE;
         try {
             return new org.springframework.transaction.support.TransactionTemplate(
-                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class))
+                    platformTransactionManager)
                     .execute(transaction -> {
                         String result = editTicklerInTransaction(loggedInInfo);
                         if (!CLOSE_RESULT.equals(result)) transaction.setRollbackOnly();
@@ -395,7 +385,6 @@ public class EditTicklerController extends PageSupport {
             return "failure";
         }
 
-        TicklerTextSuggestDao ticklerTextSuggestDao = (TicklerTextSuggestDao) SpringUtils.getBean(TicklerTextSuggestDao.class);
         // New editors distinguish literal text (including numeric text) from existing row IDs.
         // Editors already open before an upgrade retain the legacy unprefixed format.
         boolean prefixedTextValues = "prefixed".equals(request.getParameter("suggestionValueFormat"));

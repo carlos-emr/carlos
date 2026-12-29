@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Run as an unprivileged user to exercise real filesystem access refusal. */
 @Tag("integration")
 @org.junit.jupiter.api.parallel.Isolated("Temporarily selects the portable metadata path")
@@ -52,7 +54,7 @@ class EFormImageUploadFilesystemIntegrationTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
-            var action=new ImageUploadController();action.setImage(upload.toFile());action.setImageFileName("owned.png");
+            var action=newController(ImageUploadController.class);action.setImage(upload.toFile());action.setImageFileName("owned.png");
             assertEquals(allowed?"success":"error",action.execute());
             assertEquals(allowed?"uploaded":null,request.getAttribute("status"));
             assertEquals(!allowed,!action.getActionErrors().isEmpty());

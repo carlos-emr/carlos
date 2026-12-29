@@ -65,6 +65,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests for {@link OutcomesDashboardController}, the route behind the shared outcomes dashboard
  * refresh ({@code POST /web/dashboard/OutcomesDashboard}, issues #5335, #6659, #6820).
@@ -131,7 +133,7 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     /** The action under test, with the XML template lookup answered by name instead of by parsing. */
     private OutcomesDashboardController action(String... knownSharedMetricSetNames) {
         List<String> known = List.of(knownSharedMetricSetNames);
-        return new OutcomesDashboardController() {
+        return new OutcomesDashboardController(registered(DashboardManager.class), registered(ProviderManager2.class), registered(SecurityInfoManager.class), registered(UserPropertyDAO.class)) {
             @Override
             protected IndicatorTemplate findIndicatorTemplateBySharedMetricSetName(
                     LoggedInInfo x, List<IndicatorTemplate> templates, String sharedMetricSetName) {

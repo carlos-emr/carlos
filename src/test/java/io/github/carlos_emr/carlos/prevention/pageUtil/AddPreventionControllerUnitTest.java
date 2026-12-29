@@ -25,6 +25,8 @@ import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("prevention")
 class AddPreventionControllerUnitTest extends CarlosWebTestBase {
@@ -69,7 +71,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
     @Test void shouldReportFailedSave_withoutClosingPopupOrClearingCache() throws Exception {
         data.when(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("synthetic failure"));
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("form");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("form");
         assertThat(mockResponse.getStatus()).isEqualTo(500);
         assertThat((List<?>) mockRequest.getAttribute("errors")).hasSize(1);
         verifyNoInteractions(manager);
@@ -78,7 +80,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
     @Test void shouldPreservePartialDateInput_whenSavingNewRecord() throws Exception {
         data.when(() -> PreventionData.insertPreventionData(any(), any(), eq("2026-09"), any(), any(), any(),
                 any(), any(), any(), any(), any(), any())).thenReturn(100);
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         verify(manager).removePrevention("42");
     }
 
@@ -97,7 +99,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
                 any(), any(), any(), any(), any(), any())).thenReturn(100);
         try (MockedStatic<io.github.carlos_emr.carlos.log.LogAction> audit =
                      mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+            assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
             // The record id and the patient; never the type, comment, lot or result.
             assertAudited(audit, io.github.carlos_emr.carlos.log.LogConst.ADD, "100", null);
         }
@@ -109,7 +111,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
                 any(), any(), any(), any(), any())).thenReturn(101);
         try (MockedStatic<io.github.carlos_emr.carlos.log.LogAction> audit =
                      mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+            assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
             assertAudited(audit, io.github.carlos_emr.carlos.log.LogConst.UPDATE, "101", "previousId=100");
         }
     }
@@ -119,7 +121,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("delete", "delete");
         try (MockedStatic<io.github.carlos_emr.carlos.log.LogAction> audit =
                      mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+            assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
             assertAudited(audit, io.github.carlos_emr.carlos.log.LogConst.DELETE, "100", null);
         }
     }
@@ -129,7 +131,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
                 any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("synthetic failure"));
         try (MockedStatic<io.github.carlos_emr.carlos.log.LogAction> audit =
                      mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            assertThat(executeAction(new AddPreventionController())).isEqualTo("form");
+            assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("form");
             audit.verifyNoInteractions();
         }
     }
@@ -141,8 +143,8 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
                 any(), any(), any(), any(), any(), any())).thenReturn(100);
         try (MockedStatic<io.github.carlos_emr.carlos.log.LogAction> audit =
                      mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
-            assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
-            assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+            assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
+            assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
             // The repeat is answered from the first save: one record, one audit row.
             assertAudited(audit, io.github.carlos_emr.carlos.log.LogConst.ADD, "100", null);
         }
@@ -152,7 +154,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
     @ValueSource(strings = {"", "null", "bad", "-1", "2147483648", "43"})
     void shouldRejectInvalidPatient_withoutWriting(String patient) throws Exception {
         mockRequest.setParameter("demographic_no", patient);
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         data.verifyNoInteractions();
         verifyNoInteractions(manager);
@@ -165,7 +167,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.removeParameter("prevention");
         data.when(() -> PreventionData.requirePreventionInChart(100, 42))
                 .thenThrow(new IllegalArgumentException("unrelated patient"));
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         data.verify(() -> PreventionData.requirePreventionInChart(100, 42));
         data.verify(() -> PreventionData.deletePreventionData(any(), any()), never());
@@ -177,7 +179,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("delete", "delete");
         mockRequest.removeParameter("prevDate");
         mockRequest.removeParameter("prevention");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         data.verify(() -> PreventionData.requirePreventionInChart(100, 42));
         data.verify(() -> PreventionData.deletePreventionData("100", "42"));
@@ -186,7 +188,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
 
     @Test void shouldRejectDeleteWithoutRecordId_insteadOfCreatingAPrevention() throws Exception {
         mockRequest.setParameter("delete", "delete");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         data.verifyNoInteractions();
         verifyNoInteractions(manager);
@@ -237,7 +239,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("delete", "delete");
         if (posted.isEmpty()) mockRequest.removeParameter("prevention");
         else mockRequest.setParameter("prevention", posted);
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertNothingWritten();
     }
@@ -246,7 +248,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         rhRequest();
         storedInjection();
         mockRequest.setParameter("prevention", "Flu");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertNothingWritten();
     }
@@ -254,7 +256,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
     @Test void shouldRefuseAnRhInjection_withoutTheRightToChangeForms() {
         rhRequest();
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_form"), eq("w"), any())).thenReturn(false);
-        var action = new AddPreventionController();
+        var action = newController(AddPreventionController.class);
         assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_form)");
         assertNothingWritten();
@@ -283,7 +285,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("workflowId", named);
         Map<String, String> stored = Map.of("workflowId", named);
         data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(stored);
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertNothingWritten();
     }
@@ -297,7 +299,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("delete", "delete");
         Map<String, String> stored = "none".equals(state) ? Map.of() : Map.of("workflowId", "closed".equals(state) ? "5" : "6");
         data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(stored);
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         data.verify(() -> PreventionData.deletePreventionData("100", "42"));
     }
 
@@ -305,7 +307,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         rhRequest();
         storedInjection();
         data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(Map.of("workflowId", "6"));
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertNothingWritten();
         verifyNoInteractions(workflows);
@@ -316,7 +318,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         storedInjection();
         mockRequest.removeParameter("workflowId");
         mockRequest.setParameter("delete", "delete");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         verify(workflows).findForUpdate(5);
         data.verify(() -> PreventionData.deletePreventionData("100", "42"));
     }
@@ -326,7 +328,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         rhRequest();
         data.when(() -> PreventionData.insertPreventionData(any(), eq("42"), eq("2026-09"), any(), any(),
                 eq("RH"), any(), any(), any(), any(), any(), any())).thenReturn(101);
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         data.verify(() -> PreventionData.insertPreventionData(any(), eq("42"), eq("2026-09"), any(), any(),
                 eq("RH"), any(), any(), any(), any(), any(), any()));
     }
@@ -335,7 +337,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         rhRequest();
         storedInjection();
         mockRequest.setParameter("delete", "delete");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         data.verify(() -> PreventionData.requirePreventionType(100, "RH"));
         data.verify(() -> PreventionData.deletePreventionData("100", "42"));
     }
@@ -346,7 +348,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         storedInjection();
         mockRequest.setParameter("delete", "delete");
         mockRequest.removeParameter("prevDate");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         data.verify(() -> PreventionData.requirePreventionInChart(100, 42));
         data.verify(() -> PreventionData.requirePreventionType(100, "RH"));
@@ -362,7 +364,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("id", "100");
         mockRequest.setParameter("delete", "delete");
         mockRequest.removeParameter("prevDate");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         data.verifyNoInteractions();
@@ -376,7 +378,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("delete", "delete");
         data.when(() -> PreventionData.requirePreventionType(100, "RH"))
                 .thenThrow(new IllegalArgumentException("not an RH record"));
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         data.verify(() -> PreventionData.deletePreventionData(any(), any()), never());
         verifyNoInteractions(manager);
@@ -385,7 +387,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
     @Test void shouldRejectUnconfiguredType_withoutWriting() throws Exception {
         unconfigured("NotAPrevention");
         mockRequest.setParameter("prevention", "NotAPrevention");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         data.verifyNoInteractions();
         verifyNoInteractions(manager);
@@ -397,7 +399,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("delete", "delete");
         mockRequest.removeParameter("prevDate");
         mockRequest.removeParameter("prevention");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         data.verifyNoInteractions();
@@ -406,7 +408,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
 
     @Test void shouldRejectMissingInteractiveDate_withoutWriting() throws Exception {
         mockRequest.removeParameter("prevDate");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         data.verifyNoInteractions();
     }
@@ -414,7 +416,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
     @Test void shouldReportInvalidClinicalDate_withoutClearingCache() throws Exception {
         data.when(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any())).thenThrow(new IllegalArgumentException("invalid date"));
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("form");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("form");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verifyNoInteractions(manager);
     }
@@ -435,7 +437,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
                             .isEqualTo(original);
                     return 101;
                 });
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         verify(manager).removePrevention("42");
     }
 
@@ -444,14 +446,14 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         data.when(() -> PreventionData.updatetPreventionData(eq("100"), eq("999998"), eq("42"), eq("2026-09"),
                 any(), any(), any(), any(), any(), any(), argThat(extra -> extra.stream()
                     .anyMatch(entry -> "100".equals(entry.get("previousId")))), any())).thenReturn(101);
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         verify(manager).removePrevention("42");
     }
 
     @Test void shouldRejectAnUnpersistedResult_withoutReportingSuccess() throws Exception {
         data.when(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any())).thenReturn(-1);
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("form");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("form");
         assertThat(mockResponse.getStatus()).isEqualTo(500);
         verifyNoInteractions(manager);
     }
@@ -473,9 +475,9 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         data.when(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any())).thenReturn(100);
 
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         // The repeat closes the popup as the first save did, and writes nothing.
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
 
         data.verify(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any()), times(1));
@@ -491,8 +493,8 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
                 .thenThrow(new IllegalStateException("synthetic failure"))
                 .thenReturn(100);
 
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("form");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("form");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
 
         data.verify(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any()), times(2));
@@ -507,8 +509,8 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.removeParameter("prevention");
         issueToken("100");
 
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
 
         data.verify(() -> PreventionData.deletePreventionData("100", "42"), times(1));
     }
@@ -521,11 +523,11 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         data.when(() -> PreventionData.updatetPreventionData(eq("100"), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any())).thenReturn(101);
 
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
         // The first save replaced record 100, so it no longer validates; the repeat must not ask.
         data.when(() -> PreventionData.requirePreventionInChart(100, 42))
                 .thenThrow(new IllegalArgumentException("record already replaced"));
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
 
         data.verify(() -> PreventionData.updatetPreventionData(any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any()), times(1));
@@ -542,10 +544,10 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         data.when(() -> PreventionData.updatetPreventionData(eq("100"), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any())).thenReturn(101);
 
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         // Nothing was written, so the same form may be submitted again and is saved.
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("success");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("success");
 
         data.verify(() -> PreventionData.updatetPreventionData(any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any()), times(1));
@@ -557,7 +559,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         issueToken(null);
         mockRequest.setParameter("demographic_no", "43");
 
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         data.verify(() -> PreventionData.insertPreventionData(any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any()), never());
@@ -568,7 +570,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
     void shouldRefuseWithoutWriting_whenTheTokenWasIssuedForAnotherRecord() throws Exception {
         issueToken("100");
 
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertThat(mockResponse.getContentType()).startsWith("text/plain");
         assertThat(mockResponse.getContentAsString()).contains("Nothing was saved");
@@ -581,7 +583,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
     @Test
     void shouldRefusePreventionWrite_whenTheChartIsRestricted() {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(false);
-        var action = new AddPreventionController();
+        var action = newController(AddPreventionController.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class);
         data.verifyNoInteractions();
@@ -598,7 +600,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         data.when(() -> PreventionData.requirePreventionInChart(999, 42))
                 .thenThrow(new IllegalArgumentException("unrelated patient"));
 
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         data.verify(() -> PreventionData.storedPreventionType(999), never());
         data.verify(() -> PreventionData.storedPreventionDemographicId(999), never());
@@ -612,7 +614,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setParameter("delete", "delete");
         mockRequest.removeParameter("prevention");
 
-        var action = new AddPreventionController();
+        var action = newController(AddPreventionController.class);
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_form)");
@@ -625,7 +627,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         data.when(() -> PreventionData.storedPreventionDemographicId(100)).thenReturn(43);
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(false);
 
-        var action = new AddPreventionController();
+        var action = newController(AddPreventionController.class);
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("Patient record access denied");
@@ -639,7 +641,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         data.when(() -> PreventionData.storedPreventionDemographicId(100)).thenReturn(43);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_form"), eq("w"), eq("43"))).thenReturn(false);
 
-        var action = new AddPreventionController();
+        var action = newController(AddPreventionController.class);
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_form)");
@@ -653,7 +655,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         when(demographic.getMergedDemographics(42)).thenReturn(List.of(43));
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(false);
 
-        var action = new AddPreventionController();
+        var action = newController(AddPreventionController.class);
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("Patient record access denied");
@@ -666,7 +668,7 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         pregnancy.setDemographicNo("043");
         when(demographic.getMergedDemographics(42)).thenReturn(List.of(43));
 
-        assertThat(executeAction(new AddPreventionController())).isEqualTo("none");
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertNothingWritten();
     }

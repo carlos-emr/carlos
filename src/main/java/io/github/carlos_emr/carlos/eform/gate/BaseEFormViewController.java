@@ -23,7 +23,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormLibraryAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -33,8 +32,11 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public abstract class BaseEFormViewController extends PageSupport {
 
-    protected SecurityInfoManager securityInfoManager =
-            SpringUtils.getBean(SecurityInfoManager.class);
+    protected final SecurityInfoManager securityInfoManager;
+
+    protected BaseEFormViewController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
 
     public final String execute() throws ServletException, IOException {
         HttpServletRequest request = CurrentRequest.getRequest();

@@ -49,6 +49,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Administration ▸ Satellite-sites Admin (issue #4700): adding, opening and saving a site. The form's
  * {@code site.*} fields bind to {@link SitesManageController#getSite()}; the tests set that site the way the
@@ -86,7 +88,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         // Hashtable read: getProperty(String) would log a missing-key warning.
         formalizeBefore = CarlosProperties.getInstance().get(FORMALIZE);
         CarlosProperties.getInstance().setProperty(FORMALIZE, "false");
-        action = new SitesManageController();
+        action = newController(SitesManageController.class);
     }
 
     @AfterEach

@@ -45,6 +45,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Real bounded ZIP refusal and action result controls for the eForm import page. */
 @Tag("unit")
 @Tag("eform")
@@ -77,7 +79,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
     }
 
     private ManageEFormController action(Path archive) {
-        ManageEFormController action = spy(new ManageEFormController());
+        ManageEFormController action = spy(newController(ManageEFormController.class));
         action.setZippedForm(archive.toFile());
         // There is no request in this unit test; use the shipped English bundle.
         doAnswer(call -> ResourceBundle.getBundle("oscarResources", Locale.ENGLISH)
@@ -168,7 +170,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepTheImportFormOpen_whenNoFileWasUploaded() throws Exception {
         try (var importer = mockConstruction(EFormExportZip.class)) {
-            assertThat(new ManageEFormController().execute()).isEqualTo("fail");
+            assertThat(newController(ManageEFormController.class).execute()).isEqualTo("fail");
             assertThat(importer.constructed()).isEmpty();
         }
         assertThat(request.getAttribute("input")).isEqualTo("import");
@@ -224,7 +226,7 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
                 when(mock.importForm(any())).thenReturn(List.of()))) {
             UploadedFile upload = mock(UploadedFile.class);
             when(upload.getAbsolutePath()).thenReturn(archive.toString());
-            ManageEFormController action = new ManageEFormController();
+            ManageEFormController action = newController(ManageEFormController.class);
             action.withUploadedFiles(List.of(upload));
             assertThat(action.execute()).isEqualTo("success");
             assertThat(request.getAttribute("status")).isEqualTo("success");

@@ -46,6 +46,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -74,10 +75,10 @@ public class SearchDhdrController extends PageSupport {
     private static final Logger LOGGER = LogManager.getLogger(SearchDhdrController.class);
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrSearchValidator validator;
-    private final transient DhdrSearchService searchService;
-    private final transient DhdrSearchResultViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrSearchValidator> validator;
+    private final ObjectProvider<DhdrSearchService> searchService;
+    private final ObjectProvider<DhdrSearchResultViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -87,10 +88,10 @@ public class SearchDhdrController extends PageSupport {
      * @param assembler            DhdrSearchResultViewModelAssembler builds the reply
      */
     public SearchDhdrController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrSearchValidator validator,
-            DhdrSearchService searchService,
-            DhdrSearchResultViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrSearchValidator> validator,
+            ObjectProvider<DhdrSearchService> searchService,
+            ObjectProvider<DhdrSearchResultViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
@@ -109,7 +110,7 @@ public class SearchDhdrController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -119,19 +120,19 @@ public class SearchDhdrController extends PageSupport {
         ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, LocaleUtils.resolveBundleLocale(request));
         ZoneId zone = ZoneId.systemDefault();
         try {
-            LocalDate today = searchService.today();
-            DhdrSearchValidator.Result period = validator.parse(request.getParameter("mode"),
+            LocalDate today = searchService.getObject().today();
+            DhdrSearchValidator.Result period = validator.getObject().parse(request.getParameter("mode"),
                     request.getParameter("days"), request.getParameter("from"), request.getParameter("to"), today);
             DhdrSearchResult result;
             if (period.isValid()) {
-                result = searchService.search(request, loggedInInfo.getLoggedInProviderNo(), availability,
+                result = searchService.getObject().search(request, loggedInInfo.getLoggedInProviderNo(), availability,
                         DhdrSearchCommand.retrieval(demographicNo, period.period()));
                 LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_DHDR, String.valueOf(demographicNo),
                         String.valueOf(demographicNo), "search " + result.outcome().name());
             } else {
                 result = DhdrSearchResult.invalidRequest(period.errors(), Clock.systemUTC().instant());
             }
-            DhdrSearchResultViewModel model = assembler.assemble(result, demographicNo, bundle, zone, today);
+            DhdrSearchResultViewModel model = assembler.getObject().assemble(result, demographicNo, bundle, zone, today);
             int status = result.outcome() == DhdrSearchOutcome.INVALID_REQUEST
                     ? HttpServletResponse.SC_BAD_REQUEST : HttpServletResponse.SC_OK;
             DhdrWebReplies.writeJson(response, status, model);

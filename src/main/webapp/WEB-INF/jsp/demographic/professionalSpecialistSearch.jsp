@@ -51,7 +51,8 @@
 <%@ page import="java.util.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.web.ContactController" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.service.ContactDirectoryService" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
@@ -85,7 +86,7 @@
         String search_mode = request.getParameter("search_mode") == null ? "search_name" : request.getParameter("search_mode");
         String orderBy = request.getParameter("orderby") == null ? "c.lastName,c.firstName" : request.getParameter("orderby");
 
-        List<ProfessionalSpecialist> contacts = ContactController.searchProfessionalSpecialists(keyword);
+        List<ProfessionalSpecialist> contacts = SpringUtils.getBean(ContactDirectoryService.class).searchProfessionalSpecialists(keyword);
         nItems = contacts.size();
         pageContext.setAttribute("contacts", contacts);
     }

@@ -46,6 +46,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class CdsMedicationRenewalActionUnitTest {
     @ParameterizedTest
@@ -121,7 +123,7 @@ class CdsMedicationRenewalActionUnitTest {
                                     RxRequestedPatientAccess.resolveForWrite(
                                             security, request, "_rx", "w"))
                     .thenReturn(bean);
-            var action = new RxRePrescribeController();
+            var action = newController(RxRePrescribeController.class);
             action.setDrugList("6,7");
             String outcome =
                     switch (operation) {

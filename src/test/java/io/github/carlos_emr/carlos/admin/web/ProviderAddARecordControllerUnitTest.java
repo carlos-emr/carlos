@@ -31,9 +31,11 @@ import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ProviderAddARecordControllerUnitTest extends ProviderRecordPhoneFormTestSupport {
-    @Override PageSupport action() { return new ProviderAddARecordController(); }
+    @Override PageSupport action() { return newController(ProviderAddARecordController.class); }
     @Override boolean creating() { return true; }
 
     @Test

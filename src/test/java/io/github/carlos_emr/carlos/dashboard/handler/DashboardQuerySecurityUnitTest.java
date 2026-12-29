@@ -83,6 +83,8 @@ import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Security unit tests for dashboard indicator, drilldown, and export SQL execution:
  * {@link IndicatorTemplateXML#validateProviderNo}, {@link AbstractQueryHandler#buildBoundQuery},
@@ -472,7 +474,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req1.getSession(), loggedInInfo);
             req1.setParameter("dashboardId", "1");
             PageRequests.open(req1, resp1);
-            assertThat(new DisplayDashboardController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(DisplayDashboardController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp1.getStatus()).isEqualTo(400);
 
             // DisplayDrilldownController
@@ -481,7 +483,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req2.getSession(), loggedInInfo);
             req2.setParameter("indicatorTemplateId", "not-a-number");
             PageRequests.open(req2, resp2);
-            assertThat(new DisplayDrilldownController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(DisplayDrilldownController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp2.getStatus()).isEqualTo(400);
 
             // DisplayIndicatorController
@@ -490,7 +492,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req3.getSession(), loggedInInfo);
             req3.setParameter("indicatorId", "1");
             PageRequests.open(req3, resp3);
-            assertThat(new DisplayIndicatorController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(DisplayIndicatorController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp3.getStatus()).isEqualTo(400);
 
             // ExportResultsController
@@ -499,7 +501,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(req4.getSession(), loggedInInfo);
             req4.setParameter("indicatorId", "1");
             PageRequests.open(req4, resp4);
-            assertThat(new ExportResultsController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ExportResultsController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(resp4.getStatus()).isEqualTo(400);
         } finally {
             PageRequests.clear();
@@ -520,7 +522,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse resp = new MockHttpServletResponse();
             LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
             PageRequests.open(req, resp);
-            assertThat(new ExportResultsController().execute()).isEqualTo("unauthorized");
+            assertThat(newController(ExportResultsController.class).execute()).isEqualTo("unauthorized");
         } finally {
             PageRequests.clear();
         }

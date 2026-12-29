@@ -27,6 +27,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private static final String LOGIN_PROVIDER = "999998";
@@ -205,7 +207,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(dashboardRequest.getSession(), actor);
         request(dashboardRequest);
 
-        assertEquals("success", new DisplayDashboardController().execute());
+        assertEquals("success", newController(DisplayDashboardController.class).execute());
         Provider heading = provider == null ? loggedInProvider : selectedProvider;
         assertSame(heading, dashboardRequest.getAttribute("preferredProvider"));
         assertEquals(provider, dashboardRequest.getAttribute("dashboardProviderNo"));
@@ -219,7 +221,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         }
         request(drilldownRequest);
 
-        assertEquals("success", new DisplayDrilldownController().execute());
+        assertEquals("success", newController(DisplayDrilldownController.class).execute());
         assertSame(heading, drilldownRequest.getAttribute("preferredProvider"));
         assertEquals(provider, drilldownRequest.getAttribute("dashboardProviderNo"));
         if (provider == null) {
@@ -244,7 +246,7 @@ class DashboardProviderContextUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         var response = new MockHttpServletResponse();
         PageRequests.open(request, response);
-        assertEquals("none", new DisplayDashboardController().execute());
+        assertEquals("none", newController(DisplayDashboardController.class).execute());
         assertEquals(404, response.getStatus());
         assertNull(request.getAttribute("dashboard"));
     }

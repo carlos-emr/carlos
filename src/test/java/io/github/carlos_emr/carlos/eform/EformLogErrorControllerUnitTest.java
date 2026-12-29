@@ -11,6 +11,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class EformLogErrorControllerUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
@@ -24,7 +26,7 @@ class EformLogErrorControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class); var utility = mockStatic(EFormUtil.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            new EformLogErrorController().execute();
+            newController(EformLogErrorController.class).execute();
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             utility.verifyNoInteractions();
@@ -42,7 +44,7 @@ class EformLogErrorControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class); var utility = mockStatic(EFormUtil.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            new EformLogErrorController().execute();
+            newController(EformLogErrorController.class).execute();
             utility.verify(() -> EFormUtil.logError(42, "Synthetic error"));
         }
     }

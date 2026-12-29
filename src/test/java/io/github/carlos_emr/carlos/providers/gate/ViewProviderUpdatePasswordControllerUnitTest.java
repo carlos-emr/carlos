@@ -234,7 +234,12 @@ class ViewProviderUpdatePasswordControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return new ViewProviderUpdatePasswordController(securityInfoManager, () -> properties).execute();
+        return new ViewProviderUpdatePasswordController(securityInfoManager) {
+            @Override
+            CarlosProperties properties() {
+                return properties;
+            }
+        }.execute();
     }
 
     private void submitPassword(String candidate) {

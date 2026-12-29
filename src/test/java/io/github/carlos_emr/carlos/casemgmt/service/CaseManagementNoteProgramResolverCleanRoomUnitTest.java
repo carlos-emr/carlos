@@ -141,7 +141,7 @@ class CaseManagementNoteProgramResolverCleanRoomUnitTest extends CarlosUnitTestB
     }
 
     @Test
-    @DisplayName("CaseManagementEntryController and NotesService determineNoteRole delegate consistently with no fallback")
+    @DisplayName("determineNoteRole of the note editor and of NotesService agree and have no fallback")
     void shouldDelegateConsistently_fromBothEntryActionAndNotesService() throws Exception {
         when(admissionDao.getCurrentAdmissions(42)).thenReturn(List.of(admission(10)));
         ProgramProvider pp10 = providerIn(10L, 5L);
@@ -157,21 +157,21 @@ class CaseManagementNoteProgramResolverCleanRoomUnitTest extends CarlosUnitTestB
             when(mockProps.isProgramsEnabled()).thenReturn(false);
             CaseManagementNote disabledNote = new CaseManagementNote();
             disabledNote.setProviderNo("999998");
-            assertThat(CaseManagementEntryController.determineNoteRole(disabledNote, "999998", "42")).isFalse();
+            assertThat(resolver.determineNoteRole(disabledNote, "999998", "42")).isFalse();
             assertThat(disabledNote.getReporter_caisi_role()).isEqualTo("0");
 
             // 2. Programs enabled, no matching default -> returns false with NO fallback
             when(mockProps.isProgramsEnabled()).thenReturn(true);
             CaseManagementNote actionNoDefault = new CaseManagementNote();
             actionNoDefault.setProviderNo("999998");
-            assertThat(CaseManagementEntryController.determineNoteRole(actionNoDefault, "999998", "42")).isFalse();
+            assertThat(resolver.determineNoteRole(actionNoDefault, "999998", "42")).isFalse();
             assertThat(actionNoDefault.getProgram_no()).isNull();
 
             // 3. Programs enabled, accessible default -> assigns program_no & roleId and returns true
             when(defaultProgramDao.getProgramByProviderNo("999998")).thenReturn(List.of(defaultProgram(10)));
             CaseManagementNote actionMatched = new CaseManagementNote();
             actionMatched.setProviderNo("999998");
-            assertThat(CaseManagementEntryController.determineNoteRole(actionMatched, "999998", "42")).isTrue();
+            assertThat(resolver.determineNoteRole(actionMatched, "999998", "42")).isTrue();
             assertThat(actionMatched.getProgram_no()).isEqualTo("10");
             assertThat(actionMatched.getReporter_caisi_role()).isEqualTo("5");
 

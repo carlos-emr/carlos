@@ -27,20 +27,11 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
-import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
-import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
-import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
-import io.github.carlos_emr.carlos.managers.ConsultationManager;
-import io.github.carlos_emr.carlos.managers.FaxManager;
-import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Objects;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -64,30 +55,9 @@ public class ConsultationFaxSubmitController extends PageSupport {
     private final ConsultationFaxSubmissionService submissionService;
 
     /**
-     * Public no-arg constructor resolving CARLOS Spring beans via {@link SpringUtils}
-     * and instantiating {@link ConsultationFaxSubmissionService} directly.
-     */
-    public ConsultationFaxSubmitController() {
-        SecurityInfoManager sec = SpringUtils.getBean(SecurityInfoManager.class);
-        this.securityInfoManager = sec;
-        this.submissionService = new ConsultationFaxSubmissionService(
-                sec,
-                SpringUtils.getBean(ConsultationRequestDao.class),
-                SpringUtils.getBean(FaxConfigDao.class),
-                SpringUtils.getBean(FaxManager.class),
-                SpringUtils.getBean(ClinicDAO.class),
-                SpringUtils.getBean(DocumentAttachmentManager.class),
-                SpringUtils.getBean(NioFileManager.class),
-                SpringUtils.getBean(ConsultationManager.class));
-    }
-
-    /**
-     * Dependency-injection constructor for Spring-managed and unit-tested execution.
-     *
      * @param securityInfoManager SecurityInfoManager authorization checker
      * @param submissionService   ConsultationFaxSubmissionService submission orchestrator
      */
-    @Autowired
     public ConsultationFaxSubmitController(
             SecurityInfoManager securityInfoManager,
             ConsultationFaxSubmissionService submissionService) {

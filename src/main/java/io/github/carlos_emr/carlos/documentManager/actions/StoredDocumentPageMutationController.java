@@ -27,32 +27,21 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
-import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand.Operation;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationCommand.PageSelection;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentPageMutationResult;
-import io.github.carlos_emr.carlos.documentManager.mutation.StoredDocumentMutationPersistenceService;
 import io.github.carlos_emr.carlos.documentManager.mutation.StoredDocumentPageMutationService;
-import io.github.carlos_emr.carlos.documentManager.mutation.StoredDocumentPdfStagingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -79,19 +68,11 @@ public class StoredDocumentPageMutationController extends PageSupport {
      * @param securityInfoManager security privilege evaluator
      * @param mutationService stored-document mutation orchestrator
      */
-    @Autowired
     public StoredDocumentPageMutationController(
             SecurityInfoManager securityInfoManager,
             StoredDocumentPageMutationService mutationService) {
         this.securityInfoManager = securityInfoManager;
         this.mutationService = mutationService;
-    }
-
-    /**
-     * Public no-argument fallback constructor resolving collaborators lazily via {@link SpringUtils}.
-     */
-    public StoredDocumentPageMutationController() {
-        this(null, null);
     }
 
     @RequestMapping(path = "/documentManager/SplitDocument", method = {RequestMethod.GET, RequestMethod.POST})
@@ -113,8 +94,7 @@ public class StoredDocumentPageMutationController extends PageSupport {
         }
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        SecurityInfoManager security = resolveSecurityInfoManager();
-        if (loggedInInfo == null || !security.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
             writeResult(response, DocumentPageMutationResult.error(
                     HttpServletResponse.SC_FORBIDDEN, false, false, false, null, null,
                     "Document write access is required."));
@@ -168,7 +148,7 @@ public class StoredDocumentPageMutationController extends PageSupport {
                 queueId,
                 selections,
                 loggedInInfo);
-        DocumentPageMutationResult result = resolveMutationService().execute(command);
+        DocumentPageMutationResult result = mutationService.execute(command);
         writeResult(response, result);
         return NONE;
     }
@@ -227,40 +207,5 @@ public class StoredDocumentPageMutationController extends PageSupport {
         response.setStatus(result.httpStatus());
         response.setContentType("application/json;charset=UTF-8");
         JSON.writeValue(response.getWriter(), result.payload());
-    }
-
-    private SecurityInfoManager resolveSecurityInfoManager() {
-        return securityInfoManager != null ? securityInfoManager : SpringUtils.getBean(SecurityInfoManager.class);
-    }
-
-    private StoredDocumentPageMutationService resolveMutationService() {
-        if (mutationService != null) {
-            return mutationService;
-        }
-        try {
-            StoredDocumentPageMutationService springBean =
-                    SpringUtils.getBean(StoredDocumentPageMutationService.class);
-            if (springBean != null) {
-                return springBean;
-            }
-        } catch (RuntimeException ignored) {
-            // Unit tests register DAO mocks without registering the composite @Service bean.
-        }
-        StoredDocumentPdfStagingService staging = new StoredDocumentPdfStagingService();
-        StoredDocumentMutationPersistenceService persistence = new StoredDocumentMutationPersistenceService(
-                SpringUtils.getBean(PlatformTransactionManager.class),
-                SpringUtils.getBean(DocumentDao.class),
-                SpringUtils.getBean(CtlDocumentDao.class),
-                SpringUtils.getBean(PatientLabRoutingDao.class),
-                SpringUtils.getBean(ProviderInboxRoutingDao.class),
-                SpringUtils.getBean(ProviderLabRoutingDao.class),
-                SpringUtils.getBean(QueueDocumentLinkDao.class));
-        return new StoredDocumentPageMutationService(
-                resolveSecurityInfoManager(),
-                SpringUtils.getBean(DocumentDao.class),
-                SpringUtils.getBean(CtlDocumentDao.class),
-                SpringUtils.getBean(PatientLabRoutingDao.class),
-                staging,
-                persistence);
     }
 }

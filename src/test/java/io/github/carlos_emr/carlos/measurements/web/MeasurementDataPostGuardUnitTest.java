@@ -5,7 +5,6 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
@@ -14,10 +13,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
+
 
 @Tag("unit")
 class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
@@ -25,19 +24,12 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
 
     private void withAction(ThrowingConsumer work) throws Exception {
-        Object previous = ReflectionTestUtils.getField(MeasurementDataController.class, "measurementDao");
-        replaceSpringUtilsBean(MeasurementDao.class, measurements);
-        replaceSpringUtilsBean(MeasurementTypeDao.class, mock(MeasurementTypeDao.class));
-        replaceSpringUtilsBean(OscarAppointmentDao.class, appointments);
-        replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
         // The base grants every privilege; the chart's own restriction is a separate check (granted here, denied in
         // MeasurementDataControllerMethodGuardUnitTest).
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), any(Integer.class)))
                 .thenReturn(true);
-        MeasurementDataController action = new MeasurementDataController();
-        ReflectionTestUtils.setField(MeasurementDataController.class, "measurementDao", measurements);
-        try { work.run(action); }
-        finally { ReflectionTestUtils.setField(MeasurementDataController.class, "measurementDao", previous); }
+        work.run(new MeasurementDataController(
+                measurements, appointments, mockSecurityInfoManager, mock(MeasurementTypeDao.class)));
     }
     @FunctionalInterface private interface ThrowingConsumer { void run(MeasurementDataController action) throws Exception; }
 

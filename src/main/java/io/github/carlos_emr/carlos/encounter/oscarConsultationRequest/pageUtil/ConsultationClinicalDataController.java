@@ -57,7 +57,6 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -70,13 +69,19 @@ public class ConsultationClinicalDataController extends PageSupport {
 
 
     private static Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private PrescriptionManager prescriptionManager = SpringUtils.getBean(PrescriptionManager.class);
-    private CaseManagementManager caseManagementManager = SpringUtils.getBean(CaseManagementManager.class);
-    private AllergyManager allergyManager = SpringUtils.getBean(AllergyManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PrescriptionManager prescriptionManager;
+    private final CaseManagementManager caseManagementManager;
+    private final AllergyManager allergyManager;
 
-    public ConsultationClinicalDataController() {
+    public ConsultationClinicalDataController(SecurityInfoManager securityInfoManager,
+            PrescriptionManager prescriptionManager, CaseManagementManager caseManagementManager,
+            AllergyManager allergyManager) {
         // Default
+        this.securityInfoManager = securityInfoManager;
+        this.prescriptionManager = prescriptionManager;
+        this.caseManagementManager = caseManagementManager;
+        this.allergyManager = allergyManager;
     }
 
     

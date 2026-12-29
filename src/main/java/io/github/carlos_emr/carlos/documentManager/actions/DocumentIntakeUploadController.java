@@ -31,26 +31,20 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.documentManager.upload.DocumentUploadCommand;
 import io.github.carlos_emr.carlos.documentManager.upload.DocumentUploadOutcome;
 import io.github.carlos_emr.carlos.documentManager.upload.DocumentUploadService;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
-import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -104,7 +98,6 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
      * @param documentUploadService clean-room document upload service
      * @param nioFileManager temporary file cleanup manager
      */
-    @Autowired
     public DocumentIntakeUploadController(
             SecurityInfoManager securityInfoManager,
             DocumentUploadService documentUploadService,
@@ -112,13 +105,6 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
         this.securityInfoManager = securityInfoManager;
         this.documentUploadService = documentUploadService;
         this.nioFileManager = nioFileManager;
-    }
-
-    /**
-     * Public no-argument fallback constructor resolving collaborators lazily via {@link SpringUtils}.
-     */
-    public DocumentIntakeUploadController() {
-        this(null, null, null);
     }
 
     @Override
@@ -168,8 +154,7 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
             }
 
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            SecurityInfoManager security = resolveSecurityInfoManager();
-            if (loggedInInfo == null || !security.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
+            if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
                 throw new SecurityException("missing required sec object (_edoc)");
             }
 
@@ -179,14 +164,14 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
             }
             if (METHOD_SET_UPLOAD_DESTINATION.equals(op)) {
                 String targetDestination = resolveParam(destination, request, "destination");
-                if (!resolveUploadService().saveUploadDestination(loggedInInfo, targetDestination)) {
+                if (!documentUploadService.saveUploadDestination(loggedInInfo, targetDestination)) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 }
                 return NONE;
             }
             if (METHOD_SET_UPLOAD_INCOMING_FOLDER.equals(op)) {
                 String targetFolder = resolveParam(destFolder, request, "destFolder");
-                if (!resolveUploadService().saveIncomingDocumentFolder(loggedInInfo, targetFolder)) {
+                if (!documentUploadService.saveIncomingDocumentFolder(loggedInInfo, targetFolder)) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 }
                 return NONE;
@@ -220,7 +205,7 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
                 request.getSession(false),
                 loggedInInfo);
 
-        DocumentUploadOutcome outcome = resolveUploadService().storeUpload(command);
+        DocumentUploadOutcome outcome = documentUploadService.storeUpload(command);
         response.setStatus(outcome.httpStatus());
         response.setContentType("application/json;charset=UTF-8");
         JSON.writeValue(response.getWriter(), outcome.toJsonArray());
@@ -242,10 +227,7 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
         }
         try {
             File validated = PathValidationUtils.validateUpload(tempFile);
-            NioFileManager manager = resolveNioFileManager();
-            if (manager != null) {
-                manager.deleteTempFile(validated.getAbsolutePath());
-            }
+            nioFileManager.deleteTempFile(validated.getAbsolutePath());
         } catch (RuntimeException ex) {
             logger.warn("Failed to delete temporary document upload file");
         }
@@ -265,34 +247,6 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
 
     private String resolveParam(String boundValue, HttpServletRequest request, String paramName) {
         return boundValue != null ? boundValue : request.getParameter(paramName);
-    }
-
-    private SecurityInfoManager resolveSecurityInfoManager() {
-        return securityInfoManager != null ? securityInfoManager : SpringUtils.getBean(SecurityInfoManager.class);
-    }
-
-    private NioFileManager resolveNioFileManager() {
-        return nioFileManager != null ? nioFileManager : SpringUtils.getBean(NioFileManager.class);
-    }
-
-    private DocumentUploadService resolveUploadService() {
-        if (documentUploadService != null) {
-            return documentUploadService;
-        }
-        try {
-            DocumentUploadService springBean = SpringUtils.getBean(DocumentUploadService.class);
-            if (springBean != null) {
-                return springBean;
-            }
-        } catch (RuntimeException ignored) {
-            // Unit tests register DAO mocks without registering the composite @Service bean.
-        }
-        return new DocumentUploadService(
-                resolveSecurityInfoManager(),
-                SpringUtils.getBean(UserPropertyDAO.class),
-                SpringUtils.getBean(ProviderInboxRoutingDao.class),
-                SpringUtils.getBean(QueueDocumentLinkDao.class),
-                SpringUtils.getBean(ProgramManager2.class));
     }
 
     /**

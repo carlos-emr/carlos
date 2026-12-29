@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.ConcatPDF;
 
@@ -69,7 +68,16 @@ public class PrintHRMReportController extends PageSupport {
 
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DemographicDao demographicDao;
+    private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+
+    public PrintHRMReportController(SecurityInfoManager securityInfoManager, DemographicDao demographicDao,
+            HRMDocumentToDemographicDao hrmDocumentToDemographicDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.demographicDao = demographicDao;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+    }
 
     @RequestMapping(path = "/hospitalReportManager/PrintHRMReport", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {
@@ -80,8 +88,6 @@ public class PrintHRMReportController extends PageSupport {
             throw new SecurityException("missing required sec object (_hrm)");
         }
 
-        DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
-        HRMDocumentToDemographicDao hrmDocumentToDemographicDao = SpringUtils.getBean(HRMDocumentToDemographicDao.class);
 
         List<Object> pdfDocs = new ArrayList<Object>();
         List<TempPdfFile> tempFiles = new ArrayList<>();

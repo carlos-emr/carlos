@@ -47,6 +47,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link EctInsertTemplateController}, which handles clinical note template
  * insertion with security privilege checks and XSS-safe output.
@@ -97,7 +99,7 @@ class EctInsertTemplateControllerTest extends CarlosUnitTestBase {
                 .thenReturn(mockLoggedInInfo);
 
         // Construct the Action — field initializers use the mocked statics
-        action = new EctInsertTemplateController();
+        action = newController(EctInsertTemplateController.class);
 
         // Default: user has privilege
         when(mockSecurityInfoManager.hasPrivilege(eq(mockLoggedInInfo),

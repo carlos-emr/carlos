@@ -18,8 +18,9 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.BillingNotes;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanSubmissionPage;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
+import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -56,11 +57,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Fictional H2 invoices through the production BC DAOs, writer and disk output.
@@ -78,6 +80,7 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
     private static final int START = 9_999_997;
 
     @Autowired @Qualifier("billingmasterDAO") private BillingmasterDAO masters;
+    @Autowired private ProviderDataDao providers;
     @Autowired private PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager em;
 
@@ -96,13 +99,13 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
                 """).executeUpdate();
         em.clear();
 
-        assertThat(GenerateTeleplanFileController.selectedProviders("94212")).singleElement().satisfies(p -> {
+        assertThat(TeleplanSubmissionPage.selectedProviders(providers, "94212")).singleElement().satisfies(p -> {
             assertThat(p.getProviderNo()).isEqualTo("987612");
             assertThat(p.getLast_name()).isEqualTo("Nurse");
         });
-        assertThat(GenerateTeleplanFileController.selectedProviders("all")).extracting(ProviderData::getOhip_no)
+        assertThat(TeleplanSubmissionPage.selectedProviders(providers, "all")).extracting(ProviderData::getOhip_no)
                 .contains("94212", "94213").doesNotContain("94214", " ");
-        assertThat(GenerateTeleplanFileController.selectedProviders("94214")).isEmpty();
+        assertThat(TeleplanSubmissionPage.selectedProviders(providers, "94214")).isEmpty();
     }
 
     @Test
@@ -571,10 +574,9 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         PageRequests.open(request, response);
         try (var _ = mockConstruction(DemographicData.class,
                 (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
-            BillingReProcessBillController action = new BillingReProcessBillController();
             SecurityInfoManager security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
-            ReflectionTestUtils.setField(action, "securityInfoManager", security);
+            BillingReProcessBillController action = newController(BillingReProcessBillController.class, security);
             if (fromBillStatus) {
                 request.setParameter("billCheck", claim.getBillingNo() + "_" + claim.getBillingmasterNo());
                 request.setParameter("submitOperation", "Reprocess and Resubmit Bill");

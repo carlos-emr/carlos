@@ -29,6 +29,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     private MeasurementGroupStyleDao dao;
@@ -58,7 +60,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
         row = row(91, 3);
         when(dao.findByGroupName("Synthetic group A")).thenReturn(List.of(row));
-        action = new EctEditMeasurementStyleController();
+        action = newController(EctEditMeasurementStyleController.class);
         action.setGroupName("Synthetic group A");
         action.setStyleSheet("27");
     }

@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -69,10 +68,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class BillingController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
-
-    public BillingController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
 
     BillingController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;

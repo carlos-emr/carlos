@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -77,7 +76,13 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final FormXmlImportService formXmlImportService;
+
+    public FrmXmlUploadController(SecurityInfoManager securityInfoManager, FormXmlImportService formXmlImportService) {
+        this.securityInfoManager = securityInfoManager;
+        this.formXmlImportService = formXmlImportService;
+    }
 
     /**
      * Processes a POSTed form/eForm XML archive upload.
@@ -207,7 +212,7 @@ public class FrmXmlUploadController extends PageSupport implements UploadReceive
     private String importLegacyArchive(ZipFile zf) throws IOException {
         int processed;
         try {
-            processed = SpringUtils.getBean(FormXmlImportService.class).importArchive(zf);
+            processed = formXmlImportService.importArchive(zf);
         } catch (FormXmlImportService.NotImportable refused) {
             LOGGER.warn("Legacy form archive refused: it has records of an installed form");
             addActionError(MessageFormat.format(ResourceBundle.getBundle("oscarResources", request.getLocale())

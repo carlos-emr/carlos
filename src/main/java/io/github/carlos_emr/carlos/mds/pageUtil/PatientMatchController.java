@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
@@ -88,17 +87,14 @@ public class PatientMatchController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
     private final transient MrpRoutingService mrpRoutingService;
 
-    public PatientMatchController() {
-        this(SpringUtils.getBean(MrpRoutingService.class));
-    }
-
-    PatientMatchController(MrpRoutingService mrpRoutingService) {
+    PatientMatchController(MrpRoutingService mrpRoutingService, SecurityInfoManager securityInfoManager) {
         this.mrpRoutingService = mrpRoutingService;
+        this.securityInfoManager = securityInfoManager;
     }
 
     /**

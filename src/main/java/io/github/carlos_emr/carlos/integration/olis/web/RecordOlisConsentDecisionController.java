@@ -52,6 +52,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -71,10 +72,10 @@ public class RecordOlisConsentDecisionController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
-    private final transient OlisConsentOverrideCoordinator consentCoordinator;
+    private final ObjectProvider<OlisConfigDao> configDao;
+    private final ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator;
     private final transient DemographicDao demographicDao;
-    private final transient OlisQueryGateway queryGateway;
+    private final ObjectProvider<OlisQueryGateway> queryGateway;
 
     /**
      * Constructs the consent decision recording action.
@@ -89,10 +90,10 @@ public class RecordOlisConsentDecisionController extends PageSupport {
     public RecordOlisConsentDecisionController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao,
-            OlisConsentOverrideCoordinator consentCoordinator,
+            ObjectProvider<OlisConfigDao> configDao,
+            ObjectProvider<OlisConsentOverrideCoordinator> consentCoordinator,
             DemographicDao demographicDao,
-            OlisQueryGateway queryGateway) {
+            ObjectProvider<OlisQueryGateway> queryGateway) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -124,7 +125,7 @@ public class RecordOlisConsentDecisionController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        OlisConfig config = configDao.findSingleton().orElse(null);
+        OlisConfig config = configDao.getObject().findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -177,8 +178,8 @@ public class RecordOlisConsentDecisionController extends PageSupport {
 
         try {
             boolean heldByOlis = decision == PcoiConsentCodes.Decision.REFUSE
-                    && consentCoordinator.mayOlisHoldHl7Override(loggedInInfo.getLoggedInProviderNo(), demographicNo);
-            OlisConsentOverrideLog saved = consentCoordinator.recordConsentDecision(
+                    && consentCoordinator.getObject().mayOlisHoldHl7Override(loggedInInfo.getLoggedInProviderNo(), demographicNo);
+            OlisConsentOverrideLog saved = consentCoordinator.getObject().recordConsentDecision(
                     loggedInInfo.getLoggedInProviderNo(),
                     demographicNo,
                     transport,
@@ -225,10 +226,10 @@ public class RecordOlisConsentDecisionController extends PageSupport {
             }
         }
         if (withdrawal == null) {
-            consentCoordinator.recordHl7Result(refusal, OlisConsentOverrideLog.Hl7Result.HL7_NOT_SENT, null);
+            consentCoordinator.getObject().recordHl7Result(refusal, OlisConsentOverrideLog.Hl7Result.HL7_NOT_SENT, null);
             return false;
         }
-        return queryGateway.withdrawHl7Override(loggedInInfo, withdrawal, refusal);
+        return queryGateway.getObject().withdrawHl7Override(loggedInInfo, withdrawal, refusal);
     }
 
     private static Long parseOptionalLong(String raw) {

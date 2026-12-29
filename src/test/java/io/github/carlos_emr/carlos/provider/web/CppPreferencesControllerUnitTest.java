@@ -30,6 +30,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
     private static final String OWNER = "999991";
@@ -49,7 +51,7 @@ class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
         servlet = mockStatic(CurrentRequest.class);
         servlet.when(CurrentRequest::getRequest).thenReturn(request);
         servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-        action = new CppPreferencesController();
+        action = newController(CppPreferencesController.class);
     }
 
     @AfterEach

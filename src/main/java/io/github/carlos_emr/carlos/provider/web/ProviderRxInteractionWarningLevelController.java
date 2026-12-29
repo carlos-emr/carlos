@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -50,12 +49,18 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class ProviderRxInteractionWarningLevelController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private UserPropertyDAO propertyDao = SpringUtils.getBean(UserPropertyDAO.class);
+    private final UserPropertyDAO propertyDao;
+
+    public ProviderRxInteractionWarningLevelController(SecurityInfoManager securityInfoManager,
+            UserPropertyDAO propertyDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.propertyDao = propertyDao;
+    }
 
     @RequestMapping(path = "/provider/rxInteractionWarningLevel", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws IOException {

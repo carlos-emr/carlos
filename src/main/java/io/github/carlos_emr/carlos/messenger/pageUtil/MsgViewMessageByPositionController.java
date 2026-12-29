@@ -48,7 +48,6 @@ import io.github.carlos_emr.carlos.commn.model.ProviderData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -93,21 +92,14 @@ public class MsgViewMessageByPositionController extends PageSupport {
      * Security manager for enforcing read permissions on messaging operations.
      */
     private final transient SecurityInfoManager securityInfoManager;
+    private final ProviderDataDao providerDataDao;
+    private final FormsDao formsDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators.
-     */
-    public MsgViewMessageByPositionController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public MsgViewMessageByPositionController(SecurityInfoManager securityInfoManager) {
+    public MsgViewMessageByPositionController(SecurityInfoManager securityInfoManager,
+            ProviderDataDao providerDataDao, FormsDao formsDao) {
         this.securityInfoManager = securityInfoManager;
+        this.providerDataDao = providerDataDao;
+        this.formsDao = formsDao;
     }
 
     /**
@@ -154,8 +146,7 @@ public class MsgViewMessageByPositionController extends PageSupport {
             bean.setProviderNo(provNo);
 
             // Look up provider name for session bean
-            ProviderDataDao dao = SpringUtils.getBean(ProviderDataDao.class);
-            ProviderData pd = dao.findByProviderNo(provNo);
+            ProviderData pd = providerDataDao.findByProviderNo(provNo);
             if (pd != null) {
                 bean.setUserName(pd.getFirstName() + " " + pd.getLastName());
             }
@@ -179,8 +170,7 @@ public class MsgViewMessageByPositionController extends PageSupport {
                 + "from messagetbl m, msgDemoMap mapp where mapp.demographic_no = :demographic_no "
                 + "and m.messageid = mapp.messageID order by " + safeOrderBy;
 
-        FormsDao dao = SpringUtils.getBean(FormsDao.class);
-        EntityManager em = dao.getEntityManager();
+        EntityManager em = formsDao.getEntityManager();
 
         try {
             Query query = em.createNativeQuery(sql); // nosemgrep: jpa-sqli, formatted-sql-string // codeql[java/sql-injection] — demographic_no bound via setParameter; orderBy from MsgDisplayMessagesBean allowlist

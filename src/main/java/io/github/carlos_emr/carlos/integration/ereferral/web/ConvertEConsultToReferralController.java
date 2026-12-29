@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -44,7 +43,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -61,9 +60,9 @@ public class ConvertEConsultToReferralController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralRequestDao requestDao;
-    private final transient EReferralWorkflowService workflowService;
-    private transient CaseManagementManager caseManagementManager;
+    private final ObjectProvider<EReferralRequestDao> requestDao;
+    private final ObjectProvider<EReferralWorkflowService> workflowService;
+    private final CaseManagementManager caseManagementManager;
 
     @FormField
     private String serviceRequestId;
@@ -71,18 +70,13 @@ public class ConvertEConsultToReferralController extends PageSupport {
     public ConvertEConsultToReferralController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralRequestDao requestDao,
-            EReferralWorkflowService workflowService) {
+            ObjectProvider<EReferralRequestDao> requestDao,
+            ObjectProvider<EReferralWorkflowService> workflowService,
+            CaseManagementManager caseManagementManager) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.workflowService = Objects.requireNonNull(workflowService, "workflowService");
-        this.caseManagementManager = resolveOptionalBean(CaseManagementManager.class);
-    }
-
-    /** Injects optional {@link CaseManagementManager} for CAISI program-domain isolation. */
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
         this.caseManagementManager = caseManagementManager;
     }
 
@@ -115,7 +109,7 @@ public class ConvertEConsultToReferralController extends PageSupport {
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -127,7 +121,7 @@ public class ConvertEConsultToReferralController extends PageSupport {
                 || !SmartPrivileges.isInProgramDomain(caseManagementManager, providerNo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic/_con)");
         }
-        if (entity.isRevoked() || !workflowService.convertToReferral(entity, providerNo)) {
+        if (entity.isRevoked() || !workflowService.getObject().convertToReferral(entity, providerNo)) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -149,13 +143,5 @@ public class ConvertEConsultToReferralController extends PageSupport {
         }
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", target);
-    }
-
-    private static <T> T resolveOptionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
     }
 }

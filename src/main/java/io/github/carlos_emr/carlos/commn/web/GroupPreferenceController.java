@@ -42,7 +42,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.model.MyGroup;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author mweston4
@@ -55,10 +54,19 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class GroupPreferenceController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
+    private final MyGroupDao myGroupDao;
+    private final UserAdminTargetValidator targetValidator;
+
+    public GroupPreferenceController(SecurityInfoManager securityInfoManager, MyGroupDao myGroupDao,
+            UserAdminTargetValidator targetValidator) {
+        this.securityInfoManager = securityInfoManager;
+        this.myGroupDao = myGroupDao;
+        this.targetValidator = targetValidator;
+    }
 
 
     @RequestMapping(path = "/admin/GroupPreference", method = {RequestMethod.GET, RequestMethod.POST})
@@ -83,7 +91,6 @@ public class GroupPreferenceController extends PageSupport {
 
     public String save() {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        MyGroupDao myGroupDao = (MyGroupDao) SpringUtils.getBean(MyGroupDao.class);
 
         String billingForm = request.getParameter("chosenForm");
 
@@ -92,7 +99,6 @@ public class GroupPreferenceController extends PageSupport {
             String selectedGroups[] = request.getParameterValues("data");
 
             if (selectedGroups != null) {
-                UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
                 boolean siteScoped = targetValidator.isSiteScoped(loggedInInfo);
                 List<MyGroup> rowsToUpdate = new ArrayList<>();
                 List<Boolean> clearFormFlags = new ArrayList<>();

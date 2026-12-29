@@ -43,6 +43,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Sends files through the HL7 Lab Upload page: its action, the real upload handlers, {@link MessageUploader}
  * and the real DAOs, against H2. Every test finds an empty document folder, and its rows are removed after it.
@@ -122,7 +124,7 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
         try (MockedStatic<CurrentRequest> context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            InsideLabUploadController action = new InsideLabUploadController();
+            InsideLabUploadController action = newController(InsideLabUploadController.class);
             action.setImportFiles(List.of(file.toFile()));
             action.setImportFilesFileName(List.of(fileName));
             action.setImportFilesContentType(List.of("text/plain"));

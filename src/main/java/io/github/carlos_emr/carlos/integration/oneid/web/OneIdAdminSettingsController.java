@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -67,23 +68,17 @@ public class OneIdAdminSettingsController extends OneIdControllerSupport {
     private static final List<String> SECONDS_FIELDS =
             List.of("maxIdleSeconds", "maxGrantLifetimeSeconds", "gatewayReadTimeoutSeconds");
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdProfileConfigService configService;
-    private final transient OneIdProfileRuntimeLoader runtimeLoader;
+    private final OneIdFeatureAvailability availability;
+    private final SecurityInfoManager securityInfoManager;
+    private final ObjectProvider<OneIdProfileConfigService> configService;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader;
 
-    /** Default Struts constructor using lazy Spring bean resolution. */
-    public OneIdAdminSettingsController() {
-        this(new OneIdFeatureAvailability(), null, null, null);
-    }
-
-    /** Constructor for deterministic unit testing. */
     public OneIdAdminSettingsController(
             OneIdFeatureAvailability availability,
             SecurityInfoManager securityInfoManager,
-            OneIdProfileConfigService configService,
-            OneIdProfileRuntimeLoader runtimeLoader) {
-        this.availability = availability != null ? availability : new OneIdFeatureAvailability();
+            ObjectProvider<OneIdProfileConfigService> configService,
+            ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader) {
+        this.availability = availability;
         this.securityInfoManager = securityInfoManager;
         this.configService = configService;
         this.runtimeLoader = runtimeLoader;
@@ -98,8 +93,7 @@ public class OneIdAdminSettingsController extends OneIdControllerSupport {
         boolean isGet = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
         boolean isPost = "POST".equalsIgnoreCase(method);
 
-        SecurityInfoManager sim = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        LoggedInInfo info = requirePrivilege(sim, req, OneIdPrivileges.ADMIN_CONFIG, isPost ? "w" : "r");
+        LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_CONFIG, isPost ? "w" : "r");
 
         applySensitiveHeaders(resp);
 
@@ -117,8 +111,8 @@ public class OneIdAdminSettingsController extends OneIdControllerSupport {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdProfileConfigService svc = resolveBean(configService, OneIdProfileConfigService.class);
-        OneIdProfileRuntimeLoader loader = resolveBean(runtimeLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileConfigService svc = configService.getObject();
+        OneIdProfileRuntimeLoader loader = runtimeLoader.getObject();
         Integer actorSecNo = info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null;
 
         if (isPost) {
@@ -194,7 +188,7 @@ public class OneIdAdminSettingsController extends OneIdControllerSupport {
         req.setAttribute("oneIdKeys", svc.listKeys(cfg));
         req.setAttribute("oneIdWithdrawableKeys", svc.withdrawableKeys(cfg));
         req.setAttribute("oneIdCanWrite",
-                sim.hasPrivilege(info, OneIdPrivileges.ADMIN_CONFIG, "w", null));
+                securityInfoManager.hasPrivilege(info, OneIdPrivileges.ADMIN_CONFIG, "w", null));
         return SUCCESS;
     }
 

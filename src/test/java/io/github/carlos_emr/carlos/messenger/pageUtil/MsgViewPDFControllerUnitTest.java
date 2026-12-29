@@ -59,6 +59,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * A Messenger PDF download returns a document of the message its attachment list was opened for
  * (issue #4673). It used to read the list from the session, where the list last opened in any
@@ -215,7 +217,7 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String download(String messageId, String fileId) throws Exception {
-        MsgViewPDFController action = new MsgViewPDFController();
+        MsgViewPDFController action = newController(MsgViewPDFController.class);
         action.setAttId(messageId);
         action.setFile_id(fileId);
         return action.execute();

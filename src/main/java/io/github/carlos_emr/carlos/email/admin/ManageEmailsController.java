@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.JSONUtil;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
@@ -102,14 +101,25 @@ public class ManageEmailsController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    private final EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
-    private final EmailManager emailManager = SpringUtils.getBean(EmailManager.class);
-    private final DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
-    private final FormsManager formsManager = SpringUtils.getBean(FormsManager.class);
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final PdfPreviewCapabilityService pdfPreviewCapabilityService =
-            SpringUtils.getBean(PdfPreviewCapabilityService.class);
+    private final DemographicManager demographicManager;
+    private final EmailComposeManager emailComposeManager;
+    private final EmailManager emailManager;
+    private final DocumentAttachmentManager documentAttachmentManager;
+    private final FormsManager formsManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final PdfPreviewCapabilityService pdfPreviewCapabilityService;
+
+    public ManageEmailsController(DemographicManager demographicManager, EmailComposeManager emailComposeManager,
+            EmailManager emailManager, DocumentAttachmentManager documentAttachmentManager, FormsManager formsManager,
+            SecurityInfoManager securityInfoManager, PdfPreviewCapabilityService pdfPreviewCapabilityService) {
+        this.demographicManager = demographicManager;
+        this.emailComposeManager = emailComposeManager;
+        this.emailManager = emailManager;
+        this.documentAttachmentManager = documentAttachmentManager;
+        this.formsManager = formsManager;
+        this.securityInfoManager = securityInfoManager;
+        this.pdfPreviewCapabilityService = pdfPreviewCapabilityService;
+    }
 
     /**
      * Main entry point for the ManageEmailsController, routing requests to appropriate handler methods.

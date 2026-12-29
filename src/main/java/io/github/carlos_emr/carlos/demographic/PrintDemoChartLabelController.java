@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -96,16 +95,16 @@ public class PrintDemoChartLabelController extends PageSupport {
     private static Logger logger = MiscUtils.getLogger();
     // Struts creates this action per request; its Spring service is not serialized.
     @SuppressWarnings("java:S1948")
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final UserPropertyDAO propertyDao;
+    private final ProgramManager2 programManager2;
 
-    /**
-     * Default constructor for PrintDemoChartLabelController.
-     *
-     * Initializes the action with default state. Spring and Struts2 dependencies
-     * are injected via field initialization and ServletActionContext.
-     */
-    public PrintDemoChartLabelController() {
+    public PrintDemoChartLabelController(SecurityInfoManager securityInfoManager, UserPropertyDAO propertyDao,
+            ProgramManager2 programManager2) {
         // Struts requires a public no-argument constructor; field initializers obtain the services.
+        this.securityInfoManager = securityInfoManager;
+        this.propertyDao = propertyDao;
+        this.programManager2 = programManager2;
     }
 
     /**
@@ -161,7 +160,6 @@ public class PrintDemoChartLabelController extends PageSupport {
 
         Provider provider = loggedInInfo.getLoggedInProvider();
         String curUser_no = loggedInInfo.getLoggedInProviderNo();
-        UserPropertyDAO propertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
         UserProperty prop;
         String defaultPrinterName = "";
         prop = propertyDao.getProp(curUser_no, UserProperty.DEFAULT_PRINTER_PDF_CHART_LABEL);
@@ -200,8 +198,6 @@ public class PrintDemoChartLabelController extends PageSupport {
 
         HashMap<String, Object> parameters = new HashMap<>();
         parameters.put("demo", demographicNo);
-
-        ProgramManager2 programManager2 = SpringUtils.getBean(ProgramManager2.class);
 
         parameters.put("program", "N/A");
         ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, provider.getProviderNo());

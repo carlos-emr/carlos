@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author Toby
@@ -64,10 +63,15 @@ public class BillingreferralEditController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private ProfessionalSpecialistDao psDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final ProfessionalSpecialistDao psDao;
+    private final SecurityInfoManager securityInfoManager;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    public BillingreferralEditController(ProfessionalSpecialistDao psDao, SecurityInfoManager securityInfoManager) {
+        this.psDao = psDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     @RequestMapping(path = "/admin/ManageBillingReferral", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/billingreferralAdmin.jsp")

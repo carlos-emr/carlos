@@ -27,7 +27,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -46,8 +45,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.mock.web.MockServletContext;
-import org.springframework.web.context.WebApplicationContext;
 
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -59,6 +56,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * {@link WcbFormController}, the BC WCB form's save ({@code billing/CA/BC/formwcb}): it writes a
@@ -83,16 +82,9 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
         originals = createAndRegisterMock(OriginalFormTable.class);
 
-        // The save also finds the DAO through the web context, where it holds two beans of the type
-        // until #4864 Part 1 resolves it through SpringUtils; either way this DAO answers.
-        MockServletContext context = new MockServletContext();
-        WebApplicationContext web = mock(WebApplicationContext.class);
-        lenient().when(web.getBean(BillingmasterDAO.class)).thenReturn(billingmasterDao);
-        context.setAttribute(WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, web);
-
-        request = new MockHttpServletRequest(context);
+        request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
-        MockHttpSession session = new MockHttpSession(context);
+        MockHttpSession session = new MockHttpSession();
         session.setAttribute("user", "97001");
         LoggedInInfo.setLoggedInInfoIntoSession(session, mock(LoggedInInfo.class));
         request.setSession(session);
@@ -108,7 +100,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private WcbFormController postedForm() {
-        WcbFormController action = new WcbFormController();
+        WcbFormController action = newController(WcbFormController.class);
         action.setDemographic_no("42");
         action.setW_duration("1");
         action.setW_lname("FAKE-PW-saved");

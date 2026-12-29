@@ -70,6 +70,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Native document mutations must authorize their stored resource before SQL or file changes.
  * The real EDocUtil status updates and refile copy execute for allowed controls.
@@ -252,9 +254,9 @@ class NoteBrowserDocumentResourceAccessUnitTest extends CarlosUnitTestBase {
 
     private AbstractNoteBrowserDocumentMutationController action(Operation operation) {
         AbstractNoteBrowserDocumentMutationController action = switch (operation) {
-            case DELETE -> { var a = new NoteBrowserDocumentDeleteController(); a.setDelDocumentNo("42"); yield a; }
-            case UNDELETE -> { var a = new NoteBrowserDocumentUndeleteController(); a.setUndelDocumentNo("42"); yield a; }
-            case REFILE -> { var a = new NoteBrowserDocumentRefileController(); a.setRefileDocumentNo("42"); a.setQueueId("7"); yield a; }
+            case DELETE -> { var a = newController(NoteBrowserDocumentDeleteController.class); a.setDelDocumentNo("42"); yield a; }
+            case UNDELETE -> { var a = newController(NoteBrowserDocumentUndeleteController.class); a.setUndelDocumentNo("42"); yield a; }
+            case REFILE -> { var a = newController(NoteBrowserDocumentRefileController.class); a.setRefileDocumentNo("42"); a.setQueueId("7"); yield a; }
         };
         action.setDemographicNo("1001");
         return action;

@@ -25,7 +25,6 @@ import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.logging.log4j.Logger;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -64,10 +63,6 @@ public abstract class BaseProviderViewGateController extends PageSupport {
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
-
-    protected BaseProviderViewGateController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
 
     protected BaseProviderViewGateController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;

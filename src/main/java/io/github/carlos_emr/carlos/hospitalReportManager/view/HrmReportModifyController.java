@@ -26,33 +26,19 @@ package io.github.carlos_emr.carlos.hospitalReportManager.view;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
-import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome.AssignedProviderSummary;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
-import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -75,23 +61,11 @@ public class HrmReportModifyController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmReportMutationService mutationService;
 
-    /**
-     * Spring DI constructor.
-     */
-    @Autowired
     public HrmReportModifyController(
             SecurityInfoManager securityInfoManager,
             HrmReportMutationService mutationService) {
         this.securityInfoManager = securityInfoManager;
         this.mutationService = mutationService;
-    }
-
-    /**
-     * Public no-argument fallback constructor resolving Spring-managed collaborators lazily
-     * for standalone or test-harness instantiation.
-     */
-    public HrmReportModifyController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), resolveMutationService());
     }
 
     @RequestMapping(path = "/hospitalReportManager/Modify", method = {RequestMethod.GET, RequestMethod.POST})
@@ -190,34 +164,5 @@ public class HrmReportModifyController extends PageSupport {
             json.put("unknownRecipients", outcome.unknownRecipients().booleanValue());
         }
         response.getWriter().write(json.toString());
-    }
-
-    private static HrmReportMutationService resolveMutationService() {
-        HrmReportMutationService existing = optionalBean(HrmReportMutationService.class);
-        if (existing != null) {
-            return existing;
-        }
-        return new HrmReportMutationService(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(HRMDocumentDao.class),
-                SpringUtils.getBean(HRMDocumentToDemographicDao.class),
-                SpringUtils.getBean(HRMDocumentToProviderDao.class),
-                SpringUtils.getBean(HRMDocumentCommentDao.class),
-                optionalBean(HRMCategoryDao.class),
-                optionalBean(HrmReportSubClassAssignmentRepository.class),
-                optionalBean(HrmFacilitySubClassRuleRepository.class),
-                optionalBean(DemographicDao.class),
-                optionalBean(ProviderDao.class),
-                SpringUtils.getBean(HrmProviderRoutingService.class),
-                optionalBean(MrpRoutingService.class),
-                SpringUtils.getBean(PlatformTransactionManager.class));
-    }
-
-    private static <T> T optionalBean(Class<T> type) {
-        try {
-            return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
-            return null;
-        }
     }
 }

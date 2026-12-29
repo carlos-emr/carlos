@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -79,11 +80,11 @@ public class RecordDhdrViewletOutcomeController extends PageSupport {
     private static final Logger LOGGER = LogManager.getLogger(RecordDhdrViewletOutcomeController.class);
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrConsentStepValidator validator;
-    private final transient DhdrConsentOverrideService consentService;
-    private final transient DhdrSearchService searchService;
-    private final transient DhdrConsentStepViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrConsentStepValidator> validator;
+    private final ObjectProvider<DhdrConsentOverrideService> consentService;
+    private final ObjectProvider<DhdrSearchService> searchService;
+    private final ObjectProvider<DhdrConsentStepViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -94,11 +95,11 @@ public class RecordDhdrViewletOutcomeController extends PageSupport {
      * @param assembler            DhdrConsentStepViewModelAssembler builds the reply
      */
     public RecordDhdrViewletOutcomeController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrConsentStepValidator validator,
-            DhdrConsentOverrideService consentService,
-            DhdrSearchService searchService,
-            DhdrConsentStepViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrConsentStepValidator> validator,
+            ObjectProvider<DhdrConsentOverrideService> consentService,
+            ObjectProvider<DhdrSearchService> searchService,
+            ObjectProvider<DhdrConsentStepViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
@@ -118,7 +119,7 @@ public class RecordDhdrViewletOutcomeController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -127,7 +128,7 @@ public class RecordDhdrViewletOutcomeController extends PageSupport {
         int demographicNo = RxSessionBeanResolver.requestedDemographicNo(request);
         ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, LocaleUtils.resolveBundleLocale(request));
         try {
-            Optional<DhdrViewletOutcomeCommand> posted = validator.outcome(demographicNo,
+            Optional<DhdrViewletOutcomeCommand> posted = validator.getObject().outcome(demographicNo,
                     request.getParameter("overrideRef"), request.getParameter("ending"),
                     request.getParameterValues("successCode"), request.getParameterValues("errorCode"),
                     request.getParameterValues("utilityCode"), request.getParameter("dropped"));
@@ -135,12 +136,12 @@ public class RecordDhdrViewletOutcomeController extends PageSupport {
                 DhdrConsentReplies.writeInvalid(response, bundle, List.of());
                 return NONE;
             }
-            DhdrConsentStep step = consentService.recordOutcome(request, loggedInInfo.getLoggedInProviderNo(),
+            DhdrConsentStep step = consentService.getObject().recordOutcome(request, loggedInInfo.getLoggedInProviderNo(),
                     availability, posted.get());
             LogAction.addLog(loggedInInfo, LogConst.UPDATE, LogConst.CON_DHDR, String.valueOf(demographicNo),
                     String.valueOf(demographicNo), "consent outcome " + posted.get().ending().name() + " "
                             + step.status().name() + (step.finalOutcome() == null ? "" : " " + step.finalOutcome().name()));
-            DhdrConsentReplies.writeStep(response, assembler, step, demographicNo, bundle, searchService.today());
+            DhdrConsentReplies.writeStep(response, assembler.getObject(), step, demographicNo, bundle, searchService.getObject().today());
         } catch (SecurityException refused) {
             throw refused;
         } catch (RuntimeException unexpected) {

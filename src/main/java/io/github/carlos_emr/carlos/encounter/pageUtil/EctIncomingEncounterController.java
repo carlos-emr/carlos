@@ -72,7 +72,6 @@ import io.github.carlos_emr.carlos.messenger.service.MessageEncounterService.Mis
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.model.security.Secrole;
@@ -87,6 +86,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import org.owasp.encoder.Encode;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -128,22 +128,28 @@ public class EctIncomingEncounterController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OscarAppointmentDao appointmentDao;
     private final transient EchartDisplayPreferenceResolver displayPreferences;
+    private final ProgramProviderDAO programProviderDao;
+    private final ProgramAccessDAO programAccessDAO;
+    private final SecroleDao secroleDao;
+    private final RoleProgramAccessDAO roleProgramAccessDAO;
+    private final IssueDAO issueDAO;
 
-    /** Struts object-factory constructor. */
-    public EctIncomingEncounterController() {
-        this(SpringUtils.getBean(CaseManagementNoteDAO.class), SpringUtils.getBean(CaseManagementManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(OscarAppointmentDao.class),
-                SpringUtils.getBean(EchartDisplayPreferenceResolver.class));
-    }
-
-    EctIncomingEncounterController(CaseManagementNoteDAO caseManagementNoteDao, CaseManagementManager caseManagementMgr,
+    EctIncomingEncounterController(@Qualifier("caseManagementNoteDAO") CaseManagementNoteDAO caseManagementNoteDao,
+                                CaseManagementManager caseManagementMgr,
                                 SecurityInfoManager securityInfoManager, OscarAppointmentDao appointmentDao,
-                                EchartDisplayPreferenceResolver displayPreferences) {
+                                EchartDisplayPreferenceResolver displayPreferences,
+            ProgramProviderDAO programProviderDao, @Qualifier("programAccessDAO") ProgramAccessDAO programAccessDAO,
+            SecroleDao secroleDao, RoleProgramAccessDAO roleProgramAccessDAO, IssueDAO issueDAO) {
         this.caseManagementNoteDao = caseManagementNoteDao;
         this.caseManagementMgr = caseManagementMgr;
         this.securityInfoManager = securityInfoManager;
         this.appointmentDao = appointmentDao;
         this.displayPreferences = displayPreferences;
+        this.programProviderDao = programProviderDao;
+        this.programAccessDAO = programAccessDAO;
+        this.secroleDao = secroleDao;
+        this.roleProgramAccessDAO = roleProgramAccessDAO;
+        this.issueDAO = issueDAO;
     }
 
     /**
@@ -676,7 +682,6 @@ public class EctIncomingEncounterController extends PageSupport {
      * role in that program.
      */
     private Set<Long> getIssueIdSet(String providerNo, Integer programId) {
-        ProgramProviderDAO programProviderDao = (ProgramProviderDAO) SpringUtils.getBean(ProgramProviderDAO.class);
         List<ProgramProvider> ppList = programProviderDao.getProgramProviderByProviderProgramId(providerNo,
                 Long.valueOf(programId));
         if (ppList == null || ppList.isEmpty() || ppList.get(0).getRole() == null) {
@@ -687,7 +692,6 @@ public class EctIncomingEncounterController extends PageSupport {
 
         // get program accesses... program allows either all roles or not all roles
         // (does this mean no roles?)
-        ProgramAccessDAO programAccessDAO = (ProgramAccessDAO) SpringUtils.getBean(ProgramAccessDAO.class);
         List<ProgramAccess> paList = programAccessDAO.getAccessListByProgramId(Long.valueOf(programId));
         Map<String, ProgramAccess> paMap = new HashMap<String, ProgramAccess>();
         for (Iterator<ProgramAccess> iter = paList.iterator(); iter.hasNext(); ) {
@@ -697,10 +701,7 @@ public class EctIncomingEncounterController extends PageSupport {
 
         // get all roles
         CaseManagementManager cmm = new CaseManagementManagerImpl();
-        SecroleDao secroleDao = (SecroleDao) SpringUtils.getBean(SecroleDao.class);
         List<Secrole> allRoles = secroleDao.getRoles();
-
-        RoleProgramAccessDAO roleProgramAccessDAO = (RoleProgramAccessDAO) SpringUtils.getBean(RoleProgramAccessDAO.class);
 
         List<Secrole> allowableSearchRoles = new ArrayList<Secrole>();
         for (Iterator<Secrole> iter = allRoles.iterator(); iter.hasNext(); ) {
@@ -721,7 +722,6 @@ public class EctIncomingEncounterController extends PageSupport {
                 allowableSearchRoles.add(r);
             }
         }
-        IssueDAO issueDAO = (IssueDAO) SpringUtils.getBean(IssueDAO.class);
         List<Long> issIdList = issueDAO.getIssueCodeListByRoles(allowableSearchRoles);
         Set<Long> issueSet = new HashSet<Long>();
         for (Long id : issIdList) {

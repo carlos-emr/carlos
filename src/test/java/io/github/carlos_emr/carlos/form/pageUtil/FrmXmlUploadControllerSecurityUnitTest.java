@@ -76,6 +76,8 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("Form XML upload action security")
 @Tag("unit")
 @Tag("form")
@@ -133,7 +135,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
     void shouldRejectRequest_whenMethodIsNotPost(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
 
-        String result = new FrmXmlUploadController().execute();
+        String result = newController(FrmXmlUploadController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -149,7 +151,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -169,7 +171,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         Path upload = Files.createFile(tempDir.resolve("admin-eform-forms.zip"));
         UploadedFile uploadedFile = uploadedFile(upload, ".hidden.zip", "application/zip");
 
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
@@ -190,7 +192,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         Path upload = Files.createFile(tempDir.resolve("admin-forms.zip"));
         UploadedFile uploadedFile = uploadedFile(upload, ".hidden.zip", "application/zip");
 
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.withUploadedFiles(List.of(uploadedFile));
 
         assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
@@ -207,7 +209,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         Path archive = createEFormArchive();
 
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(archive.toFile());
 
         try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
@@ -240,7 +242,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
                 output.closeEntry();
             }
         }
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(archive.toFile());
 
         assertThat(action.execute()).isEqualTo(PageSupport.ERROR);
@@ -260,7 +262,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         Path archive = createEFormArchive("Issue3071\\EForm.Properties");
 
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(archive.toFile());
 
         try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
@@ -281,7 +283,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         Path archive = createEFormArchive("Issue3071/eform.properties");
 
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(archive.toFile());
 
         String result;
@@ -313,7 +315,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
             output.closeEntry();
         }
 
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(archive.toFile());
 
         try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
@@ -348,7 +350,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
             return outcome;
         });
         registerMock(FormXmlImportService.class, importer);
-        FrmXmlUploadController action = new FrmXmlUploadController();
+        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(upload.toFile());
         try {
             if (outcome == -1) {
@@ -387,7 +389,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
                          if (outcome.equals("security")) throw new SecurityException("FAKE import security refusal");
                          return outcome.equals("failure") ? List.of("FAKE import refusal") : List.of();
                      }))) {
-            var action = new FrmXmlUploadController();
+            var action = newController(FrmXmlUploadController.class);
             action.setFile1(upload.toFile());
             if (outcome.equals("staging")) {
                 assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class)
@@ -438,7 +440,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
             return 1;
         });
         registerMock(FormXmlImportService.class, importer);
-        var action = new FrmXmlUploadController();
+        var action = newController(FrmXmlUploadController.class);
         action.setFile1(upload.toFile());
         try (var capture = LogCapture.forLogger(FrmXmlUploadController.class)) {
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -471,7 +473,7 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         when(refused.table()).thenReturn("formFAKE");
         when(importer.importArchive(any(ZipFile.class))).thenThrow(refused);
         registerMock(FormXmlImportService.class, importer);
-        var action = new FrmXmlUploadController();
+        var action = newController(FrmXmlUploadController.class);
         action.setFile1(upload.toFile());
 
         assertThat(action.execute()).isEqualTo(PageSupport.ERROR);

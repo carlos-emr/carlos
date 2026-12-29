@@ -17,6 +17,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Verifies method refusal before forwarding the repair request to its mutating JSP. */
 @Tag("unit")
 @Tag("security")
@@ -51,7 +53,7 @@ class FixRolesOnNotesControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseRepair_whenMethodIsNotPost(String method) {
         request.setMethod(method);
         request.setParameter("action", "run");
-        assertThat(new FixRolesOnNotesController().execute()).isEqualTo("none");
+        assertThat(newController(FixRolesOnNotesController.class).execute()).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(security).hasPrivilege(user, "_admin", "w", null);
@@ -61,7 +63,7 @@ class FixRolesOnNotesControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRenderForm_whenNoRepairRequested(String method) {
         request.setMethod(method);
-        assertThat(new FixRolesOnNotesController().execute()).isEqualTo("success");
+        assertThat(newController(FixRolesOnNotesController.class).execute()).isEqualTo("success");
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -69,7 +71,7 @@ class FixRolesOnNotesControllerUnitTest extends CarlosUnitTestBase {
     void shouldForwardAuthorizedPost_toRepairView() {
         request.setMethod("POST");
         request.setParameter("action", "run");
-        assertThat(new FixRolesOnNotesController().execute()).isEqualTo("success");
+        assertThat(newController(FixRolesOnNotesController.class).execute()).isEqualTo("success");
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -79,6 +81,6 @@ class FixRolesOnNotesControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.setParameter("action", "run");
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> new FixRolesOnNotesController().execute()).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(FixRolesOnNotesController.class).execute()).isInstanceOf(SecurityException.class);
     }
 }

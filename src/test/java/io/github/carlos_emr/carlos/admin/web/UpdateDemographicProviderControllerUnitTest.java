@@ -31,6 +31,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests verifying GET/HEAD method guards, privilege gates, and POST
  * reassignment dispatches in {@link UpdateDemographicProviderController}.
@@ -81,7 +83,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderForm_whenBareGetHasReadPrivilege() throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(true);
 
-        String result = new UpdateDemographicProviderController().execute();
+        String result = newController(UpdateDemographicProviderController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(reassignmentService);
@@ -94,7 +96,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         request.setParameter("update", "UpdateMrp");
 
-        String result = new UpdateDemographicProviderController().execute();
+        String result = newController(UpdateDemographicProviderController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -105,7 +107,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldThrowSecurityException_whenReadPrivilegeDenied() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(false);
-        UpdateDemographicProviderController action = new UpdateDemographicProviderController();
+        UpdateDemographicProviderController action = newController(UpdateDemographicProviderController.class);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -118,7 +120,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)).thenReturn(false);
         request.setMethod("POST");
         request.setParameter("update", "UpdateMrp");
-        UpdateDemographicProviderController action = new UpdateDemographicProviderController();
+        UpdateDemographicProviderController action = newController(UpdateDemographicProviderController.class);
 
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
@@ -139,7 +141,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("last_name_to", "Z");
         when(reassignmentService.reassign(loggedInInfo, parts[0], "1001", "1002", "A", "Z")).thenReturn(3);
 
-        String result = new UpdateDemographicProviderController().execute();
+        String result = newController(UpdateDemographicProviderController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("reassignedProviderCount")).isEqualTo(3);
@@ -153,7 +155,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("update", "UnknownOp");
 
-        assertThat(new UpdateDemographicProviderController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(UpdateDemographicProviderController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
         response = new MockHttpServletResponse();
@@ -161,7 +163,7 @@ class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
         when(reassignmentService.reassign(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalArgumentException("invalid range"));
 
-        assertThat(new UpdateDemographicProviderController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(UpdateDemographicProviderController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 }

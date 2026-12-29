@@ -42,6 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -59,8 +60,8 @@ public class RecordOlisViewletAttemptController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient OlisFeatureAvailability featureAvailability;
-    private final transient OlisConfigDao configDao;
-    private final transient OlisAuditLogService auditLogService;
+    private final ObjectProvider<OlisConfigDao> configDao;
+    private final ObjectProvider<OlisAuditLogService> auditLogService;
 
     /**
      * Constructs the viewlet attempt recording action.
@@ -73,8 +74,8 @@ public class RecordOlisViewletAttemptController extends PageSupport {
     public RecordOlisViewletAttemptController(
             SecurityInfoManager securityInfoManager,
             OlisFeatureAvailability featureAvailability,
-            OlisConfigDao configDao,
-            OlisAuditLogService auditLogService) {
+            ObjectProvider<OlisConfigDao> configDao,
+            ObjectProvider<OlisAuditLogService> auditLogService) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.featureAvailability = Objects.requireNonNull(featureAvailability, "featureAvailability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
@@ -104,7 +105,7 @@ public class RecordOlisViewletAttemptController extends PageSupport {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        OlisConfig config = configDao.findSingleton().orElse(null);
+        OlisConfig config = configDao.getObject().findSingleton().orElse(null);
         if (config == null || !config.isEnabled()) {
             OlisWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -120,7 +121,7 @@ public class RecordOlisViewletAttemptController extends PageSupport {
         OlisTransactionLog.Outcome outcome = attemptStatus == DhdrConsentCodes.AttemptStatus.LOADED
                 ? OlisTransactionLog.Outcome.SUCCESS
                 : OlisTransactionLog.Outcome.CLIENT_ERROR;
-        auditLogService.recordTransaction(
+        auditLogService.getObject().recordTransaction(
                 loggedInInfo.getLoggedInProviderNo(),
                 demographicNo,
                 OlisTransactionLog.Transport.FHIR_R4,

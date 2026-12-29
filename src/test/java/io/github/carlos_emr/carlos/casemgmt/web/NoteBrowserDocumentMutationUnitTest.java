@@ -51,6 +51,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 @DisplayName("NoteBrowser document mutation action unit tests")
 @Tag("unit")
 @Tag("caseManagement")
@@ -69,6 +72,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse mockResponse;
 
     static class TestDeleteAction extends NoteBrowserDocumentDeleteController {
+        TestDeleteAction() {
+            super(registered(SecurityInfoManager.class), registered(CtlDocumentDao.class));
+        }
+
         final List<String> deleted = new ArrayList<>();
         boolean fail;
         @Override protected void deleteDocument(String docNo) throws DocumentMutationException {
@@ -80,6 +87,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     }
 
     static class TestUndeleteAction extends NoteBrowserDocumentUndeleteController {
+        TestUndeleteAction() {
+            super(registered(SecurityInfoManager.class), registered(CtlDocumentDao.class));
+        }
+
         final List<String> undeleted = new ArrayList<>();
         boolean fail;
         @Override protected void undeleteDocument(String docNo) throws DocumentMutationException {
@@ -91,6 +102,10 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     }
 
     static class TestRefileAction extends NoteBrowserDocumentRefileController {
+        TestRefileAction() {
+            super(registered(SecurityInfoManager.class), registered(CtlDocumentDao.class));
+        }
+
         final List<String[]> refiles = new ArrayList<>();
         boolean fail;
         @Override protected void refileDocument(String docNo, String queue) throws DocumentMutationException {
@@ -483,17 +498,17 @@ class NoteBrowserDocumentMutationUnitTest extends CarlosUnitTestBase {
     private AbstractNoteBrowserDocumentMutationController nativeAction(String operation) {
         AbstractNoteBrowserDocumentMutationController action = switch (operation) {
             case "Delete" -> {
-                NoteBrowserDocumentDeleteController delete = new NoteBrowserDocumentDeleteController();
+                NoteBrowserDocumentDeleteController delete = newController(NoteBrowserDocumentDeleteController.class);
                 delete.setDelDocumentNo("42");
                 yield delete;
             }
             case "Undelete" -> {
-                NoteBrowserDocumentUndeleteController undelete = new NoteBrowserDocumentUndeleteController();
+                NoteBrowserDocumentUndeleteController undelete = newController(NoteBrowserDocumentUndeleteController.class);
                 undelete.setUndelDocumentNo("42");
                 yield undelete;
             }
             case "Refile" -> {
-                NoteBrowserDocumentRefileController refile = new NoteBrowserDocumentRefileController();
+                NoteBrowserDocumentRefileController refile = newController(NoteBrowserDocumentRefileController.class);
                 refile.setRefileDocumentNo("42");
                 refile.setQueueId("7");
                 yield refile;

@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Regression coverage for the complete Tickler Preferences save/reopen contract. */
 @Tag("unit")
 class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
@@ -52,7 +54,7 @@ class ProviderPropertyControllerTicklerUnitTest extends CarlosUnitTestBase {
         servlet.when(CurrentRequest::getResponse).thenReturn(response);
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-        action = new ProviderPropertyController();
+        action = newController(ProviderPropertyController.class);
     }
 
     @AfterEach

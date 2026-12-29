@@ -25,7 +25,7 @@ class PhoneFormControlsPolicyUnitTest {
     private static final String INCLUDE = "file=\"/WEB-INF/jspf/carlos-phone-input.jspf\"";
     private static final Pattern CONTROL = Pattern.compile("(?is)<input\\b[^>]*>");
     private static final String PREFERENCE_FAX =
-            "<%=UserPreferenceController.getTextData(prefs, \"pref.\" + UserProperty.FAX)%>";
+            "<%=UserPreferenceFieldComposer.getTextData(prefs, \"pref.\" + UserProperty.FAX)%>";
 
     @Test
     void shouldMarkEveryFormControl_boundToAContactField() throws IOException {

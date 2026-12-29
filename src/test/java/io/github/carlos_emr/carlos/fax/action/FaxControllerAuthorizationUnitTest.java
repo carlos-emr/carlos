@@ -61,6 +61,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("FaxController authorization unit tests")
 @Tag("unit")
 @Tag("fast")
@@ -110,7 +112,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPageCount();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -142,7 +144,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             assertThat(action.prepareFax()).isEqualTo(FaxController.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
             verifyNoInteractions(documentAttachmentManager);
@@ -172,7 +174,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -202,7 +204,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -239,7 +241,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -280,7 +282,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -311,13 +313,13 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
             // Direct-response contract: streaming methods must resolve to NONE, never a named
             // result, whose page would be written into the binary download.
-            assertThat(new FaxController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FaxController.class).execute()).isEqualTo(PageSupport.NONE);
 
             // Fresh response per dispatch: the first sendError commits the mock response.
             MockHttpServletResponse secondResponse = new MockHttpServletResponse();
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(secondResponse);
             request.setParameter("method", "getPageCount");
-            assertThat(new FaxController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FaxController.class).execute()).isEqualTo(PageSupport.NONE);
         }
     }
 
@@ -355,7 +357,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new FaxController().getPageCount();
+            newController(FaxController.class).getPageCount();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(response.getContentAsString()).contains("\"pageCount\":1");
@@ -387,7 +389,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new FaxController().getPageCount();
+            newController(FaxController.class).getPageCount();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         }
@@ -423,7 +425,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new FaxController().getPageCount();
+            newController(FaxController.class).getPageCount();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         }
@@ -455,7 +457,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            new FaxController().getPageCount();
+            newController(FaxController.class).getPageCount();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
             verify(faxManager, never()).resolveAndValidateFilePath(any());
@@ -491,7 +493,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -526,7 +528,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -560,7 +562,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -600,7 +602,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -647,7 +649,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -689,7 +691,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.getPreview();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
@@ -740,7 +742,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);

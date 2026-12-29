@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -50,7 +49,14 @@ public final class EctInsertTemplateController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final EncounterTemplateDao encounterTemplateDao;
+
+    public EctInsertTemplateController(SecurityInfoManager securityInfoManager,
+            EncounterTemplateDao encounterTemplateDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.encounterTemplateDao = encounterTemplateDao;
+    }
 
     // The script of the Ocean Toolbar, which CARLOS cannot change, uses the .do address of OSCAR 19.
     @RequestMapping(path = {"/encounter/InsertTemplate", "/oscarEncounter/InsertTemplate.do"},
@@ -67,8 +73,7 @@ public final class EctInsertTemplateController extends PageSupport {
             return SUCCESS;
         }
 
-        EncounterTemplateDao dao = SpringUtils.getBean(EncounterTemplateDao.class);
-        EncounterTemplate t = dao.find(templateName);
+        EncounterTemplate t = encounterTemplateDao.find(templateName);
 
         if (t != null) {
             String encounterTmpValue = t.getEncounterTemplateValue();

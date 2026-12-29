@@ -51,6 +51,8 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The Group Appointment page saves once per rendering ({@link FormSubmissionGuard}): the gate claims
  * the page's token for each group action that writes, before the page validates or writes anything,
@@ -87,7 +89,7 @@ class ViewAppointmentSelfPostControllerGroupSubmissionUnitTest extends CarlosUni
         servletActionContext = mockStatic(CurrentRequest.class);
         loggedInInfo = mockStatic(LoggedInInfo.class);
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
-        action = new ViewAppointmentSelfPostController();
+        action = newController(ViewAppointmentSelfPostController.class);
     }
 
     @AfterEach

@@ -75,6 +75,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /**
  * Unit tests for the request guards on the CDM "patients who met guideline" report: the
  * submitted above/below operator selects a constant statement and is never concatenated, and a
@@ -243,7 +245,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
                     ((RptInitializePatientsMetGuidelineCDMReportController) action).setGuidelineB(new String[]{"6"});
                 }
                 case "PatientsInAbnormalRange" -> {
-                    action = new RptInitializePatientsInAbnormalRangeCDMReportController() {
+                    action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class)) {
                         @Override public String getText(String key, String[] args) { return key; }
                     };
                     suffix = "C";
@@ -253,7 +255,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
                     ((RptInitializePatientsInAbnormalRangeCDMReportController) action).setUpperBound(new String[]{"5"});
                 }
                 default -> {
-                    action = new RptInitializeFrequencyOfRelevantTestsCDMReportController() {
+                    action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class)) {
                         @Override public String getText(String key, String[] args) { return key; }
                     };
                     suffix = "D";
@@ -281,7 +283,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         private RptInitializeFrequencyOfRelevantTestsCDMReportController frequencyAction() {
             request.setParameter("value(measurementTypeD0)", "AACP");
             request.setParameter("value(mInstrcsCheckboxD00)", "Yes/No");
-            var action = new RptInitializeFrequencyOfRelevantTestsCDMReportController() {
+            var action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class)) {
                 @Override public String getText(String key) { return key; }
                 @Override public String getText(String key, String[] args) { return key; }
             };
@@ -347,7 +349,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldFailReport_whenRangeQueryFailsAfterValidation() {
             request.setParameter("value(measurementTypeC0)", "AACP");
             request.setParameter("value(mInstrcsCheckboxC00)", "Yes/No");
-            var action = new RptInitializePatientsInAbnormalRangeCDMReportController() {
+            var action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class)) {
                 @Override public String getText(String key) { return key; }
                 @Override public String getText(String key, String[] args) { return key; }
             };
@@ -506,6 +508,10 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
 
     /** Answers with the key of a message instead of its text. */
     private static final class TestableAction extends RptInitializePatientsMetGuidelineCDMReportController {
+        TestableAction() {
+            super(registered(SecurityInfoManager.class), registered(MeasurementDao.class), registered(FormsDao.class));
+        }
+
 
         @Override
         public String getText(String key) {

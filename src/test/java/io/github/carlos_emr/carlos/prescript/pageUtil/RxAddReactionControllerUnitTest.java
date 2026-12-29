@@ -41,6 +41,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link RxAddReactionController}, which opens the allergy reaction dialogue: the ATC
  * class a class shortcut sends (issue #4576) reaches the form only when it is a class code.
@@ -87,7 +89,7 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
     void shouldCarryAtcClass_whenShortcutSendsClassCode() throws Exception {
         request.setParameter("atc", " J01C ");
 
-        assertThat(new RxAddReactionController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RxAddReactionController.class).execute()).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(request.getAttribute("atc")).isEqualTo("J01C");
         assertThat(request.getAttribute("type")).isEqualTo("8");
@@ -100,7 +102,7 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
     void shouldCarryNoAtcClass_whenCodeIsNotAClassCode(String atc) throws Exception {
         request.setParameter("atc", atc);
 
-        new RxAddReactionController().execute();
+        newController(RxAddReactionController.class).execute();
 
         assertThat(request.getAttribute("atc")).isNull();
     }
@@ -108,7 +110,7 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should carry no ATC class when none was sent, as for a search result")
     void shouldCarryNoAtcClass_whenNoneWasSent() throws Exception {
-        new RxAddReactionController().execute();
+        newController(RxAddReactionController.class).execute();
 
         assertThat(request.getAttribute("atc")).isNull();
     }
@@ -118,7 +120,7 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenRxWriteIsMissing() {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> new RxAddReactionController().execute())
+        assertThatThrownBy(() -> newController(RxAddReactionController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }

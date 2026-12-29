@@ -57,6 +57,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Update Flowsheet, opened for an item of a flowsheet and sent as the browser sends it: the rules
  * that are stored must be the rules the item had, whatever kind they are.
@@ -310,7 +312,7 @@ class UpdateFlowsheetJspIntegrationTest {
         PageRequests.clear();
         PageRequests.request(request);
         PageRequests.response(new MockHttpServletResponse());
-        return new FlowSheetCustomController().update();
+        return newController(FlowSheetCustomController.class).update();
     }
 
     private FlowSheetItem storedItem() {

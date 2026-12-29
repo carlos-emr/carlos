@@ -50,6 +50,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link FaxController#cancel()} covering the flush-failure UX fix.
  *
@@ -105,7 +107,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("CONSULTATION");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
@@ -127,7 +129,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("CONSULTATION");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             action.setTransactionId(55);
@@ -155,7 +157,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("CONSULTATION");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             action.setTransactionId(55);
@@ -181,7 +183,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             action.setTransactionId(77);
@@ -208,7 +210,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType(type);
             action.setTransactionId(55);
 
@@ -229,7 +231,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
             servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-            FaxController action = new FaxController();
+            FaxController action = newController(FaxController.class);
             action.setTransactionType("EFORM");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
             action.setTransactionId(77);
@@ -333,7 +335,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
     }
 
     private FaxController eformCancel() {
-        var action = new FaxController();
+        var action = newController(FaxController.class);
         action.setTransactionType("EFORM");
         action.setTransactionId(77);
         action.setDemographicNo(10);

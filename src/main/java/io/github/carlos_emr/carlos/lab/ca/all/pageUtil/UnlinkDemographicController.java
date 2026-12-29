@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.JSONUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -83,10 +82,6 @@ public class UnlinkDemographicController extends PageSupport {
     // transient: ActionSupport implements Serializable; Spring-managed beans are not serializable.
     private final transient SecurityInfoManager securityInfoManager;
     private final transient LabPatientUnlinkService unlinkService;
-
-    public UnlinkDemographicController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(LabPatientUnlinkService.class));
-    }
 
     UnlinkDemographicController(SecurityInfoManager securityInfoManager, LabPatientUnlinkService unlinkService) {
         this.securityInfoManager = securityInfoManager;

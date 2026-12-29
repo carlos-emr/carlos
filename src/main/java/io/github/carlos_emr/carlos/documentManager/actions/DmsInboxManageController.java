@@ -53,12 +53,13 @@ import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxIndexViewModel;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxPageViewModel;
 import io.github.carlos_emr.carlos.documentManager.inbox.InboxViewModelAssembler;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmVersionService;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
@@ -78,7 +79,10 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -100,37 +104,44 @@ public class DmsInboxManageController extends PageSupport {
     private final transient QueueDocumentLinkDao queueDocumentLinkDAO;
     private final transient SecObjectNameDao secObjectNameDao;
     private final transient QueueDao queueDAO;
+    private final PatientLabRoutingDao routingDao;
+    private final DemographicManager demographicManager;
+    private final HrmVersionService hrmVersionService;
+    private final InboxResultsDao inboxResultsDao;
+    private final PlatformTransactionManager platformTransactionManager;
+    private final DocumentDao documentDao;
+    private final InboxViewModelAssembler inboxViewModelAssembler;
+    private final OlisFeatureAvailability olisFeatureAvailability;
+    private final ObjectProvider<OlisConfigDao> configDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public DmsInboxManageController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ProviderInboxRoutingDao.class),
-                SpringUtils.getBean(QueueDocumentLinkDao.class),
-                SpringUtils.getBean(SecObjectNameDao.class),
-                SpringUtils.getBean(QueueDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param providerInboxRoutingDAO ProviderInboxRoutingDao the injected collaborator
-     * @param queueDocumentLinkDAO QueueDocumentLinkDao the injected collaborator
-     * @param secObjectNameDao SecObjectNameDao the injected collaborator
-     * @param queueDAO QueueDao the injected collaborator
-     */
     public DmsInboxManageController(SecurityInfoManager securityInfoManager,
             ProviderInboxRoutingDao providerInboxRoutingDAO,
             QueueDocumentLinkDao queueDocumentLinkDAO,
             SecObjectNameDao secObjectNameDao,
-            QueueDao queueDAO) {
+            QueueDao queueDAO,
+            PatientLabRoutingDao routingDao,
+            DemographicManager demographicManager,
+            HrmVersionService hrmVersionService,
+            InboxResultsDao inboxResultsDao,
+            PlatformTransactionManager platformTransactionManager,
+            @Qualifier("documentDao") DocumentDao documentDao,
+            InboxViewModelAssembler inboxViewModelAssembler,
+            OlisFeatureAvailability olisFeatureAvailability,
+            ObjectProvider<OlisConfigDao> configDao) {
         this.securityInfoManager = securityInfoManager;
         this.providerInboxRoutingDAO = providerInboxRoutingDAO;
         this.queueDocumentLinkDAO = queueDocumentLinkDAO;
         this.secObjectNameDao = secObjectNameDao;
         this.queueDAO = queueDAO;
+        this.routingDao = routingDao;
+        this.demographicManager = demographicManager;
+        this.hrmVersionService = hrmVersionService;
+        this.inboxResultsDao = inboxResultsDao;
+        this.platformTransactionManager = platformTransactionManager;
+        this.documentDao = documentDao;
+        this.inboxViewModelAssembler = inboxViewModelAssembler;
+        this.olisFeatureAvailability = olisFeatureAvailability;
+        this.configDao = configDao;
     }
 
     
@@ -264,7 +275,6 @@ public class DmsInboxManageController extends PageSupport {
                 }
             }
             if (!ls.isEmpty()) {
-                PatientLabRoutingDao routingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
                 ArrayList<LabResultData> visibleLabs = LabPatientAccess.visibleResults(
                         Hl7textResultsData.getNotAckLabsFromLabNos(ls),
                         securityInfoManager, routingDao, loggedInInfo);
@@ -293,7 +303,6 @@ public class DmsInboxManageController extends PageSupport {
         request.setAttribute("providerNo", providerNo);
         request.setAttribute("searchProviderNo", searchProviderNo);
         request.setAttribute("ackStatus", ackStatus);
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
         Demographic demographic = requestedDemo != null
                 ? demographicManager.getDemographic(loggedInInfo, demographicNo)
                 : null;
@@ -386,7 +395,7 @@ public class DmsInboxManageController extends PageSupport {
                 endDate);
         categoryData.setPatientFilter(CategoryData.visibilityFor(securityInfoManager, loggedInInfo));
         categoryData.setHrmPatientReadable(HRMReportAccess.inboxPatientFilter(securityInfoManager, loggedInInfo));
-        categoryData.setHrmVersions(SpringUtils.getBean(HrmVersionService.class));
+        categoryData.setHrmVersions(hrmVersionService);
 
         try {
             categoryData.populateCountsAndPatients();
@@ -408,7 +417,7 @@ public class DmsInboxManageController extends PageSupport {
         request.setAttribute("endDate", endDate);
         request.setAttribute("categoryData", categoryData);
 
-        InboxIndexViewModel indexViewModel = resolveViewModelAssembler().buildIndexViewModel(
+        InboxIndexViewModel indexViewModel = inboxViewModelAssembler.buildIndexViewModel(
                 request,
                 categoryData,
                 providerNo,
@@ -535,7 +544,6 @@ public class DmsInboxManageController extends PageSupport {
         Date oldestLab = null;
 
         if (!"labs".equals(view) && !"hrms".equals(view)) {
-            InboxResultsDao inboxResultsDao = SpringUtils.getBean(InboxResultsDao.class);
             InboxDocumentResults docResults = inboxResultsDao.readDocumentResults(
                     searchProviderNo,
                     demographicNo,
@@ -768,7 +776,7 @@ public class DmsInboxManageController extends PageSupport {
         request.setAttribute("oldestLab", oldestLab != null ? new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(oldestLab) : null);
 
         boolean pageFiltered = Boolean.TRUE.equals(request.getAttribute("inboxPageFiltered"));
-        InboxPageViewModel pageViewModel = resolveViewModelAssembler().buildPageViewModel(
+        InboxPageViewModel pageViewModel = inboxViewModelAssembler.buildPageViewModel(
                 request,
                 labdocs,
                 page,
@@ -809,11 +817,10 @@ public class DmsInboxManageController extends PageSupport {
         }
         boolean success = false;
         try {
-            QueueDao queueDao = (QueueDao) SpringUtils.getBean(QueueDao.class);
             var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                    platformTransactionManager);
             success = Boolean.TRUE.equals(transaction.execute(status -> {
-                Integer queueId = queueDao.addNewQueueAndGetId(queueName);
+                Integer queueId = queueDAO.addNewQueueAndGetId(queueName);
                 if (queueId == null) {
                     status.setRollbackOnly();
                     return false;
@@ -902,7 +909,6 @@ public class DmsInboxManageController extends PageSupport {
         String qn = request.getParameter("labid");
         Integer labNo = qn == null ? null : LabPatientAccess.positiveIdentity(qn.trim());
         if (labNo != null) {
-            PatientLabRoutingDao routingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
             LabPatientAccess.requireLab(securityInfoManager, routingDao, loggedInInfo, labNo, "HL7");
             try {
                 CommonLabResultData c = new CommonLabResultData();
@@ -952,7 +958,7 @@ public class DmsInboxManageController extends PageSupport {
         try {
             IncomingDocumentCapacityResponse.requireStoredDocumentWriteAccess(securityInfoManager, info, documentId);
             var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                    platformTransactionManager);
             transaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             transaction.executeWithoutResult(status -> {
@@ -962,7 +968,7 @@ public class DmsInboxManageController extends PageSupport {
                         new org.springframework.transaction.support.TransactionSynchronization() {
                             @Override public void afterCompletion(int result) { completion[0] = result; }
                         });
-                if (SpringUtils.getBean(DocumentDao.class).findForPageMutation(number) == null) {
+                if (documentDao.findForPageMutation(number) == null) {
                     throw new SecurityException("Document is not available");
                 }
                 // Other sessions wait on the document row; recheck actual ownership after waiting.
@@ -1050,7 +1056,6 @@ public class DmsInboxManageController extends PageSupport {
         HashMap<Integer, List<Integer>> queueDocNos = new HashMap<Integer, List<Integer>>();
         HashMap<Integer, String> docType = new HashMap<Integer, String>();
         HashMap<Integer, List<Integer>> patientDocs = new HashMap<Integer, List<Integer>>();
-        DocumentDao documentDao = (DocumentDao) SpringUtils.getBean(DocumentDao.class);
         Demographic demo = new Demographic();
         List<Integer> docsWithPatient = new ArrayList<Integer>();
         HashMap<Integer, String> patientIdNames = new HashMap<Integer, String>(); // lbData.patientName = demo.getLastName()+ ", "+demo.getFirstName();
@@ -1188,32 +1193,16 @@ public class DmsInboxManageController extends PageSupport {
         }
     }
 
-    private static InboxViewModelAssembler resolveViewModelAssembler() {
-        try {
-            InboxViewModelAssembler bean = SpringUtils.getBean(InboxViewModelAssembler.class);
-            if (bean != null) {
-                return bean;
-            }
-        } catch (RuntimeException ignored) {
-            // Fall back to a direct instance in minimal unit-test contexts.
-        }
-        return new InboxViewModelAssembler();
-    }
-
     private static String coalesce(String value) {
         return value == null ? "" : value;
     }
 
-    private static boolean isOlisConfiguredAndEnabled() {
+    private boolean isOlisConfiguredAndEnabled() {
         try {
-            if (!new io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability().isAvailable()) {
+            if (!olisFeatureAvailability.isAvailable()) {
                 return false;
             }
-            io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao configDao =
-                    SpringUtils.getBean(io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao.class);
-            if (configDao == null) {
-                return false;
-            }
+            io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao configDao = this.configDao.getObject();
             return configDao.findSingleton()
                     .map(io.github.carlos_emr.carlos.integration.olis.model.OlisConfig::isEnabled)
                     .orElse(false);

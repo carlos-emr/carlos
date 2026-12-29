@@ -47,6 +47,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("RxSearchPatientController Tests")
 @Tag("unit")
 @Tag("prescript")
@@ -98,7 +100,7 @@ class RxSearchPatientControllerUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(mockRequest).setAttribute(anyString(), any());
 
-        action = new RxSearchPatientController();
+        action = newController(RxSearchPatientController.class);
     }
 
     @AfterEach

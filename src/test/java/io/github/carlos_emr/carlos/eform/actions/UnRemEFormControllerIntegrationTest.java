@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("integration")
 @Tag("eform")
 @Tag("update")
@@ -40,7 +42,7 @@ class UnRemEFormControllerIntegrationTest extends CarlosWebTestBase {
         try (var beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(mockSecurityInfoManager);
             beans.when(() -> SpringUtils.getBean(EFormInstanceService.class)).thenReturn(service);
-            var action = new UnRemEFormController();
+            var action = newController(UnRemEFormController.class);
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             verifyNoInteractions(service);
@@ -69,7 +71,7 @@ class UnRemEFormControllerIntegrationTest extends CarlosWebTestBase {
         try (var beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(mockSecurityInfoManager);
             beans.when(() -> SpringUtils.getBean(EFormInstanceService.class)).thenReturn(service);
-            var action = new UnRemEFormController();
+            var action = newController(UnRemEFormController.class);
             assertThatThrownBy(action::execute)
                     .isInstanceOf(InstanceAccessDeniedException.class);
             verify(service).restore(any(), eq(25));

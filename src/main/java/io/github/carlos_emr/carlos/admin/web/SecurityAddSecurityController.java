@@ -29,10 +29,8 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.security.CarlosMethodSecurity;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -50,11 +48,6 @@ public class SecurityAddSecurityController extends PageSupport {
 
     private final transient CarlosMethodSecurity methodSecurity;
 
-    public SecurityAddSecurityController() {
-        this(SpringUtils.getBean(CarlosMethodSecurity.class));
-    }
-
-    @Autowired
     public SecurityAddSecurityController(CarlosMethodSecurity methodSecurity) {
         this.methodSecurity = methodSecurity;
     }

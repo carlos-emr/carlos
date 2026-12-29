@@ -39,7 +39,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryController;
+import io.github.carlos_emr.carlos.casemgmt.web.EncounterDraftService;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
@@ -59,7 +59,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -95,7 +94,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public class EctMeasurementsController extends PageSupport {
     private final HttpServletRequest request = CurrentRequest.getRequest();
     private final HttpServletResponse response = CurrentRequest.getResponse();
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final Logger logger = MiscUtils.getLogger();
     static final int MAX_MEASUREMENTS = 500;
@@ -104,6 +103,25 @@ public class EctMeasurementsController extends PageSupport {
             .appendPattern("uuuu-M-d[ H:mm[:ss]]")
             .parseDefaulting(ChronoField.HOUR_OF_DAY, 0).parseDefaulting(ChronoField.MINUTE_OF_HOUR, 0)
             .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+    private final PlatformTransactionManager platformTransactionManager;
+    private final MeasurementDao measurementDao;
+    private final CaseManagementManager caseManagementManager;
+    private final FlowSheetCustomizationDao flowSheetCustomizationDao;
+    private final SecRoleDao secRoleDao;
+    private final EncounterDraftService encounterDrafts;
+
+    public EctMeasurementsController(SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager, MeasurementDao measurementDao,
+            CaseManagementManager caseManagementManager, FlowSheetCustomizationDao flowSheetCustomizationDao,
+            SecRoleDao secRoleDao, EncounterDraftService encounterDrafts) {
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.measurementDao = measurementDao;
+        this.caseManagementManager = caseManagementManager;
+        this.flowSheetCustomizationDao = flowSheetCustomizationDao;
+        this.secRoleDao = secRoleDao;
+        this.encounterDrafts = encounterDrafts;
+    }
 
     private record Reading(String type, String value, String instruction, String comment, Date observed) {}
 
@@ -236,7 +254,7 @@ public class EctMeasurementsController extends PageSupport {
                 }
                 // Replay the ID from this commit, even if the provider has since edited another draft.
                 if (receipt.length == 2) {
-                    response.setIntHeader(CaseManagementEntryController.DRAFT_ID_HEADER, Integer.parseInt(receipt[1]));
+                    response.setIntHeader(EncounterDraftService.DRAFT_ID_HEADER, Integer.parseInt(receipt[1]));
                 }
                 return success(ajax, demographicNo, encounterText, token, draft);
             }
@@ -245,7 +263,7 @@ public class EctMeasurementsController extends PageSupport {
         }
 
         try (var claim = attempt.claim()) {
-            Predicate<String> draftWriter = draft ? CaseManagementEntryController.measurementDraftWriter() : null;
+            Predicate<String> draftWriter = draft ? encounterDrafts.authorizedDraftWriter(request, response) : null;
             if (draft && draftWriter == null) return NONE;
             CaseManagementNote note = standalone
                     ? chartNote(demographicNo, providerNo, standaloneProgram, encounterText) : null;
@@ -256,7 +274,7 @@ public class EctMeasurementsController extends PageSupport {
                 return NONE;
             }
             try {
-                var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+                var transaction = new TransactionTemplate(platformTransactionManager);
                 // Only confirm the form once this clinical write has actually committed.
                 transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
                 transaction.executeWithoutResult(status -> {
@@ -264,7 +282,6 @@ public class EctMeasurementsController extends PageSupport {
                     if (draftWriter != null && !draftWriter.test(priorText + encounterText)) {
                         throw new NoteLockLostException();
                     }
-                    MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
                     for (Reading reading : readings) {
                         Measurement measurement = new Measurement();
                         measurement.setType(reading.type());
@@ -275,17 +292,17 @@ public class EctMeasurementsController extends PageSupport {
                         measurement.setComments(reading.comment());
                         measurement.setDateObserved(reading.observed());
                         measurement.setAppointmentNo(0);
-                        dao.persist(measurement);
+                        measurementDao.persist(measurement);
                         LogAction.addLogStrict(providerNo, LogConst.ADD, LogConst.CON_MEASUREMENT,
                                 String.valueOf(measurement.getId()), request.getRemoteAddr(), demographicNo, null);
                     }
-                    if (note != null) SpringUtils.getBean(CaseManagementManager.class).saveNoteSimple(note);
+                    if (note != null) caseManagementManager.saveNoteSimple(note);
                 });
             } catch (NoteLockLostException conflict) {
                 return refused(ajax, FormSubmissionGuard.Verdict.STALE);
             }
             if (claim != null) {
-                int savedDraft = draft ? NumberUtils.toInt(response.getHeader(CaseManagementEntryController.DRAFT_ID_HEADER)) : 0;
+                int savedDraft = draft ? NumberUtils.toInt(response.getHeader(EncounterDraftService.DRAFT_ID_HEADER)) : 0;
                 claim.saved(savedDraft > 0 ? digest + "/" + savedDraft : digest);
             }
         }
@@ -325,7 +342,7 @@ public class EctMeasurementsController extends PageSupport {
         String template = request.getParameter("template");
         MeasurementFlowSheet sheet = null;
         if (template != null) {
-            var custom = SpringUtils.getBean(FlowSheetCustomizationDao.class)
+            var custom = flowSheetCustomizationDao
                     .getFlowSheetCustomizations(template, provider, Integer.parseInt(patient));
             sheet = MeasurementTemplateFlowSheetConfig.getInstance()
                     .getFlowSheet(template, provider, Integer.valueOf(patient), custom);
@@ -352,12 +369,12 @@ public class EctMeasurementsController extends PageSupport {
             return false;
         }
         String actorProvider = StringUtils.defaultIfBlank(login.getLoggedInProviderNo(), providerNo);
-        return !SpringUtils.getBean(CaseManagementManager.class).hasAccessRight(
+        return !caseManagementManager.hasAccessRight(
                 "note-read-only", "access", actorProvider, demographicNo, programId);
     }
 
     private CaseManagementNote chartNote(String patient, String provider, String programId, String text) {
-        var doctor = SpringUtils.getBean(SecRoleDao.class).findByName("doctor");
+        var doctor = secRoleDao.findByName("doctor");
         Integer roleId = doctor == null ? null : doctor.getId();
         if (roleId == null) return null;
 

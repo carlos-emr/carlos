@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -25,12 +26,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -51,7 +55,6 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementViewController.class, CALLS_REAL_METHODS);
         heldRoles = mock(SecUserRoleDao.class);
         demographics = mock(DemographicDao.class);
         notes = mock(CaseManagementNoteDAO.class);
@@ -62,11 +65,8 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
         RolesManagerImpl reporters = new RolesManagerImpl();
         reporters.setSecroleDao(roleDao);
-        ReflectionTestUtils.setField(action, "secUserRoleDao", heldRoles);
-        ReflectionTestUtils.setField(action, "demographicDao", demographics);
-        ReflectionTestUtils.setField(action, "caseManagementNoteDao", notes);
-        ReflectionTestUtils.setField(action, "groupNoteDao", groups);
-        ReflectionTestUtils.setField(action, "roleMgr", reporters);
+        PageRequests.open(new MockHttpServletRequest(), new MockHttpServletResponse());
+        action = newController(CaseManagementViewController.class, heldRoles, demographics, notes, groups, reporters);
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
         SystemPreferencesDao sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
@@ -97,6 +97,7 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void releasePrograms() {
         if (programsOn != null) programsOn.close();
+        PageRequests.clear();
     }
 
     private SecUserRole role(String name, boolean active) {

@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.owasp.encoder.Encode;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -81,20 +80,6 @@ public final class DbTicklerMainController extends PageSupport {
     private final transient TicklerManager ticklerManager;
     private final transient SecurityInfoManager securityInfoManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public DbTicklerMainController() {
-        this(SpringUtils.getBean(TicklerManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param ticklerManager TicklerManager the injected collaborator
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
     public DbTicklerMainController(TicklerManager ticklerManager, SecurityInfoManager securityInfoManager) {
         this.ticklerManager = ticklerManager;
         this.securityInfoManager = securityInfoManager;

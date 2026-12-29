@@ -59,11 +59,9 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
-import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.data.MsgMessageData;
@@ -75,7 +73,6 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Renders a patient's chart items to PDF for the Messenger attachment chooser
@@ -173,27 +170,7 @@ public class MsgAttachPDFController extends PageSupport {
     private final EncounterPrinter encounterPrinter;
     private final ChartNotesAudit chartNotesAudit;
 
-    public MsgAttachPDFController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(DemographicManager.class),
-                new MsgPdfAttachmentResolver(SpringUtils.getBean(EChartDao.class)),
-                (req, res, route) -> new FormTransportContainer(res, new IncludedViewRequest(req, route), route).getHTML(),
-                new PdfConverter() {
-                    @Override
-                    public void streamPdf(HttpServletRequest req, HttpServletResponse res, String html) {
-                        Doc2PDF.parseString2PDF(req, res, html);
-                    }
-
-                    @Override
-                    public String toBase64Pdf(HttpServletRequest req, HttpServletResponse res, String html) {
-                        return Doc2PDF.parseString2Bin(req, res, html);
-                    }
-                },
-                MsgEncounterPdfComposer::composeWithChartServices,
-                MsgEncounterPdfComposer::recordDisclosed);
-    }
-
-    MsgAttachPDFController(SecurityInfoManager securityInfoManager, DemographicManager demographicManager,
+    public MsgAttachPDFController(SecurityInfoManager securityInfoManager, DemographicManager demographicManager,
                         MsgPdfAttachmentResolver resolver, RouteRenderer routeRenderer, PdfConverter pdfConverter,
                         EncounterPrinter encounterPrinter, ChartNotesAudit chartNotesAudit) {
         this.securityInfoManager = securityInfoManager;

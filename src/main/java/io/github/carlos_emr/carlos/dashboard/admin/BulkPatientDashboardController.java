@@ -46,7 +46,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -71,9 +70,9 @@ public class BulkPatientDashboardController extends PageSupport {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
-    private DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
+    private final DashboardManager dashboardManager;
 
     private ExcludeDemographicHandler excludeDemographicHandler = new ExcludeDemographicHandler();
 
@@ -85,6 +84,11 @@ public class BulkPatientDashboardController extends PageSupport {
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    public BulkPatientDashboardController(SecurityInfoManager securityInfoManager, DashboardManager dashboardManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.dashboardManager = dashboardManager;
+    }
 
     @RequestMapping(path = "/web/dashboard/display/BulkPatientAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")

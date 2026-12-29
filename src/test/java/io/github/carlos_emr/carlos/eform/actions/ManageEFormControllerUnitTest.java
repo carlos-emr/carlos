@@ -19,6 +19,8 @@ import java.io.ByteArrayInputStream;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("eform")
 class ManageEFormControllerUnitTest extends CarlosUnitTestBase {
@@ -49,7 +51,7 @@ class ManageEFormControllerUnitTest extends CarlosUnitTestBase {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
             forms.when(() -> EFormUtil.loadEForm("123")).thenReturn(form);
             when(security.hasPrivilege(user, "_eform", "r", null)).thenReturn(true);
-            assertThat(new ManageEFormController().exportEForm()).isNull();
+            assertThat(newController(ManageEFormController.class).exportEForm()).isNull();
             assertThat(response.getContentType()).isEqualTo("application/zip");
             String header = response.getHeader("Content-Disposition");
             assertThat(header).isNotNull().matches("[\\x20-\\x7E\\xA0-\\xFF]+").contains("filename*=UTF-8''", "; filename=\"");
@@ -74,7 +76,7 @@ class ManageEFormControllerUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(mock(LoggedInInfo.class));
-            assertThatThrownBy(() -> new ManageEFormController().exportEForm()).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> newController(ManageEFormController.class).exportEForm()).isInstanceOf(SecurityException.class);
             forms.verifyNoInteractions();
             assertThat(response.getContentAsByteArray()).isEmpty();
         }

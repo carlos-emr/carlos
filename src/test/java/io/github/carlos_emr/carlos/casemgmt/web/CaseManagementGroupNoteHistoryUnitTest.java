@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
@@ -10,6 +11,7 @@ import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -18,8 +20,8 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
@@ -39,11 +41,8 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
-        action.request = request;
-        action.response = response;
         request.getSession().setAttribute("userrole", "doctor");
         request.setParameter("demographicNo", "101");
         request.setParameter("noteId", "502");
@@ -53,10 +52,8 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         security = mock(SecurityInfoManager.class);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
         when(security.hasPrivilege(user, "_demographic", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_casemgmt.notes", "r", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
@@ -65,6 +62,13 @@ class CaseManagementGroupNoteHistoryUnitTest extends CarlosUnitTestBase {
         when(manager.getNote("502")).thenReturn(selected);
         when(manager.getHistory("502")).thenReturn(List.of(selected));
         when(groups.findLinksByDemographic(101)).thenReturn(List.of(link(502, true)));
+        PageRequests.open(request, response);
+        action = newController(CaseManagementEntryController.class, manager, security);
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     private CaseManagementNote note(long id, String text) {

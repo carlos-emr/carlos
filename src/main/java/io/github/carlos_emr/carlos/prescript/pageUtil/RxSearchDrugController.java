@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -64,7 +63,7 @@ public final class RxSearchDrugController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     private RxDrugRef drugref;
     private static Logger logger = MiscUtils.getLogger();
@@ -72,8 +71,9 @@ public final class RxSearchDrugController extends PageSupport {
     /** Shared, thread-safe ObjectMapper (safe after configuration). */
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    public RxSearchDrugController() {
+    public RxSearchDrugController(SecurityInfoManager securityInfoManager) {
         this.drugref = new RxDrugRef();
+        this.securityInfoManager = securityInfoManager;
     }
 
     @RequestMapping(path = "/carlosrx/searchDrug", method = {RequestMethod.GET, RequestMethod.POST})

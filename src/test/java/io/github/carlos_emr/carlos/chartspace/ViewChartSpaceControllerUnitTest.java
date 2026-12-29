@@ -35,6 +35,8 @@ import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -111,10 +113,19 @@ class ViewChartSpaceControllerUnitTest {
                 "name", new ChartSpaceHeaderViewModelAssembler.Value("FAKE-Given FAKE-Family", "")));
         displayPreferences = mock(EchartDisplayPreferenceResolver.class);
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
-        action = new ViewChartSpaceController(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
+        action = controller(() -> CHART_CONTEXT);
+    }
+
+    /** The controller with a chart context that is given instead of issued: issuing one reads the database. */
+    private ViewChartSpaceController controller(Supplier<String> chartContext) {
+        return new ViewChartSpaceController(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
                 demographicManager, layoutService, securityInfoManager,
-                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator()),
-                (req, login) -> CHART_CONTEXT);
+                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator())) {
+            @Override
+            String issueChartContext(HttpServletRequest request, LoggedInInfo loggedIn) {
+                return chartContext.get();
+            }
+        };
     }
 
     private static Demographic fakePatient() {
@@ -424,12 +435,9 @@ class ViewChartSpaceControllerUnitTest {
         request.setParameter("demographicNo", "2");
         request.setParameter("programId", "10016");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
-        action = new ViewChartSpaceController(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager, layoutService, securityInfoManager,
-                new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator()),
-                (req, login) -> {
-                    throw new SecurityException("Unavailable chart program selection");
-                });
+        action = controller(() -> {
+            throw new SecurityException("Unavailable chart program selection");
+        });
 
         assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 

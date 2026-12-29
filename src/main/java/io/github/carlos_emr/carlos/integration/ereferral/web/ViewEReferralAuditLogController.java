@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -66,7 +67,7 @@ public class ViewEReferralAuditLogController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient SmartAuditLogDao auditLogDao;
+    private final ObjectProvider<SmartAuditLogDao> auditLogDao;
     private final transient ProviderDao providerDao;
 
     @FormField
@@ -83,7 +84,7 @@ public class ViewEReferralAuditLogController extends PageSupport {
     public ViewEReferralAuditLogController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            SmartAuditLogDao auditLogDao,
+            ObjectProvider<SmartAuditLogDao> auditLogDao,
             ProviderDao providerDao) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
@@ -141,7 +142,7 @@ public class ViewEReferralAuditLogController extends PageSupport {
         }
 
         // One more than the page shows, to know whether there is a next page.
-        List<SmartAuditLog> found = auditLogDao.findNewestFirst(
+        List<SmartAuditLog> found = auditLogDao.getObject().findNewestFirst(
                 patient == null ? null : patient.intValue(), last, PAGE_SIZE + 1);
         List<SmartAuditLog> page = found.subList(0, Math.min(PAGE_SIZE, found.size()));
         Map<String, String> userNames = namesOfUsers(page);

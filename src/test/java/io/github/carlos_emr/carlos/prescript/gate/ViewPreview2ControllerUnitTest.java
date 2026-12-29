@@ -50,6 +50,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * {@link ViewPreview2Controller}: the read-only print preview gate, bound to the explicitly requested saved prescription.
  */
@@ -98,7 +100,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should forward to the page when the caller is authorised for the named patient")
     void shouldForward_whenNamedPatientIsAuthorised() throws Exception {
-        assertThat(new ViewPreview2Controller().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.SUCCESS);
     }
 
     @Test
@@ -106,7 +108,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenGlobalPrivilegeIsDenied() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
-        ViewPreview2Controller action = new ViewPreview2Controller();
+        ViewPreview2Controller action = newController(ViewPreview2Controller.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -117,7 +119,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenPatientLevelPrivilegeIsDenied() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "r", DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewPreview2Controller action = new ViewPreview2Controller();
+        ViewPreview2Controller action = newController(ViewPreview2Controller.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -128,7 +130,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrow_whenPatientRecordAccessIsDenied() {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, DEMOGRAPHIC_NO)).thenReturn(false);
 
-        ViewPreview2Controller action = new ViewPreview2Controller();
+        ViewPreview2Controller action = newController(ViewPreview2Controller.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
@@ -163,7 +165,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         var current = new RxPreviewSnapshot(bean, "7", "notes changed".equals(scenario) ? "edited" : "notes");
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
             snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "7")).thenReturn(current);
-            assertThat(new ViewPreview2Controller().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.NONE);
             boolean allowed = "unchanged".equals(scenario) || "unsigned".equals(scenario);
             assertThat(response.getStatus()).isEqualTo(allowed ? 204 : 409);
             assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -177,7 +179,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         RxPreviewSnapshot expected = new RxPreviewSnapshot(new RxSessionBean(), "7", "notes");
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
             snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "7")).thenReturn(expected);
-            assertThat(new ViewPreview2Controller().execute()).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE)).isSameAs(expected);
         }
     }
@@ -186,7 +188,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutSessionFallback_whenScriptIsMissingOrForeign() throws Exception {
         request.addParameter("scriptId", "7");
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
-            assertThat(new ViewPreview2Controller().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             assertThat(request.getAttribute(RxPreviewSnapshot.REQUEST_ATTRIBUTE)).isNull();
         }
@@ -198,7 +200,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         try (var snapshots = mockStatic(RxPreviewSnapshot.class)) {
             snapshots.when(() -> RxPreviewSnapshot.load(DEMOGRAPHIC_NO, "bad"))
                     .thenThrow(new IllegalArgumentException());
-            assertThat(new ViewPreview2Controller().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(ViewPreview2Controller.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
         }
     }

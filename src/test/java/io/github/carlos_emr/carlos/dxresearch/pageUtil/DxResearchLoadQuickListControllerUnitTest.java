@@ -22,6 +22,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Regression for #5527: a missing read right must take the standard 403 exception path. */
 @Tag("dxresearch")
 class DxResearchLoadQuickListControllerUnitTest extends CarlosUnitTestBase {
@@ -38,7 +40,7 @@ class DxResearchLoadQuickListControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<CurrentRequest> servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            DxResearchLoadQuickListController action = new DxResearchLoadQuickListController();
+            DxResearchLoadQuickListController action = newController(DxResearchLoadQuickListController.class);
 
             assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)

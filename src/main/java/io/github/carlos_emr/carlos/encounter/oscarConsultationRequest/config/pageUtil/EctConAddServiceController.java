@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -68,8 +67,16 @@ public class EctConAddServiceController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private ConsultationServiceDao consultationServiceDao = (ConsultationServiceDao) SpringUtils.getBean(ConsultationServiceDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final ConsultationServiceDao consultationServiceDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final PlatformTransactionManager platformTransactionManager;
+
+    public EctConAddServiceController(ConsultationServiceDao consultationServiceDao,
+            SecurityInfoManager securityInfoManager, PlatformTransactionManager platformTransactionManager) {
+        this.consultationServiceDao = consultationServiceDao;
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+    }
 
 
     @RequestMapping(path = "/encounter/AddService", method = {RequestMethod.GET, RequestMethod.POST})
@@ -114,7 +121,7 @@ public class EctConAddServiceController extends PageSupport {
             cs.setServiceDesc(service);
             // The insert commits in a transaction the claim observes: a rolled-back add leaves the
             // form submittable, and one whose commit could not be confirmed never does.
-            new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+            new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
                 if (claim != null) {
                     claim.storageStarted();
                 }

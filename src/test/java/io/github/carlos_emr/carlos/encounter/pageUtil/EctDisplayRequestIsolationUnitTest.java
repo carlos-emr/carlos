@@ -45,6 +45,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 @Tag("unit")
 @Tag("encounter")
 class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
@@ -515,10 +518,10 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             EctDisplayController action = switch (command) {
-                case "forms" -> new EctDisplayFormController();
-                case "eforms" -> new EctDisplayEFormController();
-                case "docs" -> new EctDisplayDocsController();
-                case "msgs" -> new EctDisplayMsgController();
+                case "forms" -> newController(EctDisplayFormController.class);
+                case "eforms" -> newController(EctDisplayEFormController.class);
+                case "docs" -> newController(EctDisplayDocsController.class);
+                case "msgs" -> newController(EctDisplayMsgController.class);
                 default -> throw new AssertionError(command);
             };
 
@@ -580,7 +583,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new EctDisplayEconsultController().execute()).isEqualTo(shown ? "success" : "none");
+            assertThat(newController(EctDisplayEconsultController.class).execute()).isEqualTo(shown ? "success" : "none");
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsString()).isEmpty();
@@ -735,6 +738,10 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     private static final class RecordingDisplay extends EctDisplayController {
+        RecordingDisplay() {
+            super(registered(SecurityInfoManager.class), registered(OscarAppointmentDao.class));
+        }
+
         EctSessionBean loaded;
         LoggedInInfo loadedLogin;
         String loadedRoleNames;

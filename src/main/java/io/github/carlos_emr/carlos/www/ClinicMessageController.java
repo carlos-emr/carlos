@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -64,12 +63,19 @@ public class ClinicMessageController extends PageSupport {
     private HttpServletRequest request = CurrentRequest.getRequest();
     private HttpServletResponse response = CurrentRequest.getResponse();
 
-    private ClinicMessageManager clinicMessageManager = SpringUtils.getBean(ClinicMessageManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private SiteDao siteDao = SpringUtils.getBean(SiteDao.class);
+    private final ClinicMessageManager clinicMessageManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final SiteDao siteDao;
 
     @FormField
     private ClinicMessageFormDto clinicMessage = new ClinicMessageFormDto();
+
+    public ClinicMessageController(ClinicMessageManager clinicMessageManager, SecurityInfoManager securityInfoManager,
+            SiteDao siteDao) {
+        this.clinicMessageManager = clinicMessageManager;
+        this.securityInfoManager = securityInfoManager;
+        this.siteDao = siteDao;
+    }
 
     @RequestMapping(path = "/ClinicMessage", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/messages/clinicMessageList.jsp")

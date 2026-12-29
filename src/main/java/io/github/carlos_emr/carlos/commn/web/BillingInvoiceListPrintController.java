@@ -14,11 +14,17 @@ package io.github.carlos_emr.carlos.commn.web;
 
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.managers.BillingONManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class BillingInvoiceListPrintController extends BillingInvoiceController {
+
+    public BillingInvoiceListPrintController(SecurityInfoManager securityInfoManager, BillingONManager billingManager) {
+        super(securityInfoManager, billingManager);
+    }
 
     @RequestMapping(path = "/BillingInvoiceListPrint", method = {RequestMethod.GET, RequestMethod.POST})
     @BarePage

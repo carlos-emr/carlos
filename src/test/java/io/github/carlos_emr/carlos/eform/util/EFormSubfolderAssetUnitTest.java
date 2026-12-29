@@ -42,6 +42,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** An imported eForm may keep its files in folders of its own below the eForm image folder. */
 @Tag("unit")
 @Tag("eform")
@@ -319,7 +321,7 @@ class EFormSubfolderAssetUnitTest extends CarlosUnitTestBase {
         try (var context = mockStatic(CurrentRequest.class)) {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThat(new DisplayImageController().execute()).isEqualTo("none");
+            assertThat(newController(DisplayImageController.class).execute()).isEqualTo("none");
         }
         return response;
     }

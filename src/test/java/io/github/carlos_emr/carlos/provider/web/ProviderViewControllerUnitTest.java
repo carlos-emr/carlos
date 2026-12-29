@@ -53,6 +53,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link ProviderViewController}.
  *
@@ -104,11 +106,11 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenPreferenceWritePrivilegeMissing() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)).thenReturn(false);
 
-        ProviderViewController executeAction = new ProviderViewController();
+        ProviderViewController executeAction = newController(ProviderViewController.class);
         assertThatThrownBy(executeAction::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
-        ProviderViewController saveAction = new ProviderViewController();
+        ProviderViewController saveAction = newController(ProviderViewController.class);
         assertThatThrownBy(saveAction::save)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
@@ -122,7 +124,7 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("view_name", View.TICKLER_VIEW);
         request.addParameter("ticklerview", "A");
 
-        String result = new ProviderViewController().execute();
+        String result = newController(ProviderViewController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -130,7 +132,7 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
 
         response = new MockHttpServletResponse();
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-        assertThat(new ProviderViewController().save()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderViewController.class).save()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(viewDao);
@@ -138,7 +140,7 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnBadRequest_whenViewNameIsMissingOrNotAllowlisted() throws Exception {
-        String missingResult = new ProviderViewController().execute();
+        String missingResult = newController(ProviderViewController.class).execute();
         assertThat(missingResult).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
@@ -146,7 +148,7 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.addParameter("view_name", "arbitrary_view");
 
-        String unknownResult = new ProviderViewController().execute();
+        String unknownResult = newController(ProviderViewController.class).execute();
         assertThat(unknownResult).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(viewDao);
@@ -158,14 +160,14 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
 
         // Missing role
         request.getSession(false).setAttribute("userrole", " ");
-        assertThat(new ProviderViewController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderViewController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Null role
         response = new MockHttpServletResponse();
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.getSession(false).removeAttribute("userrole");
-        assertThat(new ProviderViewController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderViewController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Blank provider
@@ -173,14 +175,14 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.getSession(false).setAttribute("userrole", ROLE);
         request.getSession(false).setAttribute("user", "");
-        assertThat(new ProviderViewController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderViewController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Null provider
         response = new MockHttpServletResponse();
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
         request.getSession(false).removeAttribute("user");
-        assertThat(new ProviderViewController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderViewController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Null session on direct save() call fails authorization check
@@ -189,13 +191,13 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         response = new MockHttpServletResponse();
         servletActionContext.when(CurrentRequest::getRequest).thenReturn(statelessRequest);
         servletActionContext.when(CurrentRequest::getResponse).thenReturn(response);
-        ProviderViewController statelessAction = new ProviderViewController();
+        ProviderViewController statelessAction = newController(ProviderViewController.class);
         assertThatThrownBy(statelessAction::save)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
 
         when(securityInfoManager.hasPrivilege(null, "_pref", "w", null)).thenReturn(true);
-        assertThat(new ProviderViewController().save()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderViewController.class).save()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         verifyNoInteractions(viewDao);
@@ -225,7 +227,7 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("providerview", "999998");
         request.addParameter("assignedTo", "all");
 
-        String result = new ProviderViewController().execute();
+        String result = newController(ProviderViewController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -264,7 +266,7 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
 
         servletActionContext.when(CurrentRequest::getRequest).thenReturn(customRequest);
 
-        String result = new ProviderViewController().save();
+        String result = newController(ProviderViewController.class).save();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         ArgumentCaptor<View> captor = ArgumentCaptor.forClass(View.class);
@@ -285,7 +287,7 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
 
         servletActionContext.when(CurrentRequest::getRequest).thenReturn(customRequest);
 
-        assertThat(new ProviderViewController().save()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderViewController.class).save()).isEqualTo(PageSupport.NONE);
         verify(viewDao, times(0)).saveView(any());
     }
 }

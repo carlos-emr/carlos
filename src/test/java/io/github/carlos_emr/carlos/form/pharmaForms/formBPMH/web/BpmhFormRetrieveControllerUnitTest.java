@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.transaction.PlatformTransactionManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.model.FormBPMH;
@@ -56,6 +57,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Opening and saving the BPMH form (#4731): {@code fetch()} used a handler field that only
@@ -111,7 +114,7 @@ class BpmhFormRetrieveControllerUnitTest extends CarlosUnitTestBase {
         when(request.getParameter(FormSubmissionGuard.PARAMETER)).thenReturn(
                 FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.BPMH_REVIEW, "1001/001"));
 
-        action = new BpmhFormRetrieveController() {
+        action = new BpmhFormRetrieveController(registered(SecurityInfoManager.class), registered(PlatformTransactionManager.class)) {
             @Override
             <T> T inReviewTransaction(java.util.function.Supplier<T> work) {
                 assertThat(reviewTransactionActive).isFalse();
@@ -754,7 +757,7 @@ class BpmhFormRetrieveControllerUnitTest extends CarlosUnitTestBase {
         reported.setPatientReportedUse("Patient's words");
         posted.setDrugs(java.util.List.of(reported));
         var conflict = new jakarta.persistence.PersistenceException(new java.sql.SQLException("lock", "40001", 1213));
-        var locked = new BpmhFormRetrieveController() {
+        var locked = new BpmhFormRetrieveController(registered(SecurityInfoManager.class), registered(PlatformTransactionManager.class)) {
             @Override <T> T inReviewTransaction(java.util.function.Supplier<T> work) { throw conflict; }
         };
         locked.setForm(posted);

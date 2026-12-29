@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -92,6 +93,7 @@ class ApplicationContextEReferralWiringUnitTest {
     private static final Path EREFERRAL_CONTEXT =
             Path.of("src/main/resources/applicationContextEReferral.xml");
     private static final Path RESOURCES_DIR = Path.of("src/main/resources");
+    private static final Set<String> CREATED_AT_START_WITHOUT_READING = Set.of("smartClock", "smartFeatureAvailability");
 
     @Test
     void shouldResolveEveryBeanConstructorFactoryInitDestroyAndPropertyInApplicationContextEReferral()
@@ -158,6 +160,11 @@ class ApplicationContextEReferralWiringUnitTest {
             String lazyInit = el.getAttribute("lazy-init");
             if ("eReferralRetryBootstrap".equals(beanId)) {
                 assertThat(lazyInit).isEqualTo("false");
+            } else if (CREATED_AT_START_WITHOUT_READING.contains(beanId)) {
+                assertThat(lazyInit).as("Bean %s, which page controllers take directly", beanId).isEqualTo("false");
+                assertThat(ctorArgTypes).as("Bean %s must need nothing that reads the database", beanId).isEmpty();
+                assertThat(directChildren(el, "property")).as("Bean %s must need nothing that reads the database", beanId).isEmpty();
+                assertThat(initMethod).as("Bean %s must do nothing when it is created", beanId).isNullOrEmpty();
             } else {
                 assertThat(lazyInit)
                         .as("Bean %s must remain lazy-init=true so non-Ontario installs execute zero SQL", beanId)

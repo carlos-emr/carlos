@@ -44,6 +44,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.stream.Stream;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -146,7 +147,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     }
 
     private static String run(Class<? extends PageSupport> gate) throws Exception {
-        return PageRequests.call(gate.getDeclaredConstructor().newInstance(), "execute");
+        return PageRequests.call(newController(gate), "execute");
     }
 
     @ParameterizedTest(name = "{0}")

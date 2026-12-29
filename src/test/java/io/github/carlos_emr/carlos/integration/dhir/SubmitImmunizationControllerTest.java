@@ -28,6 +28,9 @@ import org.hl7.fhir.dstu3.model.Patient;
 import java.util.HashMap;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 @DisplayName("SubmitImmunizationController")
 @Tag("unit")
 @Tag("prevention")
@@ -44,7 +47,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
         var audit = mock(DHIRSubmissionManager.class);
         replaceSpringUtilsBean(DHIRSubmissionManager.class, audit);
         stage();
-        assertThatThrownBy(() -> executeAction(new SubmitImmunizationController(mockSecurityInfoManager, transport)))
+        assertThatThrownBy(() -> executeAction(new SubmitImmunizationController(mockSecurityInfoManager, transport, registered(DHIRSubmissionManager.class))))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(transport, audit);
     }
@@ -83,7 +86,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
             when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
-            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport);
+            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport, registered(DHIRSubmissionManager.class));
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(succeeds);
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
@@ -111,7 +114,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
             when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
-            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport);
+            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport, registered(DHIRSubmissionManager.class));
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
             assertThat(mockRequest.getAttribute("dhirRejected")).isEqualTo(true);
@@ -141,7 +144,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
             when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
-            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport);
+            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport, registered(DHIRSubmissionManager.class));
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
             assertThat(mockRequest.getAttribute("dhirNotSent")).isEqualTo(true);
@@ -177,7 +180,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
             when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
-            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport);
+            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport, registered(DHIRSubmissionManager.class));
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirSubmitted")).isEqualTo(false);
             assertThat(mockRequest.getAttribute("dhirNotSent")).isEqualTo(true);
@@ -210,7 +213,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
             when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
-            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport);
+            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport, registered(DHIRSubmissionManager.class));
             assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("dhirPending")).isEqualTo(true);
             assertThat(mockRequest.getAttribute("dhirNotSent")).isNull();
@@ -224,7 +227,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
     @DisplayName("should return SUCCESS when _prevention write privilege granted")
     void shouldReturnSuccess_whenWritePrivilegeGranted() throws Exception {
         allowPrivilege("_prevention", "w");
-        assertThat(executeAction(new SubmitImmunizationController()))
+        assertThat(executeAction(newController(SubmitImmunizationController.class)))
                 .isEqualTo(PageSupport.SUCCESS);
     }
 
@@ -232,7 +235,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
     @DisplayName("should throw SecurityException when _prevention write privilege denied")
     void shouldThrowSecurityException_whenWritePrivilegeDenied() {
         denyPrivilege("_prevention", "w");
-        assertThatThrownBy(() -> executeAction(new SubmitImmunizationController()))
+        assertThatThrownBy(() -> executeAction(newController(SubmitImmunizationController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_prevention");
     }
@@ -243,7 +246,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
         String loggedInInfoKey = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
         mockSession.removeAttribute(loggedInInfoKey);
 
-        assertThatThrownBy(() -> executeAction(new SubmitImmunizationController()))
+        assertThatThrownBy(() -> executeAction(newController(SubmitImmunizationController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("authenticated session");
     }
@@ -266,7 +269,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
             when(config.getProperty("backendEconsultUrl")).thenReturn("https://example.invalid");
             when(config.getProperty("dhir.url")).thenReturn("https://registry.invalid");
             when(config.getProperty("dhir.timeout", "60")).thenReturn("10");
-            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport);
+            var action = new SubmitImmunizationController(mockSecurityInfoManager, transport, registered(DHIRSubmissionManager.class));
             executeAction(action);
             assertThat(mockRequest.getAttribute("dhirRetry")).isEqualTo(true);
             verifyNoInteractions(transport);

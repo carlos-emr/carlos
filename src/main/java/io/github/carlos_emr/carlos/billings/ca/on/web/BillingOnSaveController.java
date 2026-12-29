@@ -88,7 +88,6 @@ public class BillingOnSaveController extends PageSupport {
     private final io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService correctionPrep;
     private final PlatformTransactionManager transactionManager;
 
-    @org.springframework.beans.factory.annotation.Autowired
     public BillingOnSaveController(SecurityInfoManager securityInfoManager,
                                 UserPropertyDAO userPropertyDAO,
                                 BillingDao billingDao,

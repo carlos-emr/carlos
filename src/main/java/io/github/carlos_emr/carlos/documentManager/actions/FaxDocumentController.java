@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
@@ -89,23 +88,13 @@ public class FaxDocumentController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient FaxManager faxManager;
+    private final CtlDocumentDao ctlDocumentDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public FaxDocumentController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(FaxManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param faxManager FaxManager the injected collaborator
-     */
-    public FaxDocumentController(SecurityInfoManager securityInfoManager, FaxManager faxManager) {
+    public FaxDocumentController(SecurityInfoManager securityInfoManager, FaxManager faxManager,
+            CtlDocumentDao ctlDocumentDao) {
         this.securityInfoManager = securityInfoManager;
         this.faxManager = faxManager;
+        this.ctlDocumentDao = ctlDocumentDao;
     }
 
     @RequestMapping(path = "/documentManager/FaxDocument", method = {RequestMethod.GET, RequestMethod.POST})
@@ -146,7 +135,7 @@ public class FaxDocumentController extends PageSupport {
         response.setHeader("Cache-Control", "no-store");
         try {
             DocumentPatientLink.requireAccess(loggedInInfo, docId, securityInfoManager,
-                    SpringUtils.getBean(CtlDocumentDao.class));
+                    ctlDocumentDao);
         } catch (SecurityException e) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             throw e;

@@ -39,6 +39,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewAdministrationIndexController Unit Tests")
 @Tag("unit")
 @Tag("gate")
@@ -68,7 +70,7 @@ class ViewAdministrationIndexControllerTest extends CarlosUnitTestBase {
         // Default: no privileges granted. Tests opt into specific ones.
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), eq("r"), isNull()))
                 .thenReturn(false);
-        action = new ViewAdministrationIndexController();
+        action = newController(ViewAdministrationIndexController.class);
     }
 
     @AfterEach

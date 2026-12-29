@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
@@ -17,9 +18,11 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -127,11 +130,13 @@ class CaseManagementEntryPatientIsolationUnitTest extends CarlosUnitTestBase {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
         when(properties.getProperty("billregion", "")).thenReturn("ON");
-        CaseManagementEntryController action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
-        action.request = request;
+        PageRequests.open(request, new MockHttpServletResponse());
+        CaseManagementEntryController action = newController(CaseManagementEntryController.class, demographics, appointments);
         try (var configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             ReflectionTestUtils.invokeMethod(action, "prepareBillingUrl", "303");
+        } finally {
+            PageRequests.clear();
         }
         String url = (String) request.getAttribute("billing_url");
         assertThat(url).isNotNull();

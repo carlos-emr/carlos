@@ -42,7 +42,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
@@ -50,7 +52,7 @@ import static org.mockito.Mockito.when;
  * form names come from admin-editable DB rows and render into both an HTML
  * attribute (value) and HTML body content (label).
  */
-@DisplayName("UserPreferenceController form checkbox HTML")
+@DisplayName("Form checkboxes and selects of the preferences page")
 @Tag("unit")
 class UserPreferenceControllerFormHtmlUnitTest extends CarlosUnitTestBase {
 
@@ -60,12 +62,12 @@ class UserPreferenceControllerFormHtmlUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldEncodeFormName_whenRenderingEncounterFormCheckboxes() {
-        EncounterFormDao encounterFormDao = createAndRegisterMock(EncounterFormDao.class);
+        EncounterFormDao encounterFormDao = mock(EncounterFormDao.class);
         EncounterForm form = new EncounterForm();
         form.setFormName(HOSTILE_NAME);
         when(encounterFormDao.findAll()).thenReturn(new ArrayList<>(List.of(form)));
 
-        String html = UserPreferenceController.getEncounterFormHTML(Map.of(), "encounterFormName");
+        String html = composer(encounterFormDao).getEncounterFormHTML(Map.of(), "encounterFormName");
 
         assertThat(html)
                 .contains("value=\"" + SafeEncode.forHtmlAttribute(HOSTILE_NAME) + "\"")
@@ -75,13 +77,13 @@ class UserPreferenceControllerFormHtmlUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldEncodeFormName_whenRenderingEformCheckboxes() {
-        EFormDao eFormDao = createAndRegisterMock(EFormDao.class);
+        EFormDao eFormDao = mock(EFormDao.class);
         EForm eform = new EForm();
         eform.setFormName(HOSTILE_NAME);
         ReflectionTestUtils.setField(eform, "id", 7);
         when(eFormDao.findAll(true)).thenReturn(new ArrayList<>(List.of(eform)));
 
-        String html = UserPreferenceController.getEformHTML(Map.of(), "eformName");
+        String html = composer(eFormDao).getEformHTML(Map.of(), "eformName");
 
         assertThat(html)
                 .contains("value=\"7\"")
@@ -91,10 +93,10 @@ class UserPreferenceControllerFormHtmlUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepOptionSelected_whenStoredValueNeedsEncoding() {
-        EFormGroupDao dao = createAndRegisterMock(EFormGroupDao.class);
+        EFormGroupDao dao = mock(EFormGroupDao.class);
         when(dao.getGroupNames()).thenReturn(List.of(PUNCTUATED_LABEL));
 
-        assertThat(UserPreferenceController.getSelect(Map.of(EFORM_GROUP_KEY, PUNCTUATED_LABEL), EFORM_GROUP_KEY))
+        assertThat(composer(dao).getSelect(Map.of(EFORM_GROUP_KEY, PUNCTUATED_LABEL), EFORM_GROUP_KEY))
                 .contains("value=\"" + SafeEncode.forHtmlAttribute(PUNCTUATED_LABEL) + "\" selected=\"selected\"")
                 .contains(">" + SafeEncode.forHtmlContent(PUNCTUATED_LABEL) + "</option>")
                 .doesNotContain("&amp;amp;");
@@ -102,37 +104,37 @@ class UserPreferenceControllerFormHtmlUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldEncodeGroupName_whenRenderingMyGroupSelect() {
-        MyGroupDao dao = createAndRegisterMock(MyGroupDao.class);
+        MyGroupDao dao = mock(MyGroupDao.class);
         when(dao.getGroups()).thenReturn(List.of(PUNCTUATED_LABEL));
 
-        assertEncodesOption("pref." + UserProperty.MYGROUP_NO);
+        assertEncodesOption(dao, "pref." + UserProperty.MYGROUP_NO);
     }
 
     @Test
     void shouldEncodeTeamName_whenRenderingConsultationTeamSelect() {
-        ProviderDao dao = createAndRegisterMock(ProviderDao.class);
+        ProviderDao dao = mock(ProviderDao.class);
         when(dao.getUniqueTeams()).thenReturn(List.of(PUNCTUATED_LABEL));
 
-        assertEncodesOption("pref." + UserProperty.CONSULTATION_TEAM_WARNING);
+        assertEncodesOption(dao, "pref." + UserProperty.CONSULTATION_TEAM_WARNING);
     }
 
     @Test
     @DisplayName("should skip providers with no team instead of failing the preferences page")
     void shouldSkipNullAndBlankTeams_whenBuildingTeamList() {
-        ProviderDao dao = createAndRegisterMock(ProviderDao.class);
+        ProviderDao dao = mock(ProviderDao.class);
         when(dao.getUniqueTeams()).thenReturn(java.util.Arrays.asList(null, "", "  ", "A"));
 
-        assertThat(UserPreferenceController.constructProviderTeamList())
+        assertThat(composer(dao).constructProviderTeamList())
                 .extracting(bean -> bean.getValue())
                 .containsExactly("A");
     }
 
     @Test
     void shouldRenderEmptyOption_whenOptionValueIsNull() {
-        EFormGroupDao dao = createAndRegisterMock(EFormGroupDao.class);
+        EFormGroupDao dao = mock(EFormGroupDao.class);
         when(dao.getGroupNames()).thenReturn(Collections.singletonList(null));
 
-        assertThat(UserPreferenceController.getSelect(Map.of(), EFORM_GROUP_KEY))
+        assertThat(composer(dao).getSelect(Map.of(), EFORM_GROUP_KEY))
                 .contains("<option value=\"\" ></option>")
                 .doesNotContain("null");
     }
@@ -141,12 +143,17 @@ class UserPreferenceControllerFormHtmlUnitTest extends CarlosUnitTestBase {
     void shouldEncodeSelectName_forAnyKey() {
         String key = "pref.\"x";
 
-        assertThat(UserPreferenceController.getSelect(Map.of(), key))
+        assertThat(composer().getSelect(Map.of(), key))
                 .startsWith("<select name=\"" + SafeEncode.forHtmlAttribute(key) + "\">");
     }
 
-    private void assertEncodesOption(String key) {
-        assertThat(UserPreferenceController.getSelect(Map.of(), key))
+    /** The composer with the one DAO that the test is about. */
+    private static UserPreferenceFieldComposer composer(Object... dao) {
+        return newController(UserPreferenceFieldComposer.class, dao);
+    }
+
+    private void assertEncodesOption(Object dao, String key) {
+        assertThat(composer(dao).getSelect(Map.of(), key))
                 .contains("value=\"" + SafeEncode.forHtmlAttribute(PUNCTUATED_LABEL) + "\"")
                 .contains(">" + SafeEncode.forHtmlContent(PUNCTUATED_LABEL) + "</option>")
                 .doesNotContain(PUNCTUATED_LABEL);

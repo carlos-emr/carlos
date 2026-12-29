@@ -28,6 +28,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 @Tag("form")
 class FormExistsControllerUnitTest extends CarlosUnitTestBase {
@@ -70,7 +72,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnLatestShortcut_forClickedChart() throws Exception {
         site.row(123, "formCaregiver", 6, "2026-09-01T12:00:00", "101", null);
         site.row(123, "formCaregiver", 7, "2026-10-01T12:00:00", "101", null);
-        assertThat(new FormExistsController().execute()).isEqualTo("none");
+        assertThat(newController(FormExistsController.class).execute()).isEqualTo("none");
         var json = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(json.path("exists").asBoolean()).isTrue();
         assertThat(json.path("url").asText()).isEqualTo("/clinic/form/forwardshortcutname?formname=Caregiver&demographic_no=123&formId=latest&appointmentNo=11");
@@ -83,7 +85,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnFalse_whenNoSavedFormExists() throws Exception {
-        new FormExistsController().execute();
+        newController(FormExistsController.class).execute();
         assertThat(response.getContentAsString()).isEqualTo("{\"exists\":false}");
     }
 
@@ -92,7 +94,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("formname", "Rourke2009");
         site.register("Rourke2009", "../form/formrourke2009complete.jsp?demographic_no=", "formRourke2009", 2);
         site.row(123, "formRourke2009", 9, null, "101", null);
-        new FormExistsController().execute();
+        newController(FormExistsController.class).execute();
         var result = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(result.path("exists").asBoolean()).isTrue();
         assertThat(result.path("url").asText()).contains("formname=Rourke2009&demographic_no=123&formId=latest");
@@ -103,7 +105,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
         site.register("Annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 2);
         site.row(123, "formAnnual", 9, "2026-10-01", "101", null);
         request.setParameter("formname", "Annual");
-        new FormExistsController().execute();
+        newController(FormExistsController.class).execute();
         assertThat(response.getContentAsString()).isEqualTo("{\"exists\":false}");
     }
 
@@ -115,7 +117,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("formname", "note-alias");
         site.continued("note");
         site.saved("note", "m-note", 3, "2026-10-01");
-        new FormExistsController().execute();
+        newController(FormExistsController.class).execute();
         assertThat(new ObjectMapper().readTree(response.getContentAsString()).path("url").asText())
                 .isEqualTo("/clinic/form/native?form=note&demographic_no=7&formId=latest&appointmentNo=11");
     }
@@ -123,7 +125,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldFailCheck_whenRecordsCannotBeRead() throws Exception {
         site.failures.put("formCaregiver", new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "formCaregiver"));
-        assertThatThrownBy(() -> new FormExistsController().execute()).isInstanceOf(HistoryUnavailable.class);
+        assertThatThrownBy(() -> newController(FormExistsController.class).execute()).isInstanceOf(HistoryUnavailable.class);
         assertThat(response.getContentAsString()).isEmpty();
     }
 
@@ -133,7 +135,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectInvalidPatient_beforeLookup(String patient) throws Exception {
         if (patient == null) request.removeParameter("demographicNo");
         else request.setParameter("demographicNo", patient);
-        new FormExistsController().execute();
+        newController(FormExistsController.class).execute();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(history);
     }
@@ -142,7 +144,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"1&other=2", "2147483648", "10000000000", "-2"})
     void shouldRejectInvalidAppointment_beforeLookup(String appointment) throws Exception {
         request.setParameter("appointmentNo", appointment);
-        new FormExistsController().execute();
+        newController(FormExistsController.class).execute();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(history);
     }
@@ -153,7 +155,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", id);
         request.setParameter("appointmentNo", id);
         when(security.hasPrivilege(login, "_form", "r", id)).thenReturn(true);
-        new FormExistsController().execute();
+        newController(FormExistsController.class).execute();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEqualTo("{\"exists\":false}");
         verify(security).hasPrivilege(login, "_form", "r", id);
@@ -163,7 +165,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDenyLookup_withoutFormPrivilege() {
         when(security.hasPrivilege(login, "_form", "r", "123")).thenReturn(false);
-        var action = new FormExistsController();
+        var action = newController(FormExistsController.class);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_form)");
         verifyNoInteractions(history);
@@ -175,13 +177,13 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
         site.installFor("_billing", "bill", null);
         site.saved("bill", "m-bill", 2, "2025-01-02");
         request.setParameter("formname", "bill-alias");
-        assertThatThrownBy(new FormExistsController()::execute).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_billing)");
+        assertThatThrownBy(newController(FormExistsController.class)::execute).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_billing)");
         verifyNoInteractions(history);
 
         site.grants.remove("_form:r");
         site.grants.add("_billing:r");
         when(security.hasPrivilege(login, "_billing", "r", "123")).thenReturn(true);
-        new FormExistsController().execute();
+        newController(FormExistsController.class).execute();
         assertThat(response.getContentAsString()).isEqualTo("{\"exists\":false}");
         verify(history).records(login, 123, "bill-alias");
     }
@@ -189,7 +191,7 @@ class FormExistsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectPost_forReadOnlyEndpoint() throws Exception {
         request.setMethod("POST");
-        new FormExistsController().execute();
+        newController(FormExistsController.class).execute();
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET");
     }

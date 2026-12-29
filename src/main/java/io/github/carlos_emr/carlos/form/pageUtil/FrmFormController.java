@@ -60,7 +60,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.form.FrmRecordHelp;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -93,7 +92,7 @@ public class FrmFormController extends PageSupport {
 
 
     private static Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     // Pattern to validate form names - only alphanumeric characters and underscores allowed
     private static final Pattern VALID_FORM_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]+$");
@@ -109,6 +108,20 @@ public class FrmFormController extends PageSupport {
      **/
 
     private String _dateFormat = "yyyy/MM/dd";
+    private final PlatformTransactionManager platformTransactionManager;
+    private final MeasurementDao measurementDao;
+    private final EncounterFormDao encounterFormDao;
+    private final SetupFormPageService setupForms;
+
+    public FrmFormController(SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager platformTransactionManager, MeasurementDao measurementDao,
+            EncounterFormDao encounterFormDao, SetupFormPageService setupForms) {
+        this.securityInfoManager = securityInfoManager;
+        this.platformTransactionManager = platformTransactionManager;
+        this.measurementDao = measurementDao;
+        this.encounterFormDao = encounterFormDao;
+        this.setupForms = setupForms;
+    }
 
     /**
      * Unmarshals {@code /form/<formName>.xml}, the definition {@link FrmSetupFormController} rendered
@@ -195,7 +208,7 @@ public class FrmFormController extends PageSupport {
         }
         final Properties currentRecord;
         try {
-            currentRecord = FrmSetupFormController.loadFormRecord(trustedFormName, formId, demographicNo);
+            currentRecord = setupForms.loadFormRecord(trustedFormName, formId, demographicNo);
         } catch (IllegalArgumentException foreignRecord) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form patient or record");
             return NONE;
@@ -449,7 +462,7 @@ public class FrmFormController extends PageSupport {
      */
     int saveFormAndMeasurements(String trustedFormName, Properties props, String demographicNo, String providerNo,
                                 List<PendingMeasurement> measurements) throws SQLException {
-        TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        TransactionTemplate transaction = new TransactionTemplate(platformTransactionManager);
         // The patient's row is locked after the rights were read. Without this level the checks for a newer revision and
         // for a measurement that exists already would still see the time before the lock, and miss what another save did.
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -512,13 +525,8 @@ public class FrmFormController extends PageSupport {
     String redisplayInvalid(String trustedFormName, String formId, String demographicNo,
                             Map<String, String> submitted) throws ServletException, IOException {
         request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
-        try {
-            return new FrmSetupFormController().redisplay(trustedFormName, formId, demographicNo, submitted);
-        } catch (ServletException | IOException | RuntimeException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new ServletException("Unable to show the refused form again", e);
-        }
+        return setupForms.show(request, response, LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo,
+                formId, trustedFormName, submitted);
     }
 
     /** Adds a validation message for the clinician. */
@@ -611,8 +619,7 @@ public class FrmFormController extends PageSupport {
             criteria.setDateObserved(dateObserved);
 
             // Find if the same data has already been entered into the system
-            MeasurementDao dao = SpringUtils.getBean(MeasurementDao.class);
-            List<Measurement> measurements = dao.find(criteria);
+            List<Measurement> measurements = measurementDao.find(criteria);
 
             if (measurements.isEmpty()) {
                 newDataAdded = true;
@@ -626,7 +633,7 @@ public class FrmFormController extends PageSupport {
                 measurement.setComments(comments);
                 measurement.setDateObserved(dateObserved);
 
-                dao.persist(measurement);
+                measurementDao.persist(measurement);
             }
         }
 
@@ -699,7 +706,6 @@ public class FrmFormController extends PageSupport {
         }
 
         String expectedTable = "form" + formName;
-        EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
         List<EncounterForm> configuredForms = encounterFormDao.findByFormTable(expectedTable);
         for (EncounterForm configuredForm : configuredForms) {
             String formValue = configuredForm.getFormValue();

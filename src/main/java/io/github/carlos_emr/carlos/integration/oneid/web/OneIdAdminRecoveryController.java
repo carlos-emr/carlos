@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -75,31 +76,29 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
             "POST_CDS_RECONCILE",
             "ADMIN_RECOVERY");
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdProfileRuntimeLoader runtimeLoader;
-    private final transient OneIdAccountLinkDao accountLinkDao;
-    private final transient OneIdAccountLinkService accountLinkService;
-    private final transient OneIdLifecycleInvalidationService lifecycleService;
-    private final transient OneIdSupervisedLinkService supervisedLinkService;
-    private final transient OneIdAccountNameResolver nameResolver;
+    private final OneIdFeatureAvailability availability;
+    private final SecurityInfoManager securityInfoManager;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader;
+    private final ObjectProvider<OneIdAccountLinkDao> accountLinkDao;
+    private final ObjectProvider<OneIdAccountLinkService> accountLinkService;
+    private final ObjectProvider<OneIdLifecycleInvalidationService> lifecycleService;
+    private final ObjectProvider<OneIdSupervisedLinkService> supervisedLinkService;
+    private final ObjectProvider<OneIdAccountNameResolver> nameResolver;
+    private final ObjectProvider<OneIdNotificationOutboxService> notificationOutboxService;
+    private final ObjectProvider<OneIdSecurityAuditService> auditService;
 
-    /** Default Struts constructor using lazy Spring bean resolution. */
-    public OneIdAdminRecoveryController() {
-        this(new OneIdFeatureAvailability(), null, null, null, null, null, null, null);
-    }
-
-    /** Constructor for deterministic unit testing. */
     public OneIdAdminRecoveryController(
             OneIdFeatureAvailability availability,
             SecurityInfoManager securityInfoManager,
-            OneIdProfileRuntimeLoader runtimeLoader,
-            OneIdAccountLinkDao accountLinkDao,
-            OneIdAccountLinkService accountLinkService,
-            OneIdLifecycleInvalidationService lifecycleService,
-            OneIdSupervisedLinkService supervisedLinkService,
-            OneIdAccountNameResolver nameResolver) {
-        this.availability = availability != null ? availability : new OneIdFeatureAvailability();
+            ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader,
+            ObjectProvider<OneIdAccountLinkDao> accountLinkDao,
+            ObjectProvider<OneIdAccountLinkService> accountLinkService,
+            ObjectProvider<OneIdLifecycleInvalidationService> lifecycleService,
+            ObjectProvider<OneIdSupervisedLinkService> supervisedLinkService,
+            ObjectProvider<OneIdAccountNameResolver> nameResolver,
+            ObjectProvider<OneIdNotificationOutboxService> notificationOutboxService,
+            ObjectProvider<OneIdSecurityAuditService> auditService) {
+        this.availability = availability;
         this.securityInfoManager = securityInfoManager;
         this.runtimeLoader = runtimeLoader;
         this.accountLinkDao = accountLinkDao;
@@ -107,6 +106,8 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
         this.lifecycleService = lifecycleService;
         this.supervisedLinkService = supervisedLinkService;
         this.nameResolver = nameResolver;
+        this.notificationOutboxService = notificationOutboxService;
+        this.auditService = auditService;
     }
 
     @RequestMapping(path = "/admin/oneId/recovery", method = {RequestMethod.GET, RequestMethod.POST})
@@ -115,8 +116,7 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();
 
-        SecurityInfoManager sim = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        LoggedInInfo info = requirePrivilege(sim, req, OneIdPrivileges.ADMIN_RECOVERY, "w");
+        LoggedInInfo info = requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_RECOVERY, "w");
 
         applySensitiveHeaders(resp);
 
@@ -137,7 +137,7 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdProfileRuntimeLoader loader = resolveBean(runtimeLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = runtimeLoader.getObject();
         String deploymentId = loader.getTrustRoots().getDeploymentId();
         Integer actorSecNo = info.getLoggedInSecurity() != null ? info.getLoggedInSecurity().getSecurityNo() : null;
 
@@ -152,8 +152,7 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
             if (normalizedReason == null || !ALLOWED_RECOVERY_REASON_CODES.contains(normalizedReason)) {
                 req.setAttribute("oneIdRecoveryError", "A valid operational recovery reason code must be selected.");
             } else if ("disableAndReconcile".equals(op)) {
-                OneIdLifecycleInvalidationService lifeSvc =
-                        resolveBean(lifecycleService, OneIdLifecycleInvalidationService.class);
+                OneIdLifecycleInvalidationService lifeSvc = lifecycleService.getObject();
                 OneIdLifecycleInvalidationService.ReconciliationSummary summary =
                         lifeSvc.disableAndReconcileLinks(actorSecNo, normalizedReason, req.getRemoteAddr());
                 req.setAttribute("oneIdRecoverySuccess", Boolean.TRUE);
@@ -169,10 +168,10 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
             }
         }
 
-        OneIdAccountLinkDao linkDao = resolveBean(accountLinkDao, OneIdAccountLinkDao.class);
+        OneIdAccountLinkDao linkDao = accountLinkDao.getObject();
         List<OneIdAccountLink> links = linkDao.findAllByDeploymentId(OneIdExactBytes.toUtf8Bytes(deploymentId));
         req.setAttribute("oneIdActiveLinks", links);
-        req.setAttribute("oneIdAccountNames", resolveBean(nameResolver, OneIdAccountNameResolver.class)
+        req.setAttribute("oneIdAccountNames", nameResolver.getObject()
                 .describe(links.stream().map(OneIdAccountLink::getSecurityNo).toList()));
         showWaitingLinks(req, loader, actorSecNo);
         showUnsentNotices(req, deploymentId);
@@ -184,7 +183,7 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
             HttpServletRequest req, LoggedInInfo info, String deploymentId, Integer targetSecNo, String reasonCode) {
         try {
             // The history already names the event an emergency unlink; the reason is the selected code alone.
-            String ref = resolveBean(accountLinkService, OneIdAccountLinkService.class).unlinkAccount(
+            String ref = accountLinkService.getObject().unlinkAccount(
                     new OneIdAccountLinkService.UnlinkRequest(
                             deploymentId,
                             targetSecNo,
@@ -208,13 +207,13 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
     /** Puts a notice that was given up back in the queue; the next delivery run sends it. */
     private void retryNotification(HttpServletRequest req, String deploymentId, Integer actorSecNo) {
         Long outboxId = parsePositiveLong(req.getParameter("outboxId"));
-        Optional<Integer> affectedSecNo = resolveBean(null, OneIdNotificationOutboxService.class)
+        Optional<Integer> affectedSecNo = notificationOutboxService.getObject()
                 .requeueExhaustedNotification(deploymentId, outboxId);
         if (affectedSecNo.isEmpty()) {
             req.setAttribute("oneIdRecoveryErrorKey", "oneid.admin.recovery.notices.ended");
             return;
         }
-        String ref = resolveBean(null, OneIdSecurityAuditService.class).record(
+        String ref = auditService.getObject().record(
                 deploymentId, "ONEID_NOTICE_REQUEUED", "SUCCESS", "ADMIN_RETRY", affectedSecNo.get(), actorSecNo,
                 null, resolveClientIp(req), null, "outboxId=" + outboxId);
         req.setAttribute("oneIdNoticeQueued", Boolean.TRUE);
@@ -224,7 +223,7 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
     private void showUnsentNotices(HttpServletRequest req, String deploymentId) {
         try {
             req.setAttribute("oneIdUnsentNotices",
-                    resolveBean(null, OneIdNotificationOutboxService.class).findUnsentNotices(deploymentId));
+                    notificationOutboxService.getObject().findUnsentNotices(deploymentId));
         } catch (RuntimeException unreadable) {
             // The other functions of the page do not depend on the notices.
             logger.warn("ONE ID recovery page could not read the unsent notices: {}",
@@ -238,7 +237,7 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
             Optional<OneIdProfileConfig> activeConfig = activeConfig(loader);
             if (activeConfig.isPresent()) {
                 req.setAttribute("oneIdWaitingLinks",
-                        resolveBean(supervisedLinkService, OneIdSupervisedLinkService.class)
+                        supervisedLinkService.getObject()
                                 .findWaitingLinks(activeConfig.get(), actorSecNo));
             }
         } catch (RuntimeException unreadable) {
@@ -264,7 +263,7 @@ public class OneIdAdminRecoveryController extends OneIdControllerSupport {
         } else {
             try {
                 OneIdSupervisedLinkService.ConfirmationResult result =
-                        resolveBean(supervisedLinkService, OneIdSupervisedLinkService.class).confirm(
+                        supervisedLinkService.getObject().confirm(
                                 activeConfig.get(),
                                 new OneIdSupervisedLinkService.ConfirmationRequest(
                                         parsePositiveLong(req.getParameter("attemptId")),

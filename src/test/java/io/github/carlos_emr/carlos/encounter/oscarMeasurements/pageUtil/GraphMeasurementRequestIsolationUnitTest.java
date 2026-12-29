@@ -28,6 +28,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 /** Validation and authorization must precede even the graph's patient-name lookup. */
 @Tag("unit")
 @Tag("measurement")
@@ -71,7 +74,7 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThat(new MeasurementGraphController().execute()).isEqualTo("none");
+            assertThat(newController(MeasurementGraphController.class).execute()).isEqualTo("none");
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentType()).isNull();
@@ -114,7 +117,7 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
 
-            assertThatThrownBy(() -> new MeasurementGraphController().execute())
+            assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute())
                     .isInstanceOf(SecurityException.class).hasMessageContaining("_measurement");
 
             verify(security).hasPrivilege(login, "_measurement", "r", "101");
@@ -146,7 +149,7 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
              var handlers = mockConstruction(EctMeasurementsDataBeanHandler.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            assertThatThrownBy(() -> new MeasurementGraphController().execute())
+            assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute())
                     .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
             verify(security).isAllowedAccessToPatientRecord(login, 101);
             names.verifyNoInteractions();
@@ -171,7 +174,7 @@ class GraphMeasurementRequestIsolationUnitTest extends CarlosUnitTestBase {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
             names.when(DemographicNameAgeString::getInstance).thenReturn(nameLookup);
-            MeasurementGraphController action = new MeasurementGraphController() {
+            MeasurementGraphController action = new MeasurementGraphController(registered(SecurityInfoManager.class), registered(MeasurementsExtDao.class)) {
                 @Override
                 MeasurementChart defaultChart(Integer patient, String firstType, String secondType,
                                         String chartTitle) {

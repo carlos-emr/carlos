@@ -29,19 +29,18 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmConfigUpdateRequest;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultException;
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService;
-import io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao;
-import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollRunDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -62,36 +61,18 @@ public class SaveHrmConfigController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmFeatureAvailability featureAvailability;
-    private final transient HrmCredentialVaultService credentialVaultService;
-    private final transient HrmPollRunDao pollRunDao;
-    private final transient HrmAlertEventDao alertEventDao;
+    private final ObjectProvider<HrmCredentialVaultService> credentialVaultService;
+    private final ObjectProvider<HrmAdminConfigViewModelAssembler> viewModelAssembler;
 
-    /**
-     * Public no-argument constructor resolving Spring-managed collaborators lazily.
-     */
-    public SaveHrmConfigController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                HrmAdminSupport.optionalBean(HrmFeatureAvailability.class),
-                HrmAdminSupport.optionalBean(HrmCredentialVaultService.class),
-                HrmAdminSupport.optionalBean(HrmPollRunDao.class),
-                HrmAdminSupport.optionalBean(HrmAlertEventDao.class));
-    }
-
-    /**
-     * Explicit constructor for dependency injection and unit testing.
-     */
     public SaveHrmConfigController(
             SecurityInfoManager securityInfoManager,
             HrmFeatureAvailability featureAvailability,
-            HrmCredentialVaultService credentialVaultService,
-            HrmPollRunDao pollRunDao,
-            HrmAlertEventDao alertEventDao) {
+            ObjectProvider<HrmCredentialVaultService> credentialVaultService,
+            ObjectProvider<HrmAdminConfigViewModelAssembler> viewModelAssembler) {
         this.securityInfoManager = securityInfoManager;
-        this.featureAvailability = featureAvailability != null ? featureAvailability : new HrmFeatureAvailability();
+        this.featureAvailability = featureAvailability;
         this.credentialVaultService = credentialVaultService;
-        this.pollRunDao = pollRunDao;
-        this.alertEventDao = alertEventDao;
+        this.viewModelAssembler = viewModelAssembler;
     }
 
     @RequestMapping(path = "/admin/SaveHrmConfig", method = {RequestMethod.GET, RequestMethod.POST})
@@ -115,10 +96,11 @@ public class SaveHrmConfigController extends PageSupport {
 
         if (errors.isEmpty()) {
             try {
-                if (credentialVaultService == null) {
+                HrmCredentialVaultService vault = OptionalBean.orNull(credentialVaultService);
+                if (vault == null) {
                     errors.add("HRM credential vault service is unavailable");
                 } else {
-                    credentialVaultService.saveConfig(loggedInInfo, updateRequest);
+                    vault.saveConfig(loggedInInfo, updateRequest);
                     HrmAdminSupport.redirectSeeOther(request, response, "/admin/ViewHrmConfig?outcome=SAVED");
                     return NONE;
                 }
@@ -128,9 +110,7 @@ public class SaveHrmConfigController extends PageSupport {
         }
 
         // Re-render configuration page with safe non-secret model and validation errors.
-        ViewHrmConfigController viewAction = new ViewHrmConfigController(
-                securityInfoManager, featureAvailability, credentialVaultService, pollRunDao, alertEventDao);
-        HrmAdminConfigViewModel model = viewAction.assembleModel(loggedInInfo, true, "", "", errors, null);
+        HrmAdminConfigViewModel model = viewModelAssembler.getObject().assemble(loggedInInfo, true, "", "", errors, null);
         HrmAdminSupport.applyNoStoreHeaders(response);
         request.setAttribute(ViewHrmConfigController.VIEW_MODEL_ATTR, model);
         return INPUT;

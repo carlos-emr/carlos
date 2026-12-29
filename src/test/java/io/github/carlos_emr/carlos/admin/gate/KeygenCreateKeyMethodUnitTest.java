@@ -27,6 +27,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Create Key forwards to {@code createKey.jsp}, which generates and stores a key pair for any request
  * that names a service. A request carrying {@code name} must therefore be the page's own POST; a GET
@@ -70,7 +72,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.addParameter("name", "probe-get");
 
-        assertThat(new ViewKeygenCreateKeyController().execute())
+        assertThat(newController(ViewKeygenCreateKeyController.class).execute())
                 .as("NONE: the key-creating createKey.jsp is never forwarded to")
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -87,7 +89,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("name", "");
 
-        assertThat(new ViewKeygenCreateKeyController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ViewKeygenCreateKeyController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
     }
 
@@ -97,7 +99,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
     void shouldOpenForm_whenNoServiceNameIsSent(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(new ViewKeygenCreateKeyController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewKeygenCreateKeyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -107,7 +109,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.addParameter("name", "probe-post");
 
-        assertThat(new ViewKeygenCreateKeyController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ViewKeygenCreateKeyController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -119,7 +121,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.addParameter("name", "probe");
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewKeygenCreateKeyController().execute())
+        assertThatThrownBy(() -> newController(ViewKeygenCreateKeyController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
     }

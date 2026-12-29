@@ -73,6 +73,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The chart entry against real patient, appointment, chart and note rows (issue #4676).
  *
@@ -320,7 +322,7 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
                     .thenReturn(displayPreferences);
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new EctIncomingEncounterController().execute();
+            return newController(EctIncomingEncounterController.class).execute();
         }
     }
 

@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -63,12 +62,19 @@ public class AssignTicklerController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
-    private ProviderManager2 providerManager = SpringUtils.getBean(ProviderManager2.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final TicklerManager ticklerManager;
+    private final ProviderManager2 providerManager;
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
+
+    public AssignTicklerController(SecurityInfoManager securityInfoManager, TicklerManager ticklerManager,
+            ProviderManager2 providerManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.ticklerManager = ticklerManager;
+        this.providerManager = providerManager;
+    }
 
     @RequestMapping(path = "/web/dashboard/display/AssignTickler", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/web/dashboard/display/AssignTickler.jsp")

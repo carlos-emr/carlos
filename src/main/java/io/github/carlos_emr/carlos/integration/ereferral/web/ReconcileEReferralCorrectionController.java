@@ -27,7 +27,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -66,14 +66,14 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    private transient CaseManagementManager caseManagementManager;
+    private final CaseManagementManager caseManagementManager;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
-    private final transient EReferralRequestDao requestDao;
-    private final transient SmartAuditService auditService;
-    private final transient EReferralDirectMessagingService messagingService;
+    private final ObjectProvider<EReferralRequestDao> requestDao;
+    private final ObjectProvider<SmartAuditService> auditService;
+    private final ObjectProvider<EReferralDirectMessagingService> messagingService;
 
-    private final transient EReferralWorkflowService workflowService;
+    private final ObjectProvider<EReferralWorkflowService> workflowService;
 
     @FormField
     private String serviceRequestId;
@@ -89,16 +89,18 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
     public ReconcileEReferralCorrectionController(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
-            EReferralRequestDao requestDao,
-            EReferralDirectMessagingService messagingService,
-            SmartAuditService auditService,
-            EReferralWorkflowService workflowService) {
+            ObjectProvider<EReferralRequestDao> requestDao,
+            ObjectProvider<EReferralDirectMessagingService> messagingService,
+            ObjectProvider<SmartAuditService> auditService,
+            ObjectProvider<EReferralWorkflowService> workflowService,
+            CaseManagementManager caseManagementManager) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.messagingService = Objects.requireNonNull(messagingService, "messagingService");
-        this.auditService = auditService;
+        this.auditService = Objects.requireNonNull(auditService, "auditService");
         this.workflowService = Objects.requireNonNull(workflowService, "workflowService");
+        this.caseManagementManager = caseManagementManager;
     }
 
     public void setServiceRequestId(String serviceRequestId) {
@@ -163,7 +165,7 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
@@ -183,25 +185,23 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
         }
 
         if (legacy) {
-            if (!workflowService.reconcileCorrection(entity, loggedInInfo.getLoggedInProviderNo(), correctionVersion)) {
+            if (!workflowService.getObject().reconcileCorrection(entity, loggedInInfo.getLoggedInProviderNo(), correctionVersion)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
             redirectToDetail(request, response, serviceRequestId);
             return NONE;
         }
-        if (!messagingService.decideOnCorrection(
+        if (!messagingService.getObject().decideOnCorrection(
                 serviceRequestId, received, contentTime, accept, loggedInInfo.getLoggedInProviderNo())) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
 
-        if (auditService != null) {
-            auditService.record(
-                    loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo(),
-                    accept ? "EREFERRAL_DATA_CORRECTION_ACCEPTED" : "EREFERRAL_DATA_CORRECTION_DECLINED", "RMS_SOURCE", null,
-                    "SUCCESS", UUID.randomUUID().toString(), null);
-        }
+        auditService.getObject().record(
+                loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo(),
+                accept ? "EREFERRAL_DATA_CORRECTION_ACCEPTED" : "EREFERRAL_DATA_CORRECTION_DECLINED", "RMS_SOURCE", null,
+                "SUCCESS", UUID.randomUUID().toString(), null);
 
         redirectToDetail(request, response, serviceRequestId);
         return NONE;
@@ -231,10 +231,5 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
         }
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", target);
-    }
-
-    @Autowired(required = false)
-    public void setCaseManagementManager(CaseManagementManager caseManagementManager) {
-        this.caseManagementManager = caseManagementManager;
     }
 }

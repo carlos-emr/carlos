@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
 
@@ -122,29 +121,16 @@ public class MsgViewMessageController extends PageSupport {
      * Manager for demographic-message associations.
      */
     private final transient MessengerDemographicManager messengerDemographicManager;
+    private final DemographicManager demographicManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MsgViewMessageController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(MessagingManager.class),
-                SpringUtils.getBean(MessengerDemographicManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param messagingManager MessagingManager the injected collaborator
-     * @param messengerDemographicManager MessengerDemographicManager the injected collaborator
-     */
     public MsgViewMessageController(SecurityInfoManager securityInfoManager,
             MessagingManager messagingManager,
-            MessengerDemographicManager messengerDemographicManager) {
+            MessengerDemographicManager messengerDemographicManager,
+            DemographicManager demographicManager) {
         this.securityInfoManager = securityInfoManager;
         this.messagingManager = messagingManager;
         this.messengerDemographicManager = messengerDemographicManager;
+        this.demographicManager = demographicManager;
     }
 
     /**
@@ -314,7 +300,7 @@ public class MsgViewMessageController extends PageSupport {
         Map<Integer, String> attachedDemographics;
         if (sharedChart) {
             Integer selectedPatient = Integer.valueOf(chartPatient);
-            var selected = SpringUtils.getBean(DemographicManager.class).getDemographic(loggedInInfo, selectedPatient);
+            var selected = demographicManager.getDemographic(loggedInInfo, selectedPatient);
             attachedDemographics = selected == null ? Map.of() : Map.of(selectedPatient, selected.getFormattedName());
         } else {
             attachedDemographics = msgId > 0

@@ -90,6 +90,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for Clinical Programs &amp; Waitlist domain rules, security boundaries,
  * confidentiality masking, small-cell suppression, CSV formula escaping, and HTTP 405 guards.
@@ -216,7 +218,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
                 context.when(CurrentRequest::getRequest).thenReturn(request);
                 context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-                ProgramReferralController action = new ProgramReferralController();
+                ProgramReferralController action = newController(ProgramReferralController.class);
                 action.setMethod("refer");
                 action.getReferralForm().setProgramId(10);
                 action.getReferralForm().setDemographicNo(100);
@@ -1207,7 +1209,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                     sac.when(CurrentRequest::getRequest).thenReturn(req);
                     sac.when(CurrentRequest::getResponse).thenReturn(resp);
-                    ProgramAdminController action = new ProgramAdminController();
+                    ProgramAdminController action = newController(ProgramAdminController.class);
                     action.setMethod(method);
                     assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                     assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -1220,7 +1222,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                 sac.when(CurrentRequest::getRequest).thenReturn(refReq);
                 sac.when(CurrentRequest::getResponse).thenReturn(refResp);
-                ProgramReferralController action = new ProgramReferralController();
+                ProgramReferralController action = newController(ProgramReferralController.class);
                 action.setMethod("refer");
                 assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                 assertThat(refResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -1233,7 +1235,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 try (MockedStatic<CurrentRequest> sac = mockStatic(CurrentRequest.class)) {
                     sac.when(CurrentRequest::getRequest).thenReturn(wlReq);
                     sac.when(CurrentRequest::getResponse).thenReturn(wlResp);
-                    ProgramWaitlistController action = new ProgramWaitlistController();
+                    ProgramWaitlistController action = newController(ProgramWaitlistController.class);
                     action.setMethod(method);
                     assertThat(action.execute()).isEqualTo(PageSupport.NONE);
                     assertThat(wlResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

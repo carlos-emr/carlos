@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -46,7 +47,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolver;
 import io.github.carlos_emr.MyDateFormat;
@@ -77,6 +77,7 @@ import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -124,13 +125,27 @@ public class BillingSaveBillingController extends PageSupport {
     private static final String X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
     private static final String NOSNIFF = "nosniff";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     private static Logger log = MiscUtils.getLogger();
-    private AppointmentArchiveDao appointmentArchiveDao = (AppointmentArchiveDao) SpringUtils.getBean(AppointmentArchiveDao.class);
-    private OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
+    private final AppointmentArchiveDao appointmentArchiveDao;
+    private final OscarAppointmentDao appointmentDao;
 
-    private BillingmasterDAO billingmasterDAO = SpringUtils.getBean(BillingmasterDAO.class);
+    private final BillingmasterDAO billingmasterDAO;
+    private final BillingServiceDao billingServiceDao;
+    private final PlatformTransactionManager platformTransactionManager;
+
+    public BillingSaveBillingController(SecurityInfoManager securityInfoManager,
+            AppointmentArchiveDao appointmentArchiveDao, OscarAppointmentDao appointmentDao,
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO, BillingServiceDao billingServiceDao,
+            PlatformTransactionManager platformTransactionManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.appointmentArchiveDao = appointmentArchiveDao;
+        this.appointmentDao = appointmentDao;
+        this.billingmasterDAO = billingmasterDAO;
+        this.billingServiceDao = billingServiceDao;
+        this.platformTransactionManager = platformTransactionManager;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/billing/CA/BC/SaveBilling", method = {RequestMethod.GET, RequestMethod.POST})
@@ -222,9 +237,8 @@ public class BillingSaveBillingController extends PageSupport {
                             FormSubmissionGuard.Claim claim, BillingSessionBean bean) throws IOException {
 
         // Recheck mandatory rule availability at the write boundary, including submissions whose review was bypassed.
-        var rules = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class);
         try {
-            if (rules.findTimeRules() == null || rules.findAllConditionRules() == null) {
+            if (billingServiceDao.findTimeRules() == null || billingServiceDao.findAllConditionRules() == null) {
                 throw new org.springframework.dao.DataRetrievalFailureException("Billing rules are unavailable");
             }
         } catch (jakarta.persistence.PersistenceException | org.springframework.dao.DataAccessException
@@ -264,7 +278,7 @@ public class BillingSaveBillingController extends PageSupport {
         // together (issue #7115): BillingmasterDAO.save joins this transaction, so a failure part-way
         // leaves nothing stored and the review can be submitted again without billing a line twice.
         Integer claimWcbId = wcbId;
-        List<String> savedBillingIds = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
+        List<String> savedBillingIds = new TransactionTemplate(platformTransactionManager)
                 .execute(status -> {
                     claim.storageStarted();
                     updateAppointmentStatus(bean, appointmentNo);

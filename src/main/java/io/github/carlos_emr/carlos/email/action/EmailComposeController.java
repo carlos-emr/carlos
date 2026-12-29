@@ -53,7 +53,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -109,16 +108,15 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
  */
 @PageController
 public class EmailComposeController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static final Logger logger = MiscUtils.getLogger();
-    private DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-    private EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
-    private PdfPreviewCapabilityService pdfPreviewCapabilityService =
-            SpringUtils.getBean(PdfPreviewCapabilityService.class);
+    private final DemographicManager demographicManager;
+    private final EmailComposeManager emailComposeManager;
+    private final PdfPreviewCapabilityService pdfPreviewCapabilityService;
 
     private static final String[] EMAIL_SESSION_KEYS = {
         "attachEFormItSelf", "fdid", "demographicId",
@@ -140,6 +138,14 @@ public class EmailComposeController extends PageSupport {
      * here, so this has its own page, worded from the bundle, naming no patient, eForm or key.
      */
     static final String DRAFT_EXPIRED_RESULT = "draftExpired";
+
+    public EmailComposeController(SecurityInfoManager securityInfoManager, DemographicManager demographicManager,
+            EmailComposeManager emailComposeManager, PdfPreviewCapabilityService pdfPreviewCapabilityService) {
+        this.securityInfoManager = securityInfoManager;
+        this.demographicManager = demographicManager;
+        this.emailComposeManager = emailComposeManager;
+        this.pdfPreviewCapabilityService = pdfPreviewCapabilityService;
+    }
 
 
     /**

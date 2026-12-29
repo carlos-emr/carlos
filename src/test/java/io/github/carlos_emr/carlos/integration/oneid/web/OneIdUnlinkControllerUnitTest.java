@@ -48,6 +48,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Pins the OneId self-service unlink action ({@code OneIdUnlinkController}): the privilege it asks
  * for and when, which methods it answers, and what each outcome redirects to.
@@ -67,7 +69,7 @@ class OneIdUnlinkControllerUnitTest {
     private final OneIdLogoutService logoutService = mock(OneIdLogoutService.class);
 
     private OneIdUnlinkController action(OneIdActionScenario scenario) {
-        return new OneIdUnlinkController(OneIdActionScenario.ontario(), scenario.securityInfoManager, logoutService);
+        return new OneIdUnlinkController(OneIdActionScenario.ontario(), scenario.securityInfoManager, providerOf(logoutService));
     }
 
     @Test
@@ -168,7 +170,7 @@ class OneIdUnlinkControllerUnitTest {
             scenario.grantOnly(USE, "r");
             scenario.request.setParameter("confirmUnlink", "true");
 
-            String result = new OneIdUnlinkController(OneIdActionScenario.notOntario(), scenario.securityInfoManager, logoutService)
+            String result = new OneIdUnlinkController(OneIdActionScenario.notOntario(), scenario.securityInfoManager, providerOf(logoutService))
                     .execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);

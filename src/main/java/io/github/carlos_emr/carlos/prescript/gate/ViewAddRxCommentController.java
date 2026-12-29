@@ -20,9 +20,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.Objects;
 
@@ -42,24 +42,13 @@ public final class ViewAddRxCommentController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient PrescriptionDao prescriptionDao;
+    private final RxSourceVersionValidator validator;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ViewAddRxCommentController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(PrescriptionDao.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param prescriptionDao PrescriptionDao the injected collaborator
-     */
-    public ViewAddRxCommentController(SecurityInfoManager securityInfoManager, PrescriptionDao prescriptionDao) {
+    public ViewAddRxCommentController(SecurityInfoManager securityInfoManager, PrescriptionDao prescriptionDao,
+            RxSourceVersionValidator validator) {
         this.securityInfoManager = securityInfoManager;
         this.prescriptionDao = prescriptionDao;
+        this.validator = validator;
     }
 
     @RequestMapping(path = {"/carlosrx/ViewAddRxComment", "/rx/ViewAddRxComment"},
@@ -114,7 +103,6 @@ public final class ViewAddRxCommentController extends PageSupport {
         if (request.getParameter("originalVersion") != null || request.getParameter("originalComment") != null || request.getParameter(ORIGINAL_COMMENT_HASH) != null) {
             try {
                 Long original = io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.originalVersion(request.getParameter("originalVersion"));
-                var validator = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.class);
                 long version = request.getParameter(ORIGINAL_COMMENT_HASH) != null
                         ? validator.updateCommentDigest(loggedInProvider, prescription.getDemographicId(), scriptNo, original,
                                 request.getParameter(ORIGINAL_COMMENT_HASH), comment)

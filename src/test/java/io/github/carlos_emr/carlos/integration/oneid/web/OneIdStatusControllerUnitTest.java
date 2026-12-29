@@ -48,6 +48,8 @@ import java.util.ResourceBundle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /**
  * Which message the ONE ID status page shows for a reason code ({@link OneIdStatusController}).
  *
@@ -262,8 +264,8 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
 
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             OneIdJwksController action = new OneIdJwksController(
-                    OneIdActionScenario.ontario(), loader, keystoreAccess,
-                    new io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter());
+                    OneIdActionScenario.ontario(), providerOf(loader), providerOf(keystoreAccess),
+                    providerOf(new io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter()));
             org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("FAKE keystore failure");

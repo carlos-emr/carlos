@@ -58,14 +58,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** Exercises authorization and nullable preferences through each public PDF action. */
 @Tag("unit")
 class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     enum Route {
-        DEMOGRAPHIC(PrintDemoLabelController::new),
-        ADDRESS(PrintDemoAddressLabelController::new),
-        CHART(PrintDemoChartLabelController::new),
-        CLIENT_LAB(PrintClientLabLabelController::new);
+        DEMOGRAPHIC(() -> newController(PrintDemoLabelController.class)),
+        ADDRESS(() -> newController(PrintDemoAddressLabelController.class)),
+        CHART(() -> newController(PrintDemoChartLabelController.class)),
+        CLIENT_LAB(() -> newController(PrintClientLabLabelController.class));
 
         private final Supplier<PageSupport> action;
         Route(Supplier<PageSupport> action) { this.action = action; }

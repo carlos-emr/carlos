@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,17 +62,7 @@ public final class MfaController extends PageSupport {
     private final transient UserAdminTargetValidator targetValidator;
 
     /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public MfaController() {
-        this(SpringUtils.getBean(SecurityManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(AccountAccessRevocationService.class),
-                SpringUtils.getBean(UserAdminTargetValidator.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityManager SecurityManager security account manager
      * @param securityInfoManager SecurityInfoManager authorization manager

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -10,6 +11,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -17,6 +19,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.ArrayList;
 import java.util.List;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -27,10 +30,7 @@ import static org.mockito.Mockito.*;
 class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseIssueChangeBeforePersistence_whenCallerHasOnlyDemographicRead() throws Exception {
-        var action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
         var request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
-        action.request = request;
-        action.response = new MockHttpServletResponse();
         request.setParameter("method", "issueChange");
         request.setParameter("demographicNo", "101");
         request.setParameter("issueResolved", "true");
@@ -40,9 +40,9 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         var permissions = mock(SecurityInfoManager.class);
         when(permissions.hasPrivilege(user, "_demographic", "r", null)).thenReturn(true);
-        injectDependency(action, "securityInfoManager", permissions);
         var manager = mock(CaseManagementManager.class);
-        action.caseManagementMgr = manager;
+        PageRequests.open(request, new MockHttpServletResponse());
+        var action = newController(CaseManagementEntryController.class, manager, permissions);
         var form = new CaseManagementEntryFormBean();
         form.setIssueCheckList(new ArrayList<>(List.of(new CheckBoxBean())));
         request.getSession().setAttribute("caseManagementEntryForm101", form);
@@ -57,19 +57,18 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings={"makeIssue","issueAdd","issueDelete","issueChange","submitChangeDiagnosis","ajaxChangeDiagnosis"})
     void shouldRefuseEveryIssueMutationBeforeRestoringSession_whenCallerHasNoIssueWrite(String method) throws Exception {
-        var action=mock(CaseManagementEntryController.class,CALLS_REAL_METHODS);
-        action.request=new MockHttpServletRequest("POST","/CaseManagementEntry");
-        action.response=new MockHttpServletResponse();
-        ((MockHttpServletRequest)action.request).setParameter("method",method);((MockHttpServletRequest)action.request).setParameter("demographicNo","101");
-        var user=mock(LoggedInInfo.class);LoggedInInfo.setLoggedInInfoIntoSession(action.request.getSession(),user);
+        var request=new MockHttpServletRequest("POST","/CaseManagementEntry");
+        request.setParameter("method",method);request.setParameter("demographicNo","101");
+        var user=mock(LoggedInInfo.class);LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),user);
         var permissions=mock(SecurityInfoManager.class);
         when(permissions.hasPrivilege(user,"_demographic","r",null)).thenReturn(true);
         when(permissions.hasPrivilege(user,"_demographic","r","101")).thenReturn(true);
-        injectDependency(action,"securityInfoManager",permissions);
-        action.caseManagementMgr=mock(CaseManagementManager.class);
+        var manager=mock(CaseManagementManager.class);
+        PageRequests.open(request,new MockHttpServletResponse());
+        var action=newController(CaseManagementEntryController.class,manager,permissions);
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(action.caseManagementMgr);
-        org.assertj.core.api.Assertions.assertThat(action.request.getSession().getAttribute("issueStatusChanged")).isNull();
+        verifyNoInteractions(manager);
+        org.assertj.core.api.Assertions.assertThat(request.getSession().getAttribute("issueStatusChanged")).isNull();
     }
 
     @Test
@@ -225,7 +224,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         ((MockHttpServletRequest) fixture.action.request).setParameter("hourOfEncounterTime", "3");
         var existingIssues = fixture.form.getIssueCheckList();
         var locks = mock(CasemgmtNoteLockDao.class);
-        injectDependency(fixture.action, "casemgmtNoteLockDao", locks);
+        registerMock(CasemgmtNoteLockDao.class, locks);
         var captured = new CasemgmtNoteLock();
         captured.setId(75L);
         captured.setNoteId(501L);
@@ -274,7 +273,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         fixture.action.request.getSession().setAttribute("casemgmtNoteLock101", captured);
         var locks = mock(CasemgmtNoteLockDao.class);
         when(locks.find(75L)).thenReturn(captured);
-        injectDependency(fixture.action, "casemgmtNoteLockDao", locks);
+        registerMock(CasemgmtNoteLockDao.class, locks);
         var existingIssues = fixture.form.getIssueCheckList();
 
         assertThat(fixture.action.issueDelete()).isEqualTo("none");
@@ -401,9 +400,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         fixture.action.setDemographicNo("101");
         postSearchPage(fixture, row);
 
-        try (var _ = mockConstruction(CaseManagementViewController.class)) {
-            assertThat(fixture.action.execute()).isEqualTo("view");
-        }
+        assertThat(fixture.action.execute()).isEqualTo("view");
 
         var chart = fixture.form.getIssueCheckList();
         assertThat(chart.getFirst().getIssue().getId()).isEqualTo(91L);
@@ -558,9 +555,8 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     Fixture issueFixture(boolean accessible) {
-        var action=mock(CaseManagementEntryController.class,CALLS_REAL_METHODS);
-        var request=new MockHttpServletRequest("POST","/CaseManagementEntry");action.request=request;
-        action.response=new MockHttpServletResponse();request.setParameter("demographicNo","101");
+        var request=new MockHttpServletRequest("POST","/CaseManagementEntry");
+        request.setParameter("demographicNo","101");
         request.setParameter("issueResolved","true");request.getSession().setAttribute("userrole","doctor");
         var user=mock(LoggedInInfo.class);when(user.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),user);
@@ -568,8 +564,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(permissions.hasPrivilege(user,"_demographic","r","101")).thenReturn(true);
         when(permissions.hasPrivilege(user,"_casemgmt.issues","w","101")).thenReturn(true);
         when(permissions.isAllowedAccessToPatientRecord(user,101)).thenReturn(accessible);
-        injectDependency(action,"securityInfoManager",permissions);
-        var manager=mock(CaseManagementManager.class);action.caseManagementMgr=manager;
+        var manager=mock(CaseManagementManager.class);
         when(manager.isClientInProgramDomain("999998", "101")).thenReturn(true);
         var form=new CaseManagementEntryFormBean();var box=new CheckBoxBean();
         var issue = spy(box.getIssue());
@@ -579,12 +574,20 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         box.setIssue(issue);
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(91L)).thenReturn(issue);
-        injectDependency(action, "caseManagementIssueDao", issues);
         form.setIssueCheckList(new ArrayList<>(List.of(box)));
         request.getSession().setAttribute("caseManagementEntryForm101",form);
         request.setParameter("caseIssueId", "91");
         request.getSession().setAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.class.getName() + ".101", "0");
+        PageRequests.open(request, new MockHttpServletResponse());
+        // The page's issue list has tests of its own.
+        var action = spy(newController(CaseManagementEntryController.class, manager, permissions, issues,
+                mock(CaseManagementIssueListLoader.class)));
         return new Fixture(action,manager,form);
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
 

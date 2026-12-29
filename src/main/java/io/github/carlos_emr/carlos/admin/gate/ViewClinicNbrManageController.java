@@ -34,13 +34,11 @@ import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -68,20 +66,11 @@ public class ViewClinicNbrManageController extends PageSupport {
     private final transient ClinicNbrDao clinicNbrDao;
 
     /**
-     * Fallback no-arg constructor for Struts instantiation paths without Spring constructor wiring.
-     */
-    public ViewClinicNbrManageController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(ClinicNbrDao.class));
-    }
-
-    /**
-     * Constructor-injected entry point for Spring prototype creation and unit testing.
+     * Creates the controller with its collaborators.
      *
      * @param securityInfoManager SecurityInfoManager privilege verification collaborator
      * @param clinicNbrDao ClinicNbrDao clinic NBR repository
      */
-    @Autowired
     public ViewClinicNbrManageController(
             SecurityInfoManager securityInfoManager,
             ClinicNbrDao clinicNbrDao) {

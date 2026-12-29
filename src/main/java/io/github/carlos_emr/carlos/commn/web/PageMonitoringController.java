@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.dao.PageMonitorDao;
 import io.github.carlos_emr.carlos.commn.model.PageMonitor;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -69,13 +68,13 @@ import org.springframework.web.bind.annotation.RequestMethod;
  */
 @PageController
 public class PageMonitoringController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    PageMonitorDao pageMonitorDao = SpringUtils.getBean(PageMonitorDao.class);
+    private final PageMonitorDao pageMonitorDao;
 
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -83,6 +82,11 @@ public class PageMonitoringController extends PageSupport {
     // Struts creates an action per request, so an instance monitor cannot protect the read-then-write
     // lock acquisition from a second request in this application JVM.
     private static final Object PAGE_MONITOR_LOCK = new Object();
+
+    public PageMonitoringController(SecurityInfoManager securityInfoManager, PageMonitorDao pageMonitorDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.pageMonitorDao = pageMonitorDao;
+    }
 
     /** The only per-viewer fields the Add Appointment lock notice uses. */
     private record MonitorView(boolean locked, boolean self, String providerName) {

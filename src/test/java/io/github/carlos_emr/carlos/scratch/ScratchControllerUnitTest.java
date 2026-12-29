@@ -53,6 +53,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for scratchpad request ownership checks.
  *
@@ -536,7 +538,7 @@ class ScratchControllerUnitTest extends CarlosUnitTestBase {
      * @return ScratchController configured action instance for unit testing
      */
     private ScratchController createAction(HttpServletRequest request, HttpServletResponse response) {
-        ScratchController action = new ScratchController();
+        ScratchController action = newController(ScratchController.class);
         injectDependency(action, "request", request);
         injectDependency(action, "response", response);
         return action;

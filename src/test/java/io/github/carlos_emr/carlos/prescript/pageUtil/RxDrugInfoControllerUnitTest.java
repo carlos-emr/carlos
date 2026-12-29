@@ -46,6 +46,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** On-host reference information must not redirect medication names to a third party. */
 @Tag("unit")
 @Tag("rx")
@@ -94,7 +96,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
                 when(data.getDrugByDIN(anyString())).thenThrow(lookupFailure);
             }
         });
-        action = new RxDrugInfoController();
+        action = newController(RxDrugInfoController.class);
     }
 
     @AfterEach

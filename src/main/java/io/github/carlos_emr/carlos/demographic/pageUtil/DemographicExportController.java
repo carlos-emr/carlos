@@ -86,6 +86,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteExt;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
+import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd10Dao;
@@ -143,7 +144,6 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.WebUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.owasp.encoder.Encode;
@@ -190,6 +190,7 @@ import io.github.carlos_emr.carlos.appt.ApptStatusData;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
+import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.demographic.data.DemographicRelationship;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportExportMeasurements;
@@ -222,53 +223,68 @@ public class DemographicExportController extends PageSupport {
 
 
     private static final Logger logger = MiscUtils.getLogger();
-    // Resolved on use, not at class load.
-    //
-    // These were `private static final X = SpringUtils.getBean(X.class)`, which runs during static
-    // initialization — so merely REFERENCING this class required a live Spring bean factory. A unit
-    // test touching the coding-system allowlist below (a plain Map.of constant needing no Spring at
-    // all) therefore died with ExceptionInInitializerError, and every subsequent test in the class
-    // with NoClassDefFoundError: "could not initialize class". CLAUDE.md forbids this shim in new
-    // code for the same reason; the beans are singletons, so resolving per call costs a map lookup
-    // and keeps no state that could go stale.
-    private static DemographicArchiveDao demoArchiveDao() {
-        return SpringUtils.getBean(DemographicArchiveDao.class);
-    }
+    private final DemographicArchiveDao demographicArchiveDao;
+    private final DemographicContactDao demographicContactDao;
+    private final PartialDateDao partialDateDao;
+    private final HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private final HRMDocumentDao hrmDocumentDao;
+    private final HRMDocumentCommentDao hrmDocumentCommentDao;
+    private final CaseManagementManager caseManagementManager;
+    private final Hl7TextInfoDao hl7TextInfoDao;
+    private final Hl7TextMessageDao hl7TextMessageDao;
+    private final DemographicExtDao demographicExtDao;
+    private final CodeSystemDaoResolver codeSystemDaoResolver;
+    private final DemographicDao demographicDao;
+    private final CdsLegacyProjectionService cdsLegacyProjectionService;
+    private final ProviderDao providerDao;
+    private final DemographicPharmacyDao demographicPharmacyDao;
+    private final PharmacyInfoDao pharmacyInfoDao;
+    private final DxresearchDAO dxresearchDAO;
+    private final EpisodeDao episodeDao;
+    private final DrugReasonDao drugReasonDao;
+    private final OscarAppointmentDao appointmentDao;
+    private final HRMDocumentToProviderDao hrmDocumentToProviderDao;
+    private final ProfessionalSpecialistDao professionalSpecialistDao;
+    private final ContactDao contactDao;
+    private final ProviderLabRoutingDao providerLabRoutingDao;
 
-    private static DemographicContactDao contactDao() {
-        return SpringUtils.getBean(DemographicContactDao.class);
-    }
-
-    private static PartialDateDao partialDateDao() {
-        return SpringUtils.getBean(PartialDateDao.class);
-    }
-
-    private static HRMDocumentToDemographicDao hrmDocToDemographicDao() {
-        return SpringUtils.getBean(HRMDocumentToDemographicDao.class);
-    }
-
-    private static HRMDocumentDao hrmDocDao() {
-        return SpringUtils.getBean(HRMDocumentDao.class);
-    }
-
-    private static HRMDocumentCommentDao hrmDocCommentDao() {
-        return SpringUtils.getBean(HRMDocumentCommentDao.class);
-    }
-
-    private static CaseManagementManager cmm() {
-        return SpringUtils.getBean(CaseManagementManager.class);
-    }
-
-    private static Hl7TextInfoDao hl7TxtInfoDao() {
-        return SpringUtils.getBean(Hl7TextInfoDao.class);
-    }
-
-    private static Hl7TextMessageDao hl7TxtMssgDao() {
-        return SpringUtils.getBean(Hl7TextMessageDao.class);
-    }
-
-    private static DemographicExtDao demographicExtDao() {
-        return SpringUtils.getBean(DemographicExtDao.class);
+    public DemographicExportController(SecurityInfoManager securityInfoManager,
+            DemographicArchiveDao demographicArchiveDao, DemographicContactDao demographicContactDao,
+            PartialDateDao partialDateDao, HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
+            HRMDocumentDao hrmDocumentDao, HRMDocumentCommentDao hrmDocumentCommentDao,
+            CaseManagementManager caseManagementManager, Hl7TextInfoDao hl7TextInfoDao,
+            Hl7TextMessageDao hl7TextMessageDao, DemographicExtDao demographicExtDao,
+            CodeSystemDaoResolver codeSystemDaoResolver, DemographicDao demographicDao,
+            CdsLegacyProjectionService cdsLegacyProjectionService, ProviderDao providerDao,
+            DemographicPharmacyDao demographicPharmacyDao, PharmacyInfoDao pharmacyInfoDao, DxresearchDAO dxresearchDAO,
+            EpisodeDao episodeDao, DrugReasonDao drugReasonDao, OscarAppointmentDao appointmentDao,
+            HRMDocumentToProviderDao hrmDocumentToProviderDao, ProfessionalSpecialistDao professionalSpecialistDao,
+            ContactDao contactDao, ProviderLabRoutingDao providerLabRoutingDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.demographicArchiveDao = demographicArchiveDao;
+        this.demographicContactDao = demographicContactDao;
+        this.partialDateDao = partialDateDao;
+        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+        this.hrmDocumentDao = hrmDocumentDao;
+        this.hrmDocumentCommentDao = hrmDocumentCommentDao;
+        this.caseManagementManager = caseManagementManager;
+        this.hl7TextInfoDao = hl7TextInfoDao;
+        this.hl7TextMessageDao = hl7TextMessageDao;
+        this.demographicExtDao = demographicExtDao;
+        this.codeSystemDaoResolver = codeSystemDaoResolver;
+        this.demographicDao = demographicDao;
+        this.cdsLegacyProjectionService = cdsLegacyProjectionService;
+        this.providerDao = providerDao;
+        this.demographicPharmacyDao = demographicPharmacyDao;
+        this.pharmacyInfoDao = pharmacyInfoDao;
+        this.dxresearchDAO = dxresearchDAO;
+        this.episodeDao = episodeDao;
+        this.drugReasonDao = drugReasonDao;
+        this.appointmentDao = appointmentDao;
+        this.hrmDocumentToProviderDao = hrmDocumentToProviderDao;
+        this.professionalSpecialistDao = professionalSpecialistDao;
+        this.contactDao = contactDao;
+        this.providerLabRoutingDao = providerLabRoutingDao;
     }
 
     // Note prefix that marks CMS4 (2011-06) dump-site imports; shared by export and header lookups.
@@ -366,7 +382,7 @@ public class DemographicExportController extends PageSupport {
             "msp", DiagnosticCodeDao.class
     );
 
-    private final transient SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     Integer exportNo = 0;
     ArrayList<String> exportError = null;
@@ -386,14 +402,14 @@ public class DemographicExportController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private static void describeDiagnosis(cdsDt.StandardCoding diagnosis, String codingSystem, String code) {
+    private void describeDiagnosis(cdsDt.StandardCoding diagnosis, String codingSystem, String code) {
         Class<? extends AbstractCodeSystemDao> daoClass = codingSystem == null ? null
                 : ALLOWED_CODE_SYSTEM_DAOS.get(codingSystem.toLowerCase(java.util.Locale.ROOT));
         if (daoClass == null) {
             logger.warn("Unknown coding system: {}", LogSafe.sanitize(codingSystem));
             return;
         }
-        AbstractCodeSystemModel<?> result = SpringUtils.getBean(daoClass).findByCode(code);
+        AbstractCodeSystemModel<?> result = codeSystemDaoResolver.resolve(daoClass).findByCode(code);
         if (result != null) {
             diagnosis.setStandardCodeDescription(result.getDescription());
         }
@@ -478,7 +494,6 @@ public class DemographicExportController extends PageSupport {
                 }
             }
             if (list.isEmpty() && !providerNoMRP.isEmpty() && !"-1".equals(providerNoMRP)) {
-                DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
                 List<Integer> demographicNos = demographicDao.getDemographicNosByProvider(providerNoMRP, true);
                 for (Integer dn : demographicNos) {
                     list.add(String.valueOf(dn));
@@ -490,8 +505,7 @@ public class DemographicExportController extends PageSupport {
         }
 
         try {
-            var projection = SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class);
-            for (String patient : list) projection.requireWholeChartSupported(Integer.parseInt(patient));
+            for (String patient : list) cdsLegacyProjectionService.requireWholeChartSupported(Integer.parseInt(patient));
         } catch (io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException unsupported) {
             writeExportAuditLog(loggedInInfo, list.size(), "unsupported_structured_projection", "<unavailable>", null);
             refuseUnsupportedProjection(response, unsupported);
@@ -585,7 +599,7 @@ public class DemographicExportController extends PageSupport {
                         }
 
                         HashMap<String, String> demoExt = new HashMap<String, String>();
-                        demoExt.putAll(demographicExtDao().getAllValuesForDemo(Integer.parseInt(demoNo)));
+                        demoExt.putAll(demographicExtDao.getAllValuesForDemo(Integer.parseInt(demoNo)));
 
                         OmdCdsDocument omdCdsDoc = LegacyXmlBeans.newInstance(OmdCdsDocument.class, OmdCdsDocument.type);
                         OmdCdsDocument.OmdCds omdCds = omdCdsDoc.addNewOmdCds();
@@ -706,7 +720,7 @@ public class DemographicExportController extends PageSupport {
                         }
 
 
-                        List<DemographicArchive> archives = demoArchiveDao().findRosterStatusHistoryByDemographicNo(Integer.valueOf(demoNo));
+                        List<DemographicArchive> archives = demographicArchiveDao.findRosterStatusHistoryByDemographicNo(Integer.valueOf(demoNo));
                         Collections.reverse(archives);
 
                         List<Enrolment> enList = new ArrayList<Enrolment>();
@@ -772,7 +786,6 @@ public class DemographicExportController extends PageSupport {
                                 Enrolment enrolment = enList.get(x);
 
                                 if (enrolment.enrolledTo != null) {
-                                    ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
                                     Provider p = providerDao.getProvider(enrolment.enrolledTo);
                                     if (p != null) {  //could be null for Enrollment Status TERMINATED, patient added to roster in error
                                         EnrolledToPhysician etp = ehx.addNewEnrolledToPhysician();
@@ -933,8 +946,6 @@ public class DemographicExportController extends PageSupport {
                             addDemographicRelationships(loggedInInfo, demoNo, demo);
                         }
 
-                        DemographicPharmacyDao demographicPharmacyDao = SpringUtils.getBean(DemographicPharmacyDao.class);
-                        PharmacyInfoDao pharmacyInfoDao = SpringUtils.getBean(PharmacyInfoDao.class);
 
                         List<DemographicPharmacy> dpList = demographicPharmacyDao.findByDemographicId(demographic.getDemographicNo());
                         if (dpList.size() > 0) {
@@ -1001,12 +1012,12 @@ public class DemographicExportController extends PageSupport {
 
                         addReferringAndFamilyDoctor(loggedInInfo, demographic.getDemographicNo(), demo);
 
-                        List<CaseManagementNote> lcmn = cmm().getNotes(demoNo);
+                        List<CaseManagementNote> lcmn = caseManagementManager.getNotes(demoNo);
 
                         //find all "header"; cms4 only
                         List<CaseManagementNote> headers = new ArrayList<CaseManagementNote>();
                         for (CaseManagementNote cmn : lcmn) {
-                            if (cmn.getNote() != null && cmn.getNote().startsWith(IMPORTED_CMS4_PREFIX) && cmm().getLinkByNote(cmn.getId()).isEmpty())
+                            if (cmn.getNote() != null && cmn.getNote().startsWith(IMPORTED_CMS4_PREFIX) && caseManagementManager.getLinkByNote(cmn.getId()).isEmpty())
                                 headers.add(cmn);
                         }
 
@@ -1042,14 +1053,14 @@ public class DemographicExportController extends PageSupport {
                                     break;
                                 } else continue;
                             }
-                            if (!systemIssue && cmm().getLinkByNote(cmn.getId()).isEmpty()) { //this is not an annotation
+                            if (!systemIssue && caseManagementManager.getLinkByNote(cmn.getId()).isEmpty()) { //this is not an annotation
                                 encounter = cmn.getNote();
                                 if (encounter.startsWith(IMPORTED_CMS4_PREFIX))
                                     continue; //this is a "header", cms4 only
                             }
 
                             annotation = getNonDumpNote(CaseManagementNoteLink.CASEMGMTNOTE, cmn.getId(), null);
-                            List<CaseManagementNoteExt> cmeList = cmm().getExtByNote(cmn.getId());
+                            List<CaseManagementNoteExt> cmeList = caseManagementManager.getExtByNote(cmn.getId());
 
 
                             if (exPersonalHistory) {
@@ -1425,7 +1436,7 @@ public class DemographicExportController extends PageSupport {
                                         cNote.addNewEventDateTime().setFullDateTime(Util.calDateTZD(cmn.getObservation_date()));
                                     }
 
-                                    List<CaseManagementNote> sameUuidNotes = cmm().getNotesByUUID(cmn.getUuid());
+                                    List<CaseManagementNote> sameUuidNotes = caseManagementManager.getNotesByUUID(cmn.getUuid());
                                     for (CaseManagementNote cm_note : sameUuidNotes) {
 
                                         //participating providers
@@ -1508,8 +1519,7 @@ public class DemographicExportController extends PageSupport {
 
                         if (exProblemList) {
                             //disease registry
-                            DxresearchDAO dxDao = SpringUtils.getBean(DxresearchDAO.class);
-                            List<Dxresearch> dxItems = dxDao.getDxResearchItemsByPatient(demographic.getDemographicNo());
+                            List<Dxresearch> dxItems = dxresearchDAO.getDxResearchItemsByPatient(demographic.getDemographicNo());
                             for (Dxresearch dx : dxItems) {
                                 if (dx.getStatus() == 'A' || dx.getStatus() == 'C') {    //active
                                     ProblemList pList = patientRec.addNewProblemList();
@@ -1535,7 +1545,6 @@ public class DemographicExportController extends PageSupport {
                         }
 
                         if (exProblemList) {
-                            EpisodeDao episodeDao = SpringUtils.getBean(EpisodeDao.class);
                             List<Episode> episodes = episodeDao.findAll(demographic.getDemographicNo());
                             for (Episode episode : episodes) {
                                 ProblemList pList = patientRec.addNewProblemList();
@@ -1630,9 +1639,9 @@ public class DemographicExportController extends PageSupport {
 
 
                                 if (allergy.getStartDate() != null) {
-                                    dateFormat = partialDateDao().getFormat(PartialDate.ALLERGIES, allergies[j].getAllergyId(), PartialDate.ALLERGIES_STARTDATE);
+                                    dateFormat = partialDateDao.getFormat(PartialDate.ALLERGIES, allergies[j].getAllergyId(), PartialDate.ALLERGIES_STARTDATE);
                                     Util.putPartialDate(alr.addNewStartDate(), allergy.getStartDate(), dateFormat);
-                                    aSummary = Util.addSummary(aSummary, "Start Date", partialDateDao().getDatePartial(allergy.getStartDate(), dateFormat));
+                                    aSummary = Util.addSummary(aSummary, "Start Date", partialDateDao.getDatePartial(allergy.getStartDate(), dateFormat));
                                 }
                                 if (allergy.getLifeStage() != null && "NICTA".contains(allergy.getLifeStage()) && allergy.getLifeStage().length() == 1) {
                                     alr.setLifeStage(cdsDt.LifeStage.Enum.forString(allergy.getLifeStage()));
@@ -1640,9 +1649,9 @@ public class DemographicExportController extends PageSupport {
                                 }
 
                                 if (allergies[j].getEntryDate() != null) {
-                                    dateFormat = partialDateDao().getFormat(PartialDate.ALLERGIES, allergies[j].getAllergyId(), PartialDate.ALLERGIES_ENTRYDATE);
+                                    dateFormat = partialDateDao.getFormat(PartialDate.ALLERGIES, allergies[j].getAllergyId(), PartialDate.ALLERGIES_ENTRYDATE);
                                     Util.putPartialDate(alr.addNewRecordedDate(), allergies[j].getEntryDate(), dateFormat);
-                                    aSummary = Util.addSummary(aSummary, "Recorded Date", partialDateDao().getDatePartial(allergies[j].getEntryDate(), dateFormat));
+                                    aSummary = Util.addSummary(aSummary, "Recorded Date", partialDateDao.getDatePartial(allergies[j].getEntryDate(), dateFormat));
                                 }
 
                                 annotation = getNonDumpNote(CaseManagementNoteLink.ALLERGIES, (long) allergies[j].getAllergyId(), null);
@@ -1778,12 +1787,12 @@ public class DemographicExportController extends PageSupport {
                                     immu.addNewDate().setFullDate(Util.calDate(preventionDate));
                                     imSummary = Util.addSummary(imSummary, "Date", preventionDate);
                                 } else { // partial date
-                                    String dateFormat = partialDateDao().getFormat(PartialDate.PREVENTION, Integer.parseInt((String) prevMap.get("id")), PartialDate.PREVENTION_PREVENTIONDATE);
+                                    String dateFormat = partialDateDao.getFormat(PartialDate.PREVENTION, Integer.parseInt((String) prevMap.get("id")), PartialDate.PREVENTION_PREVENTIONDATE);
                                     String sdfFormat = getSimpleDateFormatFromPatientDateFormat(dateFormat);
                                     if (UtilDateUtilities.StringToDate(preventionDate, sdfFormat) != null) {
                                         Date prevDate = UtilDateUtilities.StringToDate(preventionDate, sdfFormat);
                                         Util.putPartialDate(immu.addNewDate(), prevDate, dateFormat);
-                                        imSummary = Util.addSummary(imSummary, "Date", partialDateDao().getDatePartial(prevDate, dateFormat));
+                                        imSummary = Util.addSummary(imSummary, "Date", partialDateDao.getDatePartial(prevDate, dateFormat));
                                     } else {
                                         logger.error("Failed to export immunization date.");
                                     }
@@ -1818,16 +1827,16 @@ public class DemographicExportController extends PageSupport {
                                 MedicationsAndTreatments medi = patientRec.addNewMedicationsAndTreatments();
                                 String mSummary = "";
                                 if (arr[p].getWrittenDate() != null) {
-                                    String dateFormat = partialDateDao().getFormat(PartialDate.DRUGS, arr[p].getDrugId(), PartialDate.DRUGS_WRITTENDATE);
+                                    String dateFormat = partialDateDao.getFormat(PartialDate.DRUGS, arr[p].getDrugId(), PartialDate.DRUGS_WRITTENDATE);
                                     Util.putPartialDate(medi.addNewPrescriptionWrittenDate(), arr[p].getWrittenDate(), dateFormat);
-                                    mSummary = Util.addSummary("Prescription Written Date", partialDateDao().getDatePartial(arr[p].getWrittenDate(), dateFormat));
+                                    mSummary = Util.addSummary("Prescription Written Date", partialDateDao.getDatePartial(arr[p].getWrittenDate(), dateFormat));
                                 }
                                 if (arr[p].getRxDate() != null) {
                                     //medi.addNewStartDate().setFullDate(Util.calDate(arr[p].getRxDate()));
                                     //mSummary = Util.addSummary(mSummary,"Start Date", UtilDateUtilities.DateToString(arr[p].getRxDate(),"yyyy-MM-dd"));
-                                    String dateFormat = partialDateDao().getFormat(PartialDate.DRUGS, arr[p].getDrugId(), PartialDate.DRUGS_STARTDATE);
+                                    String dateFormat = partialDateDao.getFormat(PartialDate.DRUGS, arr[p].getDrugId(), PartialDate.DRUGS_STARTDATE);
                                     Util.putPartialDate(medi.addNewStartDate(), arr[p].getRxDate(), dateFormat);
-                                    mSummary = Util.addSummary("Start Date", partialDateDao().getDatePartial(arr[p].getRxDate(), dateFormat));
+                                    mSummary = Util.addSummary("Start Date", partialDateDao.getDatePartial(arr[p].getRxDate(), dateFormat));
                                 }
                                 String regionalId = arr[p].getRegionalIdentifier();
                                 if (StringUtils.filled(regionalId)) {
@@ -1849,7 +1858,6 @@ public class DemographicExportController extends PageSupport {
                                 }
                                 addOneEntry(MEDICATION);
 
-                                DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
                                 List<DrugReason> drugReasons = drugReasonDao.getReasonsForDrugID(arr[p].getDrugId(), true);
                                 if (drugReasons.size() > 0 && StringUtils.filled(drugReasons.get(0).getCode()))
                                     Cds4MedicationExportSupport.writeScalar(medi, "Recorded problem code", drugReasons.get(0).getCode(), 10, medi::setProblemCode);
@@ -1972,7 +1980,7 @@ public class DemographicExportController extends PageSupport {
 
 					String lab_no = labMea.getExtVal("lab_no");
 					if (StringUtils.filled(lab_no)) {
-						Hl7TextMessage hl7TextMessage = hl7TxtMssgDao().find(Integer.valueOf(lab_no));
+						Hl7TextMessage hl7TextMessage = hl7TextMessageDao.find(Integer.valueOf(lab_no));
 						String hl7Body = new String(Base64.decodeBase64(hl7TextMessage.getBase64EncodedeMessage()));
 						MessageHandler h = Factory.getHandler(hl7TextMessage.getType(), hl7Body);
 						for (int i=0; i<h.getOBRCount(); i++) {
@@ -2013,7 +2021,6 @@ public class DemographicExportController extends PageSupport {
 
                         if (exAppointments) {
                             // APPOINTMENTS
-                            OscarAppointmentDao appointmentDao = SpringUtils.getBean(OscarAppointmentDao.class);
                             List<Object[]> results = appointmentDao.export_appt(Integer.parseInt(demoNo));
                             Appointment ap = null;
                             for (int j = 0; j < results.size(); j++) {
@@ -2237,10 +2244,10 @@ public class DemographicExportController extends PageSupport {
                             }
 
                             //HRM reports
-                            List<HRMDocumentToDemographic> hrmDocToDemographics = hrmDocToDemographicDao().findByDemographicNo(demoNo);
+                            List<HRMDocumentToDemographic> hrmDocToDemographics = hrmDocumentToDemographicDao.findByDemographicNo(demoNo);
                             for (HRMDocumentToDemographic hrmDocToDemographic : hrmDocToDemographics) {
                                 String hrmDocumentId = hrmDocToDemographic.getHrmDocumentId() + "";
-                                List<HRMDocument> hrmDocs = hrmDocDao().findById(Integer.valueOf(hrmDocumentId));
+                                List<HRMDocument> hrmDocs = hrmDocumentDao.findById(Integer.valueOf(hrmDocumentId));
                                 for (HRMDocument hrmDoc : hrmDocs) {
                                     String reportFile = hrmDoc.getReportFile();
                                     if (StringUtils.empty(reportFile)) continue;
@@ -2453,8 +2460,6 @@ public class DemographicExportController extends PageSupport {
                                             rpr.setSourceFacility(hrmDoc.getSourceFacility());
                                         }
 
-                                        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
-                                        HRMDocumentToProviderDao hrmDocumentToProviderDao = SpringUtils.getBean(HRMDocumentToProviderDao.class);
                                         for (HRMDocumentToProvider hrmDocumentToProvider : hrmDocumentToProviderDao.findByHrmDocumentId(Integer.parseInt(hrmDocumentId))) {
                                             if (hrmDocumentToProvider.getSignedOff() != null && hrmDocumentToProvider.getSignedOff() == 1) {
                                                 ReportReviewed reviewed = rpr.addNewReportReviewed();
@@ -2478,7 +2483,7 @@ public class DemographicExportController extends PageSupport {
 							}*/
 
                                         //Notes
-                                        List<HRMDocumentComment> comments = hrmDocCommentDao().getCommentsForDocument(Integer.parseInt(hrmDocumentId));
+                                        List<HRMDocumentComment> comments = hrmDocumentCommentDao.getCommentsForDocument(Integer.parseInt(hrmDocumentId));
                                         String notes = null;
                                         for (HRMDocumentComment comment : comments) {
                                             notes = Util.addLine(notes, comment.getComment());
@@ -2882,7 +2887,6 @@ public class DemographicExportController extends PageSupport {
                     if (setName != null && !setName.isEmpty() && !setName.equals("-1"))
                         zipName = "export_" + setName.replace(" ", "") + "_" + UtilDateUtilities.getToday("yyyyMMddHHmmss") + ".zip";
                     if (providerNoMRP != null && !providerNoMRP.isEmpty() && !providerNoMRP.equals("-1")) {
-                        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
                         Provider p = providerDao.getProvider(providerNoMRP);
                         String name = p.getFirstName() + "_" + p.getLastName() + "_" + p.getOhipNo();
                         zipName = "export_" + name + "_" + UtilDateUtilities.getToday("yyyyMMddHHmmss") + ".zip";
@@ -3827,12 +3831,12 @@ public class DemographicExportController extends PageSupport {
 
         List<CaseManagementNoteLink> cmll;
         if (StringUtils.empty(otherId))
-            cmll = cmm().getLinkByTableIdDesc(tableName, tableId);
+            cmll = caseManagementManager.getLinkByTableIdDesc(tableName, tableId);
         else
-            cmll = cmm().getLinkByTableIdDesc(tableName, tableId, otherId);
+            cmll = caseManagementManager.getLinkByTableIdDesc(tableName, tableId, otherId);
 
         for (CaseManagementNoteLink cml : cmll) {
-            CaseManagementNote n = cmm().getNote(cml.getNoteId().toString());
+            CaseManagementNote n = caseManagementManager.getNote(cml.getNoteId().toString());
             if (n.getNote() != null && !n.getNote().startsWith(IMPORTED_CMS4_PREFIX)) {//not from dumpsite
                 note = n.getNote();
                 break;
@@ -3863,11 +3867,9 @@ public class DemographicExportController extends PageSupport {
     }
 
     protected void addReferringAndFamilyDoctor(LoggedInInfo loggedInInfo, Integer demoNo, Demographics demo) {
-        ProfessionalSpecialistDao professionalSpecialistDao = SpringUtils.getBean(ProfessionalSpecialistDao.class);
-        ContactDao cDao = SpringUtils.getBean(ContactDao.class);
 
 
-        List<DemographicContact> demoContacts = contactDao().findByDemographicNoAndCategory(demoNo, "professional");
+        List<DemographicContact> demoContacts = demographicContactDao.findByDemographicNoAndCategory(demoNo, "professional");
         for (DemographicContact dc : demoContacts) {
             if ("Referring Doctor".equals(dc.getRole())) {
                 if (dc.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
@@ -3879,7 +3881,7 @@ public class DemographicExportController extends PageSupport {
                     }
                 }
                 if (dc.getType() == DemographicContact.TYPE_CONTACT) {
-                    Contact c = cDao.find(Integer.parseInt(dc.getContactId()));
+                    Contact c = contactDao.find(Integer.parseInt(dc.getContactId()));
                     PersonNameSimple pns = demo.addNewReferredPhysician();
                     pns.setFirstName(c.getFirstName());
                     pns.setLastName(c.getLastName());
@@ -3896,7 +3898,7 @@ public class DemographicExportController extends PageSupport {
                     }
                 }
                 if (dc.getType() == DemographicContact.TYPE_CONTACT) {
-                    Contact c = cDao.find(Integer.parseInt(dc.getContactId()));
+                    Contact c = contactDao.find(Integer.parseInt(dc.getContactId()));
                     PersonNameSimple pns = demo.addNewFamilyPhysician();
                     pns.setFirstName(c.getFirstName());
                     pns.setLastName(c.getLastName());
@@ -3909,7 +3911,7 @@ public class DemographicExportController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private void addDemographicContacts(LoggedInInfo loggedInInfo, String demoNo, Demographics demo) {
-        List<DemographicContact> demoContacts = contactDao().findByDemographicNoAndCategory(Integer.valueOf(demoNo), "personal");
+        List<DemographicContact> demoContacts = demographicContactDao.findByDemographicNoAndCategory(Integer.valueOf(demoNo), "personal");
         DemographicContact demoContact;
 
         //create a list of contactIds
@@ -4031,7 +4033,7 @@ public class DemographicExportController extends PageSupport {
         if (type == DemographicContact.TYPE_DEMOGRAPHIC) {
             Demographic relDemo = new DemographicData().getDemographic(loggedInInfo, contactId);
             HashMap<String, String> relDemoExt = new HashMap<String, String>();
-            relDemoExt.putAll(demographicExtDao().getAllValuesForDemo(Integer.parseInt(contactId)));
+            relDemoExt.putAll(demographicExtDao.getAllValuesForDemo(Integer.parseInt(contactId)));
 
             Util.writeNameSimple(contact.addNewName(), relDemo.getFirstName(), relDemo.getLastName());
             if (StringUtils.empty(relDemo.getFirstName())) {
@@ -4073,8 +4075,7 @@ public class DemographicExportController extends PageSupport {
         }
 
         if (type == DemographicContact.TYPE_CONTACT) {
-            ContactDao cDao = SpringUtils.getBean(ContactDao.class);
-            Contact c = cDao.find(Integer.parseInt(contactId));
+            Contact c = contactDao.find(Integer.parseInt(contactId));
             if (c != null) {
                 Util.writeNameSimple(contact.addNewName(), c.getFirstName(), c.getLastName());
                 if (StringUtils.empty(c.getFirstName())) {
@@ -4210,10 +4211,10 @@ public class DemographicExportController extends PageSupport {
      * @param demoNo the patient's demographic number (export-log messages only)
      */
     void exportHl7LabResults(PatientRecord patientRec, String demoNo) {
-        List<Object[]> infos = hl7TxtInfoDao().findByDemographicId(Integer.valueOf(demoNo));
+        List<Object[]> infos = hl7TextInfoDao.findByDemographicId(Integer.valueOf(demoNo));
         for (Object[] info : infos) {
             Hl7TextInfo hl7TxtInfo = (Hl7TextInfo) info[0];
-            Hl7TextMessage hl7TextMessage = hl7TxtMssgDao().find(hl7TxtInfo.getLabNumber());
+            Hl7TextMessage hl7TextMessage = hl7TextMessageDao.find(hl7TxtInfo.getLabNumber());
             if (hl7TextMessage == null) continue;
 
             String hl7Body = new String(Base64.decodeBase64(hl7TextMessage.getBase64EncodedeMessage()));
@@ -4369,7 +4370,7 @@ public class DemographicExportController extends PageSupport {
 	private LabReview findLabReview(String labNo, Integer labTable) {
 		String labType = labTable.equals(CaseManagementNoteLink.LABTEST) ? "HL7" : "CML";
 		// The rows come in no particular order, so the choice is made here. "0" is the unclaimed inbox.
-		return SpringUtils.getBean(ProviderLabRoutingDao.class)
+		return providerLabRoutingDao
 				.findAllLabRoutingByIdandType(ConversionUtils.fromIntString(labNo), labType).stream()
 				.filter(route -> "A".equals(route.getStatus()) && route.getTimestamp() != null)
 				.filter(route -> StringUtils.filled(route.getProviderNo()) && !"0".equals(route.getProviderNo()))
@@ -4532,7 +4533,6 @@ public class DemographicExportController extends PageSupport {
         if (StringUtils.isNullOrEmpty(providerNo)) {
             return "";
         }
-        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 
         Provider p = providerDao.getProvider(providerNo);
 

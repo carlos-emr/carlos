@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
@@ -61,16 +60,6 @@ public class EctIncomingConsultationController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final ConsultationListFilterResolver filterResolver;
 
-    /**
-     * Struts/Spring entry point: resolves the collaborators from the Spring context.
-     */
-    public EctIncomingConsultationController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), ConsultationListFilterResolver.fromSpringContext());
-    }
-
-    /**
-     * Test constructor.
-     */
     EctIncomingConsultationController(SecurityInfoManager securityInfoManager,
                                    ConsultationListFilterResolver filterResolver) {
         this.securityInfoManager = securityInfoManager;

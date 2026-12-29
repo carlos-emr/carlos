@@ -30,11 +30,12 @@ import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailabilit
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.OptionalBean;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -52,27 +53,14 @@ public class TriggerHrmPollController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient HrmFeatureAvailability featureAvailability;
-    private final transient HrmSftpPollingOrchestrator pollingOrchestrator;
+    private final ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator;
 
-    /**
-     * Public no-argument constructor resolving Spring-managed collaborators lazily.
-     */
-    public TriggerHrmPollController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                HrmAdminSupport.optionalBean(HrmFeatureAvailability.class),
-                HrmAdminSupport.optionalBean(HrmSftpPollingOrchestrator.class));
-    }
-
-    /**
-     * Explicit constructor for dependency injection and unit testing.
-     */
     public TriggerHrmPollController(
             SecurityInfoManager securityInfoManager,
             HrmFeatureAvailability featureAvailability,
-            HrmSftpPollingOrchestrator pollingOrchestrator) {
+            ObjectProvider<HrmSftpPollingOrchestrator> pollingOrchestrator) {
         this.securityInfoManager = securityInfoManager;
-        this.featureAvailability = featureAvailability != null ? featureAvailability : new HrmFeatureAvailability();
+        this.featureAvailability = featureAvailability;
         this.pollingOrchestrator = pollingOrchestrator;
     }
 
@@ -90,14 +78,15 @@ public class TriggerHrmPollController extends PageSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (pollingOrchestrator == null) {
+        HrmSftpPollingOrchestrator orchestrator = OptionalBean.orNull(pollingOrchestrator);
+        if (orchestrator == null) {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return NONE;
         }
 
         HrmPollRun run = "true".equals(request.getParameter("retrySkipped"))
-                ? pollingOrchestrator.retrySkippedFiles(loggedInInfo)
-                : pollingOrchestrator.triggerManualPoll(loggedInInfo);
+                ? orchestrator.retrySkippedFiles(loggedInInfo)
+                : orchestrator.triggerManualPoll(loggedInInfo);
         String status = run != null && run.getStatus() != null ? run.getStatus().trim() : "FAILED";
         HrmAdminSupport.redirectSeeOther(
                 request, response, "/admin/ViewHrmConfig?outcome=POLL_COMPLETED&pollStatus=" + status);

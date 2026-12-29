@@ -34,6 +34,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * All lab macros of a provider are one JSON text in {@code property.value}, a {@code varchar(4000)}. The packaged
  * database cuts a longer value without an error, and cut JSON loses every macro, so the save must refuse it.
@@ -68,7 +70,7 @@ class ProviderPropertyControllerLabMacroUnitTest extends CarlosUnitTestBase {
         servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
         loggedIn = mockStatic(LoggedInInfo.class);
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
-        action = new ProviderPropertyController();
+        action = newController(ProviderPropertyController.class);
     }
 
     @AfterEach

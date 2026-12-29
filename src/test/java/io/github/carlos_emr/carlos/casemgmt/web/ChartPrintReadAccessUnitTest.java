@@ -96,6 +96,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.AdditionalMatchers.aryEq;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Real action boundaries, with only persistence and PDF rendering mocked.
  * @since 2026-10-25
@@ -195,8 +197,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         response = new MockHttpServletResponse();
         PageRequests.open(request, response);
-        entry = new CaseManagementEntryController();
-        fullChart = new EChartPrintController();
+        entry = newController(CaseManagementEntryController.class);
+        fullChart = newController(EChartPrintController.class);
         entry.request = request;
         entry.response = response;
         fullChart.request = request;

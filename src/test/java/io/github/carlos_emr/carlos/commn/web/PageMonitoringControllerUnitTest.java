@@ -41,6 +41,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pins the privilege gate on {@code /PageMonitoringService}, the slot-lock endpoint that
  * {@code addappointment.jsp} calls for every booker (issue #4917). The gate must follow the
@@ -81,7 +83,7 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("lock", "true");
 
         // The JSON is written straight to the response, so no page may follow it.
-        assertThat(executeAction(new PageMonitoringController())).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(newController(PageMonitoringController.class))).isEqualTo(PageSupport.NONE);
 
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         ArgumentCaptor<PageMonitor> persisted = ArgumentCaptor.forClass(PageMonitor.class);
@@ -106,7 +108,7 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("method", "update");
         addRequestParameter("lock", "true");
 
-        executeAction(new PageMonitoringController());
+        executeAction(newController(PageMonitoringController.class));
 
         // The overlapping holder is reported so the page can show "Viewers: N (locked)" and hide Add.
         String body = mockResponse.getContentAsString();
@@ -125,7 +127,7 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), isNull())).thenReturn(true);
         addRequestParameter("method", "update");
         addRequestParameter("lock", "true");
-        PageMonitoringController firstAction = new PageMonitoringController();
+        PageMonitoringController firstAction = newController(PageMonitoringController.class);
 
         MockHttpServletRequest secondRequest = new MockHttpServletRequest("POST", "/PageMonitoringService");
         secondRequest.setSession(new MockHttpSession());
@@ -135,7 +137,7 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         secondRequest.setParameter("method", "update");
         secondRequest.setParameter("lock", "true");
         PageRequests.open(secondRequest, new MockHttpServletResponse());
-        PageMonitoringController secondAction = new PageMonitoringController();
+        PageMonitoringController secondAction = newController(PageMonitoringController.class);
 
         List<PageMonitor> persisted = new CopyOnWriteArrayList<>();
         CountDownLatch firstRead = new CountDownLatch(1);
@@ -186,7 +188,7 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), isNull())).thenReturn(true);
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), anyString(), isNull())).thenReturn(false);
 
-        assertThat(executeAction(new PageMonitoringController())).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(newController(PageMonitoringController.class))).isEqualTo(PageSupport.NONE);
 
         verify(dao).cancelPageIdForProvider("addappointment", PAGE_ID, "999998");
     }
@@ -199,7 +201,7 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("method", "update");
         addRequestParameter("lock", "true");
 
-        assertThatThrownBy(() -> executeAction(new PageMonitoringController()))
+        assertThatThrownBy(() -> executeAction(newController(PageMonitoringController.class)))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(dao);
@@ -209,7 +211,7 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
     void shouldNotPersistLock_whenAppointmentWriteMissing() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> executeAction(new PageMonitoringController()))
+        assertThatThrownBy(() -> executeAction(newController(PageMonitoringController.class)))
                 .isInstanceOf(SecurityException.class);
         verify(dao, never()).cancelPageIdForProvider(anyString(), anyString(), anyString());
         verify(dao, never()).persist(any(PageMonitor.class));
@@ -221,7 +223,7 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_appointment"), eq("w"), isNull())).thenReturn(true);
         mockRequest.setMethod(httpMethod);
 
-        String result = executeAction(new PageMonitoringController());
+        String result = executeAction(newController(PageMonitoringController.class));
 
         // No method parameter would otherwise fall through to cancel() and delete the caller's monitor rows.
         assertThat(result).isEqualTo("none");
@@ -237,7 +239,7 @@ class PageMonitoringControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("method", "update");
         addRequestParameter("lock", "true");
 
-        executeAction(new PageMonitoringController());
+        executeAction(newController(PageMonitoringController.class));
 
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(dao);

@@ -75,6 +75,7 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.DocumentStorage;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.documentManager.DocumentReviewService;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -88,11 +89,9 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.ScheduleNav;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.context.WebApplicationContext;
-import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -145,21 +144,31 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
 
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final ProgramManager2 programManager2;
+    private final ProviderDao providerDao;
+    private final SecRoleDao secRoleDao;
+    private final DocumentDao documentDao;
+    private final DocumentReviewService documentReviewService;
+    private final DocumentStorageDao documentStorageDao;
+    private final ProviderInboxRoutingDao providerInboxRoutingDao;
+    private final QueueDocumentLinkDao queueDocumentLinkDAO;
+    private final CaseManagementManager caseManagementManager;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public AddEditDocumentController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public AddEditDocumentController(SecurityInfoManager securityInfoManager) {
+    public AddEditDocumentController(SecurityInfoManager securityInfoManager, ProgramManager2 programManager2,
+            ProviderDao providerDao, SecRoleDao secRoleDao, @Qualifier("documentDao") DocumentDao documentDao,
+            DocumentReviewService documentReviewService, DocumentStorageDao documentStorageDao,
+            ProviderInboxRoutingDao providerInboxRoutingDao, QueueDocumentLinkDao queueDocumentLinkDAO,
+            CaseManagementManager caseManagementManager) {
         this.securityInfoManager = securityInfoManager;
+        this.programManager2 = programManager2;
+        this.providerDao = providerDao;
+        this.secRoleDao = secRoleDao;
+        this.documentDao = documentDao;
+        this.documentReviewService = documentReviewService;
+        this.documentStorageDao = documentStorageDao;
+        this.providerInboxRoutingDao = providerInboxRoutingDao;
+        this.queueDocumentLinkDAO = queueDocumentLinkDAO;
+        this.caseManagementManager = caseManagementManager;
     }
 
     /**
@@ -220,8 +229,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
         newDoc.setAppointmentNo(Integer.parseInt(this.getAppointmentNo()));
 
         // if the document was added in the context of a program
-        ProgramManager2 programManager = SpringUtils.getBean(ProgramManager2.class);
-        ProgramProvider pp = programManager.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+        ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
         if (pp != null && pp.getProgramId() != null) {
             newDoc.setProgramId(pp.getProgramId().intValue());
         }
@@ -288,15 +296,11 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
         String providerId = request.getParameter("providers");
 
         if (providerId != null) { // TODO: THIS NEEDS TO RUN THRU THE lab forwarding rules!
-            WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
-            ProviderInboxRoutingDao providerInboxRoutingDao = (ProviderInboxRoutingDao) ctx.getBean(ProviderInboxRoutingDao.class);
             providerInboxRoutingDao.addToProviderInbox(existingProviderOrUnassigned(providerId), Integer.parseInt(doc_no), "DOC");
         }
         // add to queuelinkdocument
 
         if (queueId != null && !queueId.equals("-1")) {
-            WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(request.getSession().getServletContext());
-            QueueDocumentLinkDao queueDocumentLinkDAO = (QueueDocumentLinkDao) ctx.getBean(QueueDocumentLinkDao.class);
             Integer qid = Integer.parseInt(queueId.trim());
             Integer did = Integer.parseInt(doc_no.trim());
             queueDocumentLinkDAO.addActiveQueueDocumentLink(qid, did);
@@ -312,9 +316,9 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
      * The provider whose inbox receives an upload. A document routed to a provider that does not exist would be
      * in nobody's inbox and not among the unassigned documents either, so it is filed as unassigned instead.
      */
-    private static String existingProviderOrUnassigned(String providerNo) {
+    private String existingProviderOrUnassigned(String providerNo) {
         if (CommonLabResultData.NOT_ASSIGNED_PROVIDER_NO.equals(providerNo)
-                || SpringUtils.getBean(ProviderDao.class).getProvider(providerNo) != null) {
+                || providerDao.getProvider(providerNo) != null) {
             return providerNo;
         }
         MiscUtils.getLogger().warn("Uploaded document names a provider that does not exist; filing it as unassigned");
@@ -547,9 +551,8 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
 
 
             // if the document was added in the context of a program
-            ProgramManager2 programManager = SpringUtils.getBean(ProgramManager2.class);
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            ProgramProvider pp = programManager.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
+            ProgramProvider pp = programManager2.getCurrentProgramInDomain(loggedInInfo, loggedInInfo.getLoggedInProviderNo());
             if (pp != null && pp.getProgramId() != null) {
                 newDoc.setProgramId(pp.getProgramId().intValue());
             }
@@ -596,8 +599,6 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
                 HttpSession se = request.getSession();
                 String user_no = (String) se.getAttribute("user");
                 String prog_no = new EctProgram(se).getProgram(user_no);
-                WebApplicationContext ctx = WebApplicationContextUtils.getRequiredWebApplicationContext(se.getServletContext());
-                CaseManagementManager cmm = (CaseManagementManager) ctx.getBean(CaseManagementManager.class);
                 cmn.setProviderNo("-1"); // set the providers no to be -1 so the editor appear as 'System'.
 
                 Provider provider = EDocUtil.getProvider(this.getDocCreator());
@@ -615,7 +616,6 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
                 cmn.setSigning_provider_no("-1");
                 cmn.setProgram_no(prog_no);
 
-                SecRoleDao secRoleDao = (SecRoleDao) SpringUtils.getBean(SecRoleDao.class);
                 SecRole doctorRole = secRoleDao.findByName("doctor");
                 cmn.setReporter_caisi_role(doctorRole.getId().toString());
 
@@ -624,7 +624,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
                 cmn.setHistory(strNote);
                 cmn.setPosition(0);
 
-                Long note_id = cmm.saveNoteSimpleReturnID(cmn);
+                Long note_id = caseManagementManager.saveNoteSimpleReturnID(cmn);
 
                 // Add a noteLink to casemgmt_note_link
                 CaseManagementNoteLink cmnl = new CaseManagementNoteLink();
@@ -700,7 +700,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
             File validatedDocFile = null;
             // Refuse a document that is gone before any replacement content is written. The
             // locked save below checks again, because the row can still vanish after this read.
-            var storedBeforeUpload = SpringUtils.getBean(DocumentDao.class).find(Integer.parseInt(this.getMode()));
+            var storedBeforeUpload = documentDao.find(Integer.parseInt(this.getMode()));
             if (storedBeforeUpload == null || storedBeforeUpload.getStatus() == 'D') {
                 throw new io.github.carlos_emr.carlos.documentManager.DocumentReviewService.MissingDocument();
             }
@@ -745,8 +745,7 @@ public class AddEditDocumentController extends PageSupport implements UploadRece
                         throw new FileNotFoundException("Stored document source is unavailable");
                     }
                 }
-                SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentReviewService.class)
-                        .requireContent(storedBeforeUpload, request.getParameter("contentRevision"));
+                documentReviewService.requireContent(storedBeforeUpload, request.getParameter("contentRevision"));
             }
 
             // The posted reviewer fields describe the page as it was loaded and are never stored:
@@ -812,7 +811,7 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
             }
 
             attemptedSave = true;
-            SpringUtils.getBean(io.github.carlos_emr.carlos.documentManager.DocumentReviewService.class).edit(
+            documentReviewService.edit(
                     LoggedInInfo.getLoggedInInfoFromSession(request), newDoc, reviewRequested, updateFileContent, false,
                     request.getParameter("contentRevision"), request.getParameter("metadataRevision"));
             publishedReplacement = null; // Now owned by the committed document.
@@ -994,7 +993,7 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
      * @param documentNo Integer the document number to associate the storage record with
      * @return int the generated storage record ID, or 0 if an error occurred
      */
-    public static int storeDocumentInDatabase(File file, Integer documentNo) {
+    public int storeDocumentInDatabase(File file, Integer documentNo) {
         Integer ret = 0;
         FileInputStream fin = null;
         try {
@@ -1006,7 +1005,6 @@ this.getSource(), 'A', this.getObservationDate(), reviewerId, reviewDateTime, th
             docStor.setFileContents(fileContents);
             docStor.setDocumentNo(documentNo);
             docStor.setUploadDate(new Date());
-            DocumentStorageDao documentStorageDao = (DocumentStorageDao) SpringUtils.getBean(DocumentStorageDao.class);
             documentStorageDao.persist(docStor);
             ret = docStor.getId();
         } catch (Exception e) {

@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.MDSResultsData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -45,7 +44,14 @@ import org.springframework.web.bind.annotation.RequestMethod;
 @PageController
 public final class ViewCMLDisplayController extends PageSupport {
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final PatientLabRoutingDao patientLabRoutingDao;
+
+    public ViewCMLDisplayController(SecurityInfoManager securityInfoManager,
+            PatientLabRoutingDao patientLabRoutingDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.patientLabRoutingDao = patientLabRoutingDao;
+    }
 
     @RequestMapping(path = "/lab/CA/ON/ViewCMLDisplay", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp")
@@ -63,12 +69,11 @@ public final class ViewCMLDisplayController extends PageSupport {
             CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        PatientLabRoutingDao routings = SpringUtils.getBean(PatientLabRoutingDao.class);
-        LabPatientAccess.requireLab(securityInfoManager, routings, loggedInInfo, labNo, "CML");
+        LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, "CML");
         // CMLDisplay.jsp also links the report's other versions and renders their acknowledgement
         // comments. Authorize the same server-resolved chain (CMLLabTest.populateLab) up front.
         String versions = new MDSResultsData().getCmlVersionChain(segment).ids();
-        if (!LabPatientAccess.requireOtherVersions(securityInfoManager, routings, loggedInInfo, labNo, versions, "CML")) {
+        if (!LabPatientAccess.requireOtherVersions(securityInfoManager, patientLabRoutingDao, loggedInInfo, labNo, versions, "CML")) {
             CurrentRequest.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }

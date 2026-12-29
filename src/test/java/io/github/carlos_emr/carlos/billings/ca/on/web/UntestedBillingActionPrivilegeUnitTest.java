@@ -63,6 +63,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Privilege parity tests for ON billing 2Actions that previously had no test
  * coverage. Each action is invoked with {@code loggedInInfo == null}; every
@@ -180,28 +182,28 @@ class UntestedBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                 // in setUp() so field-init won't NPE before the gate fires.
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormDeleteController",
-                        (Callable<String>) () -> new ManageBillingFormDeleteController().execute()),
+                        (Callable<String>) () -> newController(ManageBillingFormDeleteController.class).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormPremiumDeleteController",
-                        (Callable<String>) () -> new ManageBillingFormPremiumDeleteController().execute()),
+                        (Callable<String>) () -> newController(ManageBillingFormPremiumDeleteController.class).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormPremiumController",
-                        (Callable<String>) () -> new ManageBillingFormPremiumController().execute()),
+                        (Callable<String>) () -> newController(ManageBillingFormPremiumController.class).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingLocationSaveController",
-                        (Callable<String>) () -> new ManageBillingLocationSaveController().execute()),
+                        (Callable<String>) () -> newController(ManageBillingLocationSaveController.class).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormAddController",
-                        (Callable<String>) () -> new ManageBillingFormAddController().execute()),
+                        (Callable<String>) () -> newController(ManageBillingFormAddController.class).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormBillTypeSaveController",
-                        (Callable<String>) () -> new ManageBillingFormBillTypeSaveController().execute()),
+                        (Callable<String>) () -> newController(ManageBillingFormBillTypeSaveController.class).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormDiagController",
-                        (Callable<String>) () -> new ManageBillingFormDiagController().execute()),
+                        (Callable<String>) () -> newController(ManageBillingFormDiagController.class).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingFormServiceController",
-                        (Callable<String>) () -> new ManageBillingFormServiceController().execute())
+                        (Callable<String>) () -> newController(ManageBillingFormServiceController.class).execute())
         );
     }
 

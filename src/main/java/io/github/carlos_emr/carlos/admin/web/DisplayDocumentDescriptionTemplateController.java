@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -51,10 +50,6 @@ public class DisplayDocumentDescriptionTemplateController extends PageSupport {
 
     // ActionSupport is Serializable; the privilege service is not, and a per-request gate never is.
     private final transient SecurityInfoManager securityInfoManager;
-
-    public DisplayDocumentDescriptionTemplateController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
 
     DisplayDocumentDescriptionTemplateController(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;

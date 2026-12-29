@@ -71,7 +71,6 @@ import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -124,6 +123,15 @@ public class MeasurementDataController extends PageSupport {
      * and control characters.
      */
     private static final Pattern VALID_MEASUREMENT_TYPE_PATTERN = Pattern.compile("^[A-Za-z0-9_.,? -]{1,50}$");
+    private final MeasurementTypeDao measurementTypeDao;
+
+    public MeasurementDataController(MeasurementDao measurementDao, OscarAppointmentDao appointmentDao,
+            SecurityInfoManager securityInfoManager, MeasurementTypeDao measurementTypeDao) {
+        this.measurementDao = measurementDao;
+        this.appointmentDao = appointmentDao;
+        this.securityInfoManager = securityInfoManager;
+        this.measurementTypeDao = measurementTypeDao;
+    }
 
     /**
      * Validates that a measurement type code conforms to the strict identifier allowlist.
@@ -140,13 +148,13 @@ public class MeasurementDataController extends PageSupport {
 
 
     /** DAO for measurement database operations. */
-    private static MeasurementDao measurementDao = SpringUtils.getBean(MeasurementDao.class);
+    private final MeasurementDao measurementDao;
     
     /** DAO for appointment-related operations. */
-    OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
+    private final OscarAppointmentDao appointmentDao;
     
     /** Security manager for authorization and audit logging. */
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     /** ObjectMapper for JSON operations. */
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -426,10 +434,9 @@ public class MeasurementDataController extends PageSupport {
      * @return the reasons in the user's language as plain text, empty when the reading may be stored
      */
     private List<String> refusals(String type, String instruction, String value, String dateObserved) {
-        MeasurementTypeDao catalogue = SpringUtils.getBean(MeasurementTypeDao.class);
-        List<MeasurementType> rows = catalogue.findByTypeAndMeasuringInstruction(type, instruction);
+        List<MeasurementType> rows = measurementTypeDao.findByTypeAndMeasuringInstruction(type, instruction);
         if (rows.isEmpty()) {
-            rows = catalogue.findByType(type);
+            rows = measurementTypeDao.findByType(type);
         }
         String label = rows.isEmpty() ? type : Objects.toString(rows.getFirst().getTypeDisplayName(), type);
         HealthTrackerEntry entry = new HealthTrackerEntry(type, type, label, Objects.toString(instruction, ""), value,

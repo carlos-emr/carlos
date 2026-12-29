@@ -51,6 +51,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Issue #4821: Messenger Forward replaced each line break of the original message with {@code >}, so a
  * message stored with {@code \n} breaks arrived as one line. Forward now quotes each line the way Reply does.
@@ -108,7 +110,7 @@ class MsgHandleMessagesControllerQuoteUnitTest extends CarlosUnitTestBase {
                 .thenReturn(message);
         request.setParameter(button, button);
 
-        MsgHandleMessagesController action = new MsgHandleMessagesController();
+        MsgHandleMessagesController action = newController(MsgHandleMessagesController.class);
         action.setMessageNo(String.valueOf(MESSAGE_NO));
         assertThat(action.execute()).isEqualTo("reply");
         return (String) request.getAttribute("ReText");

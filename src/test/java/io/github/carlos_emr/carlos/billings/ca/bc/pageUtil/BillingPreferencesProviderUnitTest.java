@@ -64,6 +64,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * BC Billing Preferences are the signed-in provider's own. The page's form posted an empty provider number, and the
  * save stored every preference under it: the property rows without a provider, which is how CARLOS stores clinic-wide
@@ -117,7 +119,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"", "222222"})
     void shouldStoreEveryPreference_underTheSignedInProvider(String postedProviderNo) {
-        SaveBillingPreferencesController save = new SaveBillingPreferencesController();
+        SaveBillingPreferencesController save = newController(SaveBillingPreferencesController.class);
         save.setProviderNo(postedProviderNo);
         save.setReferral("2");
         save.setPayeeProviderNo("CUSTOM");
@@ -143,7 +145,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRefuseWith405_whenTheSaveIsNotPosted(String httpMethod) throws Exception {
         when(request.getMethod()).thenReturn(httpMethod);
-        SaveBillingPreferencesController save = new SaveBillingPreferencesController();
+        SaveBillingPreferencesController save = newController(SaveBillingPreferencesController.class);
         save.setDefaultBillingForm("ER");
 
         assertThat(save.execute()).isEqualTo("none");
@@ -166,7 +168,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         own.setValue("true");
         when(propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.auto_populate_refer, SIGNED_IN)).thenReturn(List.of(own));
         // The page disables the box then, so the form posts nothing for it.
-        SaveBillingPreferencesController save = new SaveBillingPreferencesController();
+        SaveBillingPreferencesController save = newController(SaveBillingPreferencesController.class);
         save.setReferral("1");
         save.setPayeeProviderNo("NONE");
         save.setDefaultBillingForm("clinicdefault");
@@ -194,7 +196,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             signedIn.setFirstName("FAKE");
             signedIn.setLastName("Provider");
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
-            ViewBillingPreferencesController view = new ViewBillingPreferencesController();
+            ViewBillingPreferencesController view = newController(ViewBillingPreferencesController.class);
 
             view.execute();
 
@@ -214,7 +216,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             signedIn.setFirstName("FAKE");
             signedIn.setLastName("Provider");
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
-            ViewBillingPreferencesController view = new ViewBillingPreferencesController();
+            ViewBillingPreferencesController view = newController(ViewBillingPreferencesController.class);
 
             assertThat(view.execute()).isEqualTo("success");
 
@@ -243,7 +245,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             signedIn.setFirstName("FAKE");
             signedIn.setLastName("Provider");
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
-            ViewBillingPreferencesController view = new ViewBillingPreferencesController();
+            ViewBillingPreferencesController view = newController(ViewBillingPreferencesController.class);
             view.setProviderNo(requestedProviderNo);
 
             view.execute();

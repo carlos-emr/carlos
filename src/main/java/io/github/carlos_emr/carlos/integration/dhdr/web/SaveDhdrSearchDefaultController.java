@@ -44,6 +44,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.ResourceBundle;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -63,10 +64,10 @@ public class SaveDhdrSearchDefaultController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrSearchValidator validator;
-    private final transient DhdrSearchService searchService;
-    private final transient DhdrSearchDefaultPersister persister;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrSearchValidator> validator;
+    private final ObjectProvider<DhdrSearchService> searchService;
+    private final ObjectProvider<DhdrSearchDefaultPersister> persister;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -76,10 +77,10 @@ public class SaveDhdrSearchDefaultController extends PageSupport {
      * @param persister            DhdrSearchDefaultPersister saves the default
      */
     public SaveDhdrSearchDefaultController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrSearchValidator validator,
-            DhdrSearchService searchService,
-            DhdrSearchDefaultPersister persister) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrSearchValidator> validator,
+            ObjectProvider<DhdrSearchService> searchService,
+            ObjectProvider<DhdrSearchDefaultPersister> persister) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.validator = validator;
@@ -103,21 +104,21 @@ public class SaveDhdrSearchDefaultController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (!availabilityResolver.resolve().isEnabled()) {
+        if (!availabilityResolver.getObject().resolve().isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
 
         ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, LocaleUtils.resolveBundleLocale(request));
-        LocalDate today = searchService.today();
-        DhdrSearchValidator.Result period = validator.parse(request.getParameter("mode"),
+        LocalDate today = searchService.getObject().today();
+        DhdrSearchValidator.Result period = validator.getObject().parse(request.getParameter("mode"),
                 request.getParameter("days"), request.getParameter("from"), request.getParameter("to"), today);
         if (!period.isValid()) {
             DhdrWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST, new DhdrSearchDefaultSavedViewModel(
                     false, DhdrText.get(bundle, "dhdr.history.msg.INVALID_REQUEST"), period.errors()));
             return NONE;
         }
-        persister.save(new DhdrSearchDefaultCommand(loggedInInfo.getLoggedInProviderNo(),
+        persister.getObject().save(new DhdrSearchDefaultCommand(loggedInInfo.getLoggedInProviderNo(),
                 DhdrSearchDefault.ofPeriod(period.period(), today)));
         DhdrWebReplies.writeJson(response, HttpServletResponse.SC_OK, new DhdrSearchDefaultSavedViewModel(
                 true, DhdrText.get(bundle, "dhdr.history.msg.defaultSaved"), List.of()));

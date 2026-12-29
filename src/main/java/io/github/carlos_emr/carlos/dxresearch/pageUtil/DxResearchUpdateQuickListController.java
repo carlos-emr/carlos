@@ -42,13 +42,12 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
-import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.QuickList;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -67,7 +66,16 @@ public class DxResearchUpdateQuickListController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private static SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final QuickListDao quickListDao;
+    private final CodeSystemDaoResolver codeSystemDaoResolver;
+
+    public DxResearchUpdateQuickListController(SecurityInfoManager securityInfoManager, QuickListDao quickListDao,
+            CodeSystemDaoResolver codeSystemDaoResolver) {
+        this.securityInfoManager = securityInfoManager;
+        this.quickListDao = quickListDao;
+        this.codeSystemDaoResolver = codeSystemDaoResolver;
+    }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchUpdateQuickList",
@@ -113,7 +121,6 @@ public class DxResearchUpdateQuickListController extends PageSupport {
             for (int i = 0; i < removedItems.length; i++) {
                 itemValues = removedItems[i].split(",");
 
-                QuickListDao quickListDao = SpringUtils.getBean(QuickListDao.class);
                 List<QuickList> quickLists = quickListDao.findByNameResearchCodeAndCodingSystem(quickListName, itemValues[1], itemValues[0]);
                 for (QuickList q : quickLists) {
                     quickListDao.remove(q.getId());
@@ -122,11 +129,10 @@ public class DxResearchUpdateQuickListController extends PageSupport {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private boolean doAdd(String quickListName, String codingSystem, String curUser) {
         boolean valid = true;
         String[] xml_research = this.getXmlResearch();
-        AbstractCodeSystemDao<AbstractCodeSystemModel<?>> dao = (AbstractCodeSystemDao<AbstractCodeSystemModel<?>>) SpringUtils.getBean(AbstractCodeSystemDao.getDaoName(AbstractCodeSystemDaoImpl.codingSystem.valueOf(codingSystem)));
+        AbstractCodeSystemDao<AbstractCodeSystemModel<?>> dao = codeSystemDaoResolver.resolve(codingSystem);
 
         for (int i = 0; i < xml_research.length; i++) {
             if (xml_research[i] == null || xml_research[i].equals("")) {
@@ -141,7 +147,6 @@ public class DxResearchUpdateQuickListController extends PageSupport {
                 addActionError(getText("errors.codeNotFound", new String[]{xml_research[i], codingSystem}));
 
             } else {
-                QuickListDao quickListDao = SpringUtils.getBean(QuickListDao.class);
                 List<QuickList> quickLists = quickListDao.findByNameResearchCodeAndCodingSystem(quickListName, xml_research[i], codingSystem);
                 if (!quickLists.isEmpty()) {
                     continue;

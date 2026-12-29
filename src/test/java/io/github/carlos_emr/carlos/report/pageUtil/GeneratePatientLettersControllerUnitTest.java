@@ -50,6 +50,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for the request guards in {@link GeneratePatientLettersController} (issue #3963):
  * POST-only, the empty-selection notice, and numeric demographic validation. Letter rendering
@@ -113,7 +115,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnInput_whenNoPatientsSelected() {
         request.addParameter("reportLetter", "1");
 
-        String result = new GeneratePatientLettersController().execute();
+        String result = newController(GeneratePatientLettersController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.INPUT);
         assertThat(request.getAttribute(GenerateEnvelopesController.NO_PATIENTS_SELECTED_ATTRIBUTE))
@@ -129,7 +131,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("demos", "1");
         request.addParameter("reportLetter", "1");
 
-        String result = new GeneratePatientLettersController().execute();
+        String result = newController(GeneratePatientLettersController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -144,7 +146,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
         when(batches.generate(eq(loggedInInfo), eq("1"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new IllegalArgumentException("Invalid selection"));
-        assertThat(new GeneratePatientLettersController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(reportLettersDao, logLettersDao);
@@ -156,7 +158,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportLetter", "7");
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new java.io.IOException("injected failure"));
-        assertThat(new GeneratePatientLettersController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
         assertThat(response.getContentType()).isNull();
@@ -168,7 +170,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportLetter", "7");
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new io.github.carlos_emr.carlos.report.data.PatientLetterBatchService.OutcomeUncertainException(new IllegalStateException()));
-        assertThat(new GeneratePatientLettersController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(request.getAttribute("letterGenerationUncertain")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("letterGenerationFailed")).isNull();
@@ -180,7 +182,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("reportLetter", "7");
         byte[] pdf = "%PDF-fixture".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull())).thenReturn(pdf);
-        assertThat(new GeneratePatientLettersController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentType()).isEqualTo("application/pdf");
         assertThat(response.getContentAsByteArray()).isEqualTo(pdf);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -207,7 +209,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenReturn("%PDF-fixture".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
 
-        assertThat(new GeneratePatientLettersController().execute()).isEqualTo(committed ? PageSupport.NONE : PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(committed ? PageSupport.NONE : PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(committed ? 200 : 500);
         assertThat(request.getAttribute("letterGenerationUncertain")).isEqualTo(committed ? null : Boolean.TRUE);
         assertThat(request.getAttribute("letterGenerationFailed")).isNull();
@@ -224,7 +226,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        var action = new GeneratePatientLettersController();
+        var action = newController(GeneratePatientLettersController.class);
         assertThatThrownBy(action::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
@@ -244,7 +246,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
         when(batches.generate(eq(loggedInInfo), eq("7"), any(), eq(false), isNull(), isNull(), isNull()))
                 .thenThrow(new io.github.carlos_emr.carlos.report.letter.PatientLetterRenderException(reason));
 
-        assertThat(new GeneratePatientLettersController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GeneratePatientLettersController.class).execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(expectedStatus);
         assertThat(request.getAttribute("letterGenerationFailed")).isEqualTo(Boolean.TRUE);
         assertThat(response.getContentType()).isNull();

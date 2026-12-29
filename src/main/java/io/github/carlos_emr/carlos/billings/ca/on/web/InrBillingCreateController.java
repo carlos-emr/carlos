@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingInrCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -57,11 +56,6 @@ public class InrBillingCreateController extends PageSupport {
 
     private final SecurityInfoManager securityInfoManager;
     private final BillingInrCreationService billingInrCreationService;
-
-    public InrBillingCreateController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(BillingInrCreationService.class));
-    }
 
     public InrBillingCreateController(SecurityInfoManager securityInfoManager,
                                    BillingInrCreationService billingInrCreationService) {

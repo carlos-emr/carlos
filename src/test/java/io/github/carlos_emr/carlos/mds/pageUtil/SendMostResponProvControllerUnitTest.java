@@ -62,6 +62,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Send to MRP ({@code oscarMDS/SendMRP}) routes a document or lab into the patient's most responsible
  * provider's inbox. It is a write, so only POST reaches it; every caller posts.
@@ -131,7 +133,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
     void shouldRouteNothing_whenNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -145,7 +147,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
     void shouldRouteToMrp_onPost() throws Exception {
         request.setMethod("POST");
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "DOC".equals(labs.get(0)[1])),
@@ -167,7 +169,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         patient.setProviderNo(mrp);
         when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
@@ -189,7 +191,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         patient.setProviderNo("880404");
         when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         verify(providers).providerExists("880404");
@@ -208,7 +210,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         patient.setProviderNo("880404");
         when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SendMostResponProvController().execute())
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(SendMostResponProvController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_hrm)");
         verify(providers, never()).providerExists(anyString());
@@ -222,7 +224,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         Demographic patient = new Demographic();
         when(demographics.getDemographic(any(LoggedInInfo.class), anyInt())).thenReturn(patient);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SendMostResponProvController().execute())
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(SendMostResponProvController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_hrm)");
     }
@@ -236,7 +238,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
         routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any())).thenReturn(false);
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(500);
     }
@@ -249,7 +251,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demoId", demoId);
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(404))).thenReturn(null);
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
@@ -261,7 +263,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.removeParameter("docLabId");
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
@@ -274,7 +276,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("docLabType", "HRM");
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SendMostResponProvController().execute())
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(SendMostResponProvController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_hrm)");
 
@@ -289,7 +291,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("docLabType", "HRM");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_hrm"), eq("w"), isNull())).thenReturn(true);
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(
                 argThat((ArrayList<String[]> labs) -> labs.size() == 1 && "77".equals(labs.get(0)[0]) && "HRM".equals(labs.get(0)[1])),
@@ -311,7 +313,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         when(reportLinks.findByHrmDocumentId(77)).thenReturn(
                 "no-patient".equals(filedTo) ? List.of() : List.of(reportLink(43)));
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());
@@ -325,7 +327,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("docLabType", "DOC");
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(200);
         org.mockito.Mockito.verifyNoInteractions(reportLinks);
@@ -342,7 +344,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new SecurityException("missing required patient read access"));
 
         // The action's own refusals are SecurityExceptions the application answers with 403.
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new SendMostResponProvController().execute())
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(SendMostResponProvController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required patient read access");
 
@@ -360,7 +362,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
                 .thenThrow(new CommonLabResultData.RoutingNotConfirmedException(new RuntimeException("commit lost")));
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(500);
     }
@@ -376,7 +378,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         routing.when(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), anyString(), anyInt(), any()))
                 .thenThrow(new io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess.NotFiledToPatientException());
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(409);
         // The patient the MRP was looked up for went with the selection.
@@ -390,7 +392,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("docLabType", "HRM");
         request.setParameter("docLabId", "seventy-seven");
 
-        assertThat(new SendMostResponProvController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(SendMostResponProvController.class).execute()).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         routing.verify(() -> CommonLabResultData.sendToPatientMrp(any(ArrayList.class), any(), anyInt(), any()), never());

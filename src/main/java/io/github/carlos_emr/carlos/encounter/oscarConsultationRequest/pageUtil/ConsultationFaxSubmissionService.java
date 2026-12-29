@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.fax.provider.FaxProviderException;
 import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.managers.ConsultationManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
 import io.github.carlos_emr.carlos.managers.FilePromotionException;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
@@ -103,7 +102,7 @@ public class ConsultationFaxSubmissionService {
     private final ClinicDAO clinicDao;
     private final DocumentAttachmentManager documentAttachmentManager;
     private final NioFileManager nioFileManager;
-    private final ConsultationManager consultationManager;
+    private final ConsultationFaxCoverAttachmentsLoader coverAttachments;
 
     /**
      * Constructs the consultation fax submission service with required collaborators.
@@ -115,7 +114,7 @@ public class ConsultationFaxSubmissionService {
      * @param clinicDao                 ClinicDAO clinic metadata DAO
      * @param documentAttachmentManager DocumentAttachmentManager consultation packet renderer
      * @param nioFileManager            NioFileManager temp-to-document promotion manager
-     * @param consultationManager       ConsultationManager consultation attachment metadata manager
+     * @param coverAttachments          ConsultationFaxCoverAttachmentsLoader attachment lists of the cover page
      */
     @Autowired
     public ConsultationFaxSubmissionService(
@@ -126,7 +125,7 @@ public class ConsultationFaxSubmissionService {
             ClinicDAO clinicDao,
             DocumentAttachmentManager documentAttachmentManager,
             NioFileManager nioFileManager,
-            ConsultationManager consultationManager) {
+            ConsultationFaxCoverAttachmentsLoader coverAttachments) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager);
         this.consultationRequestDao = Objects.requireNonNull(consultationRequestDao);
         this.faxConfigDao = Objects.requireNonNull(faxConfigDao);
@@ -134,7 +133,7 @@ public class ConsultationFaxSubmissionService {
         this.clinicDao = Objects.requireNonNull(clinicDao);
         this.documentAttachmentManager = Objects.requireNonNull(documentAttachmentManager);
         this.nioFileManager = Objects.requireNonNull(nioFileManager);
-        this.consultationManager = Objects.requireNonNull(consultationManager);
+        this.coverAttachments = Objects.requireNonNull(coverAttachments);
     }
 
     /**
@@ -465,8 +464,7 @@ public class ConsultationFaxSubmissionService {
             List<FaxRecipient> copies,
             String correctionMessage) {
         if ("consultRequest".equals(input.transType())) {
-            EctConsultationFormRequestController.describeFaxCoverAttachments(
-                    request, loggedInInfo, verifiedReqIdStr, verifiedDemoStr, consultationManager);
+            coverAttachments.publish(request, loggedInInfo, verifiedReqIdStr, verifiedDemoStr);
         }
         request.setAttribute("transactionType", FaxManager.TransactionType.CONSULTATION.name());
         request.setAttribute("demographicNo", verifiedDemoStr);

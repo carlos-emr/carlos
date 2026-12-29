@@ -40,6 +40,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Field-length tests for the Add Measurement Type form (issue #6342).
  *
@@ -113,7 +115,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         catalog.when(MeasurementTypes::getInstance).thenReturn(mockCatalog);
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(true);
 
-        action = spy(new EctAddMeasurementTypeController());
+        action = spy(newController(EctAddMeasurementTypeController.class));
         doAnswer(invocation -> rendered(invocation.getArgument(0), invocation.getArgument(1)))
                 .when(action).getText(anyString(), any(String[].class));
         // The success message uses the (key, default text) overload.

@@ -50,6 +50,8 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("ViewShareCalendarPopupController Unit Tests")
 @Tag("unit")
 @Tag("gate")
@@ -81,7 +83,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), eq("r"), isNull()))
                 .thenReturn(false);
-        action = new ViewShareCalendarPopupController();
+        action = newController(ViewShareCalendarPopupController.class);
     }
 
     @AfterEach

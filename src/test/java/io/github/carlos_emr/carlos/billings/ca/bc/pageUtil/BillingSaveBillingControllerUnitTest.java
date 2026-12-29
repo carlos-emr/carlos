@@ -92,6 +92,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit coverage for BC billing-save request guards and direct-response failure contracts.
  *
@@ -170,7 +172,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectGetBeforeBillingWrites_whenSavingBilling() throws Exception {
         request.setMethod("GET");
 
-        String result = new BillingSaveBillingController().execute();
+        String result = newController(BillingSaveBillingController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -183,7 +185,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectHeadBeforeBillingWrites_whenSavingBilling() throws Exception {
         request.setMethod("HEAD");
 
-        String result = new BillingSaveBillingController().execute();
+        String result = newController(BillingSaveBillingController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -196,7 +198,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldRedirectUnauthenticatedRequest_whenSessionUserAttributeIsMissing() throws Exception {
         request.setMethod("POST");
 
-        String result = new BillingSaveBillingController().execute();
+        String result = newController(BillingSaveBillingController.class).execute();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(302);
@@ -218,7 +220,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -243,7 +245,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -272,7 +274,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> new BillingSaveBillingController().execute())
+            assertThatThrownBy(() -> newController(BillingSaveBillingController.class).execute())
                     .isSameAs(writeFailure);
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         }
@@ -294,7 +296,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -327,7 +329,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -359,7 +361,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
 
             String result;
             try (LogCapture capture = LogCapture.forLogger(BillingSaveBillingController.class)) {
-                result = new BillingSaveBillingController().execute();
+                result = newController(BillingSaveBillingController.class).execute();
 
                 assertThat(capture.events()).anySatisfy(event -> {
                     assertThat(event.getLevel()).isEqualTo(Level.WARN);
@@ -397,7 +399,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -513,7 +515,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verifyNoInteractions(appointmentDao, appointmentArchiveDao, billingmasterDAO);
@@ -569,7 +571,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(appointmentDao).findForUpdate(123);
@@ -622,7 +624,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(loggedInInfo);
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
-            BillingSaveBillingController action = new BillingSaveBillingController();
+            BillingSaveBillingController action = newController(BillingSaveBillingController.class);
             action.setSubmit(submit);
 
             String result = action.execute();
@@ -692,7 +694,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(loggedInInfo);
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
-            BillingSaveBillingController action = new BillingSaveBillingController();
+            BillingSaveBillingController action = newController(BillingSaveBillingController.class);
             action.setSubmit("Save Bill");
 
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
@@ -742,7 +744,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            assertThat(new BillingSaveBillingController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(BillingSaveBillingController.class).execute()).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).isEqualTo("Billing session expired.");
@@ -769,7 +771,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -799,7 +801,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -829,7 +831,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -863,7 +865,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -891,7 +893,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -958,7 +960,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
 
-            String result = new BillingSaveBillingController().execute();
+            String result = newController(BillingSaveBillingController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(response.getStatus()).isEqualTo(200);
@@ -980,7 +982,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> new BillingSaveBillingController().execute())
+            assertThatThrownBy(() -> newController(BillingSaveBillingController.class).execute())
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_billing)");
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
@@ -998,7 +1000,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(info, "_billing", "w", null)).thenReturn(true);
         try (MockedStatic<LoggedInInfo> login=mockStatic(LoggedInInfo.class)) {
             login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            assertThat(new BillingSaveBillingController().execute()).isEqualTo("none");
+            assertThat(newController(BillingSaveBillingController.class).execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(503);
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);
         }
@@ -1279,7 +1281,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(loggedInInfo);
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(true);
-            BillingSaveBillingController action = new BillingSaveBillingController();
+            BillingSaveBillingController action = newController(BillingSaveBillingController.class);
             action.setSubmit(submit);
             return action.execute();
         }

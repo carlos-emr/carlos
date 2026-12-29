@@ -49,6 +49,8 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The detach gate: a caller without global {@code _con} read is refused before the
  * consultation is looked up, so the 403/404 difference cannot reveal which request ids exist.
@@ -90,7 +92,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("requestId", requestId);
         when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> new ConsultationHrmDetachController().execute())
+        assertThatThrownBy(() -> newController(ConsultationHrmDetachController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(persister);
@@ -99,7 +101,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRequirePost_beforeCheckingPrivileges() throws Exception {
         request.setMethod("GET");
-        new ConsultationHrmDetachController().execute();
+        newController(ConsultationHrmDetachController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -110,7 +112,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
     void shouldDelegatePatientScopedWriteCheck_whenCallerHasConsultationRead() throws Exception {
         when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
 
-        new ConsultationHrmDetachController().execute();
+        newController(ConsultationHrmDetachController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(204);
         verify(persister).detach(any(), eq(77), eq(5));
@@ -121,7 +123,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
         request.setParameter(ConsultationEditVersion.PARAMETER, "opened");
         when(persister.detach(any(), eq(77), eq(5), eq("opened"))).thenReturn("current");
-        new ConsultationHrmDetachController().execute();
+        newController(ConsultationHrmDetachController.class).execute();
         assertThat(response.getStatus()).isEqualTo(204);
         assertThat(response.getHeader("X-Consultation-Version")).isEqualTo("current");
     }
@@ -133,7 +135,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
         doThrow(missing ? new NoSuchElementException() : new SecurityException())
                 .when(persister).detach(any(), eq(77), eq(5));
 
-        new ConsultationHrmDetachController().execute();
+        newController(ConsultationHrmDetachController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(404);
     }
@@ -144,7 +146,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
         request.setParameter("associationId", id);
 
-        new ConsultationHrmDetachController().execute();
+        newController(ConsultationHrmDetachController.class).execute();
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(persister);

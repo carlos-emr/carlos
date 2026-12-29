@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.commn.model.BillingONPremium;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * @author mweston4
@@ -59,8 +58,16 @@ public class ApplyPractitionerPremiumController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private BillingONPremiumDao bPremiumDao = (BillingONPremiumDao) SpringUtils.getBean(BillingONPremiumDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final BillingONPremiumDao bPremiumDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final ProviderDao providerDao;
+
+    public ApplyPractitionerPremiumController(BillingONPremiumDao bPremiumDao, SecurityInfoManager securityInfoManager,
+            ProviderDao providerDao) {
+        this.bPremiumDao = bPremiumDao;
+        this.securityInfoManager = securityInfoManager;
+        this.providerDao = providerDao;
+    }
 
     @RequestMapping(path = "/billing/CA/ON/ApplyPractitionerPremium", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/billing/CA/ON/ViewGenRADesc")
@@ -98,7 +105,6 @@ public class ApplyPractitionerPremiumController extends PageSupport {
             //check this providers is in OSCAR
             String providerNo = request.getParameter("providerNo" + premiumId);
             if (providerNo != null && !providerNo.isEmpty()) {
-                ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
                 Provider p = providerDao.getProvider(providerNo);
 
                 String premiumSelected = request.getParameter("choosePremium" + premiumId);

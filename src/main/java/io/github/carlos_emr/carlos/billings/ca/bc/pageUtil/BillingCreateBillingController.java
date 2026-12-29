@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -64,13 +65,12 @@ import java.util.*;
 import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class BillingCreateBillingController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
 
     /** Validation-failure redirect target — the Struts entry for the billing form. */
@@ -86,6 +86,15 @@ public class BillingCreateBillingController extends PageSupport {
 
     private ServiceCodeValidationLogic vldt = new ServiceCodeValidationLogic();
     private ArrayList<String> patientDX = new ArrayList<String>(); //List of disease codes for current patient
+    private final BillingServiceDao billingServiceDao;
+    private final BillingmasterDAO billingmasterDAO;
+
+    public BillingCreateBillingController(SecurityInfoManager securityInfoManager, BillingServiceDao billingServiceDao,
+            @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingServiceDao = billingServiceDao;
+        this.billingmasterDAO = billingmasterDAO;
+    }
 
     @RequestMapping(path = "/billing/CA/BC/CreateBilling", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCreated.jsp")
@@ -211,10 +220,9 @@ public class BillingCreateBillingController extends PageSupport {
         }
         log.debug("Ignore warnings ? {}", LogSafe.sanitize(request.getParameter("ignoreWarn")));
         // Database availability is never a business warning that ignoreWarn may override.
-        BillingServiceDao rules = SpringUtils.getBean(BillingServiceDao.class);
         try {
-            timeRules = rules.findTimeRules();
-            conditionRules = rules.findAllConditionRules();
+            timeRules = billingServiceDao.findTimeRules();
+            conditionRules = billingServiceDao.findAllConditionRules();
             if (timeRules == null || conditionRules == null) throw new org.springframework.dao.DataRetrievalFailureException("Billing rules are unavailable");
         } catch (jakarta.persistence.PersistenceException | org.springframework.dao.DataAccessException
                 | org.springframework.transaction.TransactionException failure) {
@@ -259,10 +267,6 @@ public class BillingCreateBillingController extends PageSupport {
         if (request.getParameter("WCBid") != null) {
             MiscUtils.getLogger().debug("WCB id is not null {}", LogSafe.sanitize(request.getParameter("WCBid")));
             List<String> errs = null;
-            // By its bean name, as every other caller finds it: the context holds two beans of this
-            // type (the scanned billingmasterDAO and applicationContext.xml's BillingmasterDAO), so a
-            // lookup by type alone failed and every WCB Continue answered HTTP 500.
-            BillingmasterDAO billingmasterDAO = SpringUtils.getBean(BillingmasterDAO.class);
             WCB wcbForm = patientsWcbForm(billingmasterDAO, request.getParameter("WCBid"), demo.getDemographicNo());
             if (wcbForm == null) {
                 // Only a crafted post names another patient's form: answered as plainly as the

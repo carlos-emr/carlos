@@ -32,11 +32,11 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
@@ -56,23 +56,10 @@ public class EctDisplayMsgController extends EctDisplayController {
     private static final String cmd = "msgs";
     private final transient MessagingManager messagingManager;
 
-    /**
-     * Constructs an {@code EctDisplayMsgController} resolving collaborators via {@link SpringUtils}.
-     */
-    public EctDisplayMsgController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(MessagingManager.class));
-    }
-
-    /**
-     * Constructs an {@code EctDisplayMsgController} with explicit collaborator dependencies.
-     *
-     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
-     * @param messagingManager MessagingManager for demographic message lookups
-     */
     public EctDisplayMsgController(SecurityInfoManager securityInfoManager,
-            MessagingManager messagingManager) {
-        super(securityInfoManager);
+            MessagingManager messagingManager,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
         this.messagingManager = messagingManager;
     }
 

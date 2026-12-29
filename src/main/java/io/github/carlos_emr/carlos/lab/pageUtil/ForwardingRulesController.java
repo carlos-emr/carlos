@@ -56,7 +56,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.lab.ForwardingRules;
@@ -71,17 +70,19 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @PageController
 public class ForwardingRulesController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
     Logger logger = MiscUtils.getLogger();
-    private IncomingLabRulesDao dao = SpringUtils.getBean(IncomingLabRulesDao.class);
+    private final IncomingLabRulesDao dao;
 
 
-    public ForwardingRulesController() {
+    public ForwardingRulesController(SecurityInfoManager securityInfoManager, IncomingLabRulesDao dao) {
+        this.securityInfoManager = securityInfoManager;
+        this.dao = dao;
     }
 
     @RequestMapping(path = "/oscarMDS/ForwardingRules", method = {RequestMethod.GET, RequestMethod.POST})

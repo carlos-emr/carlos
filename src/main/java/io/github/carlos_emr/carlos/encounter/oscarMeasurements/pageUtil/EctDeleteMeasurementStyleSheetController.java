@@ -55,7 +55,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
@@ -69,7 +68,16 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
     HttpServletResponse response = CurrentRequest.getResponse();
 
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final MeasurementGroupStyleDao measurementGroupStyleDao;
+    private final MeasurementCSSLocationDao measurementCSSLocationDao;
+
+    public EctDeleteMeasurementStyleSheetController(SecurityInfoManager securityInfoManager,
+            MeasurementGroupStyleDao measurementGroupStyleDao, MeasurementCSSLocationDao measurementCSSLocationDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.measurementGroupStyleDao = measurementGroupStyleDao;
+        this.measurementCSSLocationDao = measurementCSSLocationDao;
+    }
 
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteMeasurementStyleSheet",
             method = {RequestMethod.GET, RequestMethod.POST})
@@ -85,16 +93,14 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
 
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
 
-            MeasurementGroupStyleDao dao = SpringUtils.getBean(MeasurementGroupStyleDao.class);
-            MeasurementCSSLocationDao lDao = SpringUtils.getBean(MeasurementCSSLocationDao.class);
 
             if (deleteCheckbox != null) {
                 // Refuse the whole request before deleting anything if any selected
                 // style sheet is still mapped by a measurement group.
                 for (String id : deleteCheckbox) {
                     Integer cssId = ConversionUtils.fromIntString(id);
-                    MeasurementCSSLocation location = lDao.find(cssId);
-                    if (location != null && !dao.findByCssId(cssId).isEmpty()) {
+                    MeasurementCSSLocation location = measurementCSSLocationDao.find(cssId);
+                    if (location != null && !measurementGroupStyleDao.findByCssId(cssId).isEmpty()) {
                         List<String> errors = new ArrayList<>();
                         errors.add(getText("error.encounter.Measurements.cannotDeleteStyleSheet",
                                 new String[]{location.getLocation()}));
@@ -105,17 +111,17 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
 
                 for (String id : deleteCheckbox) {
                     Integer cssId = ConversionUtils.fromIntString(id);
-                    MeasurementCSSLocation location = lDao.find(cssId);
+                    MeasurementCSSLocation location = measurementCSSLocationDao.find(cssId);
                     if (location == null) {
                         // Orphaned group mappings whose style sheet is already gone.
-                        for (MeasurementGroupStyle style : dao.findByCssId(cssId)) {
+                        for (MeasurementGroupStyle style : measurementGroupStyleDao.findByCssId(cssId)) {
                             // The query's DAO transaction has ended. Reload by ID
                             // inside remove's transaction instead of deleting its detached result.
-                            dao.remove(style.getId());
+                            measurementGroupStyleDao.remove(style.getId());
                         }
                     } else {
                         // No group maps it (checked above): remove the style sheet itself.
-                        lDao.remove(location.getId());
+                        measurementCSSLocationDao.remove(location.getId());
                         deleteStoredFile(location.getLocation());
                     }
                 }

@@ -49,7 +49,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.gate.FormShortcutRouteResolver;
@@ -63,7 +62,13 @@ public class FormForwardController extends PageSupport {
 
 
     private final Logger logger = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final RemovedForms removedForms;
+
+    public FormForwardController(SecurityInfoManager securityInfoManager, RemovedForms removedForms) {
+        this.securityInfoManager = securityInfoManager;
+        this.removedForms = removedForms;
+    }
 
     /**
      * forward to the current specified form, e.g. ../form/formar.jsp?demographic_no=
@@ -101,7 +106,7 @@ public class FormForwardController extends PageSupport {
                 logger.warn("Invalid form shortcut path requested");
             }
             // A name that the site still knows gets an explanation: its records are kept although nothing opens them.
-            if (!SpringUtils.getBean(RemovedForms.class).explainName(request, response, formName)) {
+            if (!removedForms.explainName(request, response, formName)) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form path");
             }
         }

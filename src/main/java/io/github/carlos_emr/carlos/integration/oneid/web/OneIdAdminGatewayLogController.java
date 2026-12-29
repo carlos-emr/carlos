@@ -44,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -79,23 +80,17 @@ public class OneIdAdminGatewayLogController extends OneIdControllerSupport {
     private static final LocalDate FIRST_DAY = LocalDate.of(1900, 1, 1);
     private static final LocalDate LAST_DAY = LocalDate.of(9999, 12, 30);
 
-    private final transient OneIdFeatureAvailability availability;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient OneIdProfileRuntimeLoader runtimeLoader;
-    private final transient OneIdGatewayTransactionLogDao gatewayLogDao;
+    private final OneIdFeatureAvailability availability;
+    private final SecurityInfoManager securityInfoManager;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader;
+    private final ObjectProvider<OneIdGatewayTransactionLogDao> gatewayLogDao;
 
-    /** Default Struts constructor using lazy Spring bean resolution. */
-    public OneIdAdminGatewayLogController() {
-        this(new OneIdFeatureAvailability(), null, null, null);
-    }
-
-    /** Constructor for deterministic unit testing. */
     public OneIdAdminGatewayLogController(
             OneIdFeatureAvailability availability,
             SecurityInfoManager securityInfoManager,
-            OneIdProfileRuntimeLoader runtimeLoader,
-            OneIdGatewayTransactionLogDao gatewayLogDao) {
-        this.availability = availability != null ? availability : new OneIdFeatureAvailability();
+            ObjectProvider<OneIdProfileRuntimeLoader> runtimeLoader,
+            ObjectProvider<OneIdGatewayTransactionLogDao> gatewayLogDao) {
+        this.availability = availability;
         this.securityInfoManager = securityInfoManager;
         this.runtimeLoader = runtimeLoader;
         this.gatewayLogDao = gatewayLogDao;
@@ -107,8 +102,7 @@ public class OneIdAdminGatewayLogController extends OneIdControllerSupport {
         HttpServletRequest req = request();
         HttpServletResponse resp = response();
 
-        SecurityInfoManager sim = resolveBean(securityInfoManager, SecurityInfoManager.class);
-        requirePrivilege(sim, req, OneIdPrivileges.ADMIN_AUDIT, "r");
+        requirePrivilege(securityInfoManager, req, OneIdPrivileges.ADMIN_AUDIT, "r");
 
         applySensitiveHeaders(resp);
 
@@ -121,7 +115,7 @@ public class OneIdAdminGatewayLogController extends OneIdControllerSupport {
             return sendUnavailable(resp, availability);
         }
 
-        OneIdProfileRuntimeLoader loader = resolveBean(runtimeLoader, OneIdProfileRuntimeLoader.class);
+        OneIdProfileRuntimeLoader loader = runtimeLoader.getObject();
         byte[] deployBytes = OneIdExactBytes.toUtf8Bytes(loader.getTrustRoots().getDeploymentId());
 
         String providerNo = blankToNull(req.getParameter("providerNo"));
@@ -167,7 +161,7 @@ public class OneIdAdminGatewayLogController extends OneIdControllerSupport {
         int page = Math.min(Math.max(1, parseIntOrDefault(req.getParameter("page"), 1)), MAX_PAGE);
         int offset = (page - 1) * DEFAULT_PAGE_SIZE;
 
-        OneIdGatewayTransactionLogDao dao = resolveBean(gatewayLogDao, OneIdGatewayTransactionLogDao.class);
+        OneIdGatewayTransactionLogDao dao = gatewayLogDao.getObject();
         List<OneIdGatewayTransactionLog> rows = dao.findFiltered(
                 deployBytes, providerNo, demographicNo, serviceCode, outcomeCategory,
                 ref, fromInstant, toInstant, offset, DEFAULT_PAGE_SIZE);

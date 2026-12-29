@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestinat
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -234,18 +233,6 @@ public abstract class OneIdControllerSupport extends PageSupport {
             throw new SecurityException("missing required sec object (" + objectName + ")");
         }
         return info;
-    }
-
-    /**
-     * Lazily resolves a Spring bean unless an injected override was supplied for unit testing.
-     *
-     * @param injected T optional constructor-injected instance
-     * @param type     Class&lt;T&gt; Spring bean type
-     * @param <T>      bean type
-     * @return T resolved bean
-     */
-    protected static <T> T resolveBean(T injected, Class<T> type) {
-        return injected != null ? injected : SpringUtils.getBean(type);
     }
 
     /**

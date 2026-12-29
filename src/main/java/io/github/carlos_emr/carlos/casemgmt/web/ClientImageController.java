@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -85,8 +84,13 @@ public class ClientImageController extends PageSupport implements UploadReceiver
 
     private static Logger log = MiscUtils.getLogger();
 
-    private ClientImageManager clientImageManager = SpringUtils.getBean(ClientImageManager.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final ClientImageManager clientImageManager;
+    private final SecurityInfoManager securityInfoManager;
+
+    public ClientImageController(ClientImageManager clientImageManager, SecurityInfoManager securityInfoManager) {
+        this.clientImageManager = clientImageManager;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     // Execute on struts action call — routes to saveImage or deleteImage based on method parameter
     @RequestMapping(path = "/ClientImage", method = {RequestMethod.GET, RequestMethod.POST})

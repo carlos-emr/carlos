@@ -5,6 +5,8 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginSer
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /** Builds ONE ID actions for tests outside this package: their constructors are package-private. */
 public final class OneIdWebActionFactory {
 
@@ -16,6 +18,6 @@ public final class OneIdWebActionFactory {
             OneIdDirectLoginService directLoginService,
             PrimarySessionCompletionService completionService) {
         return new OneIdDirectChallengeController(
-                OneIdActionScenario.ontario(), profileLoader, directLoginService, completionService);
+                OneIdActionScenario.ontario(), providerOf(profileLoader), providerOf(directLoginService), providerOf(completionService));
     }
 }

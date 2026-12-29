@@ -50,7 +50,6 @@ import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchResult;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Struts 2 action that finds the next available appointment slot across a set of schedule providers.
@@ -95,6 +94,10 @@ public class FindNextAvailableSlotController extends PageSupport {
      */
     private static final int DEFAULT_TARGET_SLOT_ORDINAL = 3;
 
+    public FindNextAvailableSlotController(SecurityInfoManager securityInfoManager) {
+        this.securityInfoManager = securityInfoManager;
+    }
+
     /**
      * Reads {@code TARGET_SLOT_ORDINAL} from carlos.properties with validation.
      * Falls back to {@value #DEFAULT_TARGET_SLOT_ORDINAL} if the property is absent, non-numeric, or &lt;= 0.
@@ -118,7 +121,7 @@ public class FindNextAvailableSlotController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     @RequestMapping(path = "/demographic/FindNextAvailableSlot", method = {RequestMethod.GET, RequestMethod.POST})
     public String execute() throws Exception {

@@ -36,6 +36,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.commn.ISO36612;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
@@ -49,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillRecipient;
@@ -73,12 +73,24 @@ public final class BillingViewController
      */
     static final String RECEIPT_FORM = "billingViewForm";
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
     private static Logger log = MiscUtils.getLogger();
+    private final BillingPreferencesDAO billingPreferencesDAO;
+    private final PropertyDao propertyDao;
+    private final ProviderDao providerDao;
+
+    public BillingViewController(SecurityInfoManager securityInfoManager,
+            @Qualifier("billingPreferencesDAO") BillingPreferencesDAO billingPreferencesDAO, PropertyDao propertyDao,
+            ProviderDao providerDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.billingPreferencesDAO = billingPreferencesDAO;
+        this.propertyDao = propertyDao;
+        this.providerDao = providerDao;
+    }
 
     @RequestMapping(path = "/billing/CA/BC/billingView", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingView.jsp")
@@ -186,17 +198,14 @@ public final class BillingViewController
         String receipt = request.getParameter("receipt");
         if (receipt != null && receipt.equals("yes")) {
 
-            BillingPreferencesDAO billingPreferencesDAO = SpringUtils.getBean(BillingPreferencesDAO.class);
             BillingPreference pref = billingPreferencesDAO.getUserBillingPreference(bean.getBillingProvider());
 
             if (pref == null || "NONE".equals(pref.getDefaultPayeeNo())) {
                 bean.setDefaultPayeeInfo("");
             } else if ("CUSTOM".equals(pref.getDefaultPayeeNo())) {
-                PropertyDao propertyDao = SpringUtils.getBean(PropertyDao.class);
                 List<Property> propList = propertyDao.findByNameAndProvider(Property.PROPERTY_KEY.invoice_payee_info, bean.getBillingProvider());
                 bean.setDefaultPayeeInfo(!propList.isEmpty() ? propList.get(0).getValue() : "");
             } else {
-                ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
                 Provider p = providerDao.getProvider(pref.getDefaultPayeeNo());
                 bean.setDefaultPayeeInfo(p != null ? p.getFormattedName() : "");
             }

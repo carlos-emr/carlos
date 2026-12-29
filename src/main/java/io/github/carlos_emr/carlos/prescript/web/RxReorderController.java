@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 
 /**
@@ -74,7 +73,16 @@ public class RxReorderController extends PageSupport {
     private static final String ID_PATTERN = "\\d{1,9}";
 
     private static final Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final CaseManagementManager caseManagementManager;
+    private final DrugDao drugDao;
+
+    public RxReorderController(SecurityInfoManager securityInfoManager, CaseManagementManager caseManagementManager,
+            DrugDao drugDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.caseManagementManager = caseManagementManager;
+        this.drugDao = drugDao;
+    }
 
     @RequestMapping(path = {"/carlosrx/reorderDrug", "/rx/reorderDrug"},
             method = {RequestMethod.GET, RequestMethod.POST})
@@ -115,9 +123,7 @@ public class RxReorderController extends PageSupport {
         int drugId = Integer.parseInt(drugIdParam);
         int swapDrugId = Integer.parseInt(swapDrugIdParam);
 
-        CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
         List<Drug> drugs = caseManagementManager.getPrescriptions(demographicNo, true);
-        DrugDao drugDao = (DrugDao) SpringUtils.getBean(DrugDao.class);
 
         Drug myDrug = drugs.stream().filter(d -> d.getId() == drugId).findFirst().orElse(null);
         Drug swapDrug = drugs.stream().filter(d -> d.getId() == swapDrugId).findFirst().orElse(null);

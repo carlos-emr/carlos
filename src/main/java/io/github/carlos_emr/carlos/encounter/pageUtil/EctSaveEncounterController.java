@@ -38,7 +38,6 @@ import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import jakarta.persistence.EntityManagerFactory;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -52,16 +51,12 @@ import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.AppointmentChange;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Result;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
-import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
-import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.EChart;
 import io.github.carlos_emr.carlos.commn.model.EncounterWindow;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -69,7 +64,6 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -125,15 +119,7 @@ public class EctSaveEncounterController extends PageSupport {
     private final transient EChartRevisionPersister revisions;
     private final transient EncounterWindowDao encounterWindowDao;
 
-    public EctSaveEncounterController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                new EChartRevisionPersister(SpringUtils.getBean(PlatformTransactionManager.class),
-                        SpringUtils.getBean(EntityManagerFactory.class), SpringUtils.getBean(EChartDao.class),
-                        SpringUtils.getBean(OscarAppointmentDao.class), SpringUtils.getBean(AppointmentArchiveDao.class)),
-                SpringUtils.getBean(EncounterWindowDao.class));
-    }
-
-    EctSaveEncounterController(SecurityInfoManager securityInfoManager, EChartRevisionPersister revisions,
+    public EctSaveEncounterController(SecurityInfoManager securityInfoManager, EChartRevisionPersister revisions,
                             EncounterWindowDao encounterWindowDao) {
         this.securityInfoManager = securityInfoManager;
         this.revisions = revisions;

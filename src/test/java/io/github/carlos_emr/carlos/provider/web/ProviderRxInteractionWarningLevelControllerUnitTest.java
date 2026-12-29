@@ -29,6 +29,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class ProviderRxInteractionWarningLevelControllerUnitTest extends CarlosUnitTestBase {
 
@@ -64,7 +66,7 @@ class ProviderRxInteractionWarningLevelControllerUnitTest extends CarlosUnitTest
         request.setMethod(verb);
         request.addParameter("value", "4");
 
-        assertThat(new ProviderRxInteractionWarningLevelController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderRxInteractionWarningLevelController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -79,7 +81,7 @@ class ProviderRxInteractionWarningLevelControllerUnitTest extends CarlosUnitTest
             request.addParameter("value", value);
         }
 
-        assertThat(new ProviderRxInteractionWarningLevelController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderRxInteractionWarningLevelController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(dao);
     }
@@ -89,7 +91,7 @@ class ProviderRxInteractionWarningLevelControllerUnitTest extends CarlosUnitTest
         request.setMethod("POST");
         request.addParameter("value", "4");
 
-        assertThat(new ProviderRxInteractionWarningLevelController().execute()).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProviderRxInteractionWarningLevelController.class).execute()).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).isEqualToIgnoringWhitespace("ok");
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(dao).saveProp(saved.capture());
@@ -104,7 +106,7 @@ class ProviderRxInteractionWarningLevelControllerUnitTest extends CarlosUnitTest
         request.addParameter("value", "4");
         request.getSession().invalidate();
 
-        assertThatThrownBy(new ProviderRxInteractionWarningLevelController()::execute)
+        assertThatThrownBy(newController(ProviderRxInteractionWarningLevelController.class)::execute)
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(dao);
@@ -116,7 +118,7 @@ class ProviderRxInteractionWarningLevelControllerUnitTest extends CarlosUnitTest
         request.addParameter("value", "4");
         when(security.hasPrivilege(info, "_pref", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(new ProviderRxInteractionWarningLevelController()::execute)
+        assertThatThrownBy(newController(ProviderRxInteractionWarningLevelController.class)::execute)
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }

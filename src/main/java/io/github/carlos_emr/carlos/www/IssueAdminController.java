@@ -52,7 +52,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 // use your IDE to handle imports
 
@@ -63,10 +62,16 @@ public class IssueAdminController extends PageSupport {
 
     private static Logger log = MiscUtils.getLogger();
 
-    private IssueAdminManager mgr = SpringUtils.getBean(IssueAdminManager.class);
+    private final IssueAdminManager mgr;
 
-    private SecRoleDao secRoleDao = SpringUtils.getBean(SecRoleDao.class);
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecRoleDao secRoleDao;
+    private final SecurityInfoManager securityInfoManager;
+
+    public IssueAdminController(IssueAdminManager mgr, SecRoleDao secRoleDao, SecurityInfoManager securityInfoManager) {
+        this.mgr = mgr;
+        this.secRoleDao = secRoleDao;
+        this.securityInfoManager = securityInfoManager;
+    }
 
     private void requireIssuePrivilege(LoggedInInfo loggedInInfo, String right) {
         if (loggedInInfo == null

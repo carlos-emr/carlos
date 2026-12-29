@@ -56,6 +56,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pure black-box characterization tests for Track 1 Batch 4b (eForm APCache, Client Libraries &amp;
  * Signature Pad Views).
@@ -213,7 +215,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(unauthRequest);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            ViewSignatureControlController action = new ViewSignatureControlController();
+            ViewSignatureControlController action = newController(ViewSignatureControlController.class);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         }
 
@@ -225,7 +227,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(readOnlyRequest);
             struts.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
 
-            ViewSignatureControlController action = new ViewSignatureControlController();
+            ViewSignatureControlController action = newController(ViewSignatureControlController.class);
             assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
         }
     }
@@ -241,7 +243,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(request);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ViewSignatureControlController().execute();
+            String result = newController(ViewSignatureControlController.class).execute();
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -259,7 +261,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(request);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ViewSignatureControlController().execute();
+            String result = newController(ViewSignatureControlController.class).execute();
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
     }
@@ -274,7 +276,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(postRequest);
             struts.when(CurrentRequest::getResponse).thenReturn(postResponse);
 
-            String result = new ViewTabletSignatureController().execute();
+            String result = newController(ViewTabletSignatureController.class).execute();
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(postResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(postResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -290,7 +292,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(badDemoReq);
             struts.when(CurrentRequest::getResponse).thenReturn(badDemoResp);
 
-            String result = new ViewTabletSignatureController().execute();
+            String result = newController(ViewTabletSignatureController.class).execute();
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(badDemoResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
@@ -312,7 +314,7 @@ class Batch4bCharacterizationTest extends CarlosUnitTestBase {
             struts.when(CurrentRequest::getRequest).thenReturn(request);
             struts.when(CurrentRequest::getResponse).thenReturn(response);
 
-            String result = new ViewTabletSignatureController().execute();
+            String result = newController(ViewTabletSignatureController.class).execute();
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(request.getAttribute(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY))
                     .isInstanceOf(String.class)

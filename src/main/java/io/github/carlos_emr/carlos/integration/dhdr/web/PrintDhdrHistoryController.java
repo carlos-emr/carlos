@@ -47,6 +47,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -77,11 +78,11 @@ public class PrintDhdrHistoryController extends PageSupport {
     private static final byte[] PDF_SIGNATURE = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrResultCacheService resultCache;
-    private final transient DhdrSearchResultViewModelAssembler assembler;
-    private final transient DhdrHistoryPdfComposer composer;
-    private final transient DhdrSearchService searchService;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrResultCacheService> resultCache;
+    private final ObjectProvider<DhdrSearchResultViewModelAssembler> assembler;
+    private final ObjectProvider<DhdrHistoryPdfComposer> composer;
+    private final ObjectProvider<DhdrSearchService> searchService;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -92,11 +93,11 @@ public class PrintDhdrHistoryController extends PageSupport {
      * @param searchService        DhdrSearchService gives the clinic's date
      */
     public PrintDhdrHistoryController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrResultCacheService resultCache,
-            DhdrSearchResultViewModelAssembler assembler,
-            DhdrHistoryPdfComposer composer,
-            DhdrSearchService searchService) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrResultCacheService> resultCache,
+            ObjectProvider<DhdrSearchResultViewModelAssembler> assembler,
+            ObjectProvider<DhdrHistoryPdfComposer> composer,
+            ObjectProvider<DhdrSearchService> searchService) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.resultCache = resultCache;
@@ -116,7 +117,7 @@ public class PrintDhdrHistoryController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isEnabled()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -129,7 +130,7 @@ public class PrintDhdrHistoryController extends PageSupport {
         DhdrPrintCommand command = new DhdrPrintCommand(loggedInInfo.getLoggedInProviderNo(),
                 RxSessionBeanResolver.requestedDemographicNo(request), token.trim());
 
-        Optional<DhdrSearchResult> result = resultCache.find(
+        Optional<DhdrSearchResult> result = resultCache.getObject().find(
                 command.printToken(), command.providerNo(), command.demographicNo());
         ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, LocaleUtils.resolveBundleLocale(request));
         if (result.isEmpty()) {
@@ -142,10 +143,10 @@ public class PrintDhdrHistoryController extends PageSupport {
         byte[] pdf;
         try {
             ZoneId zone = ZoneId.systemDefault();
-            DhdrSearchResultViewModel view = assembler.assemble(
-                    result.get(), command.demographicNo(), bundle, zone, searchService.today());
+            DhdrSearchResultViewModel view = assembler.getObject().assemble(
+                    result.get(), command.demographicNo(), bundle, zone, searchService.getObject().today());
             String url = availability.settings() == null ? null : availability.settings().disclaimerInfoUrl();
-            pdf = composer.compose(view, url, DhdrDisplayDates.dateTime(Clock.systemUTC().instant(), zone), bundle);
+            pdf = composer.getObject().compose(view, url, DhdrDisplayDates.dateTime(Clock.systemUTC().instant(), zone), bundle);
         } catch (RuntimeException unexpected) {
             LOGGER.error("DHDR printout failed: {}", unexpected.getClass().getName());
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE);

@@ -27,6 +27,8 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
     private RxSearchAllergyController action;
@@ -34,7 +36,7 @@ class RxSearchAllergyControllerUnitTest extends CarlosWebTestBase {
     @BeforeEach
     void prepareSearch() {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_allergy"), eq("r"), isNull())).thenReturn(true);
-        action = new RxSearchAllergyController();
+        action = newController(RxSearchAllergyController.class);
         action.setSearchString("Synthetic");
         action.setType1(true);
     }

@@ -57,6 +57,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+
 @DisplayName("DxResearchController")
 @Tag("unit")
 @Tag("dxresearch")
@@ -73,8 +75,6 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
     private DxResearchController action;
-    private java.lang.reflect.Field securityField;
-    private Object originalSecurityInfoManager;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -106,16 +106,12 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         when(mockIcd9Dao.findByCodingSystem(anyString())).thenReturn(null);
         when(mockIcd9Dao.findByCode(anyString())).thenReturn(null);
 
-        action = new DxResearchController() {
+        action = new DxResearchController(mockSecurityInfoManager, mockDxresearchDao, registered(io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver.class)) {
             @Override
             public String getText(String key, String[] args) {
                 return "code not found";
             }
         };
-        securityField = DxResearchController.class.getDeclaredField("securityInfoManager");
-        securityField.setAccessible(true);
-        originalSecurityInfoManager = securityField.get(null);
-        securityField.set(null, mockSecurityInfoManager);
         action.setSelectedCodingSystem("icd9");
         action.setDemographicNo("12345");
         action.setProviderNo("999998");
@@ -128,10 +124,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     }
 
     @AfterEach
-    void tearDown() throws IllegalAccessException {
-        if (securityField != null) {
-            securityField.set(null, originalSecurityInfoManager);
-        }
+    void tearDown() {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }

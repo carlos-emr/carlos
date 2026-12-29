@@ -59,6 +59,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Tests for {@link ProEditFaxNumController}: a save sent by GET or HEAD is refused before anything is written, a bare GET
  * renders the editor, and a posted number must be telephone punctuation (#7110).
@@ -121,7 +123,7 @@ class ProEditFaxNumControllerUnitTest {
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_pref"), eq("w"), nullable(String.class)))
                     .thenReturn(true);
 
-            ProEditFaxNumController action = new ProEditFaxNumController();
+            ProEditFaxNumController action = newController(ProEditFaxNumController.class);
             action.setFaxNumber(value);
             return new Run(action.execute(), request, response, properties, security);
         }

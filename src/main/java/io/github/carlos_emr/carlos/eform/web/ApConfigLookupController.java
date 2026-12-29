@@ -36,14 +36,12 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -72,24 +70,10 @@ public class ApConfigLookupController extends PageSupport {
     private ApConfigLookupViewModel lookupViewModel;
 
     /**
-     * Default no-arg constructor resolving CARLOS Spring beans via {@link SpringUtils} so Struts
-     * and black-box dispatch harnesses can instantiate the action directly.
-     */
-    public ApConfigLookupController() {
-        this(
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(EFormDataDao.class),
-                new ApConfigLookupService());
-    }
-
-    /**
-     * Dependency-injection constructor for Spring and unit tests.
-     *
      * @param securityInfoManager privilege and patient-access manager
      * @param eFormDataDao        DAO for single-load saved-form authorization
      * @param lookupService       APCache key lookup service
      */
-    @Autowired
     public ApConfigLookupController(
             SecurityInfoManager securityInfoManager,
             EFormDataDao eFormDataDao,

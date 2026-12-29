@@ -20,6 +20,8 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 
 /**
  * Resolves the drug-drug interaction warning level that applies when one provider prescribes for
@@ -40,6 +42,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  *
  * @since 2026-10-15
  */
+@Service
 public class RxInteractionWarningLevelResolver {
 
     /** The provider-property and demographic-extension name of the setting. */
@@ -73,6 +76,7 @@ public class RxInteractionWarningLevelResolver {
      * @param demographicExtDao    reads the patient's {@value #PROPERTY_NAME} setting
      * @param systemPreferencesDao reads the clinic's {@code rx_interaction_warning_level} default
      */
+    @Autowired
     public RxInteractionWarningLevelResolver(UserPropertyDAO userPropertyDao,
                                              DemographicExtDao demographicExtDao,
                                              SystemPreferencesDao systemPreferencesDao) {

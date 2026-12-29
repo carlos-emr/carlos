@@ -36,6 +36,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+
 /** A refusal after an override over HL7: OLIS has to end its override too (R01.33, 10.2.4.8.8). */
 @Tag("unit")
 @Tag("olis")
@@ -209,7 +211,7 @@ class OlisConsentWithdrawalUnitTest {
         OlisConfigDao settings = mock(OlisConfigDao.class);
         when(settings.findSingleton()).thenReturn(Optional.of(config));
         new RecordOlisConsentDecisionController(
-                olis.rights, olis.availability, settings, olis.coordinator, charts, olis.gateway).execute();
+                olis.rights, olis.availability, providerOf(settings), providerOf(olis.coordinator), charts, providerOf(olis.gateway)).execute();
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 }

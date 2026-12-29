@@ -79,6 +79,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pure black-box characterization tests for Track 1 Batch 7 external contracts:
  * {@code encounter/displayHRM} ({@link EctDisplayHRMController}),
@@ -208,7 +210,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         ArrayList<HashMap<String, ? extends Object>> docs = new ArrayList<>();
         docs.add(doc);
 
-        EctDisplayHRMController action = spy(new EctDisplayHRMController());
+        EctDisplayHRMController action = spy(newController(EctDisplayHRMController.class));
         doReturn("HRM Documents").when(action).getText(anyString());
 
         try (MockedStatic<HRMUtil> hrmUtilMock = mockStatic(HRMUtil.class)) {
@@ -239,7 +241,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         bean.demographicNo = "4242";
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
-        EctDisplayHRMController action = new EctDisplayHRMController();
+        EctDisplayHRMController action = newController(EctDisplayHRMController.class);
         assertThat(action.getCmd()).isEqualTo("HRM");
         assertThat(action.getInfo(bean, request, dao)).isTrue();
         assertThat(dao.numItems()).isZero();
@@ -251,7 +253,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 4242)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewHRMDocListController().execute())
+        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required patient read access");
     }

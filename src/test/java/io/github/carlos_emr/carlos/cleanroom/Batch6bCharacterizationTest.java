@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityRespo
 import io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController;
 import io.github.carlos_emr.carlos.inboxhub.InboxDateSearchService;
 import io.github.carlos_emr.carlos.inboxhub.inboxdata.InboxPatientFilter;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -97,6 +98,8 @@ import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Pure black-box characterization tests for Track 1 Batch 6b external contracts:
  * {@link CategoryData} and {@link PatientInfo} (minimal Tier B ABI),
@@ -124,6 +127,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() throws Exception {
+        registerMock(OlisFeatureAvailability.class, new OlisFeatureAvailability());
         securityInfoManager = mock(SecurityInfoManager.class);
         inboxResultsDao = mock(InboxResultsDao.class);
         inboxCategoryDao = mock(InboxCategoryDao.class);
@@ -302,13 +306,13 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_edoc"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new DmsInboxManageController().execute())
+        assertThatThrownBy(() -> newController(DmsInboxManageController.class).execute())
                 .isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldRedirectToLogoutPage_whenPrepareForIndexPageSessionUnauthenticated() {
-        String result = new DmsInboxManageController().prepareForIndexPage();
+        String result = newController(DmsInboxManageController.class).prepareForIndexPage();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
@@ -316,7 +320,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRedirectToLogoutPage_whenPrepareForContentPageSessionUnauthenticated() {
-        String result = new DmsInboxManageController().prepareForContentPage();
+        String result = newController(DmsInboxManageController.class).prepareForContentPage();
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
@@ -328,7 +332,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("user", "999998");
         request.setParameter("startDate", "not-a-date");
 
-        String result = new DmsInboxManageController().prepareForContentPage();
+        String result = newController(DmsInboxManageController.class).prepareForContentPage();
 
         assertThat(result).isEqualTo("error");
     }
@@ -352,7 +356,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
             access.when(() -> IncomingDocumentCapacityResponse.requireStoredDocumentListReadAccess(any(), any(), eq(77)))
                     .thenThrow(new SecurityException("locked patient"));
 
-            String result = new DmsInboxManageController().prepareForContentPage();
+            String result = newController(DmsInboxManageController.class).prepareForContentPage();
 
             assertThat(result).isEqualTo("dms_page");
             assertThat((List<?>) request.getAttribute("labdocs")).isEmpty();
@@ -374,7 +378,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
                 .thenReturn(new InboxDocumentResults(List.of(), 2));
 
         try (var hrm = mockConstruction(HRMResultsData.class)) {
-            String result = new DmsInboxManageController().prepareForContentPage();
+            String result = newController(DmsInboxManageController.class).prepareForContentPage();
 
             assertThat(result).isEqualTo("dms_page");
             assertThat(request.getAttribute("inboxDocumentsIncomplete")).isEqualTo(Boolean.TRUE);
@@ -388,7 +392,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");
 
-        String result = new DmsInboxManageController().prepareForIndexPage();
+        String result = newController(DmsInboxManageController.class).prepareForIndexPage();
         assertThat(result).isEqualTo("dms_index");
         Map<String, Object> attrs = snapshotAttributes(request);
 
@@ -443,7 +447,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
                     .thenReturn(new InboxDocumentResults(List.of(), 2));
             Map<String, Object> filteredAttrs;
             try (var hrm = mockConstruction(HRMResultsData.class)) {
-                assertThat(new DmsInboxManageController().prepareForContentPage()).isEqualTo("dms_page");
+                assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
                 filteredAttrs = snapshotAttributes(request);
             }
             Document filteredHtml = server.request(PAGE_JSP)
@@ -470,7 +474,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
                     .thenReturn(new InboxDocumentResults(List.of(), 0));
             Map<String, Object> emptyAttrs;
             try (var hrm = mockConstruction(HRMResultsData.class)) {
-                assertThat(new DmsInboxManageController().prepareForContentPage()).isEqualTo("dms_page");
+                assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
                 emptyAttrs = snapshotAttributes(request);
             }
             Document emptyHtml = server.request(PAGE_JSP)
@@ -501,7 +505,7 @@ class Batch6bCharacterizationTest extends CarlosUnitTestBase {
                             anyString(), nullable(Date.class), nullable(Date.class), anyBoolean(),
                             any(), any()))
                             .thenReturn(List.of(hrmRow)))) {
-                assertThat(new DmsInboxManageController().prepareForContentPage()).isEqualTo("dms_page");
+                assertThat(newController(DmsInboxManageController.class).prepareForContentPage()).isEqualTo("dms_page");
                 readerAttrs = snapshotAttributes(request);
             }
 

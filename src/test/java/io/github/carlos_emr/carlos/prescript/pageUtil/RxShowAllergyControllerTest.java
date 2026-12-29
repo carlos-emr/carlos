@@ -60,6 +60,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link RxShowAllergyController}.
  *
@@ -123,7 +125,7 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
 
-        action = new RxShowAllergyController();
+        action = newController(RxShowAllergyController.class);
     }
 
     @AfterEach
@@ -154,7 +156,7 @@ class RxShowAllergyControllerTest extends CarlosUnitTestBase {
             var chain = new org.springframework.mock.web.MockFilterChain();
             new io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter().doFilter(mockRequest, mockResponse, chain);
             servletActionContextMock.when(CurrentRequest::getRequest).thenReturn((HttpServletRequest) chain.getRequest());
-            assertThat(new RxShowAllergyController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxShowAllergyController.class).execute()).isEqualTo(PageSupport.NONE);
         }
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/carlosrx/allergies?demographicNo=123");
     }

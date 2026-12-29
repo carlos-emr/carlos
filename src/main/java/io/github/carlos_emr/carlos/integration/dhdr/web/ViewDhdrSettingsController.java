@@ -42,6 +42,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.ResourceBundle;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -63,9 +64,9 @@ public class ViewDhdrSettingsController extends PageSupport {
     private static final long serialVersionUID = 1L;
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient DhdrAvailabilityResolver availabilityResolver;
-    private final transient DhdrGatewayTimeoutResolver timeoutResolver;
-    private final transient DhdrSettingsViewModelAssembler assembler;
+    private final ObjectProvider<DhdrAvailabilityResolver> availabilityResolver;
+    private final ObjectProvider<DhdrGatewayTimeoutResolver> timeoutResolver;
+    private final ObjectProvider<DhdrSettingsViewModelAssembler> assembler;
 
     /**
      * @param securityInfoManager  SecurityInfoManager checks the privileges
@@ -74,9 +75,9 @@ public class ViewDhdrSettingsController extends PageSupport {
      * @param assembler            DhdrSettingsViewModelAssembler builds the page's model
      */
     public ViewDhdrSettingsController(SecurityInfoManager securityInfoManager,
-            DhdrAvailabilityResolver availabilityResolver,
-            DhdrGatewayTimeoutResolver timeoutResolver,
-            DhdrSettingsViewModelAssembler assembler) {
+            ObjectProvider<DhdrAvailabilityResolver> availabilityResolver,
+            ObjectProvider<DhdrGatewayTimeoutResolver> timeoutResolver,
+            ObjectProvider<DhdrSettingsViewModelAssembler> assembler) {
         this.securityInfoManager = securityInfoManager;
         this.availabilityResolver = availabilityResolver;
         this.timeoutResolver = timeoutResolver;
@@ -97,7 +98,7 @@ public class ViewDhdrSettingsController extends PageSupport {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        DhdrAvailability availability = availabilityResolver.resolve();
+        DhdrAvailability availability = availabilityResolver.getObject().resolve();
         if (!availability.isOntario()) {
             DhdrWebReplies.sendError(response, HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -106,8 +107,8 @@ public class ViewDhdrSettingsController extends PageSupport {
         boolean canWrite = securityInfoManager.hasPrivilege(loggedInInfo, DhdrPrivileges.ADMIN_CONFIG, "w", null);
         ResourceBundle bundle = ResourceBundle.getBundle(DhdrText.BUNDLE, LocaleUtils.resolveBundleLocale(request));
         DhdrWebReplies.applySensitiveHeaders(response);
-        request.setAttribute("model", assembler.assemble(availability, canWrite, null, List.of(),
-                redirectedOutcome(request.getParameter("outcome")), timeoutResolver.readTimeoutSeconds(), bundle));
+        request.setAttribute("model", assembler.getObject().assemble(availability, canWrite, null, List.of(),
+                redirectedOutcome(request.getParameter("outcome")), timeoutResolver.getObject().readTimeoutSeconds(), bundle));
         return SUCCESS;
     }
 

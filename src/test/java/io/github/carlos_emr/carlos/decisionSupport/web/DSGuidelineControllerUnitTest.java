@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.decisionSupport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSCondition;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
@@ -10,6 +11,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,7 +20,6 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -31,10 +32,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void prepare() {
-        action = mock(DSGuidelineController.class, CALLS_REAL_METHODS);
         request = new MockHttpServletRequest();
-        action.request = request;
-        action.response = new MockHttpServletResponse();
         user = mock(LoggedInInfo.class);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         service = mock(DSService.class);
@@ -44,9 +42,14 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_eChart", "r", "101")).thenReturn(true);
         when(security.hasPrivilege(user, "_demographic", "r", "101")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
-        ReflectionTestUtils.setField(action, "dsService", service);
-        ReflectionTestUtils.setField(action, "securityInfoManager", security);
+        PageRequests.open(request, new MockHttpServletResponse());
+        action = new DSGuidelineController(security, service);
         request.setParameter("provider_no", "42");
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @Test

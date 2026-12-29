@@ -49,6 +49,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Add a Provider Record from the rendered form through the real action to the page that saves, with
  * the pages its declared outcomes name.
@@ -105,7 +107,7 @@ class ProviderAddARecordJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp(FORM, "/WEB-INF/jsp/admin/provideraddarecord.jsp", "/WEB-INF/jsp/common/phoneFormError.jsp",
                         "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-                .controller(ProviderAddARecordController.class, ProviderAddARecordController::new)
+                .controller(ProviderAddARecordController.class, () -> newController(ProviderAddARecordController.class))
                 .grantRole("admin", "x", security)
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderSiteDao.class, mock(ProviderSiteDao.class))

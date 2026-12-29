@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
+import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -40,6 +41,10 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
 
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +58,8 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Unit tests for {@link RxViewScriptController}: which stash (live or reprinted) the view is built
@@ -129,7 +136,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("demographicNo", String.valueOf(DEMOGRAPHIC_NO));
             concurrentBean.armSizeCheck();
 
-            assertThat(new RxViewScriptController().execute()).isEqualTo("viewScript");
+            assertThat(newController(RxViewScriptController.class).execute()).isEqualTo("viewScript");
             concurrentBean.awaitCompletion();
 
             assertThat(request.getAttribute("scriptId")).isEqualTo("77");
@@ -345,8 +352,16 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         return savedItem(0, oldScriptNo);
     }
 
+    /** Runs the callback with transaction synchronization, as the real one does, and stores nothing. */
+    private static final class NoOpTransactionManager extends AbstractPlatformTransactionManager {
+        @Override protected Object doGetTransaction() { return new Object(); }
+        @Override protected void doBegin(Object transaction, TransactionDefinition definition) { }
+        @Override protected void doCommit(DefaultTransactionStatus status) { }
+        @Override protected void doRollback(DefaultTransactionStatus status) { }
+    }
+
     private RxViewScriptController newAction() {
-        return new RxViewScriptController(stampService);
+        return newController(RxViewScriptController.class, stampService);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -693,12 +708,16 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
                 mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
         registerMock(io.github.carlos_emr.carlos.managers.RxManager.class,
                 mock(io.github.carlos_emr.carlos.managers.RxManager.class));
+        RxSubmissionReceiptService receipts = createAndRegisterMock(RxSubmissionReceiptService.class);
+        when(receipts.start(any(), anyInt(), any(), any(), any())).thenReturn(true);
+        registerMock(PlatformTransactionManager.class, new NoOpTransactionManager());
         org.mockito.Mockito.doReturn(false).when(card).Save("9001");
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class,
                 (mock, context) -> when(mock.saveScript(loggedInInfo, liveBean)).thenReturn("9001"))) {
             assertThat(newAction().execute()).isEqualTo(RxViewScriptController.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getContentAsString()).contains("INCOMPLETE_RX_SAVE");
+            verify(card).Save("9001");
             assertThat(liveBean.getStash()).containsExactly(card);
             verifyNoInteractions(stampService, prescriptionDao);
         }

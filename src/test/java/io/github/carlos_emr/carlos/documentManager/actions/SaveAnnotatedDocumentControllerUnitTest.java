@@ -24,13 +24,13 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
+import io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotationParser;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotationParser;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -89,8 +90,12 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private SaveAnnotatedDocumentController action() {
-        return new SaveAnnotatedDocumentController(
-                securityInfoManager, new DocumentAnnotationParser(), service, links);
+        return new SaveAnnotatedDocumentController(securityInfoManager, links, new DocumentAnnotationParser()) {
+            @Override
+            AnnotatedDocumentService annotatedDocuments(HttpServletRequest request) {
+                return service;
+            }
+        };
     }
 
     @Test

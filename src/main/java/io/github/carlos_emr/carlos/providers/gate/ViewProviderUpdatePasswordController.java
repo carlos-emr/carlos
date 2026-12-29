@@ -14,7 +14,6 @@ package io.github.carlos_emr.carlos.providers.gate;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
-import java.util.function.Supplier;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -48,27 +47,20 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  * @since 2026-04-13
  */
 @PageController
-public final class ViewProviderUpdatePasswordController extends BaseProviderViewGateController {
+public class ViewProviderUpdatePasswordController extends BaseProviderViewGateController {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     /** The form the refusal returns to; it prints {@code errormsg}, encoded, above its fields. */
     private static final String CHANGE_PASSWORD_FORM = "/provider/ViewProviderChangePassword";
 
-    private final Supplier<CarlosProperties> properties;
-
-    public ViewProviderUpdatePasswordController() {
-        super();
-        this.properties = CarlosProperties::getInstance;
-    }
-
     ViewProviderUpdatePasswordController(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, CarlosProperties::getInstance);
+        super(securityInfoManager);
     }
 
-    ViewProviderUpdatePasswordController(SecurityInfoManager securityInfoManager, Supplier<CarlosProperties> properties) {
-        super(securityInfoManager);
-        this.properties = properties;
+    /** The configured policy as it is now; tests override this. */
+    CarlosProperties properties() {
+        return CarlosProperties.getInstance();
     }
 
     @Override
@@ -100,7 +92,7 @@ public final class ViewProviderUpdatePasswordController extends BaseProviderView
     protected String checkRequest(HttpServletRequest request, HttpServletResponse response,
                                   LoggedInInfo loggedInInfo) throws IOException {
         PasswordPolicy.Validation refusal = policyRefusal(request.getParameter("mypassword"),
-                request.getParameter("newpin"), properties.get());
+                request.getParameter("newpin"), properties());
         if (refusal == null) {
             return null;
         }

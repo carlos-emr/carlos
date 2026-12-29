@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
@@ -49,21 +48,12 @@ import org.springframework.web.bind.annotation.RequestMethod;
 public final class ScheduleTemplateCodeSettingController extends PageSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
+    private final ScheduleTemplateCodeDao scheduleTemplateCodeDao;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public ScheduleTemplateCodeSettingController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     */
-    public ScheduleTemplateCodeSettingController(SecurityInfoManager securityInfoManager) {
+    public ScheduleTemplateCodeSettingController(SecurityInfoManager securityInfoManager,
+            ScheduleTemplateCodeDao scheduleTemplateCodeDao) {
         this.securityInfoManager = securityInfoManager;
+        this.scheduleTemplateCodeDao = scheduleTemplateCodeDao;
     }
 
     /**
@@ -99,9 +89,8 @@ public final class ScheduleTemplateCodeSettingController extends PageSupport {
             return NONE;
         }
         if ("Delete".equals(op)) {
-            var dao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
-            ScheduleTemplateCode existing = dao.getByCode(value.charAt(0));
-            if (existing != null) dao.remove(existing.getId());
+            ScheduleTemplateCode existing = scheduleTemplateCodeDao.getByCode(value.charAt(0));
+            if (existing != null) scheduleTemplateCodeDao.remove(existing.getId());
             return SUCCESS;
         }
         String colour = request.getParameter("color");
@@ -123,8 +112,7 @@ public final class ScheduleTemplateCodeSettingController extends PageSupport {
             request.setAttribute("colourRefused", Boolean.TRUE);
             return SUCCESS;
         }
-        var dao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
-        ScheduleTemplateCode existing = dao.getByCode(value.charAt(0));
+        ScheduleTemplateCode existing = scheduleTemplateCodeDao.getByCode(value.charAt(0));
         var code = existing == null ? new ScheduleTemplateCode() : ScheduleTemplateCode.copyOf(existing);
         code.setCode(value.charAt(0));
         code.setDescription(request.getParameter("description"));
@@ -132,8 +120,8 @@ public final class ScheduleTemplateCodeSettingController extends PageSupport {
         code.setColor(normalizedColour(colour));
         code.setConfirm(request.getParameter("confirm"));
         code.setBookinglimit(limit);
-        if (existing == null) dao.persist(code);
-        else dao.merge(code);
+        if (existing == null) scheduleTemplateCodeDao.persist(code);
+        else scheduleTemplateCodeDao.merge(code);
         return SUCCESS;
     }
 

@@ -27,6 +27,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Exercises {@code GET /tickler/ViewTicklerDemoMain?demoview=<id>}: a patient-specific record
  * lock must stop the per-patient tickler list before the view renders, while unlocked patients
@@ -75,7 +77,7 @@ class ViewTicklerDemoMainPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return new ViewTicklerDemoMainController().execute();
+        return newController(ViewTicklerDemoMainController.class).execute();
     }
 
     private void lockPatientSeven() {

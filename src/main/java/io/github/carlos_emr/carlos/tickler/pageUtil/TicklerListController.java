@@ -66,7 +66,6 @@ import io.github.carlos_emr.carlos.tickler.dto.TicklerLinkDTO;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerListDTO;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -93,22 +92,6 @@ public class TicklerListController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient TicklerAttachmentService ticklerAttachmentService;
 
-    /**
-     * Creates the action with Spring-managed collaborators for Struts instantiation.
-     */
-    public TicklerListController() {
-        this(SpringUtils.getBean(TicklerManager.class),
-                SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(TicklerAttachmentService.class));
-    }
-
-    /**
-     * Creates the action with explicit collaborators for dependency injection and testing.
-     *
-     * @param ticklerManager TicklerManager the injected collaborator
-     * @param securityInfoManager SecurityInfoManager the injected collaborator
-     * @param ticklerAttachmentService TicklerAttachmentService the injected collaborator
-     */
     public TicklerListController(TicklerManager ticklerManager,
             SecurityInfoManager securityInfoManager,
             TicklerAttachmentService ticklerAttachmentService) {

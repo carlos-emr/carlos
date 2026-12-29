@@ -73,6 +73,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * The eForm save puts carried signature data URIs back into their fields before anything is stored
  * (#3552).
@@ -208,7 +210,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
 
     /** The action, with the localized refusal text resolvable without the running application. */
     private AddEFormController refusingAction() {
-        AddEFormController action = spy(new AddEFormController());
+        AddEFormController action = spy(newController(AddEFormController.class));
         doReturn(REFUSAL).when(action).getText("eform.submitDataUriRefused");
         return action;
     }
@@ -240,7 +242,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
     void shouldKeepLocalPadUrl_whenSavingSignedForm() {
         String url = "/imageRenderingServlet?source=signature_stored&digitalSignatureId=7";
         mockRequest.setParameter("signatureValue", url);
-        new AddEFormController().execute();
+        newController(AddEFormController.class).execute();
         assertThat(storedValue("signatureValue")).isEqualTo(url);
     }
 
@@ -248,7 +250,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
     void shouldKeepImportedPadUrl_whenSignedUnderAnotherContextPath() {
         String url = "/oscar/imageRenderingServlet?source=signature_stored&digitalSignatureId=7";
         mockRequest.setParameter("signatureValue", url);
-        new AddEFormController().execute();
+        newController(AddEFormController.class).execute();
         assertThat(mockResponse.getStatus()).isNotEqualTo(400);
         assertThat(storedValue("signatureValue")).isEqualTo(url);
     }
@@ -275,7 +277,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
                 + "&lt;img width=&quot;90&quot; src=&#39;" + origin + "/carlos/eform/displayImage?imagefile=stamp.png&#39;&gt;"
                 + "&lt;img src=&quot;" + origin + "/carlos/eform/displayImage.do?imagefile=logo.png&quot;&gt;");
 
-        new AddEFormController().execute();
+        newController(AddEFormController.class).execute();
 
         assertThat(storedValue("Letter")).isEqualTo("&lt;p&gt;Dear &amp;quot;FAKE&amp;quot; colleague&lt;/p&gt;"
                 + "&lt;img src=&quot;/carlos/imageRenderingServlet?source=signature_stored&amp;amp;digitalSignatureId=7&quot;&gt;"
@@ -295,7 +297,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         postFrom("https", "clinic.example", 443);
         mockRequest.setParameter("Letter", letter);
 
-        new AddEFormController().execute();
+        newController(AddEFormController.class).execute();
 
         assertThat(storedValue("Letter")).isEqualTo(letter);
     }
@@ -306,7 +308,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         String text = "src=\"https://clinic.example/carlos/eform/displayImage?imagefile=stamp.png\"";
         mockRequest.setParameter("clinicalNote", text);
 
-        new AddEFormController().execute();
+        newController(AddEFormController.class).execute();
 
         assertThat(storedValue("clinicalNote")).isEqualTo(text);
     }
@@ -347,7 +349,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter(EFormDataUriCarrier.PARAMETER, PNG, JSIGNATURE);
         mockRequest.setParameter(EFormDataUriCarrier.NONCE_PARAMETER, NONCE);
 
-        assertThat(new AddEFormController().execute()).isEqualTo("missingContent");
+        assertThat(newController(AddEFormController.class).execute()).isEqualTo("missingContent");
 
         assertThat(storedValue("SignatureBox")).isEqualTo(PNG);
         assertThat(storedValue("StoreSignature1")).isEqualTo(JSIGNATURE);
@@ -367,7 +369,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter(EFormDataUriCarrier.PARAMETER, PNG);
         mockRequest.setParameter(EFormDataUriCarrier.NONCE_PARAMETER, NONCE);
 
-        new AddEFormController().execute();
+        newController(AddEFormController.class).execute();
 
         ArgumentCaptor<ArrayList<String>> values = ArgumentCaptor.forClass(ArrayList.class);
         eFormUtilMock.verify(() -> EFormUtil.writeEformTemplate(any(), any(), values.capture(), any(),
@@ -381,7 +383,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("CSRF-TOKEN", "SYNTHETIC-CSRF-TOKEN-VALUE");
         mockRequest.setParameter("clinicalNote", "Routine follow up.");
 
-        assertThat(new AddEFormController().execute()).isEqualTo("missingContent");
+        assertThat(newController(AddEFormController.class).execute()).isEqualTo("missingContent");
 
         assertThat(storedValue("clinicalNote")).isEqualTo("Routine follow up.");
         assertThat(storedFields().get(0)).doesNotContain("CSRF-TOKEN");
@@ -394,7 +396,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("SignatureBox", PNG);
         mockRequest.setParameter("clinicalNote", ref(0));
 
-        assertThat(new AddEFormController().execute()).isEqualTo("missingContent");
+        assertThat(newController(AddEFormController.class).execute()).isEqualTo("missingContent");
 
         assertThat(storedValue("SignatureBox")).isEqualTo(PNG);
         assertThat(storedValue("clinicalNote")).isEqualTo(ref(0));
@@ -430,7 +432,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("SignatureBox", ref(0));
         mockResponse = new MockHttpServletResponse();
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
-        assertThat(new AddEFormController().execute()).isEqualTo("missingContent");
+        assertThat(newController(AddEFormController.class).execute()).isEqualTo("missingContent");
 
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
         assertThat(storedValue("SignatureBox")).isEqualTo(PNG);
@@ -443,7 +445,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter(EFormProseCarrier.PARAMETER, prose);
         mockRequest.setParameter(EFormProseCarrier.NONCE_PARAMETER, NONCE);
 
-        assertThat(new AddEFormController().execute()).isEqualTo("missingContent");
+        assertThat(newController(AddEFormController.class).execute()).isEqualTo("missingContent");
 
         assertThat(storedValue("ClinicalNotes")).isEqualTo(prose);
         assertThat(storedFields().get(0))
@@ -456,7 +458,7 @@ class AddEFormControllerDataUriCarrierUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter(EFormProseCarrier.PARAMETER, "Wound clean, day 3 post op");
         mockRequest.setParameter(EFormProseCarrier.NONCE_PARAMETER, NONCE);
 
-        AddEFormController action = spy(new AddEFormController());
+        AddEFormController action = spy(newController(AddEFormController.class));
         doReturn("prose refused").when(action).getText("eform.submitProseRefused");
 
         assertThat(action.execute()).isEqualTo("none");

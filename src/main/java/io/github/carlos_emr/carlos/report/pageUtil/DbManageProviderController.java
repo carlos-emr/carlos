@@ -44,7 +44,6 @@ import io.github.carlos_emr.carlos.commn.model.ReportProvider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -68,8 +67,13 @@ public class DbManageProviderController extends PageSupport {
     private final HttpServletRequest request = CurrentRequest.getRequest();
     private final HttpServletResponse response = CurrentRequest.getResponse();
 
-    private final SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private final ReportProviderDao reportProviderDao = SpringUtils.getBean(ReportProviderDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ReportProviderDao reportProviderDao;
+
+    public DbManageProviderController(SecurityInfoManager securityInfoManager, ReportProviderDao reportProviderDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.reportProviderDao = reportProviderDao;
+    }
 
     /**
      * Replaces all report provider entries for the given action.

@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -66,19 +65,12 @@ public class SecurityDeleteController extends PageSupport {
     private final transient AccountAccessRevocationService accountAccessRevocationService;
 
     /**
-     * Creates the Spring-managed action.
-     *
-     * <p>This action uses constructor injection instead of the older
-     * {@code SpringUtils} service-locator style. That keeps security and DAO
-     * wiring explicit and easier to verify in tests.</p>
-     *
      * @param securityDao SecurityDao DAO used to lock the login before its target scope is checked
      * @param methodSecurity CarlosMethodSecurity helper evaluating the shared admin write policy
      * @param targetValidator UserAdminTargetValidator target-scope and privilege-ceiling validator
      * @param accountAccessRevocationService AccountAccessRevocationService deletes the login with its
      *        persisted grants and ends its sessions after commit
      */
-    @Autowired
     public SecurityDeleteController(SecurityDao securityDao,
                                  CarlosMethodSecurity methodSecurity,
                                  UserAdminTargetValidator targetValidator,

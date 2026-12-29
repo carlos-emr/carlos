@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.util.Date;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -66,8 +65,14 @@ public class DbManageBillingformPremiumController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private CtlBillingServicePremiumDao ctlBillingServicePremiumDao = SpringUtils.getBean(CtlBillingServicePremiumDao.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final CtlBillingServicePremiumDao ctlBillingServicePremiumDao;
+
+    public DbManageBillingformPremiumController(SecurityInfoManager securityInfoManager,
+            CtlBillingServicePremiumDao ctlBillingServicePremiumDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.ctlBillingServicePremiumDao = ctlBillingServicePremiumDao;
+    }
 
     /**
      * Persists premium billing service entries for the given generic service type.

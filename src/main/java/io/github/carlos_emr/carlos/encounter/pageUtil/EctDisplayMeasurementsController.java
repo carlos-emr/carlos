@@ -39,12 +39,12 @@ import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
@@ -71,27 +71,23 @@ import java.util.Vector;
 @PageController
 public class EctDisplayMeasurementsController extends EctDisplayController {
     private static final String cmd = "measurements";
-    final transient FlowsheetDao flowsheetDao;
+    private final transient FlowsheetDao flowsheetDao;
     Logger logger = MiscUtils.getLogger();
+    private final AdmissionDao admissionDao;
+    private final MeasurementGroupStyleDao measurementGroupStyleDao;
+    private final MeasurementDao measurementDao;
 
-    /**
-     * Constructs an {@code EctDisplayMeasurementsController} resolving collaborators via {@link SpringUtils}.
-     */
-    public EctDisplayMeasurementsController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class),
-                SpringUtils.getBean(FlowsheetDao.class));
-    }
-
-    /**
-     * Constructs an {@code EctDisplayMeasurementsController} with explicit collaborator dependencies.
-     *
-     * @param securityInfoManager SecurityInfoManager for patient and privilege checks
-     * @param flowsheetDao FlowsheetDao for flowsheet configuration lookups
-     */
     public EctDisplayMeasurementsController(SecurityInfoManager securityInfoManager,
-            FlowsheetDao flowsheetDao) {
-        super(securityInfoManager);
+            FlowsheetDao flowsheetDao,
+            AdmissionDao admissionDao,
+            MeasurementGroupStyleDao measurementGroupStyleDao,
+            MeasurementDao measurementDao,
+            OscarAppointmentDao oscarAppointmentDao) {
+        super(securityInfoManager, oscarAppointmentDao);
         this.flowsheetDao = flowsheetDao;
+        this.admissionDao = admissionDao;
+        this.measurementGroupStyleDao = measurementGroupStyleDao;
+        this.measurementDao = measurementDao;
     }
 
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
@@ -161,7 +157,6 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
             Vector dxCodes = dxRes.getActiveCodeListWithCodingSystem();
             flowsheets.addAll(config.getFlowsheetsFromDxCodes(dxCodes));
             List<String> programs = new ArrayList<>();
-            AdmissionDao admissionDao = SpringUtils.getBean(AdmissionDao.class);
             for (Admission admission : admissionDao.getCurrentAdmissions(Integer.parseInt(bean.demographicNo))) {
                 programs.add(String.valueOf(admission.getProgramId()));
             }
@@ -183,8 +178,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
                 }
             }
 
-            MeasurementGroupStyleDao groupDao = SpringUtils.getBean(MeasurementGroupStyleDao.class);
-            List<MeasurementGroupStyle> groups = groupDao.findAll();
+            List<MeasurementGroupStyle> groups = measurementGroupStyleDao.findAll();
             //now we grab measurement groups for popup menu
             for (int j = 0; j < groups.size(); j++) {
 
@@ -207,7 +201,6 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
             EctMeasurementsDataBeanHandler hd = new EctMeasurementsDataBeanHandler(demo);
             EctMeasurementsDataBean data;
             Vector measureTypes = (Vector) hd.getMeasurementsDataVector();
-            MeasurementDao measurementDao = SpringUtils.getBean(MeasurementDao.class);
             Map<String, Measurement> latestByType = measureTypes.isEmpty()
                     ? Collections.emptyMap()
                     : measurementDao.findLatestByDemographicId(demo);

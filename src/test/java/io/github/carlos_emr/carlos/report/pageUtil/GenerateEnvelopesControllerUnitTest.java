@@ -64,6 +64,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests for {@link GenerateEnvelopesController}: the empty-selection guard, the in-memory PDF
  * download contract, and encoding of the printer-name preference (issue #3963).
@@ -162,7 +164,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("demos", "1");
         when(demographicManager.getDemographic(loggedInInfo, "1")).thenReturn(patient("FAKE-Ann", "FAKE-Smith"));
 
-        assertThat(new GenerateEnvelopesController().execute()).isEqualTo(committed ? PageSupport.NONE : PageSupport.INPUT);
+        assertThat(newController(GenerateEnvelopesController.class).execute()).isEqualTo(committed ? PageSupport.NONE : PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(committed ? 200 : 500);
         assertThat(request.getAttribute("envelopeGenerationFailed")).isEqualTo(committed ? null : Boolean.TRUE);
         if (!committed) {
@@ -178,7 +180,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should redisplay the letters page when no demos parameter is sent")
         void shouldReturnInput_whenDemosParameterMissing() {
-            String result = new GenerateEnvelopesController().execute();
+            String result = newController(GenerateEnvelopesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.INPUT);
             assertThat(request.getAttribute(GenerateEnvelopesController.NO_PATIENTS_SELECTED_ATTRIBUTE))
@@ -194,7 +196,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
             request.addParameter("demos", "", "abc", "12;DROP", "99");
             when(demographicManager.getDemographic(loggedInInfo, "99")).thenReturn(null);
 
-            String result = new GenerateEnvelopesController().execute();
+            String result = newController(GenerateEnvelopesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.INPUT);
             assertThat(request.getAttribute(GenerateEnvelopesController.NO_PATIENTS_SELECTED_ATTRIBUTE))
@@ -210,7 +212,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
         void shouldSkipDemo_forNonAsciiDigits() {
             request.addParameter("demos", "١٢٣");
 
-            String result = new GenerateEnvelopesController().execute();
+            String result = newController(GenerateEnvelopesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.INPUT);
             verifyNoInteractions(demographicManager);
@@ -221,7 +223,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefusePartialEnvelope_whenAnySelectedPatientIsUnavailable() {
         request.addParameter("demos", "1", "abc", "9999999999");
         when(demographicManager.getDemographic(loggedInInfo, "1")).thenReturn(patient("FAKE-Ann", "FAKE-Smith"));
-        assertThat(new GenerateEnvelopesController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GenerateEnvelopesController.class).execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterSelectionIncomplete")).isEqualTo(Boolean.TRUE);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -239,7 +241,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
             when(demographicManager.getDemographic(loggedInInfo, "1")).thenReturn(patient("FAKE-Ann", "FAKE-Smith"));
             when(demographicManager.getDemographic(loggedInInfo, "2")).thenReturn(patient("FAKE-Bob", "FAKE-Jones"));
 
-            String result = new GenerateEnvelopesController().execute();
+            String result = newController(GenerateEnvelopesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getContentType()).isEqualTo("application/pdf");
@@ -263,7 +265,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
             when(userPropertyDao.getProp("999998", UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE_SILENT_PRINT))
                     .thenReturn(silent);
 
-            String result = new GenerateEnvelopesController().execute();
+            String result = newController(GenerateEnvelopesController.class).execute();
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             String script = openActionScript(response.getContentAsByteArray());
@@ -278,7 +280,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
                     .thenReturn(false);
             request.addParameter("demos", "1");
 
-            var action = new GenerateEnvelopesController();
+            var action = newController(GenerateEnvelopesController.class);
         assertThatThrownBy(action::execute)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_report)");
@@ -342,7 +344,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPreserveAccentedAndCyrillicNames_inEnvelopePdf() throws Exception {
-        var action = new GenerateEnvelopesController();
+        var action = newController(GenerateEnvelopesController.class);
         var patient = patient("Łukasz", "Жуков");
         byte[] bytes = action.renderEnvelopes(java.util.List.of(patient), "");
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
@@ -355,7 +357,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
         var first = patient("Aleksandra ".repeat(5), "Kowalska ".repeat(6));
         first.setAddress("Long street name ".repeat(4));
         first.setCity("Long city name ".repeat(4));
-        byte[] bytes = new GenerateEnvelopesController().renderEnvelopes(java.util.List.of(first, patient("Bob", "Jones")), "");
+        byte[] bytes = newController(GenerateEnvelopesController.class).renderEnvelopes(java.util.List.of(first, patient("Bob", "Jones")), "");
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
             assertThat(pdf.getNumberOfPages()).isEqualTo(2);
             String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replaceAll("\\s+", " ");
@@ -367,7 +369,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseUnsupportedGlyphs_withoutReturningAnIncompletePdf() {
         request.addParameter("demos", "1");
         when(demographicManager.getDemographic(loggedInInfo, "1")).thenReturn(patient("𠀀", "Test"));
-        assertThat(new GenerateEnvelopesController().execute()).isEqualTo(PageSupport.INPUT);
+        assertThat(newController(GenerateEnvelopesController.class).execute()).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(request.getAttribute("envelopeGenerationFailed")).isEqualTo(Boolean.TRUE);
@@ -378,7 +380,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
     void shouldSkipDemo_forPartiallyNumericValue() {
         request.addParameter("demos", " 1", "1 ");
 
-        new GenerateEnvelopesController().execute();
+        newController(GenerateEnvelopesController.class).execute();
 
         verify(demographicManager, never()).getDemographic(any(LoggedInInfo.class), anyString());
     }

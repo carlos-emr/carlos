@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -12,10 +13,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -25,6 +26,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
@@ -129,17 +132,17 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
         form.setIssueCheckList(new ArrayList<>(List.of(unused)));
         request.getSession().setAttribute(ChartProgramContext.formKey(request, PATIENT), form);
 
-        action = mock(CaseManagementEntryController.class, CALLS_REAL_METHODS);
-        action.request = request;
-        action.response = new MockHttpServletResponse();
-        action.caseManagementMgr = manager;
-        injectDependency(action, "securityInfoManager", security);
-        injectDependency(action, "casemgmtNoteLockDao", locks);
-        injectDependency(action, "caseManagementIssueDao", issues);
+        PageRequests.open(request, new MockHttpServletResponse());
+        action = spy(newController(CaseManagementEntryController.class, manager, security, locks, issues));
         doReturn(TYPED).when(action).getCaseNote_note();
         doReturn("").when(action).getDemoName(any());
         doReturn("").when(action).getDemoAge(any());
         doReturn("").when(action).getDemoDOB(any());
+    }
+
+    @AfterEach
+    void closeThePageRequest() {
+        PageRequests.clear();
     }
 
     @Test

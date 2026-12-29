@@ -53,7 +53,8 @@
 <%@ page
         import="java.util.*, java.sql.*, io.github.carlos_emr.carlos.providers.data.ProviderData, io.github.carlos_emr.carlos.entities.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanSubmissionPage" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReportController" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao" %>
@@ -101,7 +102,7 @@
     BillActivityDAO billActDAO = new BillActivityDAO();
     List billList = billActDAO.getBillactivityByYear(Integer.parseInt(thisyear));
 
-    // GenerateTeleplanFileController.publishPageScopes says what this caller may be offered; with no
+    // TeleplanSubmissionPage.publishScopes says what this caller may be offered; with no
     // attribute the page offers nothing. A site- or team-restricted caller is offered only what
     // the generator, DownloadBilling and Send accept from it.
     BcTeleplanAccessValidator.Scope noScope =
@@ -340,7 +341,7 @@
             <option value="all">All Providers</option>
             <% } %>
             <%
-                for (ProviderData provider : GenerateTeleplanFileController.selectedProviders("all")) {
+                for (ProviderData provider : TeleplanSubmissionPage.selectedProviders(SpringUtils.getBean(ProviderDataDao.class), "all")) {
                     // Offer only practitioner numbers the generator accepts for this caller.
                     if (!generateScope.permitsOhipNo(provider.getOhip_no())) {
                         continue;

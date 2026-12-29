@@ -82,7 +82,7 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
         // Collaborators that the controllers resolve; none is used by these requests.
         replaceSpringUtilsBean(RxManager.class, mock(RxManager.class));
         replaceSpringUtilsBean(RxSubmissionReceiptService.class, mock(RxSubmissionReceiptService.class));
-        pages = new PageServletFixture(applicationContext, RxWriteScriptController.class, RxChoosePatientController.class,
+        pages = PageServletFixture.withRegisteredMocks(RxWriteScriptController.class, RxChoosePatientController.class,
                 RxSearchDrugController.class);
     }
 

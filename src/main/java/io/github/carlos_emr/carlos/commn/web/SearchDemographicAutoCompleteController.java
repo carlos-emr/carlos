@@ -61,7 +61,6 @@ import io.github.carlos_emr.carlos.provider.dto.ProviderSummaryDTO;
 import io.github.carlos_emr.carlos.utility.AppointmentUtil;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 
@@ -78,7 +77,18 @@ public class SearchDemographicAutoCompleteController extends PageSupport {
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
     private static final ObjectMapper objectMapper = new ObjectMapper();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final DemographicDao demographicDao;
+    private final DemographicCustDao demographicCustDao;
+    private final ProviderDao providerDao;
+
+    public SearchDemographicAutoCompleteController(SecurityInfoManager securityInfoManager,
+            DemographicDao demographicDao, DemographicCustDao demographicCustDao, ProviderDao providerDao) {
+        this.securityInfoManager = securityInfoManager;
+        this.demographicDao = demographicDao;
+        this.demographicCustDao = demographicCustDao;
+        this.providerDao = providerDao;
+    }
 
 
 
@@ -96,7 +106,6 @@ public class SearchDemographicAutoCompleteController extends PageSupport {
         boolean outOfDomain = !CarlosProperties.getInstance().isProgramsEnabled()
                 || "true".equals(request.getParameter("outofdomain"));
 
-        DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
         String searchStr = request.getParameter("demographicKeyword");
 
         if (searchStr == null) {
@@ -190,11 +199,6 @@ public class SearchDemographicAutoCompleteController extends PageSupport {
             }
             list = readable;
         }
-
-
-        // Hoist DAO lookups outside loop to avoid N+1 bean resolution on every iteration
-        DemographicCustDao demographicCustDao = (DemographicCustDao) SpringUtils.getBean(DemographicCustDao.class);
-        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
 
         // Batch-load all referenced provider numbers in a single query instead of N+1 RxProviderData lookups
         Set<String> providerNos = new LinkedHashSet<>();

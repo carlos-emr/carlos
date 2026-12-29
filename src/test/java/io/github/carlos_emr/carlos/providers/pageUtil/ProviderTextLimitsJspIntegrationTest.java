@@ -41,6 +41,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /** What a provider sees after saving a text signature or a quick link that its column cannot hold. */
 @Tag("integration")
 class ProviderTextLimitsJspIntegrationTest {
@@ -68,7 +70,7 @@ class ProviderTextLimitsJspIntegrationTest {
         server = JspRenderServer.builder(directory)
                 .jsp(LINK_PAGE)
                 .file(LINK_ROUTE, "<% pageContext.forward(\"/quickLink\"); %>")
-                .controller(ProEditSignatureController.class, ProEditSignatureController::new)
+                .controller(ProEditSignatureController.class, () -> newController(ProEditSignatureController.class))
                 .servlet("/quickLink", new HttpServlet() {
                     @Override
                     protected void service(HttpServletRequest request, HttpServletResponse response)

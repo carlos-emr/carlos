@@ -65,6 +65,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @DisplayName("RxRePrescribeController prescription signature tests")
 @Tag("integration")
 @Tag("prescript")
@@ -152,7 +154,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(request);
         servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(response);
 
-        action = new RxRePrescribeController();
+        action = newController(RxRePrescribeController.class);
     }
 
     @AfterEach
@@ -357,14 +359,9 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         // The save then archives that source, as saveDrug() does with the saved replacements.
         io.github.carlos_emr.carlos.managers.RxManager rxManager =
                 mock(io.github.carlos_emr.carlos.managers.RxManager.class);
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxManager.class, rxManager);
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.DemographicManager.class,
-                mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
         when(rxManager.archiveDrug(eq(mockLoggedInInfo), eq(5), eq(1), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), any()))
                 .thenReturn(true);
-        new RxWriteScriptController(mock(
-                io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class))
-                .archiveReRxDrugs(mockLoggedInInfo, bean, java.util.Set.of(5), java.util.Map.of(), "127.0.0.1", "audit");
+        newController(RxStashSaveService.class, rxManager).archiveReRxDrugs(mockLoggedInInfo, bean, java.util.Set.of(5), java.util.Map.of(), "127.0.0.1", "audit");
 
         verify(rxManager).archiveDrug(eq(mockLoggedInInfo), eq(5), eq(1), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), any());
     }
@@ -473,14 +470,9 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         // Saving both cards archives both sources.
         io.github.carlos_emr.carlos.managers.RxManager rxManager =
                 mock(io.github.carlos_emr.carlos.managers.RxManager.class);
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.RxManager.class, rxManager);
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.managers.DemographicManager.class,
-                mock(io.github.carlos_emr.carlos.managers.DemographicManager.class));
         when(rxManager.archiveDrug(any(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt(),
                 any(), any())).thenReturn(true);
-        new RxWriteScriptController(mock(
-                io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class))
-                .archiveReRxDrugs(mockLoggedInInfo, bean, java.util.Set.of(5, 7), java.util.Map.of(), "127.0.0.1", "audit");
+        newController(RxStashSaveService.class, rxManager).archiveReRxDrugs(mockLoggedInInfo, bean, java.util.Set.of(5, 7), java.util.Map.of(), "127.0.0.1", "audit");
 
         verify(rxManager).archiveDrug(eq(mockLoggedInInfo), eq(5), eq(1), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), any());
         verify(rxManager).archiveDrug(eq(mockLoggedInInfo), eq(7), eq(1), eq(io.github.carlos_emr.carlos.commn.model.Drug.REPRESCRIBED), any());
@@ -954,7 +946,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         // reprint() records a print on the script and puts the patient into reprint mode (#3908).
         request.setMethod(httpMethod);
         request.setParameter("demographicNo", "1");
-        RxRePrescribeController legacyReprint = new RxRePrescribeController();
+        RxRePrescribeController legacyReprint = newController(RxRePrescribeController.class);
         legacyReprint.setDrugList("12");
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
@@ -1085,7 +1077,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         try (var _ = org.mockito.Mockito.mockConstruction(
                 RxPrescriptionData.class, (mock, context) ->
                         when(mock.getPrescriptionsByScriptNo(12, 1)).thenReturn(new java.util.ArrayList<>()))) {
-            assertThat(new RxRePrescribeController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxRePrescribeController.class).execute()).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(response.getStatus()).isEqualTo(404);
@@ -1097,7 +1089,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     void shouldRejectLegacyReprint_whenScriptIsNotThePatients() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         request.setParameter("demographicNo", "1");
-        RxRePrescribeController legacyReprint = new RxRePrescribeController();
+        RxRePrescribeController legacyReprint = newController(RxRePrescribeController.class);
         legacyReprint.setDrugList("12");
         try (var _ = org.mockito.Mockito.mockConstruction(
                 RxPrescriptionData.class, (mock, context) ->
@@ -1121,7 +1113,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(new RxRePrescribeController().execute()).isEqualTo(PageSupport.NONE);
+            assertThat(newController(RxRePrescribeController.class).execute()).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).isEmpty();
             verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
             audit.verifyNoInteractions();
@@ -1139,7 +1131,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
     @DisplayName("should answer 400 for a malformed legacy reprint script number")
     void shouldRejectMalformedScriptNo_beforeLegacyReprint(String drugList) throws Exception {
         request.setParameter("demographicNo", "1");
-        RxRePrescribeController legacyReprint = new RxRePrescribeController();
+        RxRePrescribeController legacyReprint = newController(RxRePrescribeController.class);
         legacyReprint.setDrugList(drugList);
 
         assertThat(legacyReprint.execute()).isEqualTo(PageSupport.NONE);
@@ -1252,13 +1244,13 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         listed.setLongTerm(true);
         var manager = mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
         when(manager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(listed));
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, manager);
         var corrected = renewalSource(6);
         corrected.setArchived(true);
         corrected.setArchivedReason("enteredInError");
         var drugs = mock(DrugDao.class);
         when(drugs.findSelectedForPatient(1, java.util.List.of(6))).thenReturn(java.util.List.of(corrected));
         replaceSpringUtilsBean(DrugDao.class, drugs);
+        action = newController(RxRePrescribeController.class, manager);
 
         assertThat(action.repcbAllLongTerm()).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(409);
@@ -1415,7 +1407,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         linked.setDemographicId(2);
         linked.setLongTerm(true);
         when(caseManagementManager.getCurrentPrescriptions(1)).thenReturn(java.util.List.of(stopped, linked, longTerm));
-        replaceSpringUtilsBean(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class, caseManagementManager);
+        action = newController(RxRePrescribeController.class, caseManagementManager);
 
         try (var _ = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class, (mock, context) -> {
                  when(mock.getPrescription(42)).thenReturn(source);

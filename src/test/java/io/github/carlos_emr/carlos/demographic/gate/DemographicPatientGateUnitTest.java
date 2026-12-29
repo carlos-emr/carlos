@@ -13,6 +13,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -44,7 +45,7 @@ class DemographicPatientGateUnitTest extends CarlosUnitTestBase {
             context.when(CurrentRequest::getRequest).thenReturn(request);
             context.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
             String packageName = type.startsWith("Save") ? "io.github.carlos_emr.carlos.providers.gate" : getClass().getPackageName();
-            PageSupport gate = Class.forName(packageName + "." + type).asSubclass(PageSupport.class).getConstructor().newInstance();
+            PageSupport gate = newController(Class.forName(packageName + "." + type).asSubclass(PageSupport.class));
             request.setParameter(key, "42");
             assertThat(PageRequests.call(gate, "execute")).isEqualTo(PageSupport.SUCCESS);
             assertThatThrownBy(() -> PageRequests.call(gate, "execute")).isInstanceOf(SecurityException.class);

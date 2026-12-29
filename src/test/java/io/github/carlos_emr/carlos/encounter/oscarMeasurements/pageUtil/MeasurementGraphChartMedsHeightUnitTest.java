@@ -65,6 +65,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * #6165: the medication-profile graph gives each drug about 30 px, but is never drawn shorter than
  * the default 600 px. FAKE drug identifiers only.
@@ -222,7 +224,7 @@ class MeasurementGraphChartMedsHeightUnitTest extends CarlosUnitTestBase {
                         return null;
                     });
 
-            assertThat(new MeasurementGraphController().execute()).isEqualTo("none");
+            assertThat(newController(MeasurementGraphController.class).execute()).isEqualTo("none");
         }
         return height.get();
     }

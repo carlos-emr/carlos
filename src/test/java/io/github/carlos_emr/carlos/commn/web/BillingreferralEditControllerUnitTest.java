@@ -22,6 +22,8 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.util.WebUtils;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 @Tag("unit")
 class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
     @Test
@@ -70,7 +72,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            new BillingreferralEditController().modifyBatch();
+            newController(BillingreferralEditController.class).modifyBatch();
         }
         assertThat(response.getStatus()).isEqualTo("7".equals(id) ? 404 : 400);
         assertThat(request.getSession().getAttribute("billingReferralAdminCheckList")).isSameAs(previous);
@@ -138,7 +140,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            return new BillingreferralEditController().modifyBatch();
+            return newController(BillingreferralEditController.class).modifyBatch();
         }
     }
 
@@ -161,7 +163,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            new BillingreferralEditController().modifyBatch();
+            newController(BillingreferralEditController.class).modifyBatch();
         }
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(response.getHeader(ReferralLabelChecklist.REVISION_HEADER))
@@ -187,7 +189,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(new BillingreferralEditController().advancedSearch()).isEqualTo("list");
+            assertThat(newController(BillingreferralEditController.class).advancedSearch()).isEqualTo("list");
         }
         verify(dao).findDirectoryPage(expected, null, null, null, null, true, 0);
     }
@@ -204,7 +206,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(new MockHttpServletResponse());
-            assertThat(new BillingreferralEditController().advancedSearch()).isEqualTo("list");
+            assertThat(newController(BillingreferralEditController.class).advancedSearch()).isEqualTo("list");
         }
         verify(dao).findDirectoryPage(null, input, "", null, null, false, 0);
     }
@@ -286,7 +288,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
         try (var servlet = mockStatic(CurrentRequest.class)) {
             servlet.when(CurrentRequest::getRequest).thenReturn(request);
             servlet.when(CurrentRequest::getResponse).thenReturn(response);
-            var action = new BillingreferralEditController();
+            var action = newController(BillingreferralEditController.class);
             if (search.length > 0) action.setSearch(search[0]);
             return switch (method) {
                 case "searchByNo" -> action.searchByNo();

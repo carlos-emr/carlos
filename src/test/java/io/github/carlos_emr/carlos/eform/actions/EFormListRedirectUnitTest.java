@@ -143,7 +143,7 @@ class EFormListRedirectUnitTest extends CarlosUnitTestBase {
     private void assertRedirect(String address, String target) throws Exception {
         authorizeEndpoint("w", "_eform", "_admin.eform");
         createAndRegisterMock(EFormInstanceService.class);
-        try (PageServletFixture pages = new PageServletFixture(PageRoutes.of(address).controllerType());
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(PageRoutes.of(address).controllerType());
                 MockedStatic<EFormUtil> _ = mockStatic(EFormUtil.class)) {
             MockHttpServletRequest request = pages.signedIn("POST", address);
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());

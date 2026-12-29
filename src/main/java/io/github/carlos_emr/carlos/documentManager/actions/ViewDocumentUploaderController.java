@@ -38,14 +38,12 @@ import io.github.carlos_emr.carlos.documentManager.upload.DocumentUploaderViewMo
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -79,7 +77,6 @@ public class ViewDocumentUploaderController extends PageSupport {
      * @param queueDao intake queue repository
      * @param userPropertyDao user preference repository
      */
-    @Autowired
     public ViewDocumentUploaderController(
             SecurityInfoManager securityInfoManager,
             ProviderDao providerDao,
@@ -91,25 +88,17 @@ public class ViewDocumentUploaderController extends PageSupport {
         this.userPropertyDao = userPropertyDao;
     }
 
-    /**
-     * Public no-argument fallback constructor resolving collaborators lazily via {@link SpringUtils}.
-     */
-    public ViewDocumentUploaderController() {
-        this(null, null, null, null);
-    }
-
     @RequestMapping(path = "/documentManager/ViewDocumentUploader", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/documentManager/documentUploader.jsp")
     public String execute() {
         HttpServletRequest request = CurrentRequest.getRequest();
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        SecurityInfoManager security = resolveSecurityInfoManager();
-        if (loggedInInfo == null || !security.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
+        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
             throw new SecurityException("missing required sec object (_edoc w)");
         }
 
         List<DocumentUploaderViewModel.ProviderOption> providers = loadActiveProviders();
-        List<DocumentUploaderViewModel.QueueOption> queues = loadQueues(security, loggedInInfo);
+        List<DocumentUploaderViewModel.QueueOption> queues = loadQueues(loggedInInfo);
         int preferredQueueId = resolvePreferredQueueId(request.getSession(false));
         int selectedQueueId = queues.stream().anyMatch(queue -> queue.queueId() == preferredQueueId)
                 ? preferredQueueId : DEFAULT_QUEUE_ID;
@@ -130,11 +119,7 @@ public class ViewDocumentUploaderController extends PageSupport {
     }
 
     private List<DocumentUploaderViewModel.ProviderOption> loadActiveProviders() {
-        ProviderDao dao = resolveProviderDao();
-        if (dao == null) {
-            return List.of();
-        }
-        List<Provider> activeProviders = dao.getActiveProviders();
+        List<Provider> activeProviders = providerDao.getActiveProviders();
         if (activeProviders == null || activeProviders.isEmpty()) {
             return List.of();
         }
@@ -163,12 +148,8 @@ public class ViewDocumentUploaderController extends PageSupport {
     }
 
     /** The queues whose uploads the upload service accepts from this user; it refuses all others. */
-    private List<DocumentUploaderViewModel.QueueOption> loadQueues(SecurityInfoManager security, LoggedInInfo info) {
-        QueueDao dao = resolveQueueDao();
-        if (dao == null) {
-            return List.of();
-        }
-        Map<?, ?> rawQueues = dao.getHashMapOfQueues();
+    private List<DocumentUploaderViewModel.QueueOption> loadQueues(LoggedInInfo info) {
+        Map<?, ?> rawQueues = queueDao.getHashMapOfQueues();
         if (rawQueues == null || rawQueues.isEmpty()) {
             return List.of();
         }
@@ -176,7 +157,7 @@ public class ViewDocumentUploaderController extends PageSupport {
         for (Map.Entry<?, ?> entry : rawQueues.entrySet()) {
             Integer parsedId = parseQueueId(entry.getKey());
             if (parsedId == null
-                    || !IncomingDocumentCapacityResponse.mayUseQueue(security, info, String.valueOf(parsedId))) {
+                    || !IncomingDocumentCapacityResponse.mayUseQueue(securityInfoManager, info, String.valueOf(parsedId))) {
                 continue;
             }
             String queueName = entry.getValue() == null ? "" : String.valueOf(entry.getValue());
@@ -216,11 +197,10 @@ public class ViewDocumentUploaderController extends PageSupport {
     }
 
     private String resolveSavedDestination(String providerNo) {
-        UserPropertyDAO dao = resolveUserPropertyDao();
-        if (dao == null || providerNo == null || providerNo.isBlank()) {
+        if (providerNo == null || providerNo.isBlank()) {
             return UserProperty.PENDINGDOCS;
         }
-        UserProperty prop = dao.getProp(providerNo, UserProperty.UPLOAD_DOCUMENT_DESTINATION);
+        UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.UPLOAD_DOCUMENT_DESTINATION);
         if (prop != null && UserProperty.INCOMINGDOCS.equals(prop.getValue())) {
             return UserProperty.INCOMINGDOCS;
         }
@@ -228,30 +208,13 @@ public class ViewDocumentUploaderController extends PageSupport {
     }
 
     private String resolveSavedIncomingFolder(String providerNo) {
-        UserPropertyDAO dao = resolveUserPropertyDao();
-        if (dao == null || providerNo == null || providerNo.isBlank()) {
+        if (providerNo == null || providerNo.isBlank()) {
             return DEFAULT_INCOMING_FOLDER;
         }
-        UserProperty prop = dao.getProp(providerNo, UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER);
+        UserProperty prop = userPropertyDao.getProp(providerNo, UserProperty.UPLOAD_INCOMING_DOCUMENT_FOLDER);
         if (prop != null && prop.getValue() != null && DocumentUploadService.ALLOWED_INCOMING_FOLDERS.contains(prop.getValue())) {
             return prop.getValue();
         }
         return DEFAULT_INCOMING_FOLDER;
-    }
-
-    private SecurityInfoManager resolveSecurityInfoManager() {
-        return securityInfoManager != null ? securityInfoManager : SpringUtils.getBean(SecurityInfoManager.class);
-    }
-
-    private ProviderDao resolveProviderDao() {
-        return providerDao != null ? providerDao : SpringUtils.getBean(ProviderDao.class);
-    }
-
-    private QueueDao resolveQueueDao() {
-        return queueDao != null ? queueDao : SpringUtils.getBean(QueueDao.class);
-    }
-
-    private UserPropertyDAO resolveUserPropertyDao() {
-        return userPropertyDao != null ? userPropertyDao : SpringUtils.getBean(UserPropertyDAO.class);
     }
 }

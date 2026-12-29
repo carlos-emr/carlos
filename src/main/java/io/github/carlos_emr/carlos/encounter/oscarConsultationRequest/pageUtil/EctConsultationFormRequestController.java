@@ -47,16 +47,10 @@ import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
-import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
-import io.github.carlos_emr.carlos.documentManager.EDoc;
-import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.fax.core.FaxRecipient;
 import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.encounter.data.EctFormData;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
-import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,6 +63,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -110,13 +105,22 @@ public class EctConsultationFormRequestController extends PageSupport {
 
 
     private static final Logger logger = MiscUtils.getLogger();
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private ConsultationManager consultationManager = SpringUtils.getBean(ConsultationManager.class);
-    private final DocumentAttachmentManager documentAttachmentManager = SpringUtils.getBean(DocumentAttachmentManager.class);
-    private FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
-
-    private final DigitalSignatureManager digitalSignatureManager = SpringUtils.getBean(DigitalSignatureManager.class);
-    private transient ConsultationSignatureService consultationSignatureService = SpringUtils.getBean(ConsultationSignatureService.class);
+    private final SecurityInfoManager securityInfoManager;
+    private final ConsultationManager consultationManager;
+    private final DocumentAttachmentManager documentAttachmentManager;
+    private final FaxManager faxManager;
+    private final DigitalSignatureManager digitalSignatureManager;
+    private final ConsultationSignatureService consultationSignatureService;
+    private final ConsultationRequestDao consultationRequestDao;
+    private final ConsultationRequestExtDao consultationRequestExtDao;
+    private final ConsultDocsDao consultDocsDao;
+    private final ProfessionalSpecialistDao professionalSpecialistDao;
+    private final DemographicContactDao demographicContactDao;
+    private final ContactDao contactDao;
+    private final DemographicDao demographicDao;
+    private final DemographicManager demographicManager;
+    private final PlatformTransactionManager transactionManager;
+    private final ConsultationFaxCoverAttachmentsLoader faxCoverAttachments;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final String ATTR_SIGNATURE_NOT_APPLIED = "signatureNotApplied";
@@ -135,6 +139,33 @@ public class EctConsultationFormRequestController extends PageSupport {
             "One or more attachments could not be verified for this patient. Please re-open the consultation from the patient's chart and attach the documents again.";
     private static final String CONSULT_PREVIEW_UNAVAILABLE_PREFIX = "A print preview of this consultation could not be generated. \n\n";
     private static final String CONSULT_PREVIEW_UNAVAILABLE_MESSAGE = CONSULT_PREVIEW_UNAVAILABLE_PREFIX + CONSULTATION_REQUEST_UNAVAILABLE + ".";
+
+    public EctConsultationFormRequestController(
+            SecurityInfoManager securityInfoManager, ConsultationManager consultationManager,
+            DocumentAttachmentManager documentAttachmentManager, FaxManager faxManager,
+            DigitalSignatureManager digitalSignatureManager, ConsultationSignatureService consultationSignatureService,
+            ConsultationRequestDao consultationRequestDao, ConsultationRequestExtDao consultationRequestExtDao,
+            ConsultDocsDao consultDocsDao, ProfessionalSpecialistDao professionalSpecialistDao,
+            DemographicContactDao demographicContactDao, ContactDao contactDao, DemographicDao demographicDao,
+            DemographicManager demographicManager, PlatformTransactionManager transactionManager,
+            ConsultationFaxCoverAttachmentsLoader faxCoverAttachments) {
+        this.securityInfoManager = securityInfoManager;
+        this.consultationManager = consultationManager;
+        this.documentAttachmentManager = documentAttachmentManager;
+        this.faxManager = faxManager;
+        this.digitalSignatureManager = digitalSignatureManager;
+        this.consultationSignatureService = consultationSignatureService;
+        this.consultationRequestDao = consultationRequestDao;
+        this.consultationRequestExtDao = consultationRequestExtDao;
+        this.consultDocsDao = consultDocsDao;
+        this.professionalSpecialistDao = professionalSpecialistDao;
+        this.demographicContactDao = demographicContactDao;
+        this.contactDao = contactDao;
+        this.demographicDao = demographicDao;
+        this.demographicManager = demographicManager;
+        this.transactionManager = transactionManager;
+        this.faxCoverAttachments = faxCoverAttachments;
+    }
 
     private enum ConsultationWriteTargetStatus {
         VERIFIED,
@@ -196,8 +227,8 @@ public class EctConsultationFormRequestController extends PageSupport {
         boolean healthCareTeam = CarlosProperties.getInstance()
                 .getBooleanProperty("ENABLE_HEALTH_CARE_TEAM_IN_CONSULTATION_REQUESTS", "true");
         return ConsultationConsultantSelection.resolve(specialists,
-                healthCareTeam ? SpringUtils.getBean(DemographicContactDao.class) : null,
-                healthCareTeam ? SpringUtils.getBean(ContactDao.class) : null,
+                healthCareTeam ? demographicContactDao : null,
+                healthCareTeam ? contactDao : null,
                 demographicId, getSpecialist(), healthCareTeam);
     }
 
@@ -416,8 +447,7 @@ public class EctConsultationFormRequestController extends PageSupport {
     }
 
     private String storedEditVersion(ConsultationRequest current) {
-        return ConsultationEditVersion.current(current, SpringUtils.getBean(ConsultationRequestExtDao.class),
-                SpringUtils.getBean(ConsultDocsDao.class));
+        return ConsultationEditVersion.current(current, consultationRequestExtDao, consultDocsDao);
     }
 
     /** Called only with the current consultation locked and its form version verified. */
@@ -560,19 +590,17 @@ public class EctConsultationFormRequestController extends PageSupport {
     }
 
     /** Take the same patient lock as eForm revisions before locking the consultation or any attachments. */
-    private static boolean lockConsultationPatient(int patient) {
-        return SpringUtils.getBean(DemographicDao.class).findForUpdate(patient) != null;
+    private boolean lockConsultationPatient(int patient) {
+        return demographicDao.findForUpdate(patient) != null;
     }
 
     /** Saves the consultation, extras and all attachment families in the caller's patient-locked transaction. */
     private int saveConsultationWithAttachments(LoggedInInfo loggedInInfo, ConsultationRequest consult, boolean create) {
         int patient = consult.getDemographicId();
-        ConsultationRequestDao requests = SpringUtils.getBean(ConsultationRequestDao.class);
-        ConsultationRequestExtDao extras = SpringUtils.getBean(ConsultationRequestExtDao.class);
-        if (create) requests.persist(consult);
-        else requests.merge(consult);
+        if (create) consultationRequestDao.persist(consult);
+        else consultationRequestDao.merge(consult);
         int id = consult.getId();
-        saveFormExtensions(extras, id, create);
+        saveFormExtensions(consultationRequestExtDao, id, create);
         // Who attached the records. The column is NOT NULL, a stored referring practitioner may be missing.
         String provider = StringUtils.defaultIfEmpty(this.getProviderNo(), loggedInInfo.getLoggedInProviderNo());
         documentAttachmentManager.attachToConsult(loggedInInfo, DocumentType.DOC, getDocNo(), provider, id, patient);
@@ -687,10 +715,6 @@ public class EctConsultationFormRequestController extends PageSupport {
         SignatureReference signatureRef = SignatureReference.parse(newSignature, trimmedSignatureImg, newSignatureImg);
         String signatureProviderNo = consultationSignatureService.resolveSignatureProviderNo(
                 request.getParameter("signatureProviderNo"), providerNo, loggedInInfo.getLoggedInProviderNo());
-
-        ConsultationRequestDao consultationRequestDao = (ConsultationRequestDao) SpringUtils.getBean(ConsultationRequestDao.class);
-        ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) SpringUtils.getBean(ProfessionalSpecialistDao.class);
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
 
         String[] format = new String[]{"yyyy-MM-dd", "yyyy/MM/dd"};
 
@@ -840,8 +864,7 @@ public class EctConsultationFormRequestController extends PageSupport {
                 consult.setDemographicContact(consultant.contact());
                 request.setAttribute("professionalSpecialistName", consultant.displayName());
 
-                var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                        SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+                var transaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
                 int consultationRequestId = transaction.execute(status -> {
                     if (claim != null) claim.storageStarted();
                     if (!lockConsultationPatient(demographicId)) {
@@ -899,8 +922,7 @@ public class EctConsultationFormRequestController extends PageSupport {
             }
 
             String updateHour = appointmentHour;
-            var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+            var transaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             try {
                 boolean saved = Boolean.TRUE.equals(transaction.execute(status -> {
@@ -1014,7 +1036,7 @@ public class EctConsultationFormRequestController extends PageSupport {
 
 
             // call-back document descriptions into documents parameter.
-            describeFaxCoverAttachments(request, loggedInInfo, requestId, demographicNo, consultationManager);
+            faxCoverAttachments.publish(request, loggedInInfo, requestId, demographicNo);
 
             List<FaxConfig>	accounts = faxManager.getFaxGatewayAccounts(loggedInInfo);
 
@@ -1096,105 +1118,6 @@ public class EctConsultationFormRequestController extends PageSupport {
         return NONE;
     }
 
-    /**
-     * The fax cover page's attachment lists.
-     *
-     * @param documents names of what the faxed packet contains
-     * @param labsNotIncluded names of the attached labs the faxed PDF cannot draw (issue #4693)
-     */
-    record FaxCoverAttachments(List<String> documents, List<String> labsNotIncluded, List<String> attachmentsNotIncluded) {
-    }
-
-    static void describeFaxCoverAttachments(HttpServletRequest request, LoggedInInfo info, String requestId,
-                                            String demographicNo, ConsultationManager manager) {
-        FaxCoverAttachments attachments = faxCoverAttachments(info, requestId, demographicNo,
-                LocaleUtils.resolveBundleLocale(request), manager);
-        request.setAttribute("documents", attachments.documents());
-        request.setAttribute(ConsultationLabsNotIncluded.REQUEST_ATTRIBUTE, attachments.labsNotIncluded());
-        request.setAttribute(ConsultationAttachmentsNotIncluded.REQUEST_ATTRIBUTE, attachments.attachmentsNotIncluded());
-    }
-
-    /**
-     * Names of the consultation's attachments for the fax cover page: what the faxed packet
-     * contains, and, apart from those, the attached labs it cannot include.
-     *
-     * <p>Issue #3867: document descriptions, lab disciplines and eForm names are PHI, and the
-     * lookups below resolve attachments by consultation id alone. The cover page lists only the
-     * patient's own documents, HL7 labs (by listed lab type as well as number) and eForms, i.e. what the faxed packet itself contains
-     * ({@code renderConsultationFormWithAttachments} applies the same filter). HRMs and forms are
-     * already looked up per patient.</p>
-     *
-     * <p>Issue #4693: the CML, MDS, PathNet and unconfirmed-source labs the packet cannot draw are
-     * named apart, from the same lab listing, so the sender knows before sending that the fax will
-     * name them on a page instead of including them.</p>
-     *
-     * @param demographicNo the consultation's verified (stored) patient
-     * @param locale the reader's locale for the lab names
-     */
-    static FaxCoverAttachments faxCoverAttachments(LoggedInInfo loggedInInfo, String requestId, String demographicNo,
-                                                  Locale locale, ConsultationManager consultationManager) {
-        AttachmentOwnershipService ownership = SpringUtils.getBean(AttachmentOwnershipService.class);
-        Integer ownerDemographicNo = Integer.valueOf(demographicNo);
-        List<String> documents = new ArrayList<>();
-        List<EDoc> ownedDocumentList = ownership.retainOwned(DocumentType.DOC, ownerDemographicNo,
-                EDocUtil.listDocs(loggedInInfo, demographicNo, requestId, EDocUtil.ATTACHED), EDoc::getDocId);
-        List<EDoc> attachedDocumentList = ownedDocumentList == null ? null
-                : ownedDocumentList.stream().filter(EDoc::isPrintable).toList();
-        CommonLabResultData commonLabResultData = new CommonLabResultData();
-        List<LabResultData> listedLabs = commonLabResultData.populateLabResultsData(
-                loggedInInfo, demographicNo, requestId, CommonLabResultData.ATTACHED);
-        List<LabResultData> attachedLabList = ownership.retainOwned(DocumentType.LAB, ownerDemographicNo,
-                AttachmentOwnershipService.renderableLabsOnly(listedLabs), LabResultData::getSegmentID);
-        List<String> labsNotIncluded = ConsultationLabsNotIncluded.describe(
-                AttachmentOwnershipService.labsNotRenderable(listedLabs), locale);
-
-        List<EctFormData.PatientForm> attachedFormsList = consultationManager.getAttachedForms(loggedInInfo, Integer.parseInt(requestId), Integer.parseInt(demographicNo));
-
-        List<EFormData> attachedEFormsList = ownership.retainOwned(DocumentType.EFORM, ownerDemographicNo,
-                consultationManager.getAttachedEForms(requestId),
-                eForm -> eForm.getId() == null ? null : String.valueOf(eForm.getId()));
-
-        ArrayList<HashMap<String, ? extends Object>> attachedHRMDocumentsList = consultationManager.getAttachedHRMDocuments(loggedInInfo, demographicNo, requestId);
-
-        if (attachedDocumentList != null) {
-            for (EDoc documentItem : attachedDocumentList) {
-                String description = documentItem.getDescription();
-                if (StringUtils.isEmpty(description)) {
-                    description = documentItem.getFileName();
-                }
-                documents.add(description);
-            }
-        }
-
-        if (attachedLabList != null) {
-            for (LabResultData labResultData : attachedLabList) {
-                documents.add(labResultData.getDisciplineDisplayString());
-            }
-        }
-
-        if (attachedFormsList != null && !attachedFormsList.isEmpty()) {
-            for (EctFormData.PatientForm attachedForm : attachedFormsList) {
-                documents.add(attachedForm.formName);
-            }
-        }
-
-        if (attachedEFormsList != null && !attachedEFormsList.isEmpty()) {
-            for (EFormData attachedEForm : attachedEFormsList) {
-                documents.add(attachedEForm.getFormName());
-            }
-        }
-
-        if (attachedHRMDocumentsList != null && !attachedHRMDocumentsList.isEmpty()) {
-            for (HashMap<String, ? extends Object> attachedHRMDocument : attachedHRMDocumentsList) {
-                documents.add(attachedHRMDocument.get("name") + "");
-            }
-        }
-        return new FaxCoverAttachments(documents, labsNotIncluded,
-                ConsultationAttachmentsNotIncluded.describe(consultationManager, loggedInInfo,
-                        Integer.parseInt(requestId), attachedDocumentList, attachedEFormsList, attachedFormsList,
-                        attachedHRMDocumentsList, locale));
-    }
-
     private boolean persistManualSignatureForRendering(LoggedInInfo loggedInInfo, String requestId, String demographicNo,
                                                        boolean newSignature, String submittedSignatureImg,
                                                        String manualSignatureRequestId, String signatureProviderNo) {
@@ -1224,13 +1147,11 @@ public class EctConsultationFormRequestController extends PageSupport {
         record SignaturePreview(ConsultationPreviewSignatureOutcome outcome, String refreshedVersion) { }
         ConsultationPreviewSignatureOutcome outcome;
         try {
-            var transaction = new org.springframework.transaction.support.TransactionTemplate(
-                    SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+            var transaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             Optional<SignaturePreview> result = transaction.execute(status -> {
                 if (!lockConsultationPatient(demographicId)) return Optional.empty();
-                var requests = SpringUtils.getBean(ConsultationRequestDao.class);
-                ConsultationRequest current = requests.lockForEdit(consultationRequestId);
+                ConsultationRequest current = consultationRequestDao.lockForEdit(consultationRequestId);
                 if (current == null || !demographicId.equals(current.getDemographicId())) {
                     throw new SecurityException(CONSULTATION_REQUEST_UNAVAILABLE);
                 }
@@ -1243,8 +1164,8 @@ public class EctConsultationFormRequestController extends PageSupport {
                 String version = null;
                 if (saved.isSaved()) {
                     // lastUpdateDate is assigned during flush and stored with the database's precision.
-                    requests.flush();
-                    version = storedEditVersion(requests.lockForEdit(consultationRequestId));
+                    consultationRequestDao.flush();
+                    version = storedEditVersion(consultationRequestDao.lockForEdit(consultationRequestId));
                 }
                 return Optional.of(new SignaturePreview(saved, version));
             });
@@ -1423,7 +1344,6 @@ public class EctConsultationFormRequestController extends PageSupport {
      * @return String the generated filename
      */
     private String generateFileName(LoggedInInfo loggedInInfo, int demographicNo) {
-        DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
         String demographicLastName = demographicManager.getDemographicFormattedName(loggedInInfo, demographicNo).split(", ")[0];
 
         Date currentDate = new Date();

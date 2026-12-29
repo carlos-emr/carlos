@@ -19,7 +19,6 @@ import io.github.carlos_emr.carlos.managers.RxFavoriteGroupService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /** Patient-scoped entry point for the authenticated provider's favourite presentation groups. */
 @PageController
@@ -27,11 +26,6 @@ public class RxFavoriteGroupsController extends PageSupport {
     private final SecurityInfoManager security;
     private final RxFavoriteGroupService manager;
     private final org.springframework.transaction.PlatformTransactionManager transactions;
-
-    public RxFavoriteGroupsController() {
-        this(SpringUtils.getBean(SecurityInfoManager.class), SpringUtils.getBean(RxFavoriteGroupService.class),
-                SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
-    }
 
     RxFavoriteGroupsController(SecurityInfoManager security, RxFavoriteGroupService manager,
             org.springframework.transaction.PlatformTransactionManager transactions) {

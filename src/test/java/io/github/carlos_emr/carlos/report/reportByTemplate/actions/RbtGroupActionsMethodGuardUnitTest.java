@@ -33,6 +33,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
 /**
  * Unit tests verifying GET/HEAD method rejection, Allow header emission,
  * privilege enforcement, and authorized POST paths across Report by Template
@@ -85,10 +87,10 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonPostRequests_withMethodNotAllowedBeforePrivilegeOrDao(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
         List<PageSupport> actions = List.of(
-                new RBTAddGroupController(),
-                new RBTAddToGroupController(),
-                new RBTRemoveFromGroupController(),
-                new RBTDeleteGroupController());
+                newController(RBTAddGroupController.class),
+                newController(RBTAddToGroupController.class),
+                newController(RBTRemoveFromGroupController.class),
+                newController(RBTDeleteGroupController.class));
 
         for (PageSupport action : actions) {
             response.reset();
@@ -104,10 +106,10 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)).thenReturn(false);
 
         for (PageSupport action : List.of(
-                new RBTAddGroupController(),
-                new RBTAddToGroupController(),
-                new RBTRemoveFromGroupController(),
-                new RBTDeleteGroupController())) {
+                newController(RBTAddGroupController.class),
+                newController(RBTAddToGroupController.class),
+                newController(RBTRemoveFromGroupController.class),
+                newController(RBTDeleteGroupController.class))) {
             assertThatThrownBy(() -> action.getClass().getMethod("execute").invoke(action))
                     .hasCauseInstanceOf(SecurityException.class);
         }
@@ -120,16 +122,16 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("groupName", "FAKE-RBT-GROUP");
         request.setParameter("tid", "15");
 
-        assertThat(new RBTAddGroupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTAddGroupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).addTemplateToGroup(loggedInInfo, "FAKE-RBT-GROUP", 0);
 
-        assertThat(new RBTAddToGroupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTAddToGroupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).addTemplateToGroup(loggedInInfo, "FAKE-RBT-GROUP", 15);
 
-        assertThat(new RBTRemoveFromGroupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTRemoveFromGroupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).remTemplateFromGroup(loggedInInfo, "FAKE-RBT-GROUP", 15);
 
-        assertThat(new RBTDeleteGroupController().execute()).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RBTDeleteGroupController.class).execute()).isEqualTo(PageSupport.SUCCESS);
         verify(rbtGroupManager).delTemplateGroup(loggedInInfo, "FAKE-RBT-GROUP");
     }
 }
