@@ -168,9 +168,9 @@ public final class CarlosSmtpTransport extends Transport {
 
     /**
      * Submits a MIME message to the entire envelope or aborts the transaction.
-     * An UNCONFIRMED result means the relay may have received the message. Check
-     * the relay and delivery history before resending. Jakarta Mail has no event
-     * for uncertainty, so a failure event then leaves both recipient lists unset.
+     * An UNCONFIRMED message may already have arrived. Ask the recipient or
+     * check the account's sent messages before resending. Jakarta Mail has no
+     * event for uncertainty, so a failure event then leaves both recipient lists unset.
      *
      * @param message MIME message to stream to the relay
      * @param addresses envelope recipients, including any blind copies

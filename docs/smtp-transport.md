@@ -58,9 +58,11 @@ These checks use synthetic identities and do not establish delivery to a real in
 ## Operator guidance and rollback
 
 An explicit 4xx or 5xx refusal during submission is a failure. If communication
-breaks while finishing DATA or waiting for acceptance, check the relay queue and
-delivery history before deciding whether to resend. A successful final reply means
-the relay took responsibility, even if it disconnected before QUIT.
+breaks while finishing DATA or waiting for acceptance, the recipient may already
+have the message. Ask the recipient or check the account’s sent messages before
+resending. The relay queue and CARLOS delivery history can help investigate.
+A successful final reply means the relay took responsibility, even if it
+disconnected before QUIT. It does not prove delivery to the recipient’s inbox.
 
 To roll back, stop outbound processing and restore the previous complete CARLOS
 build for this release, including both mail JARs and its matching provider resources.
