@@ -552,36 +552,6 @@
                 <artifactId>org.hl7.fhir.r4</artifactId>
                 <version>${fhir-core.version}</version>
             </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.r4b</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.r5</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.dstu2</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.dstu2016may</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.convertors</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>ca.uhn.hapi.fhir</groupId>
-                <artifactId>org.hl7.fhir.validation</artifactId>
-                <version>${fhir-core.version}</version>
-            </dependency>
             <!-- Override Apache Neethi 3.2.1 from CXF WSN policy dependencies.
                  Fixes GHSA-reported denial-of-service issues in policy normalization:
                  circular policy reference detection and algorithmic complexity handling. -->
@@ -640,14 +610,6 @@
                 <groupId>org.codehaus.woodstox</groupId>
                 <artifactId>stax2-api</artifactId>
                 <version>4.3.2</version>
-            </dependency>
-            <!-- Drools parsing/code generation: a release-line maintenance pin that holds the
-                 version this line resolved (Drools 10.2 asks for 3.27.0). Moving it is a separate
-                 upgrade with the Drools tests; requireUpperBoundDeps lists the pin. -->
-            <dependency>
-                <groupId>com.github.javaparser</groupId>
-                <artifactId>javaparser-core</artifactId>
-                <version>3.25.10</version>
             </dependency>
             <dependency>
                 <groupId>org.antlr</groupId>
@@ -1058,11 +1020,6 @@
             <artifactId>pdfbox-io</artifactId>
             <version>${pdfbox.version}</version>
         </dependency>
-        <dependency>
-            <groupId>com.twelvemonkeys.common</groupId>
-            <artifactId>common-lang</artifactId>
-            <version>${twelvemonkeys.version}</version>
-        </dependency>
         <!-- TwelveMonkeys ImageIO TIFF plugin - required for multi-page TIFF handling
              after OpenPDF 3.0 removed its built-in TiffImage codec -->
         <dependency>
@@ -1143,6 +1100,17 @@
             <groupId>org.drools</groupId>
             <artifactId>drools-engine</artifactId>
             <version>${drools.version}</version>
+            <exclusions>
+                <!-- DroolsHelper builds DRL using KieBuilder.buildAll(), without the executable model. -->
+                <exclusion>
+                    <groupId>org.drools</groupId>
+                    <artifactId>drools-model-compiler</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.drools</groupId>
+                    <artifactId>drools-model-codegen</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- Required by the standard KIE DRL compiler path used by DroolsHelper. -->
@@ -1554,55 +1522,7 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- FHIR R4 profile validation (test-scoped conformance harness for Track 2 eReferral/eConsult & OLIS).
-             Excludes banned legacy HTTP/OkHttp/Kotlin/XML/Jena/JCL coordinates while preserving commons-logging. -->
-        <dependency>
-            <groupId>ca.uhn.hapi.fhir</groupId>
-            <artifactId>hapi-fhir-validation</artifactId>
-            <version>${hapifhir.version}</version>
-            <scope>test</scope>
-            <exclusions>
-                <!-- Maven reads FHIR validation's xmlsec dependencies before mediation. -->
-                <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
-                <!-- Keep the JDK transformer in both the WAR and the validation harness (#7429). -->
-                <exclusion>
-                    <groupId>net.sf.saxon</groupId>
-                    <artifactId>Saxon-HE</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.slf4j</groupId>
-                    <artifactId>jcl-over-slf4j</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.apache.httpcomponents</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.apache.jena</groupId>
-                    <artifactId>jena-shex</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.squareup.okhttp3</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.squareup.okio</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.jetbrains.kotlin</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>xml-apis</groupId>
-                    <artifactId>xml-apis</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>xerces</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
+        <!-- R4 structural tests use SchemaBaseValidator from hapi-fhir-base and these schemas. -->
         <dependency>
             <groupId>ca.uhn.hapi.fhir</groupId>
             <artifactId>hapi-fhir-validation-resources-r4</artifactId>
@@ -1659,12 +1579,6 @@
             <artifactId>jakarta.annotation-api</artifactId>
             <version>3.0.0</version>
             <scope>provided</scope>
-        </dependency>
-        <!-- Required for @Inject annotation in OAuth resources -->
-        <dependency>
-            <groupId>jakarta.inject</groupId>
-            <artifactId>jakarta.inject-api</artifactId>
-            <version>2.0.1</version>
         </dependency>
         <dependency>
             <groupId>jakarta.servlet.jsp</groupId>
@@ -1901,12 +1815,6 @@
             <groupId>org.jspecify</groupId>
             <artifactId>jspecify</artifactId>
             <version>1.0.1</version>
-        </dependency>
-        <!-- The BCAR 2020 models directly use this existing NotNull annotation. -->
-        <dependency>
-            <groupId>com.sun.istack</groupId>
-            <artifactId>istack-commons-runtime</artifactId>
-            <version>4.1.2</version>
         </dependency>
 
         <!-- SpotBugs annotations: provides edu.umd.cs.findbugs.annotations.SuppressFBWarnings for
@@ -3000,9 +2908,6 @@
                                      reason, and remove it when the downgrade goes away. -->
                                 <requireUpperBoundDeps>
                                     <excludes>
-                                        <!-- Release-line maintenance pins holding the version this
-                                             line resolved; see their dependencyManagement entries. -->
-                                        <exclude>com.github.javaparser:javaparser-core</exclude>
                                         <!-- Struts asks for a newer Log4j API; Log4j stays one family
                                              at log4j2.version (above) and moves as a whole. -->
                                         <exclude>org.apache.logging.log4j:log4j-api</exclude>
