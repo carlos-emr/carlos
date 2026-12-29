@@ -26,22 +26,10 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
-/*
- * RxManagePharmacyController.java
- *
- * Created on September 29, 2004, 3:20 PM
- */
-
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-/**
- * The fields of a request to {@link RxManagePharmacyController}.
- *
- * @since 2026-12-29
- */
-public record RxManagePharmacyForm(String pharmacyAction, String ID, String name, String address, String city,
-        String province, String postalCode, String phone1, String phone2, String fax, String email,
-        String serviceLocationIdentifier, String notes) {
+/** What the editor of a pharmacy sends, without its telephone numbers, which {@code PhoneColumnForm} reads. */
+public record RxPharmacyForm(String pharmacyName, String pharmacyAddress, String pharmacyCity,
+        String pharmacyProvince, String pharmacyPostalCode, String pharmacyEmail, String pharmacyServiceLocationId,
+        String pharmacyNotes) {
 }

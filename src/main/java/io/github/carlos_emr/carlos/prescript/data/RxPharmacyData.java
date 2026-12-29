@@ -121,15 +121,15 @@ public class RxPharmacyData {
      *
      * @param ID
      */
-    public void deletePharmacy(String ID) {
+    public void deletePharmacy(int ID) {
 
-        List<DemographicPharmacy> demographicPharmacies = demographicPharmacyDao.findAllByPharmacyId(Integer.parseInt(ID));
+        List<DemographicPharmacy> demographicPharmacies = demographicPharmacyDao.findAllByPharmacyId(ID);
 
         for (DemographicPharmacy demographicPharmacy : demographicPharmacies) {
-            demographicPharmacyDao.unlinkPharmacy(Integer.parseInt(ID), demographicPharmacy.getDemographicNo());
+            demographicPharmacyDao.unlinkPharmacy(ID, demographicPharmacy.getDemographicNo());
         }
 
-        pharmacyInfoDao.deletePharmacy(Integer.parseInt(ID));
+        pharmacyInfoDao.deletePharmacy(ID);
     }
 
     /**
@@ -190,11 +190,11 @@ public class RxPharmacyData {
      * @param pharmacyId    Id of the pharmacy
      * @param demographicNo Patient demographic number
      */
-    public PharmacyInfo addPharmacyToDemographic(String pharmacyId, String demographicNo, String preferredOrder) {
-        demographicPharmacyDao.addPharmacyToDemographic(Integer.parseInt(pharmacyId), Integer.parseInt(demographicNo), Integer.parseInt(preferredOrder));
+    public PharmacyInfo addPharmacyToDemographic(int pharmacyId, int demographicNo, int preferredOrder) {
+        demographicPharmacyDao.addPharmacyToDemographic(pharmacyId, demographicNo, preferredOrder);
 
-        PharmacyInfo pharmacyInfo = pharmacyInfoDao.find(Integer.parseInt(pharmacyId));
-        pharmacyInfo.setPreferredOrder(Integer.parseInt(preferredOrder));
+        PharmacyInfo pharmacyInfo = pharmacyInfoDao.find(pharmacyId);
+        pharmacyInfo.setPreferredOrder(preferredOrder);
 
         return pharmacyInfo;
 
@@ -272,14 +272,14 @@ public class RxPharmacyData {
 
     }
 
-    public void unlinkPharmacy(String pharmacyId, String demographicNo) {
+    public void unlinkPharmacy(int pharmacyId, int demographicNo) {
 
-        demographicPharmacyDao.unlinkPharmacy(Integer.parseInt(pharmacyId), Integer.parseInt(demographicNo));
+        demographicPharmacyDao.unlinkPharmacy(pharmacyId, demographicNo);
 
     }
 
-    public Long getTotalDemographicsPreferedToPharmacyByPharmacyId(String pharmacyId) {
-        return demographicPharmacyDao.getTotalDemographicsPreferedToPharmacyByPharmacyId(Integer.parseInt(pharmacyId));
+    public Long getTotalDemographicsPreferedToPharmacyByPharmacyId(int pharmacyId) {
+        return demographicPharmacyDao.getTotalDemographicsPreferedToPharmacyByPharmacyId(pharmacyId);
     }
 
     /**

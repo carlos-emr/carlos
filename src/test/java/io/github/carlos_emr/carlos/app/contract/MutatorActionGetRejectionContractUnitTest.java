@@ -1165,14 +1165,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     // POST-only;
                     // viewPrescribing only renders the workspace and permits GET (#3908). Covered
                     // by
-                    // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrPharmacyWrite_whenMethodIsNotPost
+                    // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrDrugWrite_whenMethodIsNotPost
                     // and shouldRejectUnsafeMethod_forPrescriptionReprintDispatch below.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    // Pharmacies: search/getPharmacyInfo/... permit GET; delete, unlink,
-                    // setPreferred, add,
-                    // save and the legacy pharmacyAction form are POST-only (#3908). Covered by
-                    // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrPharmacyWrite_whenMethodIsNotPost.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxManagePharmacyController",
                     // Drug-form editor gate: GET renders it for a readable patient; action=update
                     // changes the
                     // drug and rejects GET/HEAD (#3908). Covered by ViewUpdateFormControllerUnitTest.
@@ -1598,11 +1593,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     // explicitly (conditional mutator, #4700).
                     "io.github.carlos_emr.carlos.commn.web.SitesManageController",
                     // prescript slice (#3908): re-prescribe staging, drug
-                    // deletion/discontinue/clears and
-                    // pharmacy links are POST-only.
+                    // deletion/discontinue/clears are POST-only.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxManagePharmacyController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteAllergyController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController",

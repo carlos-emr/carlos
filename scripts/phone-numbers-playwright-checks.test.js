@@ -10,15 +10,14 @@ function request(path, method = 'POST') {
 
 test('only the patient update and modifying pharmacy requests count as writes', () => {
   const patient = '/demographic/DemographicUpdate';
-  const ajax = '/rx/managePharmacy?method=';
   assert.equal(isUpdate(request(patient)), true);
   assert.equal(isUpdate(request(patient + '?a=b')), true);
   assert.equal(isUpdate(request(patient, 'GET')), false);
   assert.equal(isUpdate(request(patient + 'History')), false);
-  assert.equal(isPharmacyWrite(request(ajax + 'add')), true);
-  assert.equal(isPharmacyWrite(request(ajax + 'save')), true);
-  assert.equal(isPharmacyWrite(request(ajax + 'save', 'GET')), false);
-  assert.equal(isPharmacyWrite(request(ajax + 'getPharmacyInfo')), false);
+  assert.equal(isPharmacyWrite(request('/rx/addPharmacy')), true);
+  assert.equal(isPharmacyWrite(request('/rx/savePharmacy')), true);
+  assert.equal(isPharmacyWrite(request('/rx/savePharmacy', 'GET')), false);
+  assert.equal(isPharmacyWrite(request('/rx/pharmacyDetails')), false);
 });
 
 test('a protected save must include the token in its body or headers', async () => {

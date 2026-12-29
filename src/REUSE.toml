@@ -819,7 +819,7 @@ path = [
   "main/java/io/github/carlos_emr/carlos/chartspace/ViewChartSpaceController.java",
   "main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergyController.java",
   "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxFavoriteGroupsController.java",
-  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacyController.java",
+  "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPharmacyController.java",
   "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxShowAllergyController.java",
   "main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java",
   "main/java/io/github/carlos_emr/carlos/sec/UnauthenticatedRejectionResolver.java",

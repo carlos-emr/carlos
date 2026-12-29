@@ -78,12 +78,14 @@
 
 <script type="text/javascript">
             function reportPharmacyFailure(event, transport, settings) {
-                if (!settings || !/\/carlosrx\/managePharmacy(?:\?|$)/.test(settings.url)) return;
+                if (!settings || !/\/carlosrx\/\w*[Pp]harmac/.test(settings.url)) return;
                 if (typeof HideSpin === 'function') HideSpin(true);
                 if (transport?.status === 400 && transport.responseJSON?.errors
                         && showPharmacyPhoneErrors(transport.responseJSON.errors)) return;
-                if (/[?&]method=add(?:&|$)/.test(settings.url)
-                        || transport?.responseJSON?.error === 'INCOMPLETE_PHARMACY_UPDATE') {
+                // The server may have failed after it stored a part of the change.
+                const adding = /\/addPharmacy(?:\?|$)/.test(settings.url);
+                const saving = /\/savePharmacy(?:\?|$)/.test(settings.url);
+                if (adding || (saving && transport?.status >= 500)) {
                     alert('${carlos:forJavaScript(msg_pharmacyIncomplete)}');
                 } else {
                     alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
@@ -120,7 +122,7 @@
  if (request.getParameter("ID") != null && "Edit".equalsIgnoreCase(type)){ %>
     $(function() {
         const data = {pharmacyId: requestedPharmacy};
-        $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=getPharmacyInfo",
+        $.post("<%=request.getContextPath()%>/carlosrx/pharmacyDetails",
                   data, function( data ) {
             if(data.name) {
               $('#pharmacyId').val(requestedPharmacy);
@@ -178,14 +180,13 @@
                 const data = $("#pharmacyForm").serialize();
                 pharmacySaving = true;
                 submit.disabled = true;
-                const method = editingPharmacy ? 'save' : 'add';
                 function allowRetry() {
                     pharmacySaving = false;
                     submit.disabled = false;
                 }
-                $.post("<%= request.getContextPath() %>/carlosrx/managePharmacy?method=" + method,
+                $.post("<%= request.getContextPath() %>/carlosrx/" + (editingPharmacy ? "savePharmacy" : "addPharmacy"),
                     data, function (result) {
-                        if (editingPharmacy ? result?.id : result?.success === true) {
+                        if (result?.id) {
                             window.top.location.reload();
                         } else if (editingPharmacy || (result?.success === false && result.errors)) {
                             allowRetry();

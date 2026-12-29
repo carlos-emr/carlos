@@ -115,7 +115,7 @@ async function workflow(s) {
     chartPrint: `OscarChartPrint?demographicNo=${ids.demo}`,
     label: `demographic/printDemoLabelAction?demographic_no=${ids.demo}`,
     demoName: `documentManager/ManageDocument?method=getDemoNameAjax&demo_no=${ids.demo}`,
-    pharmacy: `rx/managePharmacy?method=getPharmacyFromDemographic&demographicNo=${ids.demo}`,
+    pharmacy: `rx/patientPharmacies?demographicNo=${ids.demo}`,
   });
   const pinned = ['master', 'docReport', 'docPage', 'docShow', 'rxPatient', 'rxScript', 'chartPrint', 'label', 'demoName', 'pharmacy'];
 

@@ -118,10 +118,11 @@
             }
 
             function reportPharmacyFailure(event, transport, settings) {
-                if (!settings || !/\/carlosrx\/managePharmacy(?:\?|$)/.test(settings.url)) return;
+                if (!settings || !/\/carlosrx\/\w*[Pp]harmac/.test(settings.url)) return;
                 if (typeof HideSpin === 'function') HideSpin(true);
-                if (transport && transport.responseJSON
-                        && transport.responseJSON.error === 'INCOMPLETE_PHARMACY_UPDATE') {
+                // The server may have failed after it stored a part of the change.
+                const changing = /\/(?:delete|unlink|setPreferred)Pharmacy(?:\?|$)/.test(settings.url);
+                if (changing && transport?.status >= 500) {
                     alert('${carlos:forJavaScript(msg_pharmacyIncomplete)}');
                 } else {
                     alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
@@ -138,7 +139,7 @@
                     var preferredListReady = false;
                     $(".pharmacyItem").attr("aria-disabled", "true").css("pointer-events", "none");
                     if(demo != null && demo !== "") {
-                        $.post("<%=request.getContextPath() + "/carlosrx/managePharmacy?method=getPharmacyFromDemographic&demographicNo="%>" + demo,
+                        $.post("<%=request.getContextPath()%>/carlosrx/patientPharmacies?demographicNo=" + demo,
                         function (data) {
                             if (data && data.length && data.length > 0) {
                                 $("#preferredList").html("");
@@ -212,7 +213,7 @@
                                     preferredListReady = false;
                                     var data = "pharmacyId=" + $(this).closest("div").attr("pharmId") + "&demographicNo=" + demo;
                                     ShowSpin(true);
-                                    $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=unlink",
+                                    $.post("<%=request.getContextPath()%>/carlosrx/unlinkPharmacy",
                                         data, function (data) {
                                             if (data.id) {
                                                 window.location.reload(false);
@@ -231,7 +232,7 @@
                                     ShowSpin(true);
                                     const data = {pharmId: row.attr("pharmId"), demographicNo: demo,
                                         preferredOrder: target.attr("prefOrder")};
-                                    $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=setPreferred",
+                                    $.post("<%=request.getContextPath()%>/carlosrx/setPreferredPharmacy",
                                         data, function (result) {
                                             if (!result?.id) alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
                                         }, "json").always(function () { window.location.reload(false); });
@@ -315,7 +316,7 @@
                         preferredListReady = false;
                         $(".pharmacyItem").attr("aria-disabled", "true").css("pointer-events", "none");
                         ShowSpin(true);
-                        $.post("<%=request.getContextPath() + "/carlosrx/managePharmacy?method=setPreferred"%>", data, function (data) {
+                        $.post("<%=request.getContextPath()%>/carlosrx/setPreferredPharmacy", data, function (data) {
                             if (data && data.id) {
                                 $("html, body").animate({scrollTop: 0}, 1000);
                                 window.location.reload(false);
@@ -333,7 +334,7 @@
                     $(".deletePharm").click(function () {
                         let pharmacyData = "pharmacyId=" + $(this).closest("tr").attr("pharmId");
                         ShowSpin(true);
-                        $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=getTotalDemographicsPreferedToPharmacy",
+                        $.post("<%=request.getContextPath()%>/carlosrx/countPharmacyPatients",
                             pharmacyData, function (data) {
                                 HideSpin(true);
                                 let deletingWarningStr = "WARNING - proceeding will delete this pharmacy from the clinic's database for all users. Only proceed if you are absolutely sure.\n\nType \"yes\" in the box below to proceed.";
@@ -347,7 +348,7 @@
                                 }
 
                                 ShowSpin(true);
-                                $.post("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=delete",
+                                $.post("<%=request.getContextPath()%>/carlosrx/deletePharmacy",
                                     pharmacyData, function (data) {
                                         if (data.success) {
                                             window.location.reload(false);

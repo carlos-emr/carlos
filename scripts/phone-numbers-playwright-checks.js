@@ -223,8 +223,7 @@ async function patientEntry(s) {
 
 function isPharmacyWrite(request) {
   const url = new URL(request.url());
-  return request.method() === 'POST' && /\/rx\/managePharmacy$/.test(url.pathname)
-    && ['save', 'add'].includes(url.searchParams.get('method'));
+  return request.method() === 'POST' && /\/rx\/(?:add|save)Pharmacy$/.test(url.pathname);
 }
 
 async function pharmacyEntry(s) {
@@ -319,7 +318,7 @@ async function pharmacyEntry(s) {
       const expected = await frame.locator('#carlosPhoneMessages').getAttribute('data-area-code-needed');
       h.assert(expected && (await error.innerText()).includes(expected) && await fax.inputValue() === '555-0133',
         'The pharmacy did not preserve the typed value and display the server message');
-      consumeExpectedFailure(s.recorder, mark, {status: 400, path: /\/rx\/managePharmacy$/});
+      consumeExpectedFailure(s.recorder, mark, {status: 400, path: /\/rx\/addPharmacy$/});
       h.assert(sql.rows(owned).length === 1, 'A refused add created a pharmacy');
     });
   }, 'iframe', s.recorder);

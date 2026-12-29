@@ -75,25 +75,23 @@
              if (request.getParameter("ID") != null && type != null && type.equals("View")){ %>
             $(function () {
                 var data = "pharmacyId=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("ID")) %>' context="javaScript"/>";
-                $.get("<%=request.getContextPath()%>/carlosrx/managePharmacy?method=getPharmacyInfo",
+                $.get("<%=request.getContextPath()%>/carlosrx/pharmacyDetails",
                     data, function (data) {
-                        if (data.name) {
-                            $('#pharmacyId').val('<carlos:encode value='<%= StringUtils.noNull(request.getParameter("ID")) %>' context="javaScriptBlock"/>');
-                            $('#pharmacyName').text(data.name);
-                            $('#pharmacyAddress').text(data.address);
-                            $('#pharmacyCity').text(data.city);
-                            $('#pharmacyProvince').text(data.province);
-                            $('#pharmacyPostalCode').text(data.postalCode);
-                            $('#pharmacyPhone1').text(data.phone1);
-                            $('#pharmacyPhone2').text(data.phone2);
-                            $('#pharmacyFax').text(data.fax);
-                            $('#pharmacyEmail').text(data.email);
-                            $('#pharmacyServiceLocationId').text(data.serviceLocationIdentifier);
-                            $('#pharmacyNotes').text(data.notes);
-                        } else {
-                            alert("Unable to retrieve pharmacy information");
-                        }
-                    }, "json");
+                        $('#pharmacyId').val('<carlos:encode value='<%= StringUtils.noNull(request.getParameter("ID")) %>' context="javaScriptBlock"/>');
+                        $('#pharmacyName').text(data.name);
+                        $('#pharmacyAddress').text(data.address);
+                        $('#pharmacyCity').text(data.city);
+                        $('#pharmacyProvince').text(data.province);
+                        $('#pharmacyPostalCode').text(data.postalCode);
+                        $('#pharmacyPhone1').text(data.phone1);
+                        $('#pharmacyPhone2').text(data.phone2);
+                        $('#pharmacyFax').text(data.fax);
+                        $('#pharmacyEmail').text(data.email);
+                        $('#pharmacyServiceLocationId').text(data.serviceLocationIdentifier);
+                        $('#pharmacyNotes').text(data.notes);
+                    }, "json").fail(function () {
+                        alert("Unable to retrieve pharmacy information");
+                    });
             });
             <% } %>
         </script>

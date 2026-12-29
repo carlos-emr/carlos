@@ -114,7 +114,7 @@ class CdsExportRetainedPharmacyReconcilerUnitTest {
         setup(); change("demographicPharmacy", "consentToContact", "0"); assertThat(reconcile().representable()).isTrue();
     }
     @Test void shouldRemoveTheImportedPreferredPharmacy_whenTheRxScreenRemovesItsLink() throws Exception {
-        // RxManagePharmacyController "remove": DemographicPharmacyDao.unlinkPharmacy sets status 0.
+        // RxPharmacyController "unlink": DemographicPharmacyDao.unlinkPharmacy sets status 0.
         completeSource(); change("demographicPharmacy", "status", "0"); var result = reconcile();
         assertThat(result.representable()).isTrue(); assertThat(result.changes()).singleElement().satisfies(change -> {
             assertThat(change.relativePath()).isEqualTo("PreferredPharmacy[1]"); assertThat(change.content()).isNull();

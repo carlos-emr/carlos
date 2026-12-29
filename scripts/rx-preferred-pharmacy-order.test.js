@@ -29,7 +29,7 @@ function choose(existing, id, ready = true) {
     success = callback;
     return { fail(fn) { failure = fn; return this; } };
   };
-  vm.runInNewContext(source.slice(start, end).replace(/<%=.*?%>/g, '/carlos/rx/managePharmacy'),
+  vm.runInNewContext(source.slice(start, end).replace(/<%=.*?%>/g, '/carlos'),
     { $, demo: '123', preferredListReady: ready, ShowSpin() {}, HideSpin() {},
       alert: msg => alerts.push(msg), window: { location: { reload() { reloads++; } } } });
   const click = pharmId => handler.call({ pharmId });

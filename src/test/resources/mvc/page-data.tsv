@@ -164,7 +164,7 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController	drugId:St
 io.github.carlos_emr.carlos.prescript.pageUtil.RxClearPendingController	action:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController	favoriteId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController	drugList:String	-
-io.github.carlos_emr.carlos.prescript.pageUtil.RxManagePharmacyController	address:String city:String email:String fax:String iD:String name:String notes:String pharmacyAction:String phone1:String phone2:String postalCode:String province:String serviceLocationIdentifier:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController	pharmacyAddress:String pharmacyCity:String pharmacyEmail:String pharmacyId:int pharmacyName:String pharmacyNotes:String pharmacyPostalCode:String pharmacyProvince:String pharmacyServiceLocationId:String preferredOrder:int	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	drugList:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchAllergyController	searchString:String type1:boolean type2:boolean type3:boolean type4:boolean type5:boolean	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController	ahfsSearch:String genericSearch:String otcExcluded:String searchRoute:String searchString:String	-

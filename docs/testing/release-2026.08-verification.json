@@ -26883,10 +26883,10 @@
         "T05"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacyController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPharmacyController.java": {
       "reason": "Check the pharmacy management action and its contact validation call.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacyControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPharmacyControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -28026,7 +28026,7 @@
     "src/main/webapp/WEB-INF/jsp/rx/ManagePharmacy2.jsp": {
       "reason": "Check the pharmacy contact controls and the pharmacy management submission.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxManagePharmacyControllerTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPharmacyControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [

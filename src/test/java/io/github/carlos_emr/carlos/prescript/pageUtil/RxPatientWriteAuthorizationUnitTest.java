@@ -341,45 +341,46 @@ class RxPatientWriteAuthorizationUnitTest {
                 "rePrescribe.represcribe", "rePrescribe.represcribe2", "rePrescribe.saveReRxDrugIdToStash",
                 "rePrescribe.repcbAllLongTerm", "rePrescribe.represcribeMultiple",
                 "deleteRx.execute", "deleteRx.Delete2", "deleteRx.Discontinue", "deleteRx.clearStash",
-                "deleteRx.clearReRxDrugList",
-                "pharmacy.delete", "pharmacy.unlink", "pharmacy.setPreferred", "pharmacy.add", "pharmacy.save",
-                "pharmacy.pharmacyAction");
+                "deleteRx.clearReRxDrugList");
         return writes.stream().flatMap(write -> Stream.of(Arguments.of("GET", write), Arguments.of("HEAD", write)));
     }
 
     @ParameterizedTest(name = "{0} {1}")
     @MethodSource("postOnlyWrites")
-    @DisplayName("should refuse a staging, drug or pharmacy write that is not a POST before touching anything")
-    void shouldRejectStagingOrPharmacyWrite_whenMethodIsNotPost(String httpMethod, String write) throws Exception {
+    @DisplayName("should refuse a staging or drug write that is not a POST before touching anything")
+    void shouldRejectStagingOrDrugWrite_whenMethodIsNotPost(String httpMethod, String write) throws Exception {
         // CSRFGuard does not check GET: a link or image tag must not stage, archive, clear or relink.
         request.setMethod(httpMethod);
         request.setParameter("drugId", "5");
         request.setParameter("drugIds", "5");
         request.setParameter("deleteRxId", "prefix_77");
         request.setParameter("demoNo", String.valueOf(DEMOGRAPHIC_NO));
-        request.setParameter("pharmacyId", "3");
 
-        String operation = write.substring(write.indexOf('.') + 1);
-        if ("pharmacyAction".equals(operation)) {
-            request.setParameter("pharmacyAction", "Delete");
-        } else {
-            request.setParameter(write.startsWith("deleteRx.") ? "parameterValue" : "method", operation);
-        }
-        Object controller = write.startsWith("rePrescribe.") ? newController(RxRePrescribeController.class)
-                : write.startsWith("deleteRx.") ? newController(RxDeleteRxController.class) : newController(RxManagePharmacyController.class);
-        String result = write.startsWith("rePrescribe.")
-                ? PageRequests.answer(controller, "rePrescribe", securityInfoManager, request, response)
-                : PageRequests.answer(controller, securityInfoManager, request, response);
+        String result = switch (write) {
+            case "rePrescribe.represcribe" -> {
+                RxRePrescribeController action = newController(RxRePrescribeController.class);
+                yield action.represcribe(request, response, "5");
+            }
+            case "rePrescribe.represcribe2" -> newController(RxRePrescribeController.class).represcribe2(request, response);
+            case "rePrescribe.saveReRxDrugIdToStash" -> newController(RxRePrescribeController.class).saveReRxDrugIdToStash(request, response);
+            case "rePrescribe.repcbAllLongTerm" -> newController(RxRePrescribeController.class).repcbAllLongTerm(request, response);
+            case "rePrescribe.represcribeMultiple" -> newController(RxRePrescribeController.class).represcribeMultiple(request, response);
+            case "deleteRx.execute" -> {
+                RxDeleteRxController action = newController(RxDeleteRxController.class);
+                yield action.execute(request, response, "77");
+            }
+            case "deleteRx.Delete2" -> newController(RxDeleteRxController.class).Delete2(request, response);
+            case "deleteRx.Discontinue" -> newController(RxDeleteRxController.class).Discontinue(request, response);
+            case "deleteRx.clearStash" -> newController(RxDeleteRxController.class).clearStash(request, response);
+            default -> newController(RxDeleteRxController.class).clearReRxDrugList(request, response);
+        };
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(bean.getStashSize()).isEqualTo(2);
         assertThat(bean.getReRxDrugIdList()).containsExactly("55");
-        if (!write.startsWith("pharmacy.")) {
-            // The pharmacy address also shows a page for a GET, so its right was asked for already.
-            verifyNoInteractions(securityInfoManager);
-        }
+        verifyNoInteractions(securityInfoManager);
         for (Object dependency : dependencies.values()) {
             verifyNoInteractions(dependency);
         }

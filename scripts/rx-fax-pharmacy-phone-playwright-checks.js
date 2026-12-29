@@ -182,7 +182,7 @@ function lineProblems(testCase, line) {
   return problems;
 }
 
-async function faxAndPaste(page, testCase, releasePharmacy) {
+async function faxAndPaste(page, testCase) {
   const bodies = [];
   let retryClicked = false;
   await page.route(/\/rx\/WriteToEncounter/, async (route) => {
@@ -203,7 +203,6 @@ async function faxAndPaste(page, testCase, releasePharmacy) {
     const roundTrip = settleOperations([faxPost, firstWrite, modalFrame.locator('#faxPasteButton').click()]);
     const [faxResponse] = await roundTrip;
     assertFaxDestination(faxResponse.request(), fromFaxNumber, testCase.pharmacyFax);
-    releasePharmacy();
     assert(faxResponse.status() === 200, `case ${testCase.key}: the fax POST answered HTTP ${faxResponse.status()}`);
 
     if (testCase.retry) {
@@ -246,14 +245,6 @@ async function runCase(context, testCase) {
   await installFaxRequestGuard(page, config.baseUrl, fromFaxNumber, testCase.pharmacyFax, () => {
     recorder.pageErrors.push({ label, text: 'Blocked a fax POST with an unowned sender or destination' });
   });
-  // A pharmacy header must already be available to a fast Fax click. Hold the
-  // redundant contact lookup until the fax has queued to expose the old race.
-  let releasePharmacy;
-  const pharmacyGate = new Promise(resolve => { releasePharmacy = resolve; });
-  await page.route('**/rx/managePharmacy2?method=getPharmacyInfo*', async route => {
-    await pharmacyGate;
-    try { await route.continue(); } catch (error) { if (!page.isClosed()) throw error; }
-  });
   try {
     await writeCustomRxThroughUi(page, testCase);
     const pharmacyPreview = page.frameLocator('#carlosModalBody iframe').frameLocator('#preview').locator('#pharmInfo');
@@ -272,7 +263,7 @@ async function runCase(context, testCase) {
     let outcome;
     // The page alerts "could not paste to EMR" once when the server refuses the first write; that
     // is the expected path for the retry case and must not happen for the others.
-    const dialogs = await withExpectedDialogs(page, async () => { outcome = await faxAndPaste(page, testCase, releasePharmacy); });
+    const dialogs = await withExpectedDialogs(page, async () => { outcome = await faxAndPaste(page, testCase); });
     const { bodies, retryClicked } = outcome;
     const problems = [];
     const expectedAlerts = testCase.retry ? 1 : 0;
@@ -322,7 +313,6 @@ async function runCase(context, testCase) {
     assert(problems.length === 0, `case ${testCase.key} (${testCase.label}): ${problems.join('; ')}`);
     return `${testCase.key}${testCase.retry ? '+retry' : ''}`;
   } finally {
-    releasePharmacy();
     await page.unrouteAll({ behavior: 'wait' });
     await page.close().catch(() => {});
   }

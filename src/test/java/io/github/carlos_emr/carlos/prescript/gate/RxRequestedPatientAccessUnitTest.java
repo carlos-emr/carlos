@@ -84,7 +84,6 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
                 Arguments.of(ViewDisplayMedHistoryController.class, "_rx", "r"),
                 Arguments.of(ViewInteractionDisplayController.class, "_rx", "r"),
                 Arguments.of(ViewListDrugsController.class, "_rx", "r"),
-                Arguments.of(ViewManagePharmacy2Controller.class, "_rx", "w"),
                 Arguments.of(ViewPreview2Controller.class, "_rx", "r"),
                 Arguments.of(ViewPrintController.class, "_rx", "r"),
                 Arguments.of(ViewPrintDrugProfile2Controller.class, "_rx", "r"),
@@ -92,8 +91,7 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
                 Arguments.of(ViewSideLinksEditFavorites2Controller.class, "_rx", "r"),
                 Arguments.of(ViewSideLinksNoEditFavorites2Controller.class, "_rx", "r"),
                 Arguments.of(ViewSideLinksNoEditFavoritesController.class, "_rx", "r"),
-                Arguments.of(ViewStaticScriptController.class, "_rx", "r"),
-                Arguments.of(ViewViewPharmacyController.class, "_rx", "r"));
+                Arguments.of(ViewStaticScriptController.class, "_rx", "r"));
     }
 
     @BeforeEach

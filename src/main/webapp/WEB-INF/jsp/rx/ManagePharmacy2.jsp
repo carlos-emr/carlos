@@ -73,12 +73,13 @@
 
 <script type="text/javascript">
             function reportPharmacyFailure(event, transport, settings) {
-                if (!settings || !/\/rx\/managePharmacy(?:\?|$)/.test(settings.url)) return;
+                if (!settings || !/\/rx\/\w*[Pp]harmac/.test(settings.url)) return;
                 if (typeof HideSpin === 'function') HideSpin(true);
                 if (transport?.status === 400 && transport.responseJSON?.errors
                         && showPharmacyPhoneErrors(transport.responseJSON.errors)) return;
-                if (transport && transport.responseJSON
-                        && transport.responseJSON.error === 'INCOMPLETE_PHARMACY_UPDATE') {
+                // The server may have failed after it stored a part of the change.
+                const changing = /\/(?:add|save)Pharmacy(?:\?|$)/.test(settings.url);
+                if (changing && transport?.status >= 500) {
                     alert('${carlos:forJavaScript(msg_pharmacyIncomplete)}');
                 } else {
                     alert('${carlos:forJavaScript(msg_pharmacyRefused)}');
@@ -115,7 +116,7 @@
  if (request.getParameter("ID") != null && type != null && type.equals("Edit")){ %>
 	$(function() {
 		var data = "pharmacyId=<carlos:encode value='<%= StringUtils.noNull(request.getParameter("ID")) %>' context="javaScript"/>";
-		$.post("<%=request.getContextPath()%>/rx/managePharmacy?method=getPharmacyInfo",
+		$.post("<%=request.getContextPath()%>/rx/pharmacyDetails",
 				  data, function( data ) {
 			if(data.name) {
 			  $('#pharmacyId').val('<carlos:encode value='<%= StringUtils.noNull(request.getParameter("ID")) %>' context="javaScriptBlock"/>');
@@ -159,7 +160,7 @@
                 if ($("#pharmacyId").val() != null && $("#pharmacyId").val() != "") {
 
                     var data = $("#pharmacyForm").serialize();
-                    $.post("<%=request.getContextPath() + "/rx/managePharmacy?method=save"%>",
+                    $.post("<%=request.getContextPath()%>/rx/savePharmacy",
                         data, function (data) {
                             if (data.id) {
                                 window.top.location.reload();
@@ -182,9 +183,9 @@
                 }
 
                 var data = $("#pharmacyForm").serialize();
-                $.post("<%=request.getContextPath() + "/rx/managePharmacy?method=add"%>",
+                $.post("<%=request.getContextPath()%>/rx/addPharmacy",
                     data, function (data) {
-                        if (data.success) {
+                        if (data.id) {
                             window.top.location.reload();
                         } else {
                             alert("There was an error saving your Pharmacy");

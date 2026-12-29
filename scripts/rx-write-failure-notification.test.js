@@ -6,7 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const dir = path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/rx');
-for (const name of ['ManagePharmacy2.jsp', 'SelectPharmacy2.jsp']) {
+for (const [name, changes] of Object.entries({
+    'ManagePharmacy2.jsp': ['addPharmacy', 'savePharmacy'],
+    'SelectPharmacy2.jsp': ['deletePharmacy', 'setPreferredPharmacy', 'unlinkPharmacy'],
+})) {
     const source = fs.readFileSync(path.join(dir, name), 'utf8');
     const start = source.indexOf('function reportPharmacyFailure(');
     const end = source.indexOf('jQuery(document).ajaxError(reportPharmacyFailure);', start);
@@ -18,12 +21,20 @@ for (const name of ['ManagePharmacy2.jsp', 'SelectPharmacy2.jsp']) {
         let released = 0;
         const context = {alert: message => alerts.push(message), HideSpin() {released++;}};
         vm.runInNewContext(code, context);
-        context.reportPharmacyFailure(null, {status: 500, responseJSON: {error: 'INCOMPLETE_PHARMACY_UPDATE'}},
-            {url: '/carlos/rx/managePharmacy?method=setPreferred'});
-        context.reportPharmacyFailure(null, {status: 403}, {url: '/carlos/rx/managePharmacy?method=save'});
+        for (const change of changes) {
+            alerts.length = 0;
+            released = 0;
+            context.reportPharmacyFailure(null, {status: 500}, {url: '/carlos/rx/' + change});
+            context.reportPharmacyFailure(null, {status: 403}, {url: '/carlos/rx/' + change});
+            assert.deepEqual(alerts, ['review pharmacies before retrying', 'request refused'], change);
+            assert.equal(released, 2);
+        }
+        alerts.length = 0;
+        for (const lookup of ['patientPharmacies?demographicNo=42', 'pharmacyDetails', 'countPharmacyPatients']) {
+            context.reportPharmacyFailure(null, {status: 500}, {url: '/carlos/rx/' + lookup});
+        }
         context.reportPharmacyFailure(null, {status: 500}, {url: '/unrelated'});
-        assert.deepEqual(alerts, ['review pharmacies before retrying', 'request refused']);
-        assert.equal(released, 2);
+        assert.deepEqual(alerts, ['request refused', 'request refused', 'request refused']);
     });
 }
 test('a new Discontinue target clears the old answer and refuses an empty reason before posting', () => {
@@ -162,7 +173,7 @@ for (const mode of ['add', 'edit']) {
         const handler = page.slice(page.indexOf('function reportPharmacyFailure('),
             page.indexOf('jQuery(document).ajaxError(reportPharmacyFailure)'));
         const save = page.slice(page.indexOf('function savePharmacy()'), page.indexOf('</script>', page.indexOf('function savePharmacy()')))
-            .replace(/<%=request\.getContextPath\(\) \+ "([^"]+)"%>/g, '/carlos$1');
+            .replace(/<%=request\.getContextPath\(\)%>/g, '/carlos');
         const fields = {
             pharmacyId: {value: mode === 'edit' ? '42' : ''},
             pharmacyName: {value: 'Test pharmacy'},
@@ -224,10 +235,10 @@ for (const mode of ['add', 'edit']) {
         context.savePharmacy();
         assert.equal(confirmations, mode === 'edit' ? 1 : 0);
         assert.equal(posts.length, 1);
-        assert.ok(posts[0].url.includes('method=' + (mode === 'edit' ? 'save' : 'add')));
+        assert.equal(posts[0].url, '/carlos/rx/' + (mode === 'edit' ? 'savePharmacy' : 'addPharmacy'));
         assert.ok(new URLSearchParams(posts[0].payload).has('pharmacyFax'));
         const errors = {pharmacyPhone2: '<localized reason>', pharmacyFax: 'second reason'};
-        const settings = {url: '/rx/managePharmacy?method=' + (mode === 'edit' ? 'save' : 'add')};
+        const settings = {url: posts[0].url};
         for (const available of [true, false]) {
             if (!available) delete context.window.carlosPhoneInput;
             context.reportPharmacyFailure(null, {status: 400, responseJSON: {success: false, errors}}, settings);

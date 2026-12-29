@@ -1175,7 +1175,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         # Fields added to existing rules.
         ("/carlos/encounter/RequestConsultation", ("address",), ()),
         ("/carlos/rx/RxReason", ("archiveReason",), ()),
-        ("/carlos/rx/managePharmacy", ("pharmacyName", "pharmacyAddress"), ()),
+        *[(f"/carlos/{route}", ("pharmacyName", "pharmacyAddress"), ())
+          for route in ("rx/addPharmacy", "rx/savePharmacy", "carlosrx/addPharmacy", "carlosrx/savePharmacy")],
         ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
         *[(f"/carlos/appointment/{route}", ("location", "resources"), ())
           for route in ("AddRecord", "UpdateRecord", "CutRecord", "appointmentcopyrecord", "DeleteRecord",
