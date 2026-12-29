@@ -49,7 +49,8 @@ class MovedOperationsUnitTest {
     private static final Pattern TEXT_FILE = Pattern.compile(".*\\.(?:java|jsp|jspf|js|mjs|html|xml|properties|md|conf|py|sh|json|tsv|txt)");
     /** The table of the move itself and texts that tell what was. */
     private static final Pattern HISTORY = Pattern.compile("docs/(?:spring-mvc-migration\\.md|plans/|superpowers/|legal/|security/cleanroom/"
-            + "|ui-tests/deb-install-validation\\.md|testing/release-).*|scripts/(?:coverage|ci/cleanroom)/.*");
+            + "|release-notes-|ui-tests/(?:deb-install-validation|app-findings-log|issue-|playwright-coverage-plan|release-)"
+            + "|testing/release-).*|scripts/(?:coverage|ci/cleanroom)/.*");
 
     private static final Pattern LINK = Pattern.compile("([\\w./-]*+(?<=\\w))\\?((?:<%=.*?%>|\\$\\{[^}]*+}|[^\\s\"'`<>\\\\)$]++|\\$)*+)");
     private static final Pattern LEFT_OUT = Pattern.compile("<%--.*?--%>|<!--.*?-->|<%=.*?%>|\\$\\{[^}]*}|<c:url[^>]*/>|<carlos:encode[^>]*/>", Pattern.DOTALL);
@@ -97,7 +98,9 @@ class MovedOperationsUnitTest {
         assertThat(rows).allSatisfy(row -> {
             assertThat(PageRoutes.has(row.address())).as("a handler for %s", row.address()).isTrue();
             assertThat(row.address()).isNotEqualTo(row.old());
-            assertThat(directory(row.address())).as("links in the pages are relative").isEqualTo(directory(row.old()));
+            if (drawsPage(row.address())) {
+                assertThat(directory(row.address())).as("links in the pages are relative").isEqualTo(directory(row.old()));
+            }
         });
     }
 
@@ -233,6 +236,12 @@ class MovedOperationsUnitTest {
                 .flatMap(route -> Stream.of(route.controllerType().getMethods()).filter(method -> method.getName().equals(route.handler())))
                 .map(method -> AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class))
                 .filter(mapping -> mapping != null && List.of(mapping.path()).contains(address)).toList();
+    }
+
+    /** An answer without a page (JSON, a file, a redirect) holds no relative links: its address may lie where it belongs. */
+    private static boolean drawsPage(String address) {
+        return PageRoutes.all().stream().filter(route -> route.address().equals(address))
+                .flatMap(route -> route.outcomes().values().stream()).anyMatch(target -> target.startsWith("view:") || target.startsWith(FORWARD));
     }
 
     private static String directory(String address) {

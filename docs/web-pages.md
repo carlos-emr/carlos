@@ -366,8 +366,9 @@ are ordinary parameters, and the filters in front of the servlet see the same on
   delete: the right, the HTTP method and the firewall rule would then have to fit all of them.
 
 To take an operation out of an older controller, add its name to the address and stay in the same directory, because pages
-hold relative links: `/admin/ManageClinic?method=update` becomes `/admin/ManageClinicUpdate`. The old address keeps the
-operation it had without the parameter, and refuses the parameter:
+hold relative links: `/admin/ManageClinic?method=update` becomes `/admin/ManageClinicUpdate`. (An answer that is no page
+has none, so an operation that sends JSON may move to the directory it belongs to.) The old address keeps the operation it
+had without the parameter, and refuses the parameter:
 
 ```java
 @RequestMapping(path = "/admin/ManageClinic", method = {RequestMethod.GET, RequestMethod.POST}, params = "!method")
