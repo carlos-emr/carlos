@@ -27,6 +27,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -85,7 +86,7 @@ public final class BillingDeleteWithoutNoController extends PageSupport {
     @Outcome(name = "cannotDelete", view = "/WEB-INF/jsp/billing/CA/BC/billingCannotDelete.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/BC/billingCannotDelete.jsp")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         String apptNoStr = request.getParameter("appointment_no");
         int apptNo;

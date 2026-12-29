@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D134.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D135.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -85,6 +85,10 @@ They stand complete in these files. "Found, not changed" there is the list for t
 | [differences/sonar.md](differences/sonar.md) | the table of changed translations; its other entries are rows |
 
 The answers that changed in `admin`, `bc-2`, `demographic` and `documents` stand in the notes of these modules (`notes/`).
+
+## Session expiry
+
+D134. If a session ends after Spring checks access but before a protected handler reads the signed-in user, the affected pages refuse the request instead of failing with a null-pointer error. Reading the user never creates a session. The public-page lookup still allows an anonymous request. Covered by `AccessInterceptorUnitTest`, `CppPreferencesControllerUnitTest` and `MsgAdjustAttachmentsControllerTest`.
 
 ## Test fixtures
 

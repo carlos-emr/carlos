@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
@@ -78,7 +79,7 @@ public class ViewBillingPreferencesController
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingPreferences.jsp")
     public String execute(HttpServletRequest servletRequest, Model model) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(servletRequest);
+        LoggedInInfo loggedInInfo = SignedInUser.require(servletRequest);
         // The page shows and saves the signed-in provider's own preferences, not those of a provider number taken from
         // the request (issue #4936).
         String providerNo = loggedInInfo.getLoggedInProviderNo();

@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 
 import java.util.List;
 import java.util.Map;
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -87,7 +88,7 @@ public class ProEditFaxNumController extends PageSupport {
             }
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (!isPost) {

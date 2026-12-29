@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.signature.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,7 +52,7 @@ public final class ViewTabletSignatureController extends PageSupport {
     @RequiresSignIn("which right it needs depends on the request: _eform")
     @Outcome(view = "/WEB-INF/jsp/signature_pad/tabletSignature.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
         var session = request.getSession(false);
         String token = request.getParameter(DigitalSignatureUtils.SIGNATURE_REQUEST_ID_KEY);
         String provider = loggedInInfo.getLoggedInProviderNo();

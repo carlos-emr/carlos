@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -78,7 +79,7 @@ public class ProEditPhoneNumController extends PageSupport {
             }
         }
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         // Reuse the session lookup above (a second getLoggedInInfoFromSession call could NPE here).
         String providerNo = loggedInInfo.getLoggedInProviderNo();

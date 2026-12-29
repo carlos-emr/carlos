@@ -150,6 +150,25 @@ class AccessInterceptorUnitTest {
     }
 
     @Test
+    void shouldRefuseWithoutCreatingASession_whenTheHandlerNeedsASignedInUser() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+
+        assertThatThrownBy(() -> SignedInUser.require(request)).isInstanceOf(SecurityException.class);
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void shouldRequireTheCurrentUser_whenASessionExists() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        var session = request.getSession();
+        assertThatThrownBy(() -> SignedInUser.require(request)).isInstanceOf(SecurityException.class);
+
+        PageServletFixture.signIn(session);
+        assertThat(SignedInUser.require(request)).isSameAs(LoggedInInfo.getLoggedInInfoFromSession(session));
+        assertThat(request.getSession(false)).isSameAs(session);
+    }
+
+    @Test
     @DisplayName("should refuse a user whose rights cannot be read")
     void shouldRefuse_whenRightsFail() throws Exception {
         when(rights.hasPrivilege(any(LoggedInInfo.class), any(), any(), isNull())).thenThrow(new IllegalStateException());

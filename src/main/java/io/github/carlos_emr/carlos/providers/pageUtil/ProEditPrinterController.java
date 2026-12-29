@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -67,7 +68,7 @@ public class ProEditPrinterController extends PageSupport {
     @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/provider/providerPrinter.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditPrinterForm form) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         // Opening preferences must not overwrite the provider's saved printers.
         if ("GET".equals(request.getMethod())) {

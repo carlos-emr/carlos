@@ -28,6 +28,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -86,12 +87,12 @@ public final class MsgTransferPostItemsController extends PageSupport {
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         String xmlDocRaw = request.getParameter("xmlDoc");
         if (xmlDocRaw == null || xmlDocRaw.isEmpty()) {
             logger.warn("MsgTransferPostItemsController: missing xmlDoc param for provider={}",
-                    providerNoOf(loggedInInfo));
+                    loggedInInfo.getLoggedInProviderNo());
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing xmlDoc");
             return NONE;
         }
@@ -121,21 +122,21 @@ public final class MsgTransferPostItemsController extends PageSupport {
                     new MsgSendDocument().parseChecks2(xmlDoc, checks.toString(), aList));
         } catch (RuntimeException e) {
             logger.warn("MsgTransferPostItemsController: malformed xmlDoc for provider={}; rejecting as 400",
-                    providerNoOf(loggedInInfo));
+                    loggedInInfo.getLoggedInProviderNo());
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Malformed xmlDoc");
             return NONE;
         }
         // MsgCommxml.toXML() returns empty (never null) on serialization failure.
         if (sXML == null || sXML.isEmpty()) {
             logger.warn("MsgTransferPostItemsController: xmlDoc serialized empty for provider={}; rejecting as 400",
-                    providerNoOf(loggedInInfo));
+                    loggedInInfo.getLoggedInProviderNo());
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Malformed xmlDoc");
             return NONE;
         }
 
         // A transfer can be the first messaging operation after login. Initialize the
         // compose identity from the authenticated provider, never the chooser's val1.
-        String providerNo = providerNoOf(loggedInInfo);
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         HttpSession session = request.getSession();
         MsgSessionBean bean = (MsgSessionBean) session.getAttribute("msgSessionBean");
         if (bean == null || !providerNo.equals(bean.getProviderNo())) {
@@ -156,10 +157,6 @@ public final class MsgTransferPostItemsController extends PageSupport {
         response.sendRedirect(request.getContextPath() + "/messenger/ViewCreateMessage?"
                 + MsgAttachmentStaging.KEY_PARAMETER + "=" + attachmentKey);
         return NONE;
-    }
-
-    private static String providerNoOf(LoggedInInfo info) {
-        return info.getLoggedInProviderNo();
     }
 
     private static boolean isDigits(String s) {

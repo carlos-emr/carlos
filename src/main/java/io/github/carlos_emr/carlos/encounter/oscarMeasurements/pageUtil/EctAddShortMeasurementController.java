@@ -42,6 +42,7 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -95,7 +96,7 @@ public class EctAddShortMeasurementController extends PageSupport {
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     private String unspecified(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo actor = SignedInUser.require(request);
 
         //MARK IN MEASUREMENTS????
         String followUpType = request.getParameter("followupType"); //"FLUF";
@@ -133,7 +134,7 @@ public class EctAddShortMeasurementController extends PageSupport {
      */
     private String addMeasurements(HttpServletRequest request) {
 
-        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo actor = SignedInUser.require(request);
 
         String followUpType = request.getParameter("followUpType");
         String[] arrDemoContactMethods = request.getParameterValues("nsp");

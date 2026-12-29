@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -80,7 +81,7 @@ public class DemographicExtServiceController extends PageSupport {
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         String patient = request.getParameter("demographicNo");
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_demographic", "w");

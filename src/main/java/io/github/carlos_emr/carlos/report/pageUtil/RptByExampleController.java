@@ -42,6 +42,7 @@ import java.util.Properties;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -94,7 +95,7 @@ public class RptByExampleController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExample.jsp")
     public String execute(HttpServletRequest request, @ModelAttribute RptByExampleForm form)
             throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 

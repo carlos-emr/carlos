@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -563,7 +564,7 @@ public final class RxDeleteRxController extends PageSupport {
     }
 
     private String checkPrivilege(HttpServletRequest request) {
-        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo login = SignedInUser.require(request);
         return login.getLoggedInProviderNo();
     }
 }

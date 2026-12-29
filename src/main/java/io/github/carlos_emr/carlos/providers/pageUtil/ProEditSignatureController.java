@@ -41,7 +41,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.model.ProviderExt;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
 
@@ -75,7 +75,7 @@ public class ProEditSignatureController extends PageSupport {
     @Outcome(name = "tooLong", view = "/WEB-INF/jsp/provider/editSignature.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditSignatureForm form)
             throws ServletException, IOException {
-        String providerNo = LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo();
+        String providerNo = SignedInUser.require(request).getLoggedInProviderNo();
 
         if (!ProviderExt.signatureFits(form.getSignature())) {
             // The form shows the typed text again, so that the provider can shorten it.

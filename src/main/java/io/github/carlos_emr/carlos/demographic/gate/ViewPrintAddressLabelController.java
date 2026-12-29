@@ -14,6 +14,7 @@ package io.github.carlos_emr.carlos.demographic.gate;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -39,7 +40,7 @@ public final class ViewPrintAddressLabelController extends PageSupport {
     @RequiresPrivilege("_demographic")
     @Outcome(view = "/WEB-INF/jsp/demographic/printAddressLabel.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         String demographicNo = request.getParameter("demographic_no");
         LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DEMOGRAPHIC,

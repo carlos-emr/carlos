@@ -38,6 +38,7 @@ import java.util.Vector;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -66,7 +67,7 @@ public class EctImmCreateImmunizationSetConfigController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/AdministrateImmunizationSets.jsp")
     public String execute(HttpServletRequest request, @ModelAttribute EctImmCreateImmunizationSetConfigForm form)
             throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         // The template's author is the logged-in provider. It used to be the provider of the
         // login-wide EctSessionBean, named by whichever chart was entered last (the schedule's

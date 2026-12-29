@@ -20,7 +20,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
  *
  * @since 2026-12-29
  */
-final class SignedInUser extends AbstractAuthenticationToken {
+public final class SignedInUser extends AbstractAuthenticationToken {
 
     private static final long serialVersionUID = 1L;
 
@@ -33,6 +33,20 @@ final class SignedInUser extends AbstractAuthenticationToken {
         super(List.of());
         this.user = user;
         setAuthenticated(true);
+    }
+
+    /**
+     * Reads the user of a protected page without creating a session. The session can end between
+     * the access check and the handler, for example when another window signs out.
+     *
+     * @throws SecurityException if the request no longer has a signed-in user
+     */
+    public static LoggedInInfo require(HttpServletRequest request) {
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (user == null) {
+            throw new SecurityException("this address needs a signed-in user");
+        }
+        return user;
     }
 
     static Authentication of(HttpServletRequest request) {

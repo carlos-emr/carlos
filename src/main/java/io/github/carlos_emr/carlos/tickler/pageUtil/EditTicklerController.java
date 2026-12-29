@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
@@ -351,7 +352,7 @@ public class EditTicklerController extends PageSupport {
     public String updateTextSuggest(HttpServletRequest request, HttpServletResponse response, String[] activeText,
             String[] inactiveText, PageMessages messages) {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 

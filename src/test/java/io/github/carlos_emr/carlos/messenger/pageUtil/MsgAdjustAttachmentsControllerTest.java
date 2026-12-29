@@ -98,6 +98,16 @@ class MsgAdjustAttachmentsControllerTest extends CarlosWebTestBase {
     }
 
     @Test
+    void shouldRefuseAttachmentChanges_whenTheSessionHasEnded() {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/messenger/AdjustAttachments");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThat(request.getSession(false)).isNull();
+        assertThat(response.isCommitted()).isFalse();
+    }
+
+    @Test
     @DisplayName("should redirect to DisplayMessages when session bean is missing")
     void shouldRedirect_whenSessionBeanIsMissing() throws Exception {
         allowPrivilege("_msg", "w");

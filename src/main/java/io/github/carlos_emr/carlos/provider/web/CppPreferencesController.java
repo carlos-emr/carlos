@@ -34,6 +34,7 @@ import java.util.HashMap;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -53,7 +54,7 @@ public class CppPreferencesController extends PageSupport {
     @Outcome(name = "form", view = "/WEB-INF/jsp/provider/cpp_preferences.jsp")
     @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
         if ("save".equals(request.getParameter("method"))) {
             return save(request, loggedInInfo);
         }

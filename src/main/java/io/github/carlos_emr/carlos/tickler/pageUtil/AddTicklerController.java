@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -64,7 +65,7 @@ public class AddTicklerController extends PageSupport {
     @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.WRITE)
     @Outcome(name = "close", view = "/close.html")
     public String execute(HttpServletRequest request) {
-        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo actor = SignedInUser.require(request);
 
         String[] demos = request.getParameterValues("demo");
         String message = request.getParameter("message");

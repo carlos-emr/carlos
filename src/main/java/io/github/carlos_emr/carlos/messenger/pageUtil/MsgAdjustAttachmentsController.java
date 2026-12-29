@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -85,13 +86,16 @@ public final class MsgAdjustAttachmentsController extends PageSupport {
     @RequiresPrivilege(value = "_msg", level = SecurityInfoManager.WRITE)
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         HttpSession session = request.getSession(false);
+        if (session == null) {
+            throw new SecurityException("this address needs a signed-in user");
+        }
         MsgSessionBean bean = (MsgSessionBean) session.getAttribute("msgSessionBean");
         if (bean == null || !bean.isValid()) {
             logger.warn("MsgAdjustAttachmentsController: missing/invalid msgSessionBean for provider={}; redirecting to DisplayMessages",
-                    providerNoOf(loggedInInfo));
+                    loggedInInfo.getLoggedInProviderNo());
             response.sendRedirect(request.getContextPath() + "/messenger/DisplayMessages");
             return NONE;
         }
@@ -101,7 +105,7 @@ public final class MsgAdjustAttachmentsController extends PageSupport {
         String forwardKey = request.getParameter(MsgAttachmentStaging.KEY_PARAMETER);
         if (!MsgAttachmentStaging.isKey(forwardKey)) {
             logger.warn("MsgAdjustAttachmentsController: missing or malformed attachmentKey for provider={}",
-                    providerNoOf(loggedInInfo));
+                    loggedInInfo.getLoggedInProviderNo());
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "No message view to forward from");
             return NONE;
         }
@@ -109,7 +113,7 @@ public final class MsgAdjustAttachmentsController extends PageSupport {
         String xmlDocRaw = request.getParameter("xmlDoc");
         if (xmlDocRaw == null || xmlDocRaw.isEmpty()) {
             logger.warn("MsgAdjustAttachmentsController: missing xmlDoc param for provider={}",
-                    providerNoOf(loggedInInfo));
+                    loggedInInfo.getLoggedInProviderNo());
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing xmlDoc");
             return NONE;
         }
@@ -138,7 +142,7 @@ public final class MsgAdjustAttachmentsController extends PageSupport {
             sXML = MsgCommxml.toXML(new MsgSendDocument().parseChecks(xmlDoc, checks.toString()));
         } catch (RuntimeException e) {
             logger.warn("MsgAdjustAttachmentsController: malformed xmlDoc for provider={}; rejecting as 400",
-                    providerNoOf(loggedInInfo));
+                    loggedInInfo.getLoggedInProviderNo());
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Malformed xmlDoc");
             return NONE;
         }
@@ -147,7 +151,7 @@ public final class MsgAdjustAttachmentsController extends PageSupport {
         // transforms to nothing.
         if (sXML == null || sXML.isEmpty()) {
             logger.warn("MsgAdjustAttachmentsController: xmlDoc serialized empty for provider={}; rejecting as 400",
-                    providerNoOf(loggedInInfo));
+                    loggedInInfo.getLoggedInProviderNo());
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Malformed xmlDoc");
             return NONE;
         }
@@ -159,10 +163,6 @@ public final class MsgAdjustAttachmentsController extends PageSupport {
         // that JSP does not exist in the webapp.
         response.sendRedirect(request.getContextPath() + "/demographic/DemographicLinkMsg");
         return NONE;
-    }
-
-    private static String providerNoOf(LoggedInInfo info) {
-        return info.getLoggedInProviderNo();
     }
 
     private static boolean isDigits(String s) {

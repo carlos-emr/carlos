@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -103,10 +104,10 @@ public class BulkPatientDashboardController extends PageSupport {
 
     public String excludePatients(HttpServletRequest request, HttpServletResponse response) {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.WRITE, null)) {
-            logger.info("Provider {} does not have write permission on _demographic sec object", getProviderNo(loggedInInfo));
+            logger.info("Provider {} does not have write permission on _demographic sec object", loggedInInfo.getLoggedInProviderNo());
             return "unauthorized";
         }
 
@@ -159,7 +160,7 @@ public class BulkPatientDashboardController extends PageSupport {
 
     public String addToDiseaseRegistry(HttpServletRequest request, HttpServletResponse response) {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo,
                 "_dxresearch", SecurityInfoManager.WRITE, null)) {
@@ -239,8 +240,8 @@ public class BulkPatientDashboardController extends PageSupport {
 
     public String setPatientsInactive(HttpServletRequest request, HttpServletResponse response) {
 
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String providerNo = getProviderNo(loggedInInfo);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.WRITE, null)) {
             logger.info("Provider " + providerNo + " does not have write permission on _demographic sec object");
             return "unauthorized";
@@ -344,10 +345,6 @@ public class BulkPatientDashboardController extends PageSupport {
             }
         }
         return filtered;
-    }
-
-    private String getProviderNo(LoggedInInfo loggedInInfo) {
-        return loggedInInfo.getLoggedInProviderNo();
     }
 
     private String getMRP(LoggedInInfo loggedInInfo) {

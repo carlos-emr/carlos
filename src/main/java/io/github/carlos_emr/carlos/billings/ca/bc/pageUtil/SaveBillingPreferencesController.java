@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
+import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -102,7 +103,7 @@ public class SaveBillingPreferencesController
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(forward = "/billing/CA/BC/viewBillingPreferencesAction")
     public String execute(HttpServletRequest request, @ModelAttribute SaveBillingPreferencesForm form) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = SignedInUser.require(request);
         // The preferences are the signed-in provider's own; a provider number posted with the form is not used. The
         // form never filled it, and an empty one stored the preferences as clinic-wide settings (issue #4936).
         form.setProviderNo(loggedInInfo.getLoggedInProviderNo());
