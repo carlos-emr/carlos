@@ -27,6 +27,7 @@ const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const { assertPageNotInstalled, passOn } = require('./lib/form-print-refusal');
+const { savedFormAddress } = require('./lib/saved-form-link');
 
 const FORM = 'BC-NewBorn 2008';
 
@@ -131,7 +132,7 @@ async function workflow(s) {
     chart = refreshed;
     // The entry's title and its date are two links to the same form. The old BC-NewBorn form shares the
     // "BC-NewBorn" prefix, so the entry is matched by its exact form name.
-    const opener = `a[onclick*="/form/forwardshortcutname?formname=${FORM}&"]`;
+    const opener = `a[onclick*="${savedFormAddress(s.sql, 'formBCNewBorn2008')}"]`;
     const entry = chart.locator('#leftNavBar li, #rightNavBar li').filter({ has: chart.locator(opener) });
     await entry.first().waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
     h.assert(await entry.count() === 1, `The chart should list exactly one saved ${FORM}`);

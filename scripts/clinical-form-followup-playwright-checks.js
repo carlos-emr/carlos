@@ -9,6 +9,7 @@ const ui=require('./lib/playwright-ui');
 const {runWorkflow,expectValue}=require('./lib/workflow-session');
 const {waitForNavbars}=require('./echart-navbar-modules-playwright-checks');
 const {FORMS:catalog,revealSavedForm}=require('./form-catalog-smoke-playwright-checks');
+const { savedFormAddress } = require('./lib/saved-form-link');
 const forms=catalog.filter(f=>['growth036','labreq'].includes(f.key));
 const key=process.env.FOLLOWUP_FORM;
 const clear=process.env.FOLLOWUP_ACTION==='clear';
@@ -69,7 +70,7 @@ async function workflow(s){
       s.recorder.requestFailures.push(...failures.filter(entry=>harvest.keepFailure(entry)).filter(entry=>!(entry.resourceType==='ping'&&entry.errorText==='net::ERR_ABORTED'
         &&new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
     } finally {harvest.finish();}
-    const link=chart.locator(`#leftNavBar a[onclick*="formname=${title}&"],#rightNavBar a[onclick*="formname=${title}&"]`).first();
+    const link=chart.locator(`#leftNavBar a[onclick*="${savedFormAddress(sql, form.table)}"],#rightNavBar a[onclick*="${savedFormAddress(sql, form.table)}"]`).first();
     await revealSavedForm(chart,link);
     page=await ui.clickOpensPopup(chart,link,{context:s.context,recorder:s.recorder,label:`followup-${key}`,position:{x:8,y:9}});
     if(form.reveal)await form.reveal(page);

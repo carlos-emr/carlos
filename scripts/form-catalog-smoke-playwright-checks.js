@@ -50,6 +50,7 @@ const { settleProblems } = require('./lib/form-problems');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const { assertPageNotInstalled, passOn } = require('./lib/form-print-refusal');
+const { savedFormAddress } = require('./lib/saved-form-link');
 
 const NAME = 'form-catalog-smoke';
 const CONCERNS = ['open', 'keys', 'save', 'redisplay', 'reopen', 'restore', 'print'];
@@ -262,7 +263,9 @@ async function workflow(s, { select = validatePin() } = {}) {
   const wanted = new Set(select);
   const entries = FORMS.filter(form => form.concerns.some(concern => wanted.has(claims.claimKey(form.key, concern))))
     .map(form => ({ form, name: `${marker} ${form.code}`, results: {}, seen: new Set(), pages: [], restore: {},
-      text: form.prose && (form.prose.limit && form.prose.limit < `${marker} ${PROSE}`.length ? `${marker} ${SHORT}` : `${marker} ${PROSE}`) }));
+      // A short box holds the punctuation and the beginning of the marker.
+      text: form.prose && (form.prose.limit && form.prose.limit < `${marker} ${PROSE}`.length ? `${SHORT} ${marker}`.slice(0, form.prose.limit)
+        : `${marker} ${PROSE}`) }));
   const registrations = entries.map(entry => ({
     name: entry.name, value: `../form/${entry.form.view}.jsp?fixture=${marker}&demographic_no=`, table: entry.form.table,
   }));
@@ -529,7 +532,7 @@ async function workflow(s, { select = validatePin() } = {}) {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await fresh.waitForLoadState('networkidle').catch(() => {});
-        const link = fresh.locator(`#leftNavBar a[onclick*="formname=${entry.name}&"], #rightNavBar a[onclick*="formname=${entry.name}&"]`).first();
+        const link = fresh.locator(`#leftNavBar a[onclick*="${savedFormAddress(sql, entry.form.table)}"], #rightNavBar a[onclick*="${savedFormAddress(sql, entry.form.table)}"]`).first();
         await revealSavedForm(fresh, link);
         return await ui.clickOpensPopup(fresh, link, { context: s.context, recorder: s.recorder,
           label: `reopen-${entry.form.code}`, timeout: attempt < 3 ? 8000 : 20000, position: { x: 8, y: 9 } });
