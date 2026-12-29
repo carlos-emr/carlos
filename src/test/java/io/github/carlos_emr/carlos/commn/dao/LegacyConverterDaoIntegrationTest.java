@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import java.util.stream.Stream;
@@ -218,6 +219,42 @@ class LegacyConverterDaoIntegrationTest extends CarlosTestBase {
         Object[] rewritten = (Object[]) em.createNativeQuery("SELECT status,priority FROM tickler_update WHERE id=:id")
                 .setParameter("id", latest.getId()).getSingleResult();
         assertThat(rewritten).containsExactly(ticklerValues(edited));
+    }
+
+    @Test
+    void shouldKeepTheCreationDate_whenATicklerIsEditedAndCompletedLater() {
+        var row = new Tickler();
+        row.setDemographicNo(987001);
+        row.setCreator("T7624");
+        row.setTaskAssignedTo("T7624");
+        row.setMessage("FAKE");
+        em.persist(row);
+        em.flush();
+        var created = java.time.LocalDateTime.of(2001, 9, 9, 1, 46, 40);
+        em.createNativeQuery("UPDATE tickler SET creation_date=:created WHERE tickler_no=:id")
+                .setParameter("created", created).setParameter("id", row.getId()).executeUpdate();
+        em.clear();
+
+        // The released column moves to the current time in any UPDATE that does not name it.
+        var edited = em.find(Tickler.class, row.getId());
+        edited.setMessage("FAKE edited");
+        em.flush();
+        assertThat(creationDate(row)).isEqualTo(created);
+        edited.setStatus(Tickler.STATUS.C);
+        em.flush();
+        assertThat(creationDate(row)).isEqualTo(created);
+        assertThat(edited.getCreateDate()).isEqualTo(java.sql.Timestamp.valueOf(created));
+
+        em.clear();
+        edited.setMessage("FAKE edited again");
+        em.merge(edited);
+        em.flush();
+        assertThat(creationDate(row)).isEqualTo(created);
+    }
+
+    private Object creationDate(Tickler row) {
+        return em.createNativeQuery("SELECT creation_date FROM tickler WHERE tickler_no=:id",
+                java.time.LocalDateTime.class).setParameter("id", row.getId()).getSingleResult();
     }
 
     private Object[] ticklerValues(Tickler row) {
