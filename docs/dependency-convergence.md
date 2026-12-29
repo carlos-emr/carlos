@@ -40,16 +40,20 @@ turn each library bump into a list of unrelated pins.
 The `ban-jersey-hk2-jaxrs` rule rejects Jersey, HK2, the JAX-RS APIs and Jackson's
 Jakarta REST providers in every project scope.
 
-The FHIR utilities and test validation paths exclude Saxon (#7429). Enforcer bans
+The FHIR utilities exclude Saxon (#7429). Enforcer bans
 both Saxon and its XML resolver in every scope. The WAR check rejects bundled Saxon
 classes and transformer service registrations. See [DOM serialization](dom-serialization.md).
+
+The R4 tests use `SchemaBaseValidator` from `hapi-fhir-base` with schemas from
+`hapi-fhir-validation-resources-r4`. The [native form profile check](native-forms/fhir/validation.md)
+uses the standalone HL7 validator on its own classpath.
 
 ### Streaming XML
 
 The Enforcer execution `ban-woodstox-core` rejects `com.fasterxml.woodstox:woodstox-core`
 in every project scope ([#7633](https://github.com/carlos-emr/carlos/issues/7633)).
-JasperReports (Jackson XML), Metro's test runtime, Santuario, WSS4J (including
-OpenSAML) and the FHIR validation tests exclude the implementation and its bundled
+JasperReports (Jackson XML), Metro's test runtime, Santuario and WSS4J (including
+OpenSAML) exclude the implementation and its bundled
 validators. CARLOS uses the Java 25 reader for bounded input and Aalto XML 1.4.0
 for StAX discovery and writing.
 Keep `org.codehaus.woodstox:stax2-api:4.3.2` for the writer delegates and Jackson XML.
@@ -68,6 +72,10 @@ test-scope ECJ for JSPs. Tomcat also owns JSP compilation on the server.
 repackaged classes. Remove a dependency that brings ECJ back into the application
 before regenerating the lock.
 
+`DroolsHelper` compiles DRL with `KieBuilder.buildAll()`. Keep `drools-compiler` and
+`drools-mvel` for this path. The exclusions on `drools-engine` remove the executable
+model compiler and code generator.
+
 ### Known downgrades
 
 `requireUpperBoundDeps` lists each reviewed downgrade it ignores, with the reason, in
@@ -75,7 +83,6 @@ before regenerating the lock.
 
 | Artifact | Resolved | Asked for | Why it stays |
 |----------|----------|-----------|--------------|
-| `com.github.javaparser:javaparser-core` | 3.25.10 | 3.27.0 (Drools) | release-line maintenance pin holding the version this line resolved |
 | `org.apache.logging.log4j:log4j-api` | `${log4j2.version}` | 2.26.1 (Struts) | Log4j moves as one family |
 | `org.ehcache:ehcache` | 3.10.8 (CXF) | 3.12.0 (WSS4J) | not yet reviewed for a move |
 | `org.jboss.logging:jboss-logging` | 3.6.1.Final (Hibernate) | 3.6.3.Final (`hibernate-models`) | not yet reviewed for a move |

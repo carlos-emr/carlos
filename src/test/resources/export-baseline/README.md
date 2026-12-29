@@ -20,12 +20,33 @@ CARLOS EMR Project
 https://github.com/carlos-emr/carlos
 -->
 
-# Jasper export baseline for #5438
+# Historical Jasper exports for #5438
 
-Captured before the replacement, from release/2026.08 at 112feaecb7b, using JasperReports 7 and synthetic map rows matching each template's fields. All nine exports are present. CSV bytes are the JRCsvExporter output; XLSX bytes are the JRXlsxExporter output, with extracted cell values alongside it for review. The remittance summary uses an H2 JDBC fixture with S21, S22, S23, adjustment-code and S25 rows, including the three shared subreports. The manifest records the response names/types and byte conventions. Run timestamps are incidental capture-time values.
+The [original captures from #5521](https://github.com/carlos-emr/carlos/tree/4ef47a2654f8a56b1f5dc23fceb8a8cdcefe87b4/src/test/resources/export-baseline) contain eight BC billing CSV files,
+the Dx Research workbook, its extracted cell values and the manifest of response names,
+content types and byte conventions. Use that commit for the exact files. The current
+export tests generate their own output.
 
-Synthetic inputs use IDs 1, dates 20261001, name Synthetic Élodie, amount/balance -1234.50, HIN/phone 0012345678, reason Synthetic reason, aging bucket 4. Summary parameters contain cash -1234.50. Teleplan values are 1 (one cent), date 20261001 and Synthetic Clinic/adjustment/broadcast labels. No clinic data is used.
+## Reproduce the exports
 
-The current release already fixes PayRefSummary's CAD locale, the summary filename and the missing orphan subreport. These fixtures reflect that release, rather than the older develop revision audited in the issue.
+Use the [pre-migration source at 112feaecb7b](https://github.com/carlos-emr/carlos/tree/112feaecb7b82b4bfe381bae3d93560e9b97f9d6)
+with JasperReports 7. That revision includes the fixes for the PayRefSummary CAD locale,
+the summary filename and the missing orphan subreport.
 
-`Capture.java.txt` contains the standalone capture program. Copy it to a scratch `Baseline.java`, put the baseline revision's compiled application classes, runtime Jasper dependencies and H2 on its classpath, and invoke it with the baseline `src/main/resources` directory and an output directory. Its XLSX exporter uses the same configuration as the pre-change `OscarDocumentCreator` (including type detection). `DxResearchReport.cells.json` lists the resulting sheet values.
+1. Copy [Capture.java.txt](Capture.java.txt) to `Baseline.java` in a scratch directory.
+2. Compile and run it with the old application's compiled classes, its Jasper runtime
+   dependencies and H2 on the classpath. Pass the old checkout's `src/main/resources`
+   directory as the first argument and an empty output directory as the second.
+3. Compare the eight CSV files and the workbook with the historical captures.
+   Timestamps can vary. The program produces the nine exports only. The manifest
+   and `DxResearchReport.cells.json` are separate records of the original run.
+
+## Synthetic inputs
+
+The capture uses IDs 1, dates 20261001, name Synthetic Élodie, amount/balance -1234.50,
+HIN/phone 0012345678, reason Synthetic reason and aging bucket 4. Summary parameters
+include cash -1234.50. Teleplan values are 1 (one cent), date 20261001 and synthetic
+clinic, adjustment and broadcast labels. The remittance summary uses an H2 JDBC
+fixture with S21, S22, S23, adjustment codes and S25 rows, including the three shared
+subreports. The XLSX exporter uses the old `OscarDocumentCreator` settings, including
+type detection. No clinic data is used.
