@@ -224,6 +224,20 @@ async function clinicalScenario({ key = 'VT', initialized = false, omitDefinitio
 async function isolationScenario({ initialized = false, foreignReference = false } = {}) {
   const fixture = database({ initialized, foreignReference });
   const isolation = caller('echart-two-patient-isolation-playwright-checks.js', fixture);
+  const tracker = locator();
+  const forms = [
+    { label: 'Rourke2017', route: 'formrourke2017complete' },
+    { label: 'Vascular Tracker', route: 'SetupForm', control: tracker },
+    { label: 'Vascular Tracker preview', route: 'preview' },
+  ];
+  const menu = locator({
+    evaluateAll: async () => forms.map(form => `open('${form.route}?demographic_no=${patient}')`),
+    filter({ hasText }) {
+      const matches = forms.filter(form => hasText.test(form.label));
+      assert.equal(matches.length, 1, 'The menu selection must match exactly one form');
+      return matches[0].control;
+    },
+  });
   const history = {
     locator: selector => locator({
       evaluateAll: async () => ['1001'], innerText: async () => 'PatientAlpha 61.2',
@@ -232,9 +246,8 @@ async function isolationScenario({ initialized = false, foreignReference = false
     async close() {},
   };
   const chart = {
-    locator: () => locator({
+    locator: selector => selector.startsWith('#forms #menu1 ') ? menu : locator({
       innerText: async () => 'PatientAlpha 61.2',
-      evaluateAll: async () => [`open('SetupForm?demographic_no=${patient}')`],
     }),
   };
   const session = {
@@ -250,13 +263,14 @@ async function isolationScenario({ initialized = false, foreignReference = false
     step: async (label, body) => body(),
     async popup(parent, control, label) {
       if (label === 'a-history-alone') return history;
-      assert.equal(label, 'a-form-alone', 'Stop at the actual first generic Add Form popup');
+      assert.equal(label, 'a-form-alone');
+      assert.equal(control, tracker, 'The chart must open the registered tracker even when Rourke is first');
       fixture.setup();
       throw new Error(setupFailure);
     },
   };
   await assert.rejects(isolation.workflow(session), new RegExp(setupFailure));
-  assert.equal(fixture.popupCount, 1, 'The actual first generic form popup must initialize VT');
+  assert.equal(fixture.popupCount, 1, 'The chart form popup must initialize VT');
   return fixture;
 }
 
@@ -288,7 +302,7 @@ for (const key of ['VT', 'VT2']) {
   }
 }
 
-test('the first generic chart form can be VT and failed native setup still restores its catalog', async () => {
+test('the chart selects Vascular Tracker after an optional form and restores its catalog on setup failure', async () => {
   const fixture = await isolationScenario();
   await fixture.cleanup();
   assert.deepEqual(fixture.state, fixture.before);
