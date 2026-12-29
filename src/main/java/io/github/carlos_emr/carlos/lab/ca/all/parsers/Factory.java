@@ -137,6 +137,18 @@ public final class Factory {
             return Factory.storedHandler(segmentId, this);
         }
 
+        /** Only the bundled Dynacare parser can skip assembling previous deliveries for OBR-7. */
+        public String serviceDate(Hl7TextMessage message) {
+            String type = message.getType();
+            if (type != null && "GDML".equalsIgnoreCase(type.trim())
+                    && GDMLHandler.class.getName().equals(handlerClass(type))) {
+                String body = decodeHL7Body(message);
+                return body == null ? null : GDMLHandler.selectedServiceDate(body);
+            }
+            MessageHandler handler = getHandler(message);
+            return handler == null ? null : handler.getServiceDate();
+        }
+
         public MessageHandler getHandler(Hl7TextMessage message) {
             return Factory.storedHandler(message, this);
         }

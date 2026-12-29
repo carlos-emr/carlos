@@ -149,6 +149,19 @@ public class Hl7TextMessageDaoImpl extends AbstractDaoImpl<Hl7TextMessage> imple
     }
 
     @Override
+    public Map<Integer, Integer> findEncodedLengths(Collection<Integer> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var lengths = new HashMap<Integer, Integer>();
+        for (Object[] row : entityManager.createQuery("""
+                select m.id, coalesce(length(m.base64EncodedeMessage), 0)
+                  from Hl7TextMessage m where m.id in :ids
+                """, Object[].class).setParameter("ids", ids).getResultList()) {
+            lengths.put((Integer) row[0], (Integer) row[1]);
+        }
+        return lengths;
+    }
+
+    @Override
     public Map<Integer, String> findTypesByIds(Collection<Integer> ids) {
         if (ids == null || ids.isEmpty()) return Map.of();
         var types = new HashMap<Integer, String>();

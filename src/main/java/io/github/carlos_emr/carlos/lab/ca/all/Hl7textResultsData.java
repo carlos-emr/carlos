@@ -46,6 +46,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.IntPredicate;
+import java.util.function.IntFunction;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -61,6 +63,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.VersionCandidate;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.ChartVersion;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.LabRoutingLookupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
@@ -775,6 +778,68 @@ public class Hl7textResultsData {
             return specialized == null ? getMatchingLabs(labNo) : specialized;
         }
 
+        /**
+         * A chart only needs chains restricted to visible reports. The inbox and filing
+         * paths need complete histories, so they must never use this shortcut.
+         */
+        public Function<String, String> forChart(Set<Integer> visible) {
+            if (visible.size() < 2) return this::history;
+            // Keep the whole window together. Beyond the bind limit use the original readers.
+            if (ordinary.size() == visible.size() || visible.size() > 30_000) return this::history;
+            try {
+                return chartHistories(currentInfoDao().findChartVersions(visible));
+            } catch (RuntimeException unavailable) {
+                logger.warn("Unable to batch chart histories, using individual readers: {}", LogSafe.exceptionTrace(unavailable));
+                return this::history;
+            }
+        }
+
+        private Function<String, String> chartHistories(List<ChartVersion> rows) {
+            Map<Integer, ChartVersion> selected = new HashMap<>();
+            var groups = rows.stream().collect(Collectors.groupingBy(ChartVersion::feedGroup));
+            Set<Integer> ambiguous = new java.util.HashSet<>();
+            Set<Long> routed = new java.util.HashSet<>();
+            for (ChartVersion row : rows) {
+                int id = row.info().getLabNumber();
+                if (selected.put(id, row) != null) ambiguous.add(id);
+                if (groups.get(row.feedGroup()).size() > 1 && isRoutedFeed(specializedTypes.get(id))) {
+                    routed.add(row.feedGroup());
+                }
+            }
+            // Include spelling variants that compared equal in SQL, even if the other row
+            // would itself use the legacy resolver. Never infer ownership from the URL.
+            var ids = rows.stream().filter(row -> routed.contains(row.feedGroup()))
+                    .map(row -> row.info().getLabNumber()).collect(Collectors.toSet());
+            Map<Integer, Set<Integer>> owners = ids.isEmpty() ? Map.of()
+                    : currentPatientLabRoutingDao().findDemographicNosByLabTypeAndLabNos(PatientLabRoutingDao.HL7, ids);
+            return labNo -> {
+                int id = Integer.parseInt(labNo);
+                ChartVersion row = selected.get(id);
+                if (row == null || ambiguous.contains(id) || ordinary.containsKey(id)) return history(labNo);
+                // Even a source with special ordering cannot replace the only visible copy.
+                if (row.accessionCount() == 1 && row.fillerCount() == 1) return labNo;
+                String type = specializedTypes.get(id);
+                if (!isRoutedFeed(type)) return history(labNo);
+                Hl7TextInfo source = row.info();
+                boolean gdml = "GDML".equals(type);
+                if (gdml && solePatient(owners.get(id)).isEmpty()) return labNo;
+                return groups.get(row.feedGroup()).stream().map(ChartVersion::info)
+                        .filter(candidate -> matchesRoutedFeed(candidate, source, gdml,
+                                number -> solePatient(owners.get(number))))
+                        .filter(candidate -> LabVersionChain.withinVersionWindow(candidate.getObrDate(), source.getObrDate()))
+                        .map(candidate -> Integer.toString(candidate.getLabNumber())).collect(Collectors.joining(","));
+            };
+        }
+
+        private static boolean isRoutedFeed(String type) {
+            return "GDML".equals(type) || "ExcellerisON".equals(type);
+        }
+
+        private static Optional<Integer> solePatient(Set<Integer> patients) {
+            if (patients == null || patients.size() != 1) return Optional.empty();
+            return Optional.ofNullable(patients.iterator().next()).filter(id -> id > 0);
+        }
+
         /** Resolve one specialized history inside the caller's per-report error handling. */
         public String specializedHistory(int id) {
             String type = specializedTypes.get(id);
@@ -992,6 +1057,29 @@ public class Hl7textResultsData {
         return getMatchingLabs(lab_no, includeReport, (candidate, selected) -> true, OlisPatientScope.FILING);
     }
 
+    private static boolean matchesRoutedFeed(Hl7TextInfo candidate, Hl7TextInfo selected, boolean gdml,
+                                              IntFunction<Optional<Integer>> patientFor) {
+        if (candidate.getLabNumber() == selected.getLabNumber()) return true;
+        if (!Objects.equals(selected.getSendingFacility(), candidate.getSendingFacility())) return false;
+        if (gdml && !Objects.equals(selected.getAccessionNumber(), candidate.getAccessionNumber())) return false;
+        String health = LabRoutingLookupDao.hl7HealthNumber(selected.getHealthNumber());
+        String other = LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber());
+        if (gdml) {
+            var chart = patientFor.apply(selected.getLabNumber());
+            return (StringUtils.isBlank(health) || StringUtils.isBlank(other) || health.equals(other)) && chart.isPresent()
+                    && chart.equals(patientFor.apply(candidate.getLabNumber()));
+        }
+        if (StringUtils.isNotBlank(health) && StringUtils.isNotBlank(other)) {
+            // Two different source health numbers are two patients, whatever chart they reached.
+            return health.equals(other);
+        }
+        // Without a health number on both, separate reports share history only once both are
+        // linked to the same chart. Otherwise a correction sent without the number would
+        // start its own chain and leave the original's readings beside it.
+        var patient = patientFor.apply(selected.getLabNumber());
+        return patient.isPresent() && patient.equals(patientFor.apply(candidate.getLabNumber()));
+    }
+
     private static Optional<Integer> routedPatient(int labNo) {
         var patients = SpringUtils.getBean(PatientLabRoutingDao.class).findByLabNoAndLabType(labNo, PatientLabRoutingDao.HL7)
                 .stream().map(PatientLabRouting::getDemographicNo).distinct().toList();
@@ -1068,27 +1156,8 @@ public class Hl7textResultsData {
 
         boolean gdml = "GDML".equals(msgType);
         if (gdml || "ExcellerisON".equals(msgType)) {
-            sourceMatches = sourceMatches.and((candidate, selected) -> {
-                if (candidate.getLabNumber() == selected.getLabNumber()) return true;
-                if (!Objects.equals(selected.getSendingFacility(), candidate.getSendingFacility())) return false;
-                if (gdml && !Objects.equals(selected.getAccessionNumber(), candidate.getAccessionNumber())) return false;
-                String health = LabRoutingLookupDao.hl7HealthNumber(selected.getHealthNumber());
-                String other = LabRoutingLookupDao.hl7HealthNumber(candidate.getHealthNumber());
-                if (gdml) {
-                    var chart = routedPatient(selected.getLabNumber());
-                    return (StringUtils.isBlank(health) || StringUtils.isBlank(other) || health.equals(other)) && chart.isPresent()
-                            && chart.equals(routedPatient(candidate.getLabNumber()));
-                }
-                if (StringUtils.isNotBlank(health) && StringUtils.isNotBlank(other)) {
-                    // Two different source health numbers are two patients, whatever chart they reached.
-                    return health.equals(other);
-                }
-                // Without a health number on both, separate reports share history only once both are
-                // linked to the same chart. Otherwise a correction sent without the number would
-                // start its own chain and leave the original's readings beside it.
-                var patient = routedPatient(selected.getLabNumber());
-                return patient.isPresent() && patient.equals(routedPatient(candidate.getLabNumber()));
-            });
+            sourceMatches = sourceMatches.and((candidate, selected) ->
+                    matchesRoutedFeed(candidate, selected, gdml, Hl7textResultsData::routedPatient));
         }
         boolean cml = "CML".equals(msgType);
         java.util.Map<Integer, io.github.carlos_emr.carlos.lab.ca.all.parsers.CMLHandler> cmlVersions = new java.util.LinkedHashMap<>();

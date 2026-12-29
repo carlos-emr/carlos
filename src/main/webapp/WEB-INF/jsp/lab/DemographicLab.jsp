@@ -37,6 +37,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayLabAction2" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.pageUtil.LabServiceDateCache" %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="java.util.*" %>
@@ -91,6 +92,7 @@
             SpringUtils.getBean(PatientLabRoutingDao.class), loggedInInfo);
     labs = getLatestLabVersions(labs);
     Collections.sort(labs);
+    var serviceDates = LabServiceDateCache.forDisplay(labs, lab -> getServiceDate(loggedInInfo, lab));
 
     pageContext.setAttribute("ctx", request.getContextPath());
     pageContext.setAttribute("labs", labs);
@@ -286,9 +288,10 @@
                                 String status = (String) result.acknowledgedStatus;
 
                                 String rowClass = result.isMatchedToPatient() ? "" : "table-warning";
-                                if (result.isAbnormal()) rowClass += " table-danger";
+                                boolean abnormal = result.isAbnormal();
+                                if (abnormal) rowClass += " table-danger";
 
-                                Date d1 = getServiceDate(loggedInInfo, result);
+                                Date d1 = serviceDates.apply(result);
                                 // A lab with no date lists with an empty date instead of failing the page (#6946).
                                 String formattedDate = d1 == null ? "" : DateUtils.getDate(d1);
                     %>
@@ -328,7 +331,7 @@
                         </td>
                         <td><%=SafeEncode.forHtmlContent(StringUtils.trimToEmpty(result.getRequestingClient()))%></td>
                         <td>
-                            <% if (result.isAbnormal()) { %>
+                            <% if (abnormal) { %>
                             <span class="text-danger fw-semibold"><fmt:message key="oscarMDS.index.msgAbnormal"/></span>
                             <% } %>
                         </td>

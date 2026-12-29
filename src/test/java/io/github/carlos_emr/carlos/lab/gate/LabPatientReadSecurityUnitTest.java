@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
@@ -124,10 +126,54 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"77,","77,bad","77,2147483648"})
     void malformedVersionCannotReachTheJsp(String ids)throws Exception{request.setParameter("all","true");request.setParameter("multiID",ids);assertThat(execute(Gate.DISPLAY)).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);factory.verifyNoInteractions();}
     @Test void globalPatientLabListStillOpensWithoutAFabricatedPatient()throws Exception{request.removeParameter("demographicNo");assertThat(execute(Gate.PATIENT_LIST)).isEqualTo(ActionSupport.SUCCESS);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());}
-    @Test void filtersGlobalListByActualTypedOwnersWhilePreservingOrderAndUnassignedRows(){
-        LabResultData open=result("77","HL7"),locked=result("88","HL7"),unassigned=result("99","HL7"),otherSource=result("88","BCP");owner(77,"HL7",456);owner(88,"HL7",123);owner(88,"BCP",456);locked(123);
-        List<LabResultData> original=List.of(open,locked,unassigned,otherSource);assertThat(LabPatientAccess.visibleResults(original,security,routings,login)).containsExactly(open,unassigned,otherSource);assertThat(original).containsExactly(open,locked,unassigned,otherSource);}
-    private LabResultData result(String id,String source){LabResultData value=mock(LabResultData.class);value.segmentID=id;value.labType=source;return value;}
+    @Test
+    void filtersGlobalListByActualTypedOwnersWhilePreservingOrderAndUnassignedRows() {
+        var open = result("77", "HL7");
+        var shared = result("88", "HL7");
+        var unassigned = result("99", "HL7");
+        var otherSource = result("88", "BCP");
+        var noRoutes = result("100", "HL7");
+        var mixed = result("101", "HL7");
+        var original = List.of(open, shared, unassigned, otherSource, noRoutes, mixed, open);
+        when(routings.findDemographicNosByLabTypeAndLabNos("HL7", Set.of(77, 88, 99, 100, 101)))
+                .thenReturn(Map.of(77, Set.of(456, 789), 88, Set.of(456, 123, 0), 99, Set.of(0), 101, Set.of(456, 0)));
+        when(routings.findDemographicNosByLabTypeAndLabNos("BCP", Set.of(88)))
+                .thenReturn(Map.of(88, Set.of(456)));
+        var snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(security.readOnlySnapshot(login, Set.of("_demographic$123", "_eChart$123",
+                "_demographic$456", "_eChart$456", "_demographic$789", "_eChart$789"))).thenReturn(snapshot);
+        when(snapshot.isAllowedAccessToPatientRecord(456)).thenReturn(true);
+        when(snapshot.isAllowedAccessToPatientRecord(789)).thenReturn(true);
+
+        assertThat(LabPatientAccess.visibleResults(original, security, routings, login))
+                .containsExactly(open, unassigned, otherSource, noRoutes, mixed, open);
+        assertThat(original).containsExactly(open, shared, unassigned, otherSource, noRoutes, mixed, open);
+        assertThat(open.isMatchedToPatient()).isTrue();
+        assertThat(otherSource.isMatchedToPatient()).isTrue();
+        assertThat(unassigned.isMatchedToPatient()).isFalse();
+        assertThat(noRoutes.isMatchedToPatient()).isFalse();
+        assertThat(mixed.isMatchedToPatient).isNull();
+        verify(snapshot).isAllowedAccessToPatientRecord(123);
+        verify(snapshot).isAllowedAccessToPatientRecord(456);
+        verify(snapshot).isAllowedAccessToPatientRecord(789);
+        verifyNoMoreInteractions(snapshot);
+        verify(routings, times(2)).findDemographicNosByLabTypeAndLabNos(anyString(), anyCollection());
+        verifyNoMoreInteractions(routings);
+    }
+
+    @Test
+    void shouldFailClosed_whenBatchOwnershipCannotBeRead() {
+        when(routings.findDemographicNosByLabTypeAndLabNos("HL7", Set.of(77))).thenReturn(null);
+        assertThatThrownBy(() -> LabPatientAccess.visibleResults(List.of(result("77", "HL7")), security, routings, login))
+                .isInstanceOf(SecurityException.class);
+    }
+
+    private LabResultData result(String id, String source) {
+        var value = new LabResultData(source);
+        value.segmentID = id;
+        return value;
+    }
+
     @ParameterizedTest @ValueSource(strings={"GET","HEAD"})
     void printRefusesTheActualLockedPatientBeforeAuditHeadersFactoryOrTemporaryFiles(String method){request.setMethod(method);owner(77,"HL7",123);locked(123);request.setParameter("demographicNo","456");request.setParameter("providerNo","foreign");
         try(MockedConstruction<LabPDFCreator> pdf=mockConstruction(LabPDFCreator.class)){

@@ -35,6 +35,8 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 
@@ -101,6 +103,16 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
     public List<Integer> findLabNosForDemographic(Integer demographicNo, String labType, Collection<Integer> labNos);
 
     /**
+     * Resolve all distinct owners, including unmatched routes, in bounded batches. Compare the
+     * source in the database, as in {@link #findByLabNoAndLabType}, to retain its collation.
+     *
+     * @param labType routing source
+     * @param labNos report identifiers in that source
+     * @return patient numbers by report, omitting reports with no routing rows
+     */
+    Map<Integer, Set<Integer>> findDemographicNosByLabTypeAndLabNos(String labType, Collection<Integer> labNos);
+
+    /**
      * Batch-loads the first routed {@code demographicNo} per lab number for {@code labType},
      * using {@link #findDemographics(String, Integer)} only for reports whose routes disagree.
      * Identical routes and single matches require no entity loading.
@@ -109,6 +121,6 @@ public interface PatientLabRoutingDao extends AbstractDao<PatientLabRouting>, Cd
      * @param labNos  Collection of lab numbers to look up
      * @return java.util.Map mapping each found {@code labNo} to its first {@code demographicNo} (may contain {@code 0} or {@code null} values)
      */
-    java.util.Map<Integer, Integer> findFirstDemographicNosByLabTypeAndLabNos(String labType, Collection<Integer> labNos);
+    Map<Integer, Integer> findFirstDemographicNosByLabTypeAndLabNos(String labType, Collection<Integer> labNos);
 
 }

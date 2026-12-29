@@ -66,6 +66,26 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
     }
 
     @Test
+    void shouldPackSmallMessagesAndIsolateAttachments_whenRenderingLargeCharts() {
+        Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);
+        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        List<LabResultData> labs = new ArrayList<>();
+        var lengths = new java.util.HashMap<Integer, Integer>();
+        for (int id = 1; id <= 1180; id++) {
+            LabResultData lab = new LabResultData("HL7");
+            lab.segmentID = Integer.toString(id);
+            labs.add(lab);
+            lengths.put(id, id == 500 ? 10_000_000 : 1000);
+        }
+        when(messages.findEncodedLengths(anyList())).thenReturn(lengths);
+        LabServiceDateCache.forDisplay(labs, LabResultData::getDateObj);
+        verify(messages).findEncodedLengths(anyList());
+        verify(messages, times(3)).findByIds(anyList());
+        verify(messages).findByIds(List.of(500));
+        verifyNoMoreInteractions(messages);
+    }
+
+    @Test
     void shouldFetchOnlyMissingVisibleHl7MessagesInSmallBatches_whenRenderingLabDates() {
         Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);
         registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
@@ -92,12 +112,9 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         try (var factory = mockStatic(Factory.class)) {
             var snapshot = mock(Factory.MappingSnapshot.class);
             factory.when(Factory::bundledSnapshot).thenReturn(snapshot);
-            when(snapshot.getHandler(any(Hl7TextMessage.class))).thenAnswer(call -> {
+            when(snapshot.serviceDate(any(Hl7TextMessage.class))).thenAnswer(call -> {
                 Hl7TextMessage message = call.getArgument(0);
-                MessageHandler handler = mock(MessageHandler.class);
-                String date = start.plusDays(message.getId() - 1L).toString();
-                when(handler.getServiceDate()).thenReturn(date);
-                return handler;
+                return start.plusDays(message.getId() - 1L).toString();
             });
             var dates = LabServiceDateCache.forDisplay(labs, lab -> { throw new AssertionError(); });
             for (int index = 0; index < 32; index++) {
@@ -112,7 +129,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             LabServiceDateCache.forDisplay(labs, lab -> { throw new AssertionError(); });
             verify(messages).findByIds(List.of(33));
             verifyNoMoreInteractions(messages);
-            verify(snapshot, times(32)).getHandler(any(Hl7TextMessage.class));
+            verify(snapshot, times(32)).serviceDate(any(Hl7TextMessage.class));
             factory.verify(Factory::bundledSnapshot, times(2));
             factory.verify(() -> Factory.getHandler(any(Hl7TextMessage.class)), never());
             factory.verify(() -> Factory.getHandler(anyString()), never());

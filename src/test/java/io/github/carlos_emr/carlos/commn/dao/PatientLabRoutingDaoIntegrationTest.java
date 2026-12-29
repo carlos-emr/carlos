@@ -23,6 +23,14 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
+import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.hibernate.SessionFactory;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -89,6 +98,48 @@ public class PatientLabRoutingDaoIntegrationTest extends CarlosTestBase {
                 .extracting(PatientLabRouting::getId).containsExactly(second.getId());
         assertThat(patientLabRoutingDao.findByDemographicAndLabType(DEMO_1, "")).isEmpty();
         assertThat(patientLabRoutingDao.findByDemographicAndLabType(DEMO_1, "' OR 1=1 --")).isEmpty();
+    }
+
+    @Test
+    void shouldReadAllOwnersAndPatientLocksInBatches_whenTheChartGrowsTenfold() {
+        var login = new LoggedInInfo();
+        login.setLoggedInProvider(new Provider("999768"));
+        var security = new SecurityInfoManagerImpl();
+        applicationContext.getAutowireCapableBeanFactory().autowireBean(security);
+        var restriction = new SecObjPrivilege();
+        restriction.setId(new SecObjPrivilegePrimaryKey("999768", "_eChart$" + DEMO_2));
+        restriction.setPrivilege("|o|");
+        entityManager.persist(restriction);
+
+        List<LabResultData> reports = new ArrayList<>();
+        for (int id = 82001; id <= 83180; id++) {
+            createRouting(DEMO_1, id, "HL7");
+            var report = new LabResultData("HL7");
+            report.segmentID = Integer.toString(id);
+            reports.add(report);
+        }
+        createRouting(DEMO_2, 82001, "HL7");
+        createRouting(DEMO_2, 82002, "BCP");
+        entityManager.flush();
+        entityManager.clear();
+
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            for (int size : List.of(118, 1180)) {
+                var page = reports.subList(0, size);
+                page.forEach(report -> report.isMatchedToPatient = null);
+                long before = stats.getPrepareStatementCount();
+                var visible = LabPatientAccess.visibleResults(page, security, patientLabRoutingDao, login);
+                assertThat(visible).containsExactlyElementsOf(page.subList(1, size));
+                assertThat(visible).allMatch(LabResultData::isMatchedToPatient);
+                // One role and one policy read, plus one or three batches of up to 500 routes.
+                assertThat(stats.getPrepareStatementCount() - before).isLessThanOrEqualTo(size == 118 ? 3L : 5L);
+            }
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
     }
 
     @Nested

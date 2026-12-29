@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -47,7 +49,9 @@ public class LabServiceDateCache {
 
     private static final Logger logger = MiscUtils.getLogger();
     // Messages may contain embedded attachments. Release each group before fetching the next.
-    private static final int MESSAGE_BATCH = 16;
+    private static final int SMALL_BATCH = 16;
+    private static final int MAX_BATCH_IDS = 2_000;
+    private static final int MAX_ENCODED_CHARS = 8 * 1024 * 1024;
     private static final int MAX_ENTRIES = 5_000;
     private static final long TTL_MINUTES = 10L;
 
@@ -69,8 +73,8 @@ public class LabServiceDateCache {
     }
 
     /** Resolve only visible HL7 rows. A numeric ID in another source can name an unrelated report. */
-    static Function<LabResultData, Date> forDisplay(List<LabResultData> visible,
-                                                    Function<LabResultData, Date> individual) {
+    public static Function<LabResultData, Date> forDisplay(List<LabResultData> visible,
+                                                           Function<LabResultData, Date> individual) {
         Map<LabResultData, Integer> ids = new LinkedHashMap<>();
         for (LabResultData lab : visible) {
             if (LabResultData.HL7TEXT.equals(lab.labType)) {
@@ -104,9 +108,45 @@ public class LabServiceDateCache {
         return cache == null ? loadMissing(ids, null) : cache.getAll(ids, missing -> loadMissing(missing, snapshot));
     }
 
+    // Keep short lists on the existing one-query path. On large lists, bound the
+    // payload as well as the ID count, without assuming an attachment size.
+    private List<List<Integer>> messageBatches(Set<? extends Integer> missing) {
+        List<List<Integer>> batches = new ArrayList<>();
+        for (List<Integer> ids : Lists.partition(List.<Integer>copyOf(missing), MAX_BATCH_IDS)) {
+            if (ids.size() <= SMALL_BATCH) {
+                batches.add(ids);
+                continue;
+            }
+            Map<Integer, Integer> lengths;
+            try {
+                lengths = messages.findEncodedLengths(ids);
+            } catch (RuntimeException unavailable) {
+                logger.warn("Unable to size lab messages, loading small batches: {}", LogSafe.exceptionTrace(unavailable));
+                lengths = Map.of();
+            }
+            if (lengths.isEmpty()) {
+                batches.addAll(Lists.partition(ids, SMALL_BATCH));
+                continue;
+            }
+            int start = 0;
+            long size = 0;
+            for (int i = 0; i < ids.size(); i++) {
+                int length = lengths.getOrDefault(ids.get(i), MAX_ENCODED_CHARS);
+                if (i > start && size + length > MAX_ENCODED_CHARS) {
+                    batches.add(ids.subList(start, i));
+                    start = i;
+                    size = 0;
+                }
+                size += length;
+            }
+            batches.add(ids.subList(start, ids.size()));
+        }
+        return batches;
+    }
+
     private Map<Integer, Long> loadMissing(Set<? extends Integer> missing, Factory.MappingSnapshot snapshot) {
         Map<Integer, Long> result = new HashMap<>();
-        for (List<Integer> ids : Lists.partition(List.<Integer>copyOf(missing), MESSAGE_BATCH)) {
+        for (List<Integer> ids : messageBatches(missing)) {
             Map<Integer, Hl7TextMessage> batch = new HashMap<>();
             try {
                 for (Hl7TextMessage message : messages.findByIds(ids)) {
@@ -116,22 +156,28 @@ public class LabServiceDateCache {
                 logger.warn("Unable to preload lab service dates, retrying individually: {}", LogSafe.exceptionTrace(failure));
                 for (Integer id : ids) {
                     String segmentId = id.toString();
-                    addDate(result, id, snapshot == null ? Factory.getHandler(segmentId) : snapshot.getHandler(segmentId));
+                    addDate(result, id, () -> serviceDate(snapshot == null ? Factory.getHandler(segmentId) : snapshot.getHandler(segmentId)));
                 }
                 continue;
             }
             for (Integer id : ids) {
                 Hl7TextMessage message = batch.get(id);
-                addDate(result, id, snapshot == null ? Factory.getHandler(message) : snapshot.getHandler(message));
+                if (message != null) {
+                    addDate(result, id, () -> snapshot == null ? serviceDate(Factory.getHandler(message))
+                            : snapshot.serviceDate(message));
+                }
             }
         }
         return result;
     }
 
-    private static void addDate(Map<Integer, Long> dates, Integer id, MessageHandler handler) {
-        if (handler == null) return;
+    private static String serviceDate(MessageHandler handler) {
+        return handler == null ? null : handler.getServiceDate();
+    }
+
+    private static void addDate(Map<Integer, Long> dates, Integer id, Supplier<String> loader) {
         try {
-            Date date = parseServiceDate(handler.getServiceDate());
+            Date date = parseServiceDate(loader.get());
             if (date != null) dates.put(id, date.getTime());
         } catch (RuntimeException failure) {
             logger.warn("Unable to read a lab service date, using the report date: {}", LogSafe.exceptionTrace(failure));
