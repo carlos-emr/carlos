@@ -569,7 +569,7 @@
             String csrfTokenName = CsrfGuard.getInstance().getTokenName();
             for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
                 temp = e.nextElement().toString();
-                if (temp.equals("dboperation") || temp.equals("displaymode") || temp.equals("search_mode") || temp.equals("chart_no") || temp.equals(csrfTokenName)
+                if (temp.equals("search_mode") || temp.equals("chart_no") || temp.equals(csrfTokenName)
                         || temp.equals(FormSubmissionGuard.PARAMETER))
                     continue;
                 out.println("<input type=\"hidden\" name=\"" + SafeEncode.forHtmlAttribute(temp) + "\" value=\"" + SafeEncode.forHtmlAttribute(request.getParameter(temp) == null ? "" : request.getParameter(temp)) + "\">");

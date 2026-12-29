@@ -80,7 +80,7 @@
 </c:if>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js" integrity="sha384-e69J63H+lTdsPVKM+EiILwge+uz7TEJBbdiAKA40WUw3FN38nQPsnfU002l8TuJ6"></script>
 <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
-<script src="${pageContext.request.contextPath}/js/demographic/record-search.js" integrity="sha384-pOqk6812M83W8y22IsXbOX353RDBH8R/Y0yHUxCApHlwo+aF+31e0pFUBOx8Urss"
+<script src="${pageContext.request.contextPath}/js/demographic/record-search.js" integrity="sha384-U8qwhv/bZ1sQtDS1/TjTRgHN0F/4LgHqk3z6ZSnRsrFwp5TunYh4P2iy2n6WGIc2"
                 data-dob-format-message="${carlos:forHtmlAttribute(dobFormatMessage)}"></script>
 <div class="searchBox">
     <!-- Styled Header with Search Icon -->

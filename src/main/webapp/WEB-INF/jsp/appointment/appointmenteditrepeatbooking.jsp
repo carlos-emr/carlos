@@ -345,7 +345,7 @@
                 for (Enumeration paramNames = request.getParameterNames(); paramNames.hasMoreElements(); ) {
                     temp = paramNames.nextElement().toString();
                     if (Set.of("groupappt", "everyNum", "everyUnit", "dateUnit", "endDate").contains(temp)) continue;
-                    if (temp.equals("dboperation") || temp.equals("displaymode") || temp.equals("search_mode") || temp.equals("chart_no"))
+                    if (temp.equals("search_mode") || temp.equals("chart_no"))
                         continue;
                     out.println("<input type='hidden' name='" + SafeEncode.forHtmlAttribute(temp) + "' value=\"" + SafeEncode.forHtmlAttribute(request.getParameter(temp) != null ? request.getParameter(temp) : "") + "\">");
                 }

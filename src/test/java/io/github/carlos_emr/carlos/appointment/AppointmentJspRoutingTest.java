@@ -89,7 +89,6 @@ class AppointmentJspRoutingTest {
                 .contains(
                         "formaction=\"<%=request.getContextPath() %>/appointment/UpdateRecord\"",
                         "onclick=\"",
-                        "displaymode.value='Update Appt'",
                         "printReceipt.value='1'",
                         "onButUpdate()");
         assertThat(editAppointment)

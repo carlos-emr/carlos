@@ -466,7 +466,6 @@
                     return;
                 }
                 form.action = '<%=request.getContextPath() %>/appointment/UpdateRecord';
-                form.displaymode.value = 'Update Appt';
                 form.buttoncancel.value = 'No Show';
                 CarlosAppointmentPatientLink.submitForm(form);
             }
@@ -479,7 +478,6 @@
                         return;
                     }
                 }
-                document.EDITAPPT.displaymode.value = 'Update Appt';
                 document.EDITAPPT.buttoncancel.value = 'Cancel Appt';
                 CarlosAppointmentPatientLink.submitForm(document.EDITAPPT);
             }
@@ -909,7 +907,6 @@
               data-appointment-reason="${carlos:forHtmlAttribute(appointmentTextReason)}"
               data-appointment-notes="${carlos:forHtmlAttribute(appointmentTextNotes)}"
               data-appointment-resources="${carlos:forHtmlAttribute(appointmentTextResources)}">
-    <input type="hidden" name="displaymode" value="">
     <input type="hidden" name="buttoncancel" value="">
     <%-- jsAlertBanner is always rendered unconditionally so showJSAlert() can always find it in the DOM --%>
     <div id="jsAlertBanner" class="alert alert-danger alert-dismissible" style="<%= appointmentTextRetry ? "" : "display:none" %>" role="alert">
@@ -1422,7 +1419,6 @@
                         > <carlos:encode value='<%= dateString2 %>' context="html"/>
                         <input type="hidden" name="createdatetime" value="<%=strDateTime%>">
                         <input type="hidden" name="provider_no" value="<carlos:encode value='<%= curProvider_no %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="dboperation" value="">
                         <input type="hidden" name="creator"
                                value="<carlos:encode value='<%= userlastname+", "+userfirstname %>' context="htmlAttribute"/>">
                         <input type="hidden" name="remarks" value="<carlos:encode value='<%= remarks %>' context="htmlAttribute"/>">
@@ -1469,22 +1465,22 @@
                 <% if (!bMultipleSameDayGroupAppt) { %>
                 <td style="text-align: left;"><input type="submit" class="btn btn-primary" id="updateButton"
                                                      formaction="<%=request.getContextPath() %>/appointment/UpdateRecord"
-                                                     onclick="document.forms['EDITAPPT'].displaymode.value='Update Appt'; onButUpdate();"
+                                                     onclick="onButUpdate();"
                                                      value="<fmt:message key="appointment.editappointment.btnUpdateAppointment"/>">
                     <% if (!props.getProperty("allowMultipleSameDayGroupAppt", "").equalsIgnoreCase("no")) {%>
                     <input type="submit" id="groupButton" class="btn btn-secondary"
                            formaction="<%=request.getContextPath() %>/appointment/appointmentgrouprecords"
-                           onclick="document.forms['EDITAPPT'].displaymode.value='Group Action'; onButUpdate();"
+                           onclick="onButUpdate();"
                            value="<fmt:message key="appointment.editappointment.btnGroupAction"/>">
                     <% }%>
                     <input type="submit" id="printReceiptButton" class="btn btn-secondary"
                            formaction="<%=request.getContextPath() %>/appointment/UpdateRecord"
-                           onclick="document.forms['EDITAPPT'].displaymode.value='Update Appt';document.forms['EDITAPPT'].printReceipt.value='1';onButUpdate();"
+                           onclick="document.forms['EDITAPPT'].printReceipt.value='1';onButUpdate();"
                            value="<fmt:message key='appointment.editappointment.btnPrintReceipt'/>">
                     <input type="hidden" name="printReceipt" value="">
                     <input type="submit" class="btn btn-danger" id="deleteButton"
                            formaction="<%=request.getContextPath() %>/appointment/DeleteRecord"
-                           onclick="document.forms['EDITAPPT'].displaymode.value='Delete Appt'; onButDelete();"
+                           onclick="onButDelete();"
                            value="<fmt:message key="appointment.editappointment.btnDeleteAppointment"/>">
                     <input type="button" id="cancelButton" class="btn btn-dark"
                            value="<fmt:message key="appointment.editappointment.btnCancelAppointment"/>"
@@ -1501,10 +1497,10 @@
                        onClick="window.open('<%=request.getContextPath() %>/demographic/ViewDemographicLabelPrintSetting?demographic_no=' + encodeURIComponent(document.EDITAPPT.demographic_no.value), 'labelprint','height=850,width=1000,resizable=yes,location=no,scrollbars=yes,menubars=no,toolbars=no')">
                         <i class="fa-solid fa-print"></i>&nbsp;<fmt:message key="appointment.editappointment.btnLabelPrint"/></a>
                     <a class="btn"
-                       onclick="localStorage.setItem('copyPaste','0');document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/CutRecord';document.forms['EDITAPPT'].displaymode.value='Cut';CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
+                       onclick="localStorage.setItem('copyPaste','0');document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/CutRecord';CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
                         <i class="fa-solid fa-scissors"></i>&nbsp;<fmt:message key="appointment.appointmentedit.cut"/></a>
                     <a class="btn"
-                       onclick="localStorage.setItem('copyPaste','0');document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/appointmentcopyrecord';document.forms['EDITAPPT'].displaymode.value='Copy';CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
+                       onclick="localStorage.setItem('copyPaste','0');document.forms['EDITAPPT'].action='<%=request.getContextPath() %>/appointment/appointmentcopyrecord';CarlosAppointmentPatientLink.submitForm(document.forms['EDITAPPT']);">
                         <i class="fa-solid fa-copy"></i>&nbsp;<fmt:message key="appointment.appointmentedit.copy"/> </a>
                     <% if (!props.getProperty("allowMultipleSameDayGroupAppt", "").equalsIgnoreCase("no")) {%>
                     <input type="button" id="repeatButton" class="btn"

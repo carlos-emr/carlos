@@ -321,7 +321,7 @@
                 String temp = null;
                 for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
                     temp = e.nextElement().toString();
-                    if (temp.equals("keyword") || temp.equals("dboperation") || temp.equals("displaymode") || temp.equals("search_mode") || temp.equals("chart_no") || temp.equals("ptstatus") || temp.equals("submit") || temp.equals("originalpage"))
+                    if (temp.equals("keyword") || temp.equals("search_mode") || temp.equals("chart_no") || temp.equals("ptstatus") || temp.equals("submit") || temp.equals("originalpage"))
                         continue;
             %>
             <input type="hidden" name="<carlos:encode value='<%= temp %>' context="htmlAttribute"/>"
@@ -554,7 +554,7 @@
 
                     for (Enumeration e = request.getParameterNames(); e.hasMoreElements(); ) {
                         temp = e.nextElement().toString();
-                        if (temp.equals("keyword") || temp.equals("dboperation") || temp.equals("displaymode") || temp.equals("submit")
+                        if (temp.equals("keyword") || temp.equals("submit")
                             || temp.equals(org.owasp.csrfguard.CsrfGuard.getInstance().getTokenName())
                             || java.util.Set.of("demographic_no", "chart_no", "name", "bFirstDisp", "messageID", "doctor_no").contains(temp))
                             continue; %>

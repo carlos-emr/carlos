@@ -16,7 +16,7 @@ const fields=[['keyword',255],['reason',80],['notes',32768],['resources',255]];
 const payload=n=>{const prefix="O'Bé中文😀&amp;\"\\%41+;";return prefix+'x'.repeat(n-Array.from(prefix).length-1)+'Z';};
 function form(mode='ADDAPPT',overrides={},originals={}){
  const messages=[],focused=[];const controls=Object.fromEntries(fields.map(([name])=>[name,{value:overrides[name]??'short',dataset:Object.hasOwn(originals,name)?{appointmentOriginal:originals[name]}:{},focus(){focused.push(name);}}]));
- Object.assign(controls,{demographic_no:{value:''},displaymode:{value:''},printReceipt:{value:''}});
+ Object.assign(controls,{demographic_no:{value:''},printReceipt:{value:''}});
  const state={name:mode,dataset:{appointmentTooLong:'{0} exceeds maximum length {1}; entries kept',appointmentInvalid:'{0} has invalid Unicode; entries kept',appointmentName:'Name',appointmentReason:'Reason',appointmentNotes:'Notes',appointmentResources:'Resources'},elements:{namedItem:name=>controls[name]},...controls};
  return {state,controls,messages,focused,validate:()=>bounds.validate(state,text=>messages.push(text))};
 }

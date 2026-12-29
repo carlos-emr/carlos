@@ -349,7 +349,6 @@ Ontario, Canada
                     // Use the server-rendered restriction argument for automatic paste too.
                     var pasteButton = document.getElementById('pasteButton');
                     if (pasteButton) pasteButton.click();
-                    document.forms['ADDAPPT'].displaymode.value = 'Add Appointment';
                     //$("#pasteButton").trigger( "click" );
                     //$("#addButton").trigger( "click" );
                     localStorage.setItem('copyPaste', '0');  //reset
@@ -1185,7 +1184,6 @@ Ontario, Canada
               data-appointment-reason="${carlos:forHtmlAttribute(appointmentTextReason)}"
               data-appointment-notes="${carlos:forHtmlAttribute(appointmentTextNotes)}"
               data-appointment-resources="${carlos:forHtmlAttribute(appointmentTextResources)}">
-            <input type="hidden" name="displaymode" value="">
             <input type="hidden" name="year" value="<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("year")) %>' context="htmlAttribute"/>">
             <input type="hidden" name="month" value="<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("month")) %>' context="htmlAttribute"/>">
             <input type="hidden" name="day" value="<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(request.getParameter("day")) %>' context="htmlAttribute"/>">
@@ -1463,7 +1461,6 @@ Ontario, Canada
                                 <input type="hidden" name="createdatetime" value="<%=strDateTime%>">
                                 <span class="form-control-plaintext form-control-sm"><%=create.format(pattern)%></span>
                                 <input type="hidden" name="provider_no" value="<carlos:encode value='<%= curProvider_no %>' context="htmlAttribute"/>">
-                                <input type="hidden" name="dboperation" value="search_titlename">
                                 <input type="hidden" name="creator"
                                        value='<%=SafeEncode.forHtmlAttribute(userlastname)+", "+SafeEncode.forHtmlAttribute(userfirstname)%>'>
                                 <input type="hidden" name="remarks" value="">
@@ -1511,13 +1508,11 @@ Ontario, Canada
                     <% if (!props.getProperty("allowMultipleSameDayGroupAppt", "").equalsIgnoreCase("no")) {%>
                     <input type="submit" id="addButton" class="btn btn-primary"
                            formaction="<%=request.getContextPath()%>/appointment/AddRecord"
-                           onclick="document.forms['ADDAPPT'].displaymode.value='Add Appointment'"
                            value="<% if (isMobileOptimized) { %><fmt:message key="appointment.addappointment.btnAddAppointmentMobile"/>
                    <% } else { %><fmt:message key="appointment.addappointment.btnAddAppointment"/><% } %>"
                             <%=disabled%>>
                     <input type="submit" id="groupButton" class="btn btn-primary"
                            formaction="<%=request.getContextPath()%>/appointment/appointmentgrouprecords"
-                           onclick="document.forms['ADDAPPT'].displaymode.value='Group Appt'"
                            value="<fmt:message key="appointment.addappointment.btnGroupAppt"/>"
                             <%=disabled%>>
                     <% }
