@@ -58,7 +58,7 @@ class EformLogErrorWafExclusionRegressionTest {
             Path.of("debian", "assets", "modsecurity", "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"));
     private static final Path TOOLBAR_JS = resolveProjectPath(
             Path.of("src", "main", "webapp", "eform", "eformFloatingToolbar", "eform_floating_toolbar.js"));
-    private static final Path ACTION = resolveProjectPath(
+    private static final Path CONTROLLER = resolveProjectPath(
             Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "eform", "EformLogErrorController.java"));
 
     /** Every ctl action in a rule, whatever its kind (ruleEngine, ruleRemoveById, ...). */
@@ -97,14 +97,14 @@ class EformLogErrorWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("should exempt the argument name the toolbar posts and the action reads")
-    void shouldMatchArgumentName_betweenToolbarActionAndRule() throws IOException {
+    @DisplayName("should exempt the argument name the toolbar posts and the controller reads")
+    void shouldMatchArgumentName_betweenToolbarControllerAndRule() throws IOException {
         // The exclusion names ARGS:error. If either side renames the parameter the rule silently
         // stops applying and every report is scored again.
         String toolbar = Files.readString(TOOLBAR_JS, StandardCharsets.UTF_8);
         assertThat(toolbar).contains("eform.error = message;").contains("\"/eform/logEformError\"");
-        String action = Files.readString(ACTION, StandardCharsets.UTF_8);
-        assertThat(action).contains("request.getParameter(\"error\")").contains("request.getParameter(\"formId\")");
+        String controller = Files.readString(CONTROLLER, StandardCharsets.UTF_8);
+        assertThat(controller).contains("request.getParameter(\"error\")").contains("request.getParameter(\"formId\")");
     }
 
     private static String readRule(String ruleId) throws IOException {

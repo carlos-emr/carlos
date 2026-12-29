@@ -96,7 +96,7 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             Pattern.compile("(?<!request)\\.setAttribute\\(\\s*\"casemgmt_oscar_bean\"\\s*,"),
             // A patient number, or a patient's data, under a generic session name: every page that
             // resolves ${demographicNo} (or the others) through EL falls back to it whenever its own
-            // action sets no attribute of that name, i.e. to whichever patient's page wrote it last.
+            // controller sets no attribute of that name, i.e. to whichever patient's page wrote it last.
             Pattern.compile(SESSION_RECEIVER + "\\.(get|set)Attribute\\(\\s*\"(demographicNo|demographicId|"
                     + "clientAge|clientGender|demoInfo|patientWaitingList|allDiagnostics)\""),
             // The day sheet's last-opened appointment, for any patient. It is now filed per patient
@@ -183,8 +183,8 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             String jsp = read(ROOT.resolve("src/main/webapp/WEB-INF/jsp/casemgmt").resolve(page));
             assertThat(jsp).as(page).contains("requestScope.readonly");
         }
-        String action = read(ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewController.java"));
-        assertThat(action).contains("request.setAttribute(\"readonly\"");
+        String controller = read(ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewController.java"));
+        assertThat(controller).contains("request.setAttribute(\"readonly\"");
     }
 
     @Test

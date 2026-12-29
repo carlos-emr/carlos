@@ -127,16 +127,16 @@ class LabDisplayJspRegressionTest {
     }
 
     @Test
-    @DisplayName("should route embedded document observation links to the download action in lab display")
-    void shouldRouteEmbeddedDocumentObservationLinks_toDownloadActionInLabDisplay() throws IOException {
-        assertEmbeddedDocumentObservationLinksUseDownloadAction(
+    @DisplayName("should route embedded document observation links to the download address in lab display")
+    void shouldRouteEmbeddedDocumentObservationLinks_toDownloadAddressInLabDisplay() throws IOException {
+        assertEmbeddedDocumentObservationLinksUseDownloadAddress(
                 Files.readString(LAB_DISPLAY_JSP, StandardCharsets.UTF_8));
     }
 
     @Test
-    @DisplayName("should route embedded document observation links to the download action in ajax lab display")
-    void shouldRouteEmbeddedDocumentObservationLinks_toDownloadActionInAjaxLabDisplay() throws IOException {
-        assertEmbeddedDocumentObservationLinksUseDownloadAction(
+    @DisplayName("should route embedded document observation links to the download address in ajax lab display")
+    void shouldRouteEmbeddedDocumentObservationLinks_toDownloadAddressInAjaxLabDisplay() throws IOException {
+        assertEmbeddedDocumentObservationLinksUseDownloadAddress(
                 Files.readString(LAB_DISPLAY_AJAX_JSP, StandardCharsets.UTF_8));
     }
 
@@ -340,7 +340,7 @@ class LabDisplayJspRegressionTest {
                 .containsOnly("htmlAttribute");
     }
 
-    private void assertEmbeddedDocumentObservationLinksUseDownloadAction(String jsp) {
+    private void assertEmbeddedDocumentObservationLinksUseDownloadAddress(String jsp) {
         assertThat(jsp)
                 .contains("String embeddedDocumentHref = request.getContextPath() + \"/lab/DownloadEmbeddedDocumentFromLab\" + embeddedDocumentQuery;")
                 .contains("String observationHref = isEmbeddedDocumentResult ? embeddedDocumentHref : labValuesUrl;")

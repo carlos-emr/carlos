@@ -284,10 +284,10 @@ class CaseManagementCppSaveRegressionTest {
         // view of the note just saved renders empty. It then promoted the container with
         // $("nc" + origId), but the page renders the initial note as nc<offset><idx> ("nc00"
         // for n0), so that lookup was null and threw before the fragment finished.
-        String action = read(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryController.java"));
+        String controller = read(Path.of("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntryController.java"));
         String jsp = Files.readString(NOTE_ISSUE_LIST_JSP, StandardCharsets.UTF_8);
 
-        assertThat(action).contains("request.setAttribute(\"noteTxt\", noteTxt);");
+        assertThat(controller).contains("request.setAttribute(\"noteTxt\", noteTxt);");
         assertThat(jsp).contains("data-saved-id=\"${carlos:forHtmlAttribute(ajaxsave)}\"");
         assertThat(read(Path.of("src/main/webapp/js/chartNotes.js")))
                 .contains("var savedNoteDiv = $(\"n\" + newId);")
@@ -320,17 +320,17 @@ class CaseManagementCppSaveRegressionTest {
         // "nothing changed": issueNoteSave returned early and the write loop that refreshes every
         // row never ran, so the chart kept showing the older value. The inner loop must therefore
         // walk EVERY row for the key rather than break at the first.
-        String action = read(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos",
+        String controller = read(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos",
                 "casemgmt", "web", "CaseManagementEntryController.java"));
 
-        int blockStart = action.indexOf("List<CaseManagementNoteExt> cmeList = caseManagementNoteExtDao.getExtByNote(");
+        int blockStart = controller.indexOf("List<CaseManagementNoteExt> cmeList = caseManagementNoteExtDao.getExtByNote(");
         assertThat(blockStart)
                 .as("issueNoteSave still reads the note's existing extensions for change detection")
                 .isGreaterThan(-1);
-        int blockEnd = action.indexOf("if (strNote.equals(note.getNote())", blockStart);
-        String block = action.substring(blockStart, blockEnd);
-        int actionStart = action.indexOf("public String issueNoteSave(");
-        assertThat(action.substring(actionStart, blockStart))
+        int blockEnd = controller.indexOf("if (strNote.equals(note.getNote())", blockStart);
+        String block = controller.substring(blockStart, blockEnd);
+        int saveStart = controller.indexOf("public String issueNoteSave(");
+        assertThat(controller.substring(saveStart, blockStart))
                 .as("the existing note named by the request's noteId must belong to the chart whose "
                         + "lock was checked before anything rewrites it")
                 .containsPattern("!\\s*Objects\\.equals\\(\\s*demo\\s*,\\s*note\\.getDemographic_no\\(\\)\\s*\\)")

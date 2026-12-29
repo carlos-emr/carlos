@@ -331,15 +331,15 @@ class ApCacheLookupParameterResolverUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should check the patient in ApConfigLookupController before reading any key and keep lookup JSP scriptlet-free")
     void shouldCheckThePatientFirst_onTheLookupPage() throws java.io.IOException {
-        String action = java.nio.file.Files.readString(
+        String controller = java.nio.file.Files.readString(
                 java.nio.file.Path.of("src/main/java/io/github/carlos_emr/carlos/eform/web/ApConfigLookupController.java"));
-        int check = action.indexOf("ApCacheLookupParameterResolver.mayReadPatient(");
+        int check = controller.indexOf("ApCacheLookupParameterResolver.mayReadPatient(");
         assertThat(check)
                 .isPositive()
-                .isLessThan(action.indexOf("request.getParameterValues(\"key\")"))
-                .isLessThan(action.indexOf("lookupService.lookup("));
-        assertThat(action.indexOf("resolveDemographicNo(request)")).isLessThan(action.lastIndexOf("ApCacheLookupParameterResolver.mayReadPatient("));
-        assertThat(action.split("resolveDemographicNo\\(request\\)", -1)).hasSize(2);
+                .isLessThan(controller.indexOf("request.getParameterValues(\"key\")"))
+                .isLessThan(controller.indexOf("lookupService.lookup("));
+        assertThat(controller.indexOf("resolveDemographicNo(request)")).isLessThan(controller.lastIndexOf("ApCacheLookupParameterResolver.mayReadPatient("));
+        assertThat(controller.split("resolveDemographicNo\\(request\\)", -1)).hasSize(2);
 
         String page = java.nio.file.Files.readString(
                 java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp"));

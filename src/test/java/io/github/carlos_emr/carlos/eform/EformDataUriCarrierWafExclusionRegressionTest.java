@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Pins the packaged WAF's eForm signature exclusion (1040 in the BEFORE-CRS file) and the argument
- * name the page script, the save action and the rule must share (#3552).
+ * name the page script, the server and the rule must share (#3552).
  *
  * <p>1040 used to remove CRS 941130/941170 for the whole {@code /eform/addEForm} POST, because the
  * signature pads' data URIs sat in author-named fields. That also stopped those two rules scoring
@@ -61,7 +61,7 @@ class EformDataUriCarrierWafExclusionRegressionTest {
             Path.of("debian", "assets", "modsecurity", "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"));
     private static final Path TOOLBAR_JS = resolveProjectPath(
             Path.of("src", "main", "webapp", "eform", "eformFloatingToolbar", "eform_floating_toolbar.js"));
-    private static final Path ACTION = resolveProjectPath(Path.of("src", "main", "java", "io", "github",
+    private static final Path CONTROLLER = resolveProjectPath(Path.of("src", "main", "java", "io", "github",
             "carlos_emr", "carlos", "eform", "actions", "AddEFormController.java"));
 
     /** Every ctl action in a rule, whatever its kind (ruleEngine, ruleRemoveById, ...). */
@@ -98,10 +98,10 @@ class EformDataUriCarrierWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("should name the argument the page posts and the action restores")
-    void shouldMatchArgumentName_betweenToolbarActionAndRule() throws IOException {
+    @DisplayName("should name the argument the page posts and the server restores")
+    void shouldMatchArgumentName_betweenToolbarServerAndRule() throws IOException {
         // If any side renames the argument the rule silently stops applying and every signature
-        // save is refused again (or the action stops restoring the signature).
+        // save is refused again (or the server stops restoring the signature).
         assertThat(EFormDataUriCarrier.PARAMETER).isEqualTo("carlos-data-uri");
         assertThat(EFormDataUriCarrier.REFERENCE_PREFIX).isEqualTo("carlos-data-uri:");
         // The nonce argument is scored like any other field: the rule must not name it.
@@ -113,8 +113,8 @@ class EformDataUriCarrierWafExclusionRegressionTest {
                 .contains("const REFERENCE_PREFIX = \"carlos-data-uri:\";")
                 .contains("const MAX_VALUES = " + EFormDataUriCarrier.MAX_VALUES + ";")
                 .contains("const MAX_PAYLOAD_CHARS = " + EFormDataUriCarrier.MAX_BASE64_CHARS + ";");
-        String action = Files.readString(ACTION, StandardCharsets.UTF_8);
-        assertThat(action)
+        String controller = Files.readString(CONTROLLER, StandardCharsets.UTF_8);
+        assertThat(controller)
                 .contains("request.getParameterValues(EFormDataUriCarrier.PARAMETER)")
                 .contains("request.getParameter(EFormDataUriCarrier.NONCE_PARAMETER)")
                 .contains("EFormDataUriCarrier.restore(paramValues, carriedDataUris, carriedDataUriNonce)");

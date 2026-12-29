@@ -108,13 +108,13 @@ class MappedFormValuesUnitTest {
     void shouldReadTheRequest_inEveryCdmController() throws Exception {
         Path dir = Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "report",
                 "oscarMeasurements", "pageUtil");
-        for (String action : new String[] {
+        for (String controller : new String[] {
                 "RptSelectCDMReportController.java",
                 "RptInitializePatientsMetGuidelineCDMReportController.java",
                 "RptInitializePatientsInAbnormalRangeCDMReportController.java",
                 "RptInitializeFrequencyOfRelevantTestsCDMReportController.java"}) {
-            assertThat(Files.readString(dir.resolve(action), StandardCharsets.UTF_8))
-                    .as(action)
+            assertThat(Files.readString(dir.resolve(controller), StandardCharsets.UTF_8))
+                    .as(controller)
                     .contains("MappedFormValues.get(request,").doesNotContain("getParameter(\"value(");
         }
     }

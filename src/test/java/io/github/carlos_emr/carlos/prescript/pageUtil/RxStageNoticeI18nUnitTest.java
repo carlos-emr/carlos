@@ -34,7 +34,7 @@ class RxStageNoticeI18nUnitTest {
             "SearchDrug.msgStageAlreadyStaged",
             "SearchDrug.msgStageLoadFailed",
             "SearchDrug.js.drugSearchNoMatch");
-    private static final Path ACTION = Path.of(
+    private static final Path CONTROLLER = Path.of(
             "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java");
     private static final Path PRESCRIBE_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp");
     private static final Path SEARCH_DRUG_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp");
@@ -58,13 +58,13 @@ class RxStageNoticeI18nUnitTest {
     @Test
     @DisplayName("should hand the staging pane a bundle key, not English text")
     void shouldLeaveBundleKeys_forStagingPane() throws IOException {
-        String action = Files.readString(ACTION, StandardCharsets.UTF_8);
+        String controller = Files.readString(CONTROLLER, StandardCharsets.UTF_8);
 
-        assertThat(action).doesNotContain("setAttribute(\"rxStageError\"")
+        assertThat(controller).doesNotContain("setAttribute(\"rxStageError\"")
                 .doesNotContain("That prescription is already staged.")
                 .doesNotContain("Could not load the selected drug.")
                 .doesNotContain("could not be added as a prescription");
-        assertThat(action).contains("STAGE_ERROR_KEY_ATTRIBUTE = \"rxStageErrorKey\"")
+        assertThat(controller).contains("STAGE_ERROR_KEY_ATTRIBUTE = \"rxStageErrorKey\"")
                 .contains("\"SearchDrug.msgStageNotPrescribable\"")
                 .contains("\"SearchDrug.msgStageAlreadyStaged\"")
                 .contains("\"SearchDrug.msgStageLoadFailed\"");

@@ -57,7 +57,7 @@ class ReportBusyPageJspIntegrationTest {
     private static final String REPORT = "/WEB-INF/jsp/report/reportResult.jsp";
     private static final String ERROR_PAGE = "/WEB-INF/jsp/error/errorpage.jsp";
     private static final String REFUSED_DOWNLOAD = "/WEB-INF/jsp/report-busy-fixture/download.jsp";
-    private static final String REFUSED_ACTION = "/WEB-INF/jsp/report-busy-fixture/action.jsp";
+    private static final String REFUSED_PAGE = "/WEB-INF/jsp/report-busy-fixture/action.jsp";
     private static final String OTHER_FAILURE = "/WEB-INF/jsp/report-busy-fixture/other.jsp";
     private static final AtomicInteger LOGINS = new AtomicInteger();
 
@@ -107,12 +107,12 @@ class ReportBusyPageJspIntegrationTest {
         when(forms.findAll()).thenReturn(List.of(form));
 
         server = JspRenderServer.builder(directory).jsp(REPORT, ERROR_PAGE).mapErrorPage()
-                // A servlet, or an action that writes its own response.
+                // A servlet, or a controller that writes its own response.
                 .file(REFUSED_DOWNLOAD, """
                         <% io.github.carlos_emr.carlos.report.data.ReportBusyNotice.send(request, response,
                                 new io.github.carlos_emr.carlos.utility.ReportCapacityException()); %>""")
-                // What the exception interceptor leaves for the action's "error" result.
-                .file(REFUSED_ACTION, """
+                // What the error handling of the pages leaves for the error page.
+                .file(REFUSED_PAGE, """
                         <% response.setStatus(503);
                            request.setAttribute(io.github.carlos_emr.carlos.report.data.ReportBusyNotice.ATTRIBUTE, true);
                            request.getRequestDispatcher("/WEB-INF/jsp/error/errorpage.jsp").forward(request, response); %>""")
@@ -182,8 +182,8 @@ class ReportBusyPageJspIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {REFUSED_DOWNLOAD, REFUSED_ACTION})
-    void shouldShowTheSameMessage_forADownloadOrAnAction(String page) throws Exception {
+    @ValueSource(strings = {REFUSED_DOWNLOAD, REFUSED_PAGE})
+    void shouldShowTheSameMessage_forADownloadOrAPage(String page) throws Exception {
         var refused = server.request(page).render(request -> { });
 
         assertThat(refused.status()).isEqualTo(503);

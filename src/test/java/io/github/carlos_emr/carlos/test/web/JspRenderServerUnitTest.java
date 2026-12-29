@@ -78,7 +78,7 @@ class JspRenderServerUnitTest {
     void shouldCopyIncludesTransitively_andSkipIncludedRoutesWithoutAFile() throws Exception {
         Path source = directory.resolve("source");
         write(source, "WEB-INF/jsp/area/page.jsp",
-                "<%@ include file=\"part.jspf\" %><jsp:include page=\"/area/StrutsRoute\"/>page");
+                "<%@ include file=\"part.jspf\" %><jsp:include page=\"/area/IncludedPage\"/>page");
         write(source, "WEB-INF/jsp/area/part.jspf", "<%@ include file=\"/WEB-INF/jspf/nested.jspf\" %>part");
         // Includes its includer again: the copy must not loop.
         write(source, "WEB-INF/jspf/nested.jspf", "<%@ include file=\"/WEB-INF/jsp/area/part.jspf\" %>nested");
@@ -93,7 +93,7 @@ class JspRenderServerUnitTest {
         assertThat(Files.readString(webapp.resolve("WEB-INF/jspf/nested.jspf"), StandardCharsets.UTF_8))
                 .isEqualTo("<%@ include file=\"/WEB-INF/jsp/area/part.jspf\" %>nested");
         assertThat(Files.exists(webapp.resolve("WEB-INF/jsp/area/unrelated.jsp"))).isFalse();
-        assertThat(Files.exists(webapp.resolve("area/StrutsRoute"))).isFalse();
+        assertThat(Files.exists(webapp.resolve("area/IncludedPage"))).isFalse();
         assertThat(present).hasSize(3);
 
         // A second page sharing the fragments copies only what is new.

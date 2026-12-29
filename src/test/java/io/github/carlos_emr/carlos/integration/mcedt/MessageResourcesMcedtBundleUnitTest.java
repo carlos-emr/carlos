@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
 class MessageResourcesMcedtBundleUnitTest {
 
     private static final Path BUNDLE = Path.of("src/main/resources/MessageResources_mcedt.properties");
-    private static final Path ACTION =
+    private static final Path CONTROLLER =
             Path.of("src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UpdateController.java");
 
     private static Properties bundle() throws IOException {
@@ -45,7 +45,7 @@ class MessageResourcesMcedtBundleUnitTest {
     }
 
     @Test
-    @DisplayName("should carry non-blank text for every update message the action asks for")
+    @DisplayName("should carry non-blank text for every update message the controller asks for")
     void shouldCarryNonBlankText_forEveryUpdateMessage() throws IOException {
         Properties bundle = bundle();
         for (String key : List.of(
@@ -128,7 +128,7 @@ class MessageResourcesMcedtBundleUnitTest {
     @DisplayName("should resolve every getText literal in UpdateController from the bundle")
     void shouldResolveEveryGetTextLiteral_inUpdateController() throws IOException {
         Properties bundle = bundle();
-        String source = Files.readString(ACTION, StandardCharsets.UTF_8);
+        String source = Files.readString(CONTROLLER, StandardCharsets.UTF_8);
         Matcher matcher = Pattern.compile("getText\\(\\s*\"([^\"]+)\"").matcher(source);
         List<String> found = new ArrayList<>();
         List<String> unresolved = new ArrayList<>();

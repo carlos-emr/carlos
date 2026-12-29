@@ -72,7 +72,7 @@ class JspRenderServerIntegrationTest {
             "<p id=\"unicode\">Équipe 日本語</p>",
             "<%@ include file=\"static.jspf\" %>",
             "<jsp:include page=\"dynamic.jspf\"/>",
-            "<jsp:include page=\"/jsp-render-fixture/StrutsRoute\"/>",
+            "<jsp:include page=\"/jsp-render-fixture/IncludedPage\"/>",
             "</body></html>");
 
     @TempDir
@@ -102,7 +102,7 @@ class JspRenderServerIntegrationTest {
                 .file(REDIRECTING_PAGE,
                         "<% response.sendRedirect(request.getContextPath() + \"/securityError?type=_fixture\"); %>")
                 .bean(GREETING_BEAN, "FAKE greeting from a bean")
-                .servlet("/jsp-render-fixture/StrutsRoute", new RouteStandIn())
+                .servlet("/jsp-render-fixture/IncludedPage", new RouteStandIn())
                 .start();
     }
 
@@ -302,7 +302,7 @@ class JspRenderServerIntegrationTest {
         }
     }
 
-    /** Stands in for a Struts route that a page includes with {@code <jsp:include>}. */
+    /** Stands in for an address that a page includes with {@code <jsp:include>}. */
     private static final class RouteStandIn extends HttpServlet {
         @Override
         protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {

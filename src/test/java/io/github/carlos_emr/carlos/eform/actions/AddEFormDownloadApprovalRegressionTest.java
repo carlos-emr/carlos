@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * handler is declared first the specific one becomes unreachable, the compiler accepts it in the
  * other order only, and an incomplete render silently collapses back into "could not be downloaded"
  * with no approval offered. That is the exact regression this file exists to catch, and it is
- * cheaper to assert on the source than to drive this very large action end to end.</p>
+ * cheaper to assert on the source than to drive this very large controller end to end.</p>
  *
  * @since 2026-07-26
  */
@@ -41,17 +41,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("eform")
 class AddEFormDownloadApprovalRegressionTest {
 
-    private static final Path ADD_EFORM_ACTION = Path.of(
+    private static final Path ADD_EFORM_CONTROLLER = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos",
             "eform", "actions", "AddEFormController.java");
 
     @Test
     @DisplayName("should catch the incomplete-render exception before its superclass on every download branch")
     void shouldCatchIncompleteRender_beforeItsSuperclass() throws IOException {
-        String source = Files.readString(ADD_EFORM_ACTION, StandardCharsets.UTF_8);
+        String source = Files.readString(ADD_EFORM_CONTROLLER, StandardCharsets.UTF_8);
 
-        // A submission now has one save path. Replays are rejected before rendering; the
-        // historical prev_fdid branch was unreachable and is no longer part of the action.
+        // A submission has one save path, and a replay is rejected before rendering.
         assertThat(source.split("offerDownloadApproval\\(", -1).length - 1)
                 .as("the save-and-download branch plus its helper declaration")
                 .isEqualTo(2);
@@ -69,21 +68,21 @@ class AddEFormDownloadApprovalRegressionTest {
     }
 
     @Test
-    @DisplayName("should retry through the render-only route, never by re-posting the save action")
+    @DisplayName("should retry through the render-only route, never by saving again")
     void shouldRetryThroughRenderOnlyRoute_neverByResavingTheForm() throws IOException {
         // saveEformData persists a NEW eForm on every submit, so approving a render by re-posting
-        // this action would duplicate the saved clinical record and would carry every form field,
+        // the save would duplicate the saved clinical record and would carry every form field,
         // patient data included, through the approval page as hidden inputs.
         String approvalPage = Files.readString(Path.of("src", "main", "webapp", "WEB-INF", "jsp",
                 "eform", "EFormRenderMissingContent.jsp"), StandardCharsets.UTF_8);
 
-        // The retry target is supplied per path, so assert the page never posts back to the save
-        // action and that both refusable paths name a render-only/archive-only route.
+        // The retry target is supplied per path, so assert the page never posts back to the save's
+        // address and that both refusable paths name a render-only/archive-only route.
         assertThat(approvalPage).contains("${approvalAction}");
         assertThat(approvalPage).doesNotContain("/eform/addEForm");
-        String action = Files.readString(ADD_EFORM_ACTION, StandardCharsets.UTF_8);
-        assertThat(action).contains("\"eform/downloadEFormPdf\"");
-        assertThat(action).contains("\"eform/saveEFormAsEDoc\"");
+        String controller = Files.readString(ADD_EFORM_CONTROLLER, StandardCharsets.UTF_8);
+        assertThat(controller).contains("\"eform/downloadEFormPdf\"");
+        assertThat(controller).contains("\"eform/saveEFormAsEDoc\"");
         // Every category the report carries must be listed: the approval digest binds to the
         // complete issue set, so an omitted category is one the clinician never saw.
         assertThat(approvalPage)
@@ -116,7 +115,7 @@ class AddEFormDownloadApprovalRegressionTest {
     @Test
     @DisplayName("should pass the submission's template id to the approval page")
     void shouldPassTemplateId_toApprovalPage() throws IOException {
-        String source = Files.readString(ADD_EFORM_ACTION, StandardCharsets.UTF_8);
+        String source = Files.readString(ADD_EFORM_CONTROLLER, StandardCharsets.UTF_8);
 
         assertThat(source).contains("FORM_ID_PARAMETER = \"efmfid\";",
                 "requestFdid, demographicNo, request.getParameter(FORM_ID_PARAMETER), operation, null, false,");

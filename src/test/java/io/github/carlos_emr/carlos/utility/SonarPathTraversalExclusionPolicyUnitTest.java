@@ -242,7 +242,7 @@ class SonarPathTraversalExclusionPolicyUnitTest {
         // reviewed. Under the retired package glob it was suppressed; it must not be now.
         String fixture = MAIN_SOURCE_ROOT + CARLOS_PACKAGE + packageName + "/Issue5316UnvalidatedPathFixture.java";
         String nestedFixture = MAIN_SOURCE_ROOT + CARLOS_PACKAGE + packageName
-                + "/nested/web/Issue5316UnvalidatedPath2Action.java";
+                + "/nested/web/Issue5316UnvalidatedPathController.java";
 
         String retiredGlob = "**/" + packageName + "/**/*.java";
         assertThat(sonarMatches(retiredGlob, fixture)).as("the retired glob hid this fixture").isTrue();

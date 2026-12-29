@@ -110,8 +110,8 @@ class PhoneFormControlsPolicyUnitTest {
         }
         Path providers = Path.of("src/main/java/io/github/carlos_emr/carlos/providers/pageUtil");
         for (String name : List.of("ProEditPhoneNumController.java", "ProEditFaxNumController.java")) {
-            String action = Files.readString(providers.resolve(name));
-            if (action.contains("Pattern.compile(") || action.contains(".matches(")) violations.add(Path.of(name));
+            String controller = Files.readString(providers.resolve(name));
+            if (controller.contains("Pattern.compile(") || controller.contains(".matches(")) violations.add(Path.of(name));
         }
         assertThat(violations).as("Page and provider-specific phone validation").isEmpty();
     }
@@ -168,8 +168,8 @@ class PhoneFormControlsPolicyUnitTest {
     }
 
     private Matcher inputTags(String jsp) {
-        // Remove nested server tags before scanning the HTML. The UserPreferences action
-        // writes its name and value as a pair, so the expression is its binding in source.
+        // Remove nested server tags before scanning the HTML. UserPreferenceFieldComposer
+        // writes a field's name and value as a pair, so the expression is its binding in source.
         String markup = jsp.replace(PREFERENCE_FAX, "name=\"pref.fax\"")
                 .replaceAll("(?s)<%.*?%>", "")
                 .replaceAll("(?s)<(?:carlos:encode|fmt:message)\\b[^>]*?/>", "");

@@ -61,7 +61,7 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     private static final Path CASE_VIEW_JSP = WEBAPP.resolve("WEB-INF/jsp/casemgmt/newCaseManagementView.jsp");
     private static final Path CASE_VIEW_JS_JSP = WEBAPP.resolve("js/newCaseManagementView.js.jsp");
     private static final Path LEFT_NAV_JSP = WEBAPP.resolve("WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp");
-    private static final Path PROPERTY_ACTION = Path.of("src", "main", "java", "io", "github", "carlos_emr",
+    private static final Path PROPERTY_CONTROLLER = Path.of("src", "main", "java", "io", "github", "carlos_emr",
             "carlos", "provider", "web", "ProviderPropertyAction.java");
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pt_BR", "pl");
     private static final Pattern JSP_COMMENT = Pattern.compile("<%--.*?--%>", Pattern.DOTALL);
@@ -108,7 +108,7 @@ class EchartDisplayJspContractUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should save the section from the shared Save All path")
     void shouldSaveSection_fromSaveAllPath() throws IOException {
-        assertThat(Files.readString(PROPERTY_ACTION, StandardCharsets.UTF_8))
+        assertThat(Files.readString(PROPERTY_CONTROLLER, StandardCharsets.UTF_8))
                 .contains("SpringUtils.getBean(EchartDisplayPreferencePersister.class).persist(providerNo, request::getParameter);");
     }
 

@@ -73,7 +73,7 @@ class InboxAcknowledgeNotificationRegressionTest {
             "src", "main", "webapp", "WEB-INF", "jsp", "web", "inboxhub", "InboxhubViewMode.jsp");
     private static final Path OSCAR_MDS_INDEX_JS = Path.of(
             "src", "main", "webapp", "share", "javascript", "oscarMDSIndex.js");
-    private static final Path REPORT_MACRO_ACTION = Path.of(
+    private static final Path REPORT_MACRO_CONTROLLER = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos", "mds", "pageUtil",
             "ReportMacroController.java");
     private static final Path HRM_ACTIONS_JS = Path.of(
@@ -114,7 +114,7 @@ class InboxAcknowledgeNotificationRegressionTest {
                 .contains("closeLabAfterMacro(formid, json.acknowledged);")
                 .contains("if (acknowledged && self.opener && segmentId.length > 0) {");
         assertThat(read(SHOW_DOCUMENT_JSP)).contains("if (json.acknowledged) {");
-        assertThat(read(REPORT_MACRO_ACTION))
+        assertThat(read(REPORT_MACRO_CONTROLLER))
                 .as("the server must report acknowledgement separately from success")
                 .contains("result.put(\"acknowledged\", outcome.acknowledged());")
                 .contains("return MacroOutcome.ran(acknowledged, clearedCount, chainUpdate);");
@@ -266,7 +266,7 @@ class InboxAcknowledgeNotificationRegressionTest {
         assertThat(read(COMMON_LAB_RESULT_DATA))
                 .as("the server must report how many routing rows it cleared")
                 .contains("return new ReportChainUpdate(clearedFromNew, new java.util.ArrayList<>(versions));");
-        assertThat(read(REPORT_MACRO_ACTION))
+        assertThat(read(REPORT_MACRO_CONTROLLER))
                 .as("the macro response must carry that count to the browser")
                 .contains("result.put(\"clearedCount\", outcome.clearedCount());");
         assertThat(read(INBOXHUB_FORM_JSP))
@@ -312,7 +312,7 @@ class InboxAcknowledgeNotificationRegressionTest {
         // runs — against the one segmentID the request named. Two acknowledging entries
         // therefore clear the SAME routing rows, and summing their counts would move the
         // badge twice for one chain.
-        assertThat(read(REPORT_MACRO_ACTION))
+        assertThat(read(REPORT_MACRO_CONTROLLER))
                 .contains("Math.max(clearedCount, other.clearedCount())")
                 .doesNotContain("clearedCount + other.clearedCount()");
     }

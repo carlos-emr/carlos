@@ -34,9 +34,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Static wiring of the issue #4225 write-integrity controls: each guarded form renders its
- * submission token, each guarded action maps the refusal page, and the Master Record edit form
+ * submission token, each guarded controller names the refusal page, and the Master Record edit form
  * carries its record version. A form that silently loses its hidden field still saves, but saves
- * twice again, which no unit test of the actions would notice.
+ * twice again, which no unit test of the controllers would notice.
  *
  * @since 2026-10-15
  */
@@ -79,13 +79,13 @@ class FormSubmissionGuardWiringRegressionTest {
     }
 
     @Test
-    void shouldRenderTheActionIssuedToken_inTheOntarioBillReview() throws IOException {
+    void shouldRenderTheIssuedToken_inTheOntarioBillReview() throws IOException {
         String review = read(JSP.resolve(Path.of("billing", "CA", "ON", "billingONReview.jsp")));
-        String action = read(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "billings", "ca",
+        String controller = read(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "billings", "ca",
                 "on", "web", "ViewBillingOnReviewController.java"));
 
         assertThat(review).contains("name=\"" + FormSubmissionGuard.PARAMETER + "\" value=\"<carlos:encode value='${formSubmissionToken}'");
-        assertThat(action).contains("request.setAttribute(\"formSubmissionToken\", FormSubmissionGuard.issue(");
+        assertThat(controller).contains("request.setAttribute(\"formSubmissionToken\", FormSubmissionGuard.issue(");
     }
 
     @ParameterizedTest(name = "{0} shows the refusal page")
@@ -147,7 +147,7 @@ class FormSubmissionGuardWiringRegressionTest {
     }
 
     @Test
-    void shouldRenderTheActionIssuedToken_inThePregnancyCreateForm() throws IOException {
+    void shouldRenderTheIssuedToken_inThePregnancyCreateForm() throws IOException {
         String page = read(JSP.resolve(Path.of("pregnancy", "form.jsp")));
         assertThat(page).contains("name=\"<%= FormSubmissionGuard.PARAMETER %>\"");
         assertThat(page).contains("request.getAttribute(\"formSubmissionToken\")");

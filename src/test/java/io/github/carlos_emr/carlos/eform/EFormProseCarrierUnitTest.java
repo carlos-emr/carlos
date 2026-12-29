@@ -250,7 +250,7 @@ class EFormProseCarrierUnitTest {
 
     @Test
     @DisplayName("should keep toolbar, AddEFormController, and WAF rule 1168 aligned and restore prose after data URIs")
-    void shouldKeepContractAligned_acrossToolbarActionAndWafRule() throws IOException {
+    void shouldKeepContractAligned_acrossToolbarControllerAndWafRule() throws IOException {
         Path root = resolveProjectPath(Path.of("debian", "assets", "modsecurity",
                 "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf")).getParent().getParent().getParent().getParent();
 
@@ -262,10 +262,10 @@ class EFormProseCarrierUnitTest {
                 .contains("const REFERENCE_PREFIX = \"" + EFormProseCarrier.REFERENCE_PREFIX + "\";")
                 .contains("const MAX_VALUES = " + EFormProseCarrier.MAX_VALUES + ";");
 
-        String action = Files.readString(root.resolve(Path.of("src", "main", "java", "io", "github",
+        String controller = Files.readString(root.resolve(Path.of("src", "main", "java", "io", "github",
                 "carlos_emr", "carlos", "eform", "actions", "AddEFormController.java")), StandardCharsets.UTF_8);
-        int dataUriIdx = action.indexOf("EFormDataUriCarrier.restore(");
-        int proseIdx = action.indexOf("EFormProseCarrier.restore(");
+        int dataUriIdx = controller.indexOf("EFormDataUriCarrier.restore(");
+        int proseIdx = controller.indexOf("EFormProseCarrier.restore(");
         assertThat(dataUriIdx).isGreaterThan(0);
         assertThat(proseIdx).as("prose restore must run after data-URI restore").isGreaterThan(dataUriIdx);
     }
