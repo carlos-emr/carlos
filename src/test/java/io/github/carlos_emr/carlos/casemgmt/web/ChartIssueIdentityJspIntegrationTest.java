@@ -333,6 +333,8 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(form.select("input[name=change_diagnosis]").eachAttr("value")).containsExactly("true");
         assertThat(html.select("input[name=change_diagnosis_id]")).isEmpty();
         assertThat(form.select(CHOICE)).isEmpty();
+        assertThat(form.select("input[name=searString]").eachAttr("id")).containsExactly("issue-search");
+        assertThat(form.select("label[for=issue-search]").eachText()).containsExactly("Search the Issue");
     }
 
     @Test
@@ -391,6 +393,9 @@ class ChartIssueIdentityJspIntegrationTest {
 
         assertThat(html.select(CHOICE).eachAttr("type")).containsExactly(type, type);
         assertThat(html.select("input[name=issueId]").eachAttr("value")).containsExactly("61", "62");
+        assertThat(html.select(CHOICE).eachAttr("id")).containsExactly("issue-result-0", "issue-result-1");
+        assertThat(html.select("label[for=issue-result-0]").eachText()).containsExactly("FAKE diagnosis 61");
+        assertThat(html.select("label[for=issue-result-1]").eachText()).containsExactly("FAKE diagnosis 62");
     }
 
     /** The rows are those of this search, not of the one before, on the page and in the session. */

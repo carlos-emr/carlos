@@ -109,8 +109,8 @@
 
     <carlos:messages value="${actionErrors}" cssClass="errorMessage error"/>
 
-    <P><b>Search the Issue </b></P>
-    <input type="text" name="searString" />
+    <P><b><label for="issue-search">Search the Issue </label></b></P>
+    <input type="text" id="issue-search" name="searString" />
     <input type="submit" value="search" onclick="this.form.method.value='issueSearch';" />
 
     <c:if test="${showList == 'true'}">
@@ -131,7 +131,7 @@
                         <td>
                             <%-- Which issue, not which row: a search in another tab replaces the results in the session.
                                  Only one issue can take the place of a diagnosis. --%>
-                            <input type="${change_diagnosis == 'true' ? 'radio' : 'checkbox'}" name="issueId" value="${carlos:forHtmlAttribute(row.issue.id)}" />
+                            <input type="${change_diagnosis == 'true' ? 'radio' : 'checkbox'}" id="issue-result-${status.index}" name="issueId" value="${carlos:forHtmlAttribute(row.issue.id)}" />
                         </td>
                         <td>
                             <c:if test="${row.communityString == 'false'}">
@@ -143,7 +143,7 @@
                         </td>
                         <td><carlos:encode value="${row.issue.code}"/></td>
                         <td bgcolor="${row.issue.priority == 'allergy' ? 'yellow' : ''}">
-                            <carlos:encode value="${row.issue.description}"/>
+                            <label for="issue-result-${status.index}"><carlos:encode value="${row.issue.description}"/></label>
                         </td>
                         <td><carlos:encode value="${row.issue.role}"/></td>
                     </tr>

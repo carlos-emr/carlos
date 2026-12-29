@@ -14,6 +14,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
     Before, the first in the order of the search was taken without a word.
   - The ticks are no longer kept in the session (`CheckIssueBoxBean.checked` is gone), and the old field name is ignored. The autocomplete field (`makeIssue`) adds its issue as before, but no longer replaces the search results.
   - Code, name and role of a found issue are drawn as text.
+  - The search field and the choices in its results had no labels. The search prompt now labels the field, and each issue description labels its own checkbox or radio button. Clicking the description selects the issue.
   - Tests: `IssueSearchSelectionUnitTest` (15 cases; with places sent as the old page did, the case of the first review saved issue 53 for 52 on the old code, and that of the second saved 52 of 52 and 53),
     `ChartIssueIdentityJspIntegrationTest` (the real pages in two tabs, and the two kinds of controls). All 15 and 8 of the 19 page cases failed on the old code. Three tests of `CaseManagementIssueWriteAuthorizationUnitTest` posted places or sparse lists and moved there or went.
   - Recordings: `tables/later/chart.tsv`. The story `chart.txt` posts places in lines 102 and 105 and has to send `issueId=13` and `issueId=16` as well.
