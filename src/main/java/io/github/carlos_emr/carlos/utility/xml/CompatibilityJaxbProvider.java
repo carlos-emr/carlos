@@ -14,7 +14,6 @@ import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Marshaller;
 import jakarta.xml.bind.Unmarshaller;
 import jakarta.xml.bind.annotation.XmlRootElement;
-import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -70,6 +69,17 @@ public final class CompatibilityJaxbProvider extends RequestBodyAdviceAdapter
             MediaType.APPLICATION_XML,
             MediaType.TEXT_XML,
             new MediaType("application", "*+xml"));
+
+    private final XmlLimits limits;
+
+    /** Uses {@link XmlLimits#DEFAULT} for all inbound REST XML documents. */
+    public CompatibilityJaxbProvider() {
+        this(XmlLimits.DEFAULT);
+    }
+
+    CompatibilityJaxbProvider(XmlLimits limits) {
+        this.limits = limits;
+    }
 
     private final Map<Class<?>, JAXBContext> contexts = new ConcurrentHashMap<>();
     private Map<String, ?> contextProperties = Map.of();
@@ -217,9 +227,7 @@ public final class CompatibilityJaxbProvider extends RequestBodyAdviceAdapter
             Unmarshaller reader = getJAXBContext(elementType).createUnmarshaller();
             var original = reader.getEventHandler();
             reader.setEventHandler(event -> !isCompatibilityFailure(event.getLinkedException()) && original.handleEvent(event));
-            String charset = charsetName(mediaType);
-            var xml = openXml(stream, charset);
-            try {
+            try (var xml = BoundedXmlInputFactory.createReader(stream, charsetName(mediaType), limits)) {
                 while (xml.hasNext() && !xml.isStartElement()) {
                     if (xml.next() == XMLStreamConstants.DTD) throw new XMLStreamException("DTD disabled");
                 }
@@ -227,32 +235,10 @@ public final class CompatibilityJaxbProvider extends RequestBodyAdviceAdapter
                         : readList(reader, xml, elementType);
                 while (xml.hasNext()) xml.next();
                 return entity;
-            } finally {
-                xml.close();
             }
         } catch (JAXBException | XMLStreamException failure) {
             throw buildXmlFailure(failure, true);
         }
-    }
-
-    private static XMLStreamReader openXml(InputStream stream, String charset) throws XMLStreamException {
-        var factory = BoundedXmlInputFactory.create();
-        if (charset == null) return factory.createXMLStreamReader(stream);
-        // Woodstox assumes little-endian for an explicit generic UTF-32 charset.
-        // XML starts with a BOM, '<' or XML whitespace. In UTF-32 the first byte
-        // of each is zero only in big-endian order, even without a BOM.
-        if (StandardCharsets.UTF_32.equals(Charset.forName(charset, null))) {
-            var input = new BufferedInputStream(stream);
-            try {
-                input.mark(1);
-                String order = input.read() == 0 ? "UTF-32BE" : "UTF-32LE";
-                input.reset();
-                return factory.createXMLStreamReader(input, order);
-            } catch (IOException failure) {
-                throw new XMLStreamException(failure);
-            }
-        }
-        return factory.createXMLStreamReader(stream, charset);
     }
 
     private static Object readElement(Unmarshaller reader, XMLStreamReader xml, Class<?> type) throws JAXBException {
@@ -347,7 +333,7 @@ public final class CompatibilityJaxbProvider extends RequestBodyAdviceAdapter
     }
 
     /**
-     * JAXB and some Woodstox writers escape each surrogate separately for legacy charsets.
+     * JAXB and some StAX writers escape each surrogate separately for legacy charsets.
      * JDK StAX emits one legal reference per code point. Supply the encoding in the XML
      * declaration and escape CR explicitly so XML line-end normalization preserves it.
      */
@@ -411,24 +397,13 @@ public final class CompatibilityJaxbProvider extends RequestBodyAdviceAdapter
         if (current == null || depth >= 16 || !seen.add(current)) {
             return false;
         }
-        if (current instanceof XMLStreamException && isStaxLimitMessage(current.getMessage())) {
+        if (current instanceof XmlLimitException) {
             return true;
         }
         if (current instanceof JAXBException jaxb && walkForPayloadLimit(jaxb.getLinkedException(), seen, depth + 1)) {
             return true;
         }
         return walkForPayloadLimit(current.getCause(), seen, depth + 1);
-    }
-
-    private static boolean isStaxLimitMessage(String message) {
-        if (message == null) {
-            return false;
-        }
-        return message.startsWith("Maximum Number")
-                || message.startsWith("Maximum Element")
-                || message.startsWith("Maximum Attribute")
-                || message.startsWith("Maximum Document")
-                || message.startsWith("Maximum Text");
     }
 
     public static javax.xml.stream.XMLStreamWriter compatibilityWriter(javax.xml.stream.XMLStreamWriter writer) {

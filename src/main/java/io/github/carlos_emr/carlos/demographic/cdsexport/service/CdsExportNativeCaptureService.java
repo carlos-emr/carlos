@@ -98,13 +98,38 @@ public class CdsExportNativeCaptureService {
     private final TransactionTemplate read;
     private final CdsExportSourceSnapshotService snapshots;
     private io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao summaries;
+    private CdsExportEngineFormComposer engine;
 
     /**
-     * Production wiring: every installed reader bean, plus one data-summary reader for each
-     * DOCUMENT table of the pinned source catalogue (built from the physical contract, so they are
-     * not separate beans).
+     * Combines installed readers with one data-summary reader for each DOCUMENT table in the
+     * pinned source catalogue. The physical contract supplies these additional readers.
+     *
+     * @param installed ordered provider of {@link CdsExportNativeSourceReader} beans
+     * @param stores {@link CdsExportStagingFactory} for the protected capture
+     * @param clock {@link CdsExportRunDao} providing database time
+     * @param transactions {@link PlatformTransactionManager} for the capture snapshot
+     * @param snapshots {@link CdsExportSourceSnapshotService} for the source schema and metadata
+     * @param settings export {@link Properties} retained for constructor compatibility
+     * @param summaries {@link io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao}
+     *        used to build readers for the DOCUMENT tables
+     * @param engine {@link CdsExportEngineFormComposer} that pins the rendering decision during capture
+     * @throws NullPointerException if a required dependency, including {@code engine}, is null
      */
     @Autowired
+    public CdsExportNativeCaptureService(
+            ObjectProvider<CdsExportNativeSourceReader> installed,
+            CdsExportStagingFactory stores,
+            CdsExportRunDao clock,
+            PlatformTransactionManager transactions,
+            CdsExportSourceSnapshotService snapshots,
+            @org.springframework.beans.factory.annotation.Qualifier("cdsExportProperties")
+                    Properties settings,
+            io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao summaries,
+            CdsExportEngineFormComposer engine) {
+        this(installed, stores, clock, transactions, snapshots, settings, summaries);
+        this.engine = Objects.requireNonNull(engine);
+    }
+
     public CdsExportNativeCaptureService(
             ObjectProvider<CdsExportNativeSourceReader> installed,
             CdsExportStagingFactory stores,
@@ -928,9 +953,12 @@ public class CdsExportNativeCaptureService {
             throw new IOException("CDS_EXPORT_SELECTED_PATIENT_MISSING");
         var receiptColumns = List.copyOf(reader.receiptColumns());
         verifyReceiptColumns(reader.table(), columns, receiptColumns);
+        // Only the two Rourke readers return a revision. Pin the reader independently of the
+        // ledger in this capture's manifest. Replaying the manifest never resolves a new reader.
+        var revision = count == 0 ? null : reader.reportRevision(patient);
+        if (revision != null && engine != null) revision = revision.withRendering(engine.resolve(revision));
         return new CdsExportCapturedTableDto(
-                columns, count, schema, receiptColumns, reader.noteAccess(),
-                count == 0 ? null : reader.reportRevision(patient));
+                columns, count, schema, receiptColumns, reader.noteAccess(), revision);
     }
 
     /**

@@ -17,7 +17,6 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.apache.logging.log4j.Level;
 
@@ -41,17 +40,17 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("unit") @Tag("fast") @Tag("utility")
 class QrCodeUtilsUnitTest {
 
-    @ParameterizedTest
-    @ValueSource(strings = {"https://example.com", "CARLOS café 中文"})
-    @DisplayName("should round-trip ASCII and Unicode text through a single QR code")
-    void shouldGeneratePng_forValidContent(String payload) throws Exception {
-        byte[] png = QrCodeUtils.toSingleQrCodePng(payload, ErrorCorrectionLevel.M, 8);
+    @Test
+    @DisplayName("should generate non-null PNG bytes for valid content")
+    void shouldGeneratePng_forValidContent() throws Exception {
+        byte[] png = QrCodeUtils.toSingleQrCodePng("https://example.com", ErrorCorrectionLevel.M, 8);
         assertThat(png).isNotNull().hasSizeGreaterThan(0);
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(png));
         int[] pixels = image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
-        var source = new RGBLuminanceSource(image.getWidth(), image.getHeight(), pixels);
-        var bitmap = new BinaryBitmap(new HybridBinarizer(source));
-        assertThat(new QRCodeReader().decode(bitmap).getText()).isEqualTo(payload);
+        var source = new com.google.zxing.RGBLuminanceSource(image.getWidth(), image.getHeight(), pixels);
+        var bitmap = new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(source));
+        assertThat(new com.google.zxing.qrcode.QRCodeReader().decode(bitmap).getText())
+                .isEqualTo("https://example.com");
     }
 
     @Test

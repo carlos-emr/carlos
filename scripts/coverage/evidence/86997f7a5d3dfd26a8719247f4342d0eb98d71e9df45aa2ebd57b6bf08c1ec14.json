@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8657caac5e0000be3ae6f46ebc2ea1a9fdff5efc",
+  "comparisonSha256": "3fa06cbb73fc7768a4a8233be6037c50a95699fd48c375a1e8984f70da202735",
+  "baselineCommit": "b018b7b5a56e27c51b46c8f2b27ce2d79efbfca7",
+  "baselineSourceTree": "8657caac5e0000be3ae6f46ebc2ea1a9fdff5efc",
+  "baselineReportSha256": "a94b11961ea83a4427431f88196ffb4fc241f6218d7bec04c66d357384196467",
+  "baselineLane": "Focused JDK 25.0.5.1 and JaCoCo 0.8.16 measurement. Maven Surefire ran 3 XML test classes, BoundedXmlInputFactoryUnitTest, BoundedXmlStreamReaderUnitTest and CompatibilityJaxbProviderUnitTest. 115 tests passed with no failures, errors or skips. Recompiled both sources from this commit using javac -g -parameters --release 25 against Maven application classes. Full release union runs separately.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/BoundedXmlInputFactory.java": {
+      "executableLines": 48,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b491ec4293e47ff1b69e909db56e4c4faf5205f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlDecoder.java": {
+      "executableLines": 86,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c2fcbb0d0665b48fa37cb55fc64e57c84da5311c"
+    }
+  }
+}

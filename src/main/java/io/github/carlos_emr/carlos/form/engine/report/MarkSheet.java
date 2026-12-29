@@ -264,7 +264,7 @@ final class MarkSheet {
         int lines = high == UNLIMITED || whole.leading() <= 0 ? 1
                 : Math.max(1, 1 + (int) Math.floor((high + 0.01f - font.ascent(size) - font.descent(size)) / whole.leading()));
         String rest = widest(List.of(values.word("more", reference), values.word("moreShort", reference)), font, size, available);
-        if (lines > 1 && lines - 1 < whole.lines().size() && rest != null) {
+        if (!values.referenceOnlyOnOverflow() && lines > 1 && lines - 1 < whole.lines().size() && rest != null) {
             var shown = new ArrayList<>(whole.lines().subList(0, lines - 1));
             while (!shown.isEmpty() && shown.getLast().isBlank()) shown.removeLast();
             shown.add(rest);

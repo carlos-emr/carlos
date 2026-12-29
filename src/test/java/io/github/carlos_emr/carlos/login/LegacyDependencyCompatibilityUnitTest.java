@@ -143,11 +143,13 @@ class LegacyDependencyCompatibilityUnitTest {
                     .getMethod("toBufferedImage", BitMatrix.class);
             Method png = QrCodeUtils.class.getDeclaredMethod("toPng", BufferedImage.class);
             png.setAccessible(true);
-            for (String payload : new String[]{"test", "https://example.com/", "CARLOS café 中文",
+            for (String payload : new String[]{"test", "https://example.com/", "CARLOS café", "CARLOS café 中文",
                     "otpauth://totp/CARLOS:test?secret=JBSWY3DPEHPK3PXP&issuer=CARLOS", "x".repeat(500)}) {
+                // #7579 preserves ASCII symbols and uses UTF-8 for all other text. Compare the
+                // removed image writer against the intended matrix, including its encoding hint.
+                boolean ascii = StandardCharsets.US_ASCII.newEncoder().canEncode(payload);
                 for (ErrorCorrectionLevel level : ErrorCorrectionLevel.values()) {
-                    // #7579 keeps ASCII matrices unchanged and uses UTF-8 for non-ASCII prescriptions.
-                    Map<EncodeHintType, Object> hints = StandardCharsets.US_ASCII.newEncoder().canEncode(payload)
+                    Map<EncodeHintType, ?> hints = ascii
                             ? Map.of(EncodeHintType.ERROR_CORRECTION, level)
                             : Map.of(EncodeHintType.ERROR_CORRECTION, level,
                                     EncodeHintType.CHARACTER_SET, StandardCharsets.UTF_8.name());

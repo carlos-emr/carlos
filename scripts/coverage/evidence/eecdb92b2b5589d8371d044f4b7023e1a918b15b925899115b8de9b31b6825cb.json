@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "64de53281457026ac7a9ec2e0229aa58bd8b41eb",
+  "comparisonSha256": "49eb42c72d895cc5692823da206e70fb31e649583d07a28c81f5a7ef6b2f5730",
+  "baselineCommit": "406a4be03974def16bf59c10df2ae5811388e07f",
+  "baselineSourceTree": "64de53281457026ac7a9ec2e0229aa58bd8b41eb",
+  "baselineReportSha256": "f1d47742dec06983fee1b8132fff67db8f194b814fc2a752d3c54630288a27a5",
+  "baselineLane": "Focused JDK 25.0.3 and JaCoCo 0.8.16 measurement. JUnit Platform 6.1.3 ran 30 XML, SOAP and OLIS test classes. 1028 tests passed with no failures, aborts or skips. Recompiled selected sources using javac -g -parameters --release 25 against Maven application classes. Changed-line coverage against the reviewed release baseline. Full release union runs separately.",
+  "testLogSha256": [
+    "96d06e7da10935023c7cfed3ed483491e85df8ebd313c1eb379abb9670f5860d"
+  ],
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapEndpoint.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 68,
+      "sourceBlob": "ad51f6cb877724b9f5b2cb9d721f1ba9ca7115eb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/SoapServlet.java": {
+      "lines": 97.85714285714286,
+      "instructions": 98.67219917012449,
+      "branches": 97.43589743589743,
+      "executableLines": 280,
+      "sourceBlob": "712545e73ee2de71aef4e05c5dfc53d48fc0aa57"
+    }
+  }
+}

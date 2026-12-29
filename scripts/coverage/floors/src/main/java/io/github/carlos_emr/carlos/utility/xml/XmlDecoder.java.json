@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/XmlDecoder.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "executableLines": 86,
+    "sourceBlob": "225fa0510326a665865a06ea452577cb052e5dd8"
+  },
+  "evidenceSha256": "cbb402a7eb926996355ccd76791a3935ff5d413dc9720f070f1a281bf53c7c59"
+}
