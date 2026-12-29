@@ -1,3 +1,7 @@
+<!-- SPDX-FileCopyrightText: Contributor Covenant contributors -->
+<!-- SPDX-FileCopyrightText: 2026 CARLOS Contributors -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # CARLOS EMR Code of Conduct
 
 ## Our Pledge
@@ -118,3 +122,9 @@ version 2.1, available at
 [https://www.contributor-covenant.org/version/2/1/code_of_conduct.html](https://www.contributor-covenant.org/version/2/1/code_of_conduct.html).
 
 The Healthcare Context section is specific to the CARLOS EMR project.
+
+[Mozilla’s code of conduct enforcement ladder](https://github.com/mozilla/diversity)
+inspired the Community Impact guidelines.
+
+This Code of Conduct is licensed under
+[Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
