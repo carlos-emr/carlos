@@ -102,7 +102,11 @@ def configure(repair):
     zone = values.get(PREFIX + "clinicalZone") or values.get("cds.import.clinicalZone")
     if not zone:
         zone = settings((CONFIG / "carlos-emr.env").read_text(encoding="latin1")).get("CARLOS_TZ", "").strip("'\"")
-    ZoneInfo(zone)
+    try:
+        ZoneInfo(zone)
+    except (ValueError, ZoneInfoNotFoundError):
+        print("CDS_SETUP_ZONE_INVALID")
+        return 2
     keys = CONFIG / "cds-export-keys"
     policy = CONFIG / "cds-export-policy"
     defaults = {PREFIX + "clinicalZone": zone, PREFIX + "store.active": "local",
@@ -126,7 +130,10 @@ def configure(repair):
         for key in missing:
             print("CDS_SETUP_MISSING", key)
     problems = []
-    if not directory(STATE, 0, gid, 0o750, repair):
+    try:
+        if not directory(STATE, 0, gid, 0o750, repair):
+            problems.append("CDS_SETUP_STATE")
+    except (OSError, ValueError):
         problems.append("CDS_SETUP_STATE")
     if managed:
         try:
@@ -136,6 +143,9 @@ def configure(repair):
         except (OSError, ValueError):
             problems.append("CDS_SETUP_DIRECTORY cds.export.settingsRoot")
     store = config[PREFIX + "store.active"]
+    if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", store):
+        print("CDS_SETUP_STORE_INVALID")
+        return 2
     for key, default in [(PREFIX + "store." + store + ".root", STATE / "store"),
                          (PREFIX + "selectionRoot", STATE / "selection"), ("cds.import.stagingRoot", STATE / "import")]:
         path = Path(config.get(key, ""))
@@ -161,15 +171,20 @@ def configure(repair):
     if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", active):
         raise ValueError("invalid key id")
     root = Path(config[PREFIX + "masterKeyRoot"])
-    try:
-        fresh = (PREFIX + "masterKey.active" in missing and PREFIX + "masterKeyRoot" in missing
-                 and PREFIX + "store.active" in missing and not any((STATE / "store").iterdir()))
-        if managed and not secret(root / "delivery.hmac", gid, repair and fresh and not problems and root == keys):
-            problems.append("CDS_SETUP_RESTORE_DELIVERY_KEY")
-        if not secret(root / (active + ".key"), gid, repair and fresh and not problems and root == keys):
-            problems.append("CDS_SETUP_RESTORE_KEY")
-    except (OSError, ValueError):
-        problems.append("CDS_SETUP_RESTORE_KEY")
+    # Once a store or key is configured, a missing key always needs restoration.
+    fresh = (repair and not problems and root == keys
+             and PREFIX + "masterKey.active" in missing and PREFIX + "masterKeyRoot" in missing
+             and PREFIX + "store.active" in missing and PREFIX + "store.local.root" in missing
+             and not any((STATE / "store").iterdir()))
+    required = [(active + ".key", "CDS_SETUP_RESTORE_KEY")]
+    if managed:
+        required.append(("delivery.hmac", "CDS_SETUP_RESTORE_DELIVERY_KEY"))
+    for name, diagnostic in required:
+        try:
+            if not secret(root / name, gid, fresh and not problems):
+                problems.append(diagnostic)
+        except (OSError, ValueError):
+            problems.append(diagnostic)
     if problems:
         for problem in problems:
             print(problem)

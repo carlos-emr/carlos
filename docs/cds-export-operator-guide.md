@@ -41,6 +41,13 @@ On the paired CLI, `sudo carlos-ctl cds-export setup-status` checks the installa
 paths, properties and keys intact. Resolve setup warnings before enabling admission. Restart the
 application after editing its property files.
 
+If setup reports `CDS_SETUP_RESTORE_KEY`, restore the original staging key named by
+`cds.export.masterKey.active`. For `CDS_SETUP_RESTORE_DELIVERY_KEY`, restore
+`delivery.hmac` from the same installation. Keep both in the configured master key
+directory. The setup helper refuses to create substitute keys for a configured store.
+`CDS_SETUP_ZONE_INVALID` means the clinic needs a valid time zone such as
+`America/Toronto`. A mismatch between import and export time zones also requires review.
+
 ### Export a form separately
 
 Use **Export forms** on the CDS page. Select one installed form and format, then one patient
