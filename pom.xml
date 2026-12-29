@@ -88,7 +88,7 @@
             justification comment. The procedure for adding or dropping an entry is in
             docs/static-analysis-workflows.md ("SonarCloud path-traversal exclusions").
         -->
-        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083OnMohFileTransferService,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUploadService,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmCustomedPDFServlet,s2083FrmPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083OnMohFileTransferService,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUploadService,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmCustomedPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
         <!-- PathValidationUtils itself: it IS the sanitizer, so its own file operations take the unvalidated input by design -->
         <sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>
         <sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>**/io/github/carlos_emr/carlos/utility/PathValidationUtils.java</sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>
@@ -200,9 +200,6 @@
         <!-- pdfId / imgFile parameters -> validatePath -> Files.newOutputStream / readAllBytes -->
         <sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.resourceKey>**/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java</sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.resourceKey>
-        <!-- __template / __cfgfile parameters -> validatePathComponent / validatePath -> PdfReader / FileInputStream -->
-        <sonar.issue.ignore.multicriteria.s2083FrmPDFServlet.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083FrmPDFServlet.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083FrmPDFServlet.resourceKey>**/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java</sonar.issue.ignore.multicriteria.s2083FrmPDFServlet.resourceKey>
         <!-- saved upload path -> validateExistingPath(DOCUMENT_DIR) -> FileReader -->
         <sonar.issue.ignore.multicriteria.s2083PhsStarHandler.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083PhsStarHandler.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083PhsStarHandler.resourceKey>**/io/github/carlos_emr/carlos/integration/hl7/handlers/upload/PhsStarHandler.java</sonar.issue.ignore.multicriteria.s2083PhsStarHandler.resourceKey>
@@ -1295,11 +1292,16 @@
         </dependency>
 
         <!-- ==================== Email ==================== -->
-        <!-- Jakarta Mail 2.1 via Eclipse Angus -->
+        <!-- The spec includes MIME and StreamProvider. CARLOS supplies the SMTP transports. -->
         <dependency>
-            <groupId>org.eclipse.angus</groupId>
-            <artifactId>angus-mail</artifactId>
-            <version>2.0.5</version>
+            <groupId>org.apache.geronimo.specs</groupId>
+            <artifactId>geronimo-mail_2.1_spec</artifactId>
+            <version>1.2.0</version>
+        </dependency>
+        <dependency>
+            <groupId>commons-net</groupId>
+            <artifactId>commons-net</artifactId>
+            <version>3.13.0</version>
         </dependency>
 
         <!-- Independent workbook reader used only to validate application XLSX exports. -->
@@ -1374,6 +1376,8 @@
             <version>${metro.version}</version>
             <scope>test</scope>
             <exclusions>
+                <exclusion><groupId>jakarta.mail</groupId><artifactId>jakarta.mail-api</artifactId></exclusion>
+                <exclusion><groupId>org.eclipse.angus</groupId><artifactId>angus-mail</artifactId></exclusion>
                 <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-impl</artifactId></exclusion>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-core</artifactId></exclusion>
@@ -1700,6 +1704,9 @@
             <artifactId>org.eclipse.persistence.moxy</artifactId>
             <version>5.0.0</version>
             <scope>test</scope>
+            <exclusions>
+                <exclusion><groupId>org.eclipse.angus</groupId><artifactId>angus-mail</artifactId></exclusion>
+            </exclusions>
         </dependency>
 
         <!-- ==================== Web Framework (Struts) ==================== -->
@@ -1787,9 +1794,10 @@
             <artifactId>jakarta.activation-api</artifactId>
         </dependency>
         <dependency>
-            <groupId>jakarta.mail</groupId>
-            <artifactId>jakarta.mail-api</artifactId>
-            <version>2.1.5</version>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>angus-activation</artifactId>
+            <version>2.0.3</version>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>jakarta.persistence</groupId>
@@ -1823,6 +1831,7 @@
             <version>4.0.2</version>
             <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
+                <exclusion><groupId>jakarta.mail</groupId><artifactId>jakarta.mail-api</artifactId></exclusion>
                 <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
@@ -1836,6 +1845,7 @@
             <version>4.0.2</version>
             <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
+                <exclusion><groupId>jakarta.mail</groupId><artifactId>jakarta.mail-api</artifactId></exclusion>
                 <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
@@ -2568,6 +2578,23 @@
                                         <exclude>org.apache.bcel:bcel</exclude>
                                     </excludes>
                                     <message>Use only the CARLOS core, formatting and functions subset. See third-party/jstl (#7607).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>one-mail-provider</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>jakarta.mail:jakarta.mail-api</exclude>
+                                        <exclude>org.eclipse.angus:angus-mail</exclude>
+                                        <exclude>*:geronimo-mail_2.1_provider</exclude>
+                                        <exclude>*:geronimo-mail_2.1_mail</exclude>
+                                    </excludes>
                                 </bannedDependencies>
                             </rules>
                         </configuration>

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors
+protocol=smtp; type=transport; class=io.github.carlos_emr.carlos.email.helpers.CarlosSmtpTransport; vendor=CARLOS;
+protocol=smtps; type=transport; class=io.github.carlos_emr.carlos.email.helpers.CarlosSmtpTransport; vendor=CARLOS;

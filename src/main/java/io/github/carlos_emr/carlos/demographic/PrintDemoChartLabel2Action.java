@@ -221,7 +221,7 @@ public class PrintDemoChartLabel2Action extends ActionSupport {
             ins = getClass().getResourceAsStream("/oscar/oscarDemographic/" + labelFile);
         }
 
-        DemographicLabelPdf.write(response, parameters, ins, exportPdfJavascript);
+        DemographicLabelPdf.write(request, response, parameters, ins, exportPdfJavascript);
         return NONE;
     }
 

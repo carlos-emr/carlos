@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f697fbc48c391142a37fbc34a8f4f521eb34a242",
+  "comparisonSha256": "2abf1c68ff6bb7a36208aae6456de0a25da623881d8ab222d885eca8f7420afa",
+  "baselineCommit": "63a1b75455708197d9b614d05887b807f6e50ce5",
+  "baselineSourceTree": "f697fbc48c391142a37fbc34a8f4f521eb34a242",
+  "baselineReportSha256": "8ad987e153b51d3578827e0f1cc6d3cc78d87427fa0a2d27da0afba6ea6c36e0",
+  "baselineLane": "PR #7646 release merge, batched notes, archived flags and cache tests on JDK 25, H2 and MariaDB, Ontario and BC",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": {
+      "executableLines": 403,
+      "lines": 69.72704714640199,
+      "instructions": 67.0952380952381,
+      "branches": 66.47727272727273,
+      "sourceBlob": "5f7d86300100443bfdbaca7e4e8069c6c5b9e54c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": {
+      "executableLines": 266,
+      "lines": 82.70676691729324,
+      "instructions": 80.6930693069307,
+      "branches": 46.34146341463415,
+      "sourceBlob": "088d6f423c9826a8c75fda0b5f45ca093b17816d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/DemographicExt.java": {
+      "executableLines": 86,
+      "lines": 81.3953488372093,
+      "instructions": 81.01851851851852,
+      "branches": 50.0,
+      "sourceBlob": "cf7616cc28bfc4eaddb844ce759443cd27521614"
+    }
+  }
+}

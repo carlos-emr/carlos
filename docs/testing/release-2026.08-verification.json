@@ -5716,6 +5716,24 @@
               ]
             },
             {
+              "name": "shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)[1]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)[2]",
+                  "container": ""
+                },
+                {
+                  "name": "shouldKeepRecordedValues_whenEditingUnrelatedNoteText(Integer)[3]",
+                  "container": ""
+                }
+              ]
+            },
+            {
               "name": "shouldUseTheNullablePublishedColumnTypes_onThePhysicalSchema",
               "container": ""
             }
@@ -9842,7 +9860,7 @@
         "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
-        "ReportConnectionLeaseIntegrationTest": 11,
+        "ReportConnectionLeaseIntegrationTest": 14,
         "RxSaveReceiptCommitIntegrationTest": 19,
         "RxConcurrencyIntegrationTest": 6,
         "RxFavoriteGroupIntegrationTest": 6,
@@ -9933,7 +9951,7 @@
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
         "DemographicWebUnmergeIntegrationTest": 19,
-        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
+        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 33,
         "SiteRenameClockMariaDbIntegrationTest": 8,
         "DemographicUpdateDaoTransactionIntegrationTest": 37,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
@@ -10029,7 +10047,7 @@
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
         "DemographicWebUnmergeIntegrationTest": 19,
-        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 30,
+        "CaseManagementNoteLegacyFlagsMariaDbIntegrationTest": 33,
         "SiteRenameClockMariaDbIntegrationTest": 8,
         "DemographicUpdateDaoTransactionIntegrationTest": 37,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,

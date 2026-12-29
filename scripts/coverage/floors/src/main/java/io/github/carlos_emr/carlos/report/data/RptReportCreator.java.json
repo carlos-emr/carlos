@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 200,
-    "lines": 60.5,
-    "instructions": 57.53,
-    "branches": 53.42,
-    "sourceBlob": "9b3dc93adb0940891f5c5fd87d35121279c52326"
+    "executableLines": 81,
+    "lines": 79.01234567901234,
+    "instructions": 80.35714285714286,
+    "branches": 72.41379310344827,
+    "sourceBlob": "a57a9ae7795edda4526de9876c0cf4b9e358fc4c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
 }

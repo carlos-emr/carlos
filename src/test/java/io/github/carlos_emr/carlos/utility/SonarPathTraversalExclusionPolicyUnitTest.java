@@ -268,7 +268,6 @@ class SonarPathTraversalExclusionPolicyUnitTest {
             "eform/actions/DisplayImage2Action.java",
             "documentManager/actions/ManageDocument2Action.java",
             "lab/ca/all/util/Utilities.java",
-            "form/pdfservlet/FrmPDFServlet.java",
             "integration/mcedt/mailbox/Upload2Action.java",
             "billings/ca/on/service/OnMohFileTransferService.java",
             "utility/PathValidationUtils.java"})

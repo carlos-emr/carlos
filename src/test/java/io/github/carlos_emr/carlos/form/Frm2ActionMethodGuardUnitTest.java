@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.struts2.ActionSupport;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -97,7 +99,6 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         factories = mockConstruction(FrmRecordFactory.class,
                 (factory, context) -> when(factory.factory("Rourke2017")).thenReturn(record));
         when(record.getFormRecord(any(), anyInt(), anyInt())).thenReturn(new Properties());
-        when(record.getGraph(any(LoggedInInfo.class), anyInt(), anyInt())).thenReturn(new Properties());
         request.setParameter("form_class", "Rourke2017");
         request.setParameter("demographic_no", "1373");
         request.setParameter("formId", "0");
@@ -149,38 +150,53 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         verify(record, never()).getGraph(any(LoggedInInfo.class), anyInt(), anyInt());
     }
 
-    @Test
-    @DisplayName("should still draw the growth graph by GET, as the graph links open it")
-    void shouldDrawTheGraph_whenOpenedByGet() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"GET,0", "GET,42", "HEAD,42"})
+    @DisplayName("should authorize the graph request and forward to the refusal without reading growth history")
+    void shouldNotReadGrowthHistoryForRetiredGraphRequests(String method, String id) {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), isNull())).thenReturn(false);
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(false);
-        request.setMethod("GET");
+        request.setMethod(method);
         request.setParameter("submit", "graph");
-        when(record.findActionValue("graph")).thenReturn("graph");
-        when(record.createActionURL("graph", "graph", "1373", "0"))
-                .thenReturn("graph?demographic_no=1373&formId=0");
+        request.setParameter("formId", id);
 
         assertThat(new Frm2Action().execute()).isEqualTo("graph");
-
-        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(request.getAttribute("saveSuccess")).isNull();
+        assertThat(response.getContentAsByteArray()).isEmpty();
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
-        verify(record).getGraph(any(LoggedInInfo.class), eq(1373), eq(0));
+        verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"));
+        verifyNoInteractions(record);
     }
 
     @Test
-    void failedGraphReturnsTheErrorPageWithoutForwardingAPartialPdf() throws Exception {
-        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull())).thenReturn(true);
-        request.setMethod("GET");
-        request.setParameter("submit", "graph");
-        request.setParameter("formId", "42");
-        when(record.getGraph(any(LoggedInInfo.class), eq(1373), eq(42)))
-                .thenThrow(new IllegalStateException("Could not load prior growth history"));
+    void shouldRejectMalformedSaveAndPrintBeforeWriting() {
+        request.setMethod("POST");
+        request.setParameter("submit", "printall");
+        request.setParameter("formId", "invalid");
 
-        assertThat(new Frm2Action().execute()).isEqualTo("failure");
-        assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(record);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unavailable", "unsent", "unexplained"})
+    void shouldReportAStaleSaveAndPrintEvenWhenPackageAdviceIsUnavailable(String scenario) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", "printall");
+        when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
+                .thenThrow(new StaleFormRevisionException());
+        if ("unsent".equals(scenario)) {
+            when(removedForms.explainUnsaved(request, response, "Rourke2017"))
+                    .thenThrow(new IOException("Unable to show the explanation"));
+        } else if ("unavailable".equals(scenario)) {
+            springUtilsMock.when(() -> SpringUtils.getBean(RemovedForms.class)).thenReturn(null);
+        }
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsByteArray()).isEmpty();
-        verify(record, never()).findActionValue("graph");
+        logActionMock.verifyNoInteractions();
     }
 
     @Test

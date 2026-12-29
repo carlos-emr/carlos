@@ -101,20 +101,15 @@
         </action>
         <action name="form/formname" class="io.github.carlos_emr.carlos.form.Frm2Action">
             <result name="exit">/WEB-INF/jsp/encounter/close.jsp</result>
-            <!-- The forwarded query string wins over the request's own parameters of the same
-                 name, which is how the freshly saved record id reaches FrmPDFServlet: the POST
-                 still carries the formId the page was loaded with, and on a first save that is 0. -->
-            <result name="printAll">/form/createpdf?formId=${savedFormId}</result>
-            <!-- An old page can still send printAllJasperReport. It prints as printAll does. The old location, /form/formPdfJasperReport,
-                 matched the form/* wildcard: a nested action FORWARD to a view that does not
-                 exist, answering 404 (issue #3394). -->
-            <result name="printAllJasperReport">/form/createpdf?formId=${savedFormId}</result>
-            <result name="printLabReq">/WEB-INF/jsp/form/formlabreqprint.jsp</result>
-            <result name="print">/WEB-INF/jsp/error/errorpage.jsp</result>
+            <!-- Legacy print requests, including save-and-print, share the package-required refusal. -->
+            <result name="printAll">/form/createpdf</result>
+            <result name="printAllJasperReport">/form/createpdf</result>
+            <result name="printLabReq">/form/createpdf</result>
+            <result name="print">/form/createpdf</result>
             <!-- No "save" result: a save redirects to /form/forwardname (Frm2Action.forwardNameRedirectUrl).
                  Dispatching there would nest a second action FORWARD inside this one, the empty-body
                  failure described at form/select (issue #3394). -->
-            <result name="graph">/form/createpdf?formId=${savedFormId}</result>
+            <result name="graph">/form/createpdf</result>
             <result name="failure">/WEB-INF/jsp/error/errorpage.jsp</result>
         </action>
         <action name="form/forwardshortcutname" class="io.github.carlos_emr.carlos.form.pageUtil.FormForward2Action"/>

@@ -1130,7 +1130,13 @@ def _depths(text: str) -> List[int]:
 #: of the manifest carries these columns, and the value that it stores for
 #: a missing state decides whether a dashboard counts the prevention.
 #: Remove this together with the next carlos-ctl release.
-KEPT_PRIMITIVE_COLUMNS = {"preventions": ("never", "refused")}
+#: The pinned CLI also requires the original message-routing rule for
+#: dumps predating update-2019-03-28.sql and its two adaptive columns.
+#: Retire the pair with the companion change and populated upgrade proof.
+KEPT_PRIMITIVE_COLUMNS = {
+    "preventions": ("never", "refused"),
+    "messagelisttbl": ("destinationFacilityId", "sourceFacilityId"),
+}
 
 
 def scan_primitive_columns(java_root: Path, ov_schema=None) -> Dict[str, List[str]]:
@@ -2866,6 +2872,9 @@ def classify_unfilled_columns(tables: Dict[str, dict], carlos: Schema,
     plain values: ids of the source installation's own lists."""
     primitive = dict((t.lower(), {c.lower() for c in cols})
                      for t, cols in (primitives or {}).items())
+    # The adaptive and regular paths must use the same compatibility rules.
+    for table, columns in KEPT_PRIMITIVE_COLUMNS.items():
+        primitive.setdefault(table.lower(), set()).update(c.lower() for c in columns)
     login = dict(getattr(ov, "ADAPTIVE_LOGIN_TABLES", {}))
     for t in getattr(ov, "CREDENTIAL_TABLES", ()):
         login.setdefault(t, "API credentials")

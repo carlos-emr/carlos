@@ -102,28 +102,13 @@
         temp = "";
 
 
-        function onPrint(pdf) {
-
-            var ret = checkAllDates();
-            if (ret == true) {
-
-                //ret = confirm("Do you wish to save this form and view the print preview?");
-                //popupFixedPage(650,850,'<%= request.getContextPath() %>/provider/notice.htm');
-                temp = document.forms[0].action;
-
-                if (pdf) {
-                    document.forms[0].action = '<%= request.getContextPath() %>/form/formname?__title=Lab+Request&__cfgfile=labReqPrint&__template=newReqLab';
-                    document.forms[0].submit.value = "printall";
-                    document.forms[0].target = "_self";
-                } else {
-                    document.forms[0].action = '<%= request.getContextPath() %>/form/formname';
-                    document.forms[0].submit.value = "printLabReq";
-                    document.forms[0].target = "labReqPrint";
-                }
-
-
-            }
-            return ret;
+        function onPrint() {
+            if (!checkAllDates()) return false;
+            temp = document.forms[0].action;
+            document.forms[0].action = '<%= request.getContextPath() %>/form/formname';
+            document.forms[0].submit.value = "printall";
+            document.forms[0].target = "_self";
+            return true;
         }
 
         function onSave() {
@@ -344,7 +329,7 @@
                     <input type="submit" value="<fmt:message key='global.btnExit'/>"
                            onclick="javascript:return onExit();"/> <input type="submit"
                                                                           value="Print Pdf"
-                                                                          onclick="javascript:return onPrint(true);"/>
+                                                                          onclick="javascript:return onPrint();"/>
                 </td>
             </tr>
         </table>
@@ -1018,7 +1003,7 @@
                     <input type="submit" value="<fmt:message key='global.btnExit'/>"
                            onclick="javascript:return onExit();"/> <input type="submit"
                                                                           value="Print Pdf"
-                                                                          onclick="javascript:return onPrint(true);"/>
+                                                                          onclick="javascript:return onPrint();"/>
                 </td>
             </tr>
         </table>

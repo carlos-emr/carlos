@@ -50,6 +50,7 @@ import jakarta.xml.bind.annotation.XmlRootElement;
 
 @XmlRootElement(name = "FaxJob")
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "faxes")
 public class FaxJob extends AbstractModel<Integer> implements Comparable<FaxJob> {
 

@@ -304,13 +304,17 @@ class CdsImportedDispenseUnitResolverIntegrationTest extends CarlosTestBase {
             assertThat(ledger.getNativeBaseline()).isEqualTo(before.baseline());
         }
         var term = new io.github.carlos_emr.carlos.managers.RxSourceVersionValidator(dataSource);
+        org.springframework.test.util.ReflectionTestUtils.setField(term, "entities", em);
         var confirmed = originals.get(2);
         int id = confirmed.getId();
         long version = confirmed.getRowVersion();
         try (var audit = Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
             assertThatThrownBy(() -> term.updateImportedLongTerm("001", patient + 1, id, version, true))
                     .isInstanceOf(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict.class);
+            var managed = em.find(Drug.class, id);
             term.updateImportedLongTerm("001", patient, id, version, true);
+            assertThat(managed.getLongTerm()).isTrue();
+            assertThat(managed.getRowVersion()).isEqualTo(version + 1);
             assertThatThrownBy(() -> term.updateImportedLongTerm("001", patient, id, version, false))
                     .isInstanceOf(io.github.carlos_emr.carlos.managers.RxSourceVersionValidator.Conflict.class);
             em.clear();

@@ -3,11 +3,13 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 200,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "47b93788e42dac882405b667d8dc26b5594c45ce"
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 72,
+    "sourceBlob": "5086f52434796be698b23af514ec1ffbdac805b3"
   },
-  "evidenceSha256": "31f0c336b27ef349c21661ed708f4207d8f88766b9e31f9ac895929b72ed8dc0"
+  "evidenceSha256": "ffc6ef1174cb4c8531817df3d49cc859e088ad8fbb69819de7a950ea7305a194"
 }

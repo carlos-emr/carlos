@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
+import io.github.carlos_emr.carlos.email.helpers.SMTPEmailSender;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -38,6 +39,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -251,7 +253,11 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
             message.setTo(recipientEmail);
             message.setSubject("CARLOS EMR ONE ID Security Notice: " + eventType);
             message.setText(bodyText);
-            mailSender.send(message);
+            try {
+                mailSender.send(message);
+            } catch (MailSendException failure) {
+                throw SMTPEmailSender.deliveryFailure(failure);
+            }
         };
     }
 

@@ -13,7 +13,10 @@ def _jar_bytes(*entries: str) -> bytes:
     buf = BytesIO()
     with ZipFile(buf, "w") as jar:
         for entry in entries:
-            jar.writestr(entry, check_service_war.STAX_SERVICES.get(entry, "fixture"))
+            if entry in check_service_war.MAIL_DESCRIPTORS:
+                jar.writestr(entry, "\n".join(check_service_war.MAIL_DESCRIPTORS[entry]))
+            else:
+                jar.writestr(entry, check_service_war.STAX_SERVICES.get(entry, "fixture"))
     return buf.getvalue()
 
 
@@ -53,6 +56,21 @@ class CheckServiceWarTest(unittest.TestCase):
         self.assertIn("cp -f target/carlos-*.war $(BUILDDIR)/carlos.war", branches)
         check = "\tpython3 -B $(CURDIR)/scripts/ci/check_service_war.py $(BUILDDIR)/carlos.war"
         self.assertIn(check, after.split("$(CURDIR)/debian/build-flyway-runner.sh", 1)[0].splitlines())
+
+    def test_requires_one_mail_api_and_only_carlos_providers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for marker in (*check_service_war.MAIL_CLASSES, *check_service_war.MAIL_DESCRIPTORS):
+                with self.subTest(marker=marker):
+                    with self.assertRaisesRegex(ValueError, "Missing service classes"):
+                        check_service_war.check(self._build_war(directory, omit=marker))
+                    with self.assertRaisesRegex(ValueError, "Duplicate mail|Unexpected mail"):
+                        check_service_war.check(self._build_war(directory, {"copy.jar": (marker,)}))
+            for name in ("angus-mail", "jakarta.mail-api", "geronimo-mail_2.1_provider", "geronimo-mail_2.1_mail"):
+                with self.assertRaisesRegex(ValueError, "Retired service library"):
+                    check_service_war.check(self._build_war(directory, {name + "-1.jar": ()}))
+            check_service_war.check(self._build_war(directory, {"angus-activation-2.0.3.jar": ()}))
+            with self.assertRaisesRegex(ValueError, "Competing mail provider"):
+                check_service_war.check(self._build_war(directory, {"other.jar": ("META-INF/javamail.default.providers",)}))
 
     def test_requires_spring_mvc_dispatcher(self):
         with tempfile.TemporaryDirectory() as directory:

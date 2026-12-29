@@ -274,8 +274,7 @@ public class EditTickler2Action extends ActionSupport {
             tuOriginal.setProviderNo(t.getCreator());
             tuOriginal.setUpdateDate(t.getUpdateDate());
 
-            tuOriginal.setStatus(t.getStatus());
-            tuOriginal.setPriority(t.getPriority().toString());
+            tuOriginal.copyOriginalState(t);
             tuOriginal.setAssignedTo(t.getTaskAssignedTo());
             tuOriginal.setServiceDate(t.getServiceDate());
         }

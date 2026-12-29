@@ -78,6 +78,7 @@ public class AppointmentArchiveDaoImpl extends AbstractDaoImpl<AppointmentArchiv
     public AppointmentArchive archiveAppointment(Appointment appointment) {
         AppointmentArchive aa = new AppointmentArchive();
         BeanUtils.copyProperties(appointment, aa, new String[]{"id"});
+        aa.copyBookingSource(appointment);
         aa.setAppointmentNo(appointment.getId());
         persist(aa);
         return aa;

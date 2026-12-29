@@ -151,6 +151,11 @@ public final class Frm2Action extends ActionSupport {
         if (coverageWarning.isPresent()) {
             return refuseAnswers(coverageWarning.get());
         }
+        // Old read-only print and graph requests only need the refusal. Do not copy any
+        // saved answers into the request or let a print-only POST fall through to a save.
+        if (isReadOnlySubmit(submitType)) {
+            return submitType;
+        }
         String id = request.getParameter("formId");
         Integer formId = null;
 
@@ -175,36 +180,7 @@ public final class Frm2Action extends ActionSupport {
 
             log.info("SUBMIT {}", LogSafe.sanitize(submitType)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
 
-            //if we are graphing, we need to grab info from db and add it to request object
-            if ("graph".equals(submitType)) {
-                String graphType = request.getParameter("__graphType");
-                if (graphType != null) {
-                    rec.setGraphType(graphType);
-                }
-
-                props = rec.getGraph(loggedInInfo, demographicNo, formId);
-
-                for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
-                    String name = (String) e.nextElement();
-                    request.setAttribute(name, props.getProperty(name));
-                }
-                newID = formId;
-            }
-            //if we are printing all pages of form, grab info from db and merge with current page info
-            else if ("printAll".equals(request.getParameter("submit")) || "printAllJasperReport".equals(request.getParameter("submit"))) {
-
-                props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter(PATIENT_PARAMETER)), formId);
-                ShownTicks.clearAbsent(props, request);
-
-                String name;
-                for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
-                    name = (String) e.nextElement();
-                    if (request.getParameter(name) == null) {
-                        request.setAttribute(name, props.getProperty(name));
-                    }
-                }
-                newID = formId;
-            } else if ("true".equals(request.getParameter("update"))) {
+            if ("true".equals(request.getParameter("update"))) {
                 boolean bMulPage = request.getParameter("c_lastVisited") != null;
                 String name;
 
@@ -308,27 +284,8 @@ public final class Frm2Action extends ActionSupport {
                     sendForwardNameRedirect(legacySaveUrl(actionUrl));
                     return null;
                 }
-                // A STRUTS 2 RESULT IS A NAME, NOT A PATH. createActionURL() builds a Struts 1
-                // style forward -- "printAll?demographic_no=1&formId=6" -- which was returned
-                // verbatim as the result name. No <result> is called that, so every print ended
-                // as "No result defined for action ... and result printAll?demographic_no=..."
-                // and the clinician got the error page instead of the PDF (issue #3735). The
-                // save branch above is the one case that still needs the built URL, because it
-                // redirects through /form/forwardname; every other action forwards internally,
-                // and the forward carries this request's own parameters -- demographic_no,
-                // formId, form_class, __title, __template and __cfgfile are all in the POST that
-                // FrmPDFServlet reads -- so the identifiers in the discarded query string were
-                // never what carried them.
+                // A Struts result is a name. Only the save redirect needs the URL above.
                 actionForward = strAction;
-                // THE FORWARD CARRIES THE POST'S OWN formId, AND ON A FIRST SAVE THAT IS STILL 0.
-                // FrmPDFServlet reads the record by req.getParameter("formId") and only then
-                // overlays the posted fields, so printing a brand-new form loaded the blank
-                // defaults: anything the JSP does not post -- an unchecked box, and
-                // FrmLabReq07Record's clientRefNo, which it generates only for a positive id --
-                // came out of the printer wrong. The result locations append ${savedFormId}, and a
-                // forward's own query string takes precedence over the request's parameters of the
-                // same name, so the servlet sees the row that was just written.
-                savedFormId = newID;
             }
 
         } catch (StaleFormRevisionException stale) {
@@ -352,19 +309,6 @@ public final class Frm2Action extends ActionSupport {
         int saved = record.saveFormRecord(actor, properties);
         if (saved <= 0) throw new SQLException("Form writer returned no saved record ID");
         return saved;
-    }
-
-    /**
-     * The id of the record this request wrote, for the result locations to forward with.
-     *
-     * <p>Zero until a save happens, which is the same value the request already carries, so a path
-     * that saves nothing forwards unchanged.</p>
-     */
-    private int savedFormId;
-
-    /** Read by the {@code ${savedFormId}} in struts-form.xml's print and graph result locations. */
-    public int getSavedFormId() {
-        return savedFormId;
     }
 
     private String legacySaveUrl(String actionUrl) {
@@ -444,7 +388,7 @@ public final class Frm2Action extends ActionSupport {
     }
 
     /**
-     * Whether {@code submit} names a view that only reads the form record: the growth graph and the print-all views.
+     * Whether {@code submit} is a legacy print or growth graph request that must never save a form.
      * Every other submission saves.
      */
     private static boolean isReadOnlySubmit(String submit) {

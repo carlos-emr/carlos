@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/PrintClientLabLabel2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 37,
-    "lines": 94.59,
-    "instructions": 95.49,
-    "branches": 93.75,
-    "sourceBlob": "85b83983646106c596dd14fe28d4b8abcdfb5380"
+    "executableLines": 1,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "97a7ba767e76e47347e723aada6b7700aa11fa1b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
 }
