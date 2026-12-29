@@ -54,6 +54,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 class CdsExportWebActionsUnitTest {
+    private final ExportPatientSets sets = mock(ExportPatientSets.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private CdsExportService exports;
@@ -118,7 +119,7 @@ class CdsExportWebActionsUnitTest {
         }
         request.setMethod("GET");
         var assembler = mock(CdsExportViewModelAssembler.class);
-        assertThatThrownBy(() -> new ViewCdsExport2Action(web, assembler, security).execute())
+        assertThatThrownBy(() -> new ViewCdsExport2Action(web, assembler, security, sets).execute())
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(exports, artifacts, assembler);
         if (state.equals("absent")) verifyNoInteractions(access, security);
@@ -228,7 +229,7 @@ class CdsExportWebActionsUnitTest {
     void shouldRejectNonPostSubmissionAndControl_beforeAnyService(String method) throws Exception {
         request.setMethod(method);
         var parser = mock(CdsExportWebCommandParser.class);
-        assertThat(new SubmitCdsExport2Action(web, parser, exports, security).execute())
+        assertThat(new SubmitCdsExport2Action(web, parser, exports, security, sets).execute())
                 .isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
@@ -271,7 +272,7 @@ class CdsExportWebActionsUnitTest {
         }
         request.setMethod("GET");
         var assembler = mock(CdsExportViewModelAssembler.class);
-        assertThatThrownBy(() -> new ViewCdsExport2Action(web, assembler, security).execute())
+        assertThatThrownBy(() -> new ViewCdsExport2Action(web, assembler, security, sets).execute())
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (" + denied + ")");
         verifyNoInteractions(exports, access, artifacts, assembler);
@@ -448,6 +449,31 @@ class CdsExportWebActionsUnitTest {
     }
 
     @Test
+    void shouldFreezeTheExactSetMembers_whenTheOperatorSubmits() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("patientSet", "Morning");
+        var action = submission();
+        action.setSelection("PATIENT_SET");
+        action.setPatientNos(null);
+        when(sets.members("Morning")).thenReturn(java.util.List.of(2, 7));
+        var submitted = org.mockito.ArgumentCaptor.forClass(
+                io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand.class);
+        when(exports.submit(any(), submitted.capture())).thenReturn(job());
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(202);
+        assertThat(submitted.getValue().patientNos()).containsExactly(2, 7);
+    }
+
+    @Test
+    void shouldRefuseMixedSetAndPatientSelection() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("patientSet", "Morning");
+        submission().execute();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(exports);
+    }
+
+    @Test
     void shouldSubmitEveryListedPatient_whenTheFormFieldIsLongerThan120000Characters()
             throws Exception {
         // The form once refused any parameter longer than 120,000 characters, about 15,000
@@ -605,7 +631,7 @@ class CdsExportWebActionsUnitTest {
                         java.util.List.of(),
                         java.util.List.of());
         when(assembler.assemble(viewer)).thenReturn(model);
-        assertThat(new ViewCdsExport2Action(web, assembler, security).execute())
+        assertThat(new ViewCdsExport2Action(web, assembler, security, sets).execute())
                 .isEqualTo(ActionSupport.SUCCESS);
         assertThat(request.getAttribute("model")).isSameAs(model);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -810,7 +836,7 @@ class CdsExportWebActionsUnitTest {
 
     private SubmitCdsExport2Action submission() {
         var action =
-                new SubmitCdsExport2Action(web, new CdsExportWebCommandParser(), exports, security);
+                new SubmitCdsExport2Action(web, new CdsExportWebCommandParser(), exports, security, sets);
         action.setSubmissionKey("submission");
         action.setProviderNo("999998");
         action.setProfile("omd-5.2");

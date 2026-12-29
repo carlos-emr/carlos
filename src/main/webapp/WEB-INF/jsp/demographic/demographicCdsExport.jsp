@@ -64,8 +64,18 @@
             <label for="selection" class="form-label"><fmt:message key="selection" bundle="${cdsx}"/></label>
             <select id="selection" name="selection" class="form-select mb-2">
                 <option value="PHYSICIAN_ROSTER"><fmt:message key="selectionRoster" bundle="${cdsx}"/></option>
+                <c:if test="${not empty patientSets}"><option value="PATIENT_SET"><fmt:message key="forms.set" bundle="${cdsx}"/></option></c:if>
                 <option value="SELECTED_PATIENTS"><fmt:message key="selectionPatients" bundle="${cdsx}"/></option>
             </select>
+            <div id="setOptions" hidden>
+                <label for="patientSet" class="form-label"><fmt:message key="forms.set" bundle="${cdsx}"/></label>
+                <select id="patientSet" name="patientSet" class="form-select mb-2" disabled>
+                    <option value="">—</option>
+                    <c:forEach items="${patientSets}" var="patientGroup">
+                        <option value="${carlos:forHtmlAttribute(patientGroup)}"><carlos:encode value="${patientGroup}"/></option>
+                    </c:forEach>
+                </select>
+            </div>
             <label for="physicianNos" class="form-label"><fmt:message key="physicians" bundle="${cdsx}"/></label>
             <input id="physicianNos" name="physicianNos" class="form-control mb-2">
             <label for="patientNos" class="form-label"><fmt:message key="patients" bundle="${cdsx}"/></label>

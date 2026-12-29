@@ -400,8 +400,11 @@
         }
         function selection() {
             const roster = byId('selection').value === 'PHYSICIAN_ROSTER';
-            byId('physicianNos').disabled = !roster; byId('patientNos').disabled = roster;
-            byId('physicianNos').required = roster; byId('patientNos').required = !roster;
+            const group = byId('selection').value === 'PATIENT_SET';
+            byId('setOptions').hidden = !group;
+            byId('patientSet').disabled = !group; byId('patientSet').required = group;
+            byId('physicianNos').disabled = !roster; byId('patientNos').disabled = roster || group;
+            byId('physicianNos').required = roster; byId('patientNos').required = !roster && !group;
         }
         byId('selection').addEventListener('change', selection);
         byId('exportForm').addEventListener('submit', async event => {
@@ -467,6 +470,13 @@
         if (!generated) {
             byId('exportOptions').disabled = true; notice(text('noRandomUuid'), true);
         } else store(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(saved) ? saved : generated);
+        // A chart link keeps the number in the fragment, outside request logs and referrers.
+        const patient = new URLSearchParams((global.location.hash || '').slice(1)).get('patient');
+        if (patient !== null) {
+            byId('selection').value = 'SELECTED_PATIENTS';
+            byId('patientNos').value = /^[1-9][0-9]{0,9}$/.test(patient) ? patient : '';
+            global.history.replaceState(null, '', global.location.pathname + global.location.search);
+        }
         selection(); history();
         const initial = new URLSearchParams(global.location.search).get('runId'); if (initial) open(initial);
         global.addEventListener('pagehide', () => { view++; historyGeneration++; clearTimeout(timer); });
