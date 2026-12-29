@@ -436,7 +436,7 @@
             </tr>
         </table>
     </div>
-    <form id="dxResearchActionForm" method="post" action="dxResearchUpdate" style="display:none">
+    <form id="dxResearchActionForm" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/oscarResearch/oscarDxResearch/dxResearchUpdate" style="display:none">
         <input type="hidden" name="status" value="">
         <input type="hidden" name="startdate" value="">
         <input type="hidden" name="did" value="">

@@ -12,24 +12,19 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.dao.IchppccodeDao;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.commn.model.Icd9;
+import io.github.carlos_emr.carlos.commn.model.Ichppccode;
+import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,229 +32,245 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mock;
-import org.mockito.MockedStatic;
-import org.mockito.MockitoAnnotations;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.ui.ExtendedModelMap;
 
-import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
-
-@DisplayName("DxResearchController")
+@DisplayName("Disease registry: adding diagnoses")
 @Tag("unit")
 @Tag("dxresearch")
 class DxResearchControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private static final String ADD = "/oscarResearch/oscarDxResearch/dxResearch";
+    private static final String ADD_FROM_QUICK_CODE_LIST = "/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList";
+    private static final String PAGE = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp";
 
-    @Mock private SecurityInfoManager mockSecurityInfoManager;
-    @Mock private LoggedInInfo mockLoggedInInfo;
-    @Mock private DxresearchDAO mockDxresearchDao;
-    @Mock private Icd9Dao mockIcd9Dao;
-
-    private MockHttpServletRequest mockRequest;
-    private MockHttpServletResponse mockResponse;
-    private DxResearchController action;
-    private final DxResearchForm form = new DxResearchForm();
-    private final PageMessages messages = PageRequests.messageKeys();
+    private SecurityInfoManager rights;
+    private DxresearchDAO registry;
+    private Icd9Dao icd9;
+    private PageServletFixture pages;
 
     @BeforeEach
-    void setUp() throws Exception {
-        MockitoAnnotations.openMocks(this);
-
-        registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-        registerMock(DxresearchDAO.class, mockDxresearchDao);
-        registerMock(Icd9Dao.class, mockIcd9Dao);
-
-        mockRequest = new MockHttpServletRequest();
-        mockResponse = new MockHttpServletResponse();
-        mockRequest.setMethod("POST");
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mockLoggedInInfo);
-
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_dxresearch"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockSecurityInfoManager.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        when(mockDxresearchDao.findByDemographicNoResearchCodeAndCodingSystem(any(), anyString(), anyString()))
-                .thenReturn(Collections.emptyList());
-        when(mockIcd9Dao.findByCodingSystem(anyString())).thenReturn(null);
-        when(mockIcd9Dao.findByCode(anyString())).thenReturn(null);
-
-        action = new DxResearchController(mockSecurityInfoManager, mockDxresearchDao, registered(io.github.carlos_emr.carlos.commn.dao.CodeSystemDaoResolver.class));
-        form.setSelectedCodingSystem("icd9");
-        form.setDemographicNo("12345");
-        form.setProviderNo("999998");
-        form.setForward("");
-        form.setXml_research1("NOT-A-REAL-CODE");
-        form.setXml_research2("");
-        form.setXml_research3("");
-        form.setXml_research4("");
-        form.setXml_research5("");
+    void setUp() {
+        rights = createAndRegisterMock(SecurityInfoManager.class);
+        registry = createAndRegisterMock(DxresearchDAO.class);
+        icd9 = createAndRegisterMock(Icd9Dao.class);
+        when(rights.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        when(rights.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        when(icd9.findByCode("401")).thenReturn(new Icd9());
+        when(icd9.findByCode("250")).thenReturn(new Icd9());
+        pages = PageServletFixture.withRegisteredMocks(DxResearchController.class);
     }
 
     @AfterEach
     void tearDown() {
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
+        pages.close();
+    }
+
+    /** What the registry page of patient 12345 sends for up to five typed ICD-9 codes. */
+    private MockHttpServletRequest typed(String... codes) {
+        MockHttpServletRequest request = pages.signedIn("POST", ADD);
+        request.setParameter("demographicNo", "12345");
+        request.setParameter("providerNo", "999998");
+        request.setParameter("selectedCodingSystem", "icd9");
+        request.setParameter("forward", "");
+        for (int i = 0; i < 5; i++) {
+            request.setParameter("xml_research" + (i + 1), i < codes.length ? codes[i] : "");
         }
+        return request;
+    }
+
+    /** What the Ontario billing review of patient 12345 sends. */
+    private MockHttpServletRequest ticked(String... diagnoses) {
+        MockHttpServletRequest request = pages.signedIn("POST", ADD_FROM_QUICK_CODE_LIST);
+        request.setParameter("demographicNo", "12345");
+        request.setParameter("xml_research", diagnoses);
+        return request;
+    }
+
+    private List<Dxresearch> added() {
+        ArgumentCaptor<Dxresearch> diagnoses = ArgumentCaptor.forClass(Dxresearch.class);
+        verify(registry, atLeastOnce()).persist(diagnoses.capture());
+        return diagnoses.getAllValues();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {ADD, ADD_FROM_QUICK_CODE_LIST})
+    @DisplayName("should send 405 on GET")
+    void shouldSend405_onGet(String address) throws Exception {
+        MockHttpServletRequest request = typed("401");
+        request.setMethod("GET");
+        request.setServletPath(address);
+        request.setRequestURI(PageServletFixture.CONTEXT_PATH + address);
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(405);
+        verifyNoInteractions(registry);
     }
 
     @Test
-    @DisplayName("should send 405 on GET")
-    void shouldSend405_onGet() throws Exception {
-        mockRequest.setMethod("GET");
+    void shouldAddEveryTypedCode_forThePatientOfTheForm() throws Exception {
+        MockHttpServletResponse response = pages.send(typed("401", "", "250"));
 
-        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("/carlos/oscarResearch/dxresearch/setupDxResearch?demographicNo=12345&providerNo=999998");
+        assertThat(added()).extracting(Dxresearch::getDemographicNo, Dxresearch::getCodingSystem,
+                        Dxresearch::getDxresearchCode, Dxresearch::getStatus, Dxresearch::getProviderNo)
+                .containsExactly(tuple(12345, "icd9", "401", 'A', "999998"), tuple(12345, "icd9", "250", 'A', "999998"));
+    }
+
+    @Test
+    void shouldAddOnlyTheClickedCode_fromTheQuickListOfTheRegistry() throws Exception {
+        MockHttpServletRequest request = typed("250");
+        request.setParameter("forward", "401");
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(302);
+
+        assertThat(added()).extracting(Dxresearch::getDxresearchCode).containsExactly("401");
+    }
+
+    @Test
+    void shouldAddEachTickedDiagnosisInItsOwnCodingSystem_fromTheQuickCodeList() throws Exception {
+        when(createAndRegisterMock(IchppccodeDao.class).findByCode("K86")).thenReturn(new Ichppccode());
+
+        MockHttpServletResponse response = pages.send(ticked("icd9,401", "ichppccode,K86"));
+
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("/carlos/oscarResearch/oscarDxResearch/ViewQuickCodeList?demographicNo=12345");
+        assertThat(added()).extracting(Dxresearch::getCodingSystem, Dxresearch::getDxresearchCode)
+                .containsExactly(tuple("icd9", "401"), tuple("ichppccode", "K86"));
     }
 
     @Test
     @DisplayName("should return failure and expose action errors when code validation fails")
     void shouldReturnFailureAndExposeActionErrors_whenCodeValidationFails() throws Exception {
-        String result = action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages);
+        MockHttpServletRequest request = typed("NOT-A-REAL-CODE", "401");
 
-        assertThat(result).isEqualTo("failure");
-        assertThat(mockResponse.getRedirectedUrl()).isNull();
-        assertThat(messages.errors()).isNotEmpty();
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
+
+        assertThat(request.getAttribute("actionErrors")).asInstanceOf(LIST)
+                .containsExactly("NOT-A-REAL-CODE is an invalid icd9 code");
+        assertThat(added()).extracting(Dxresearch::getDxresearchCode).containsExactly("401");
     }
 
     /** The patient's Audit Information page selects log rows by patient number. */
     @Test
     @DisplayName("should log an added diagnosis with the patient's number")
     void shouldLogThePatient_whenADiagnosisIsAdded() throws Exception {
-        form.setXml_research1("250");
-        Icd9 diabetes = new Icd9();
-        when(mockIcd9Dao.findByCode("250")).thenReturn(diabetes);
         doAnswer(saved -> {
             saved.<Dxresearch>getArgument(0).setDxresearchNo(501);
             return null;
-        }).when(mockDxresearchDao).persist(any());
+        }).when(registry).persist(any());
 
-        action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages);
+        pages.send(typed("250"));
 
-        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.ADD, "DX", "501", mockRequest.getRemoteAddr(), "12345"));
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.ADD, "DX", "501", "127.0.0.1", "12345"));
         logActionMock.verifyNoMoreInteractions();
     }
 
     @Test
     @DisplayName("should log a re-activated diagnosis with the patient's number")
     void shouldLogThePatient_whenADiagnosisIsReactivated() throws Exception {
-        form.setXml_research1("250");
         Dxresearch resolved = new Dxresearch();
         resolved.setDxresearchNo(502);
+        resolved.setDemographicNo(12345);
         resolved.setStatus('C');
-        when(mockDxresearchDao.findByDemographicNoResearchCodeAndCodingSystem(12345, "250", "icd9"))
-                .thenReturn(List.of(resolved));
+        when(registry.findByDemographicNoResearchCodeAndCodingSystem(12345, "250", "icd9")).thenReturn(List.of(resolved));
 
-        action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages);
+        pages.send(typed("250"));
 
         assertThat(resolved.getStatus()).isEqualTo('A');
-        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, "DX", "502", mockRequest.getRemoteAddr(), "12345"));
+        verify(registry).save(resolved);
+        verify(registry, never()).persist(any());
+        logActionMock.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, "DX", "502", "127.0.0.1", "12345"));
         logActionMock.verifyNoMoreInteractions();
     }
 
     @Test
     void shouldReRenderTheFormsOwnPatient_whenAnotherWindowOpenedARegistryLast() throws Exception {
-        // Another window's registry, under the names the page used to read from the session. The
-        // failure page renders the hidden patient field the next submission writes to (#4673).
-        mockRequest.getSession().setAttribute("demographicNo", "67890");
-        mockRequest.getSession().setAttribute("allDiagnostics", "patient 67890's diagnoses");
+        // The page with the message holds the hidden patient field that the next submission writes to (#4673).
+        MockHttpServletRequest request = typed("NOT-A-REAL-CODE");
+        request.getSession().setAttribute("demographicNo", "67890");
+        request.getSession().setAttribute("allDiagnostics", "patient 67890's diagnoses");
 
-        assertThat(action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isEqualTo("failure");
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        assertThat(mockRequest.getAttribute("demographicNo")).isEqualTo("12345");
-        assertThat(mockRequest.getAttribute("allDiagnostics")).isInstanceOf(dxResearchBeanHandler.class);
-        assertThat(mockRequest.getAttribute("providerNo")).isEqualTo("999998");
-        verify(mockDxresearchDao, never()).persist(any());
-    }
-
-    @Test
-    void shouldNotPublishAPatient_whenTheFormsPatientIsNotANumber() throws Exception {
-        form.setDemographicNo("12345<script>");
-
-        assertThat(action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isEqualTo("none");
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
-        verify(mockDxresearchDao, never()).persist(any());
-
-        assertThat(mockRequest.getAttribute("demographicNo")).isNull();
-        assertThat(mockRequest.getAttribute("allDiagnostics")).isNull();
+        assertThat(request.getAttribute("demographicNo")).isEqualTo("12345");
+        assertThat(request.getAttribute("allDiagnostics")).isInstanceOf(dxResearchBeanHandler.class);
+        assertThat(request.getAttribute("providerNo")).isEqualTo("999998");
+        verify(registry, never()).persist(any());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"1000000000", "2147483647", "0000012345"})
     void shouldKeepAuthorizedPatient_whenValidIdentifierUsesTenDigits(String patient) throws Exception {
-        form.setDemographicNo(patient);
         String canonicalPatient = Integer.toString(Integer.parseInt(patient));
+        MockHttpServletRequest request = typed("NOT-A-REAL-CODE");
+        request.setParameter("demographicNo", patient);
 
-        assertThat(action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isEqualTo("failure");
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_dxresearch", "w", canonicalPatient);
-        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_demographic", "r", canonicalPatient);
-        verify(mockDxresearchDao).findByDemographicNoResearchCodeAndCodingSystem(
-                Integer.valueOf(canonicalPatient), "NOT-A-REAL-CODE", "icd9");
-        assertThat(mockRequest.getAttribute("demographicNo")).isEqualTo(canonicalPatient);
-        assertThat(mockRequest.getAttribute("allDiagnostics")).isInstanceOf(dxResearchBeanHandler.class);
+        verify(rights).hasPrivilege(any(), eq("_dxresearch"), eq("w"), eq(canonicalPatient));
+        verify(rights).hasPrivilege(any(), eq("_demographic"), eq("r"), eq(canonicalPatient));
+        verify(registry).findByDemographicNoResearchCodeAndCodingSystem(Integer.valueOf(canonicalPatient), "NOT-A-REAL-CODE", "icd9");
+        assertThat(request.getAttribute("demographicNo")).isEqualTo(canonicalPatient);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "2147483648", "99999999999", "-1", "1.0"})
+    @ValueSource(strings = {"0", "2147483648", "99999999999", "-1", "1.0", "12345<script>"})
     void shouldRejectPatient_beforeRegistryAccessForInvalidIdentifier(String patient) throws Exception {
-        form.setDemographicNo(patient);
+        for (MockHttpServletRequest request : List.of(typed("401"), ticked("icd9,401"))) {
+            request.setParameter("demographicNo", patient);
 
-        assertThat(action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verifyNoInteractions(mockDxresearchDao, mockIcd9Dao);
-        assertThat(mockRequest.getAttribute("demographicNo")).isNull();
+            assertThat(pages.send(request).getStatus()).isEqualTo(400);
+            assertThat(request.getAttribute("demographicNo")).isNull();
+        }
+        verifyNoInteractions(registry, icd9);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"_dxresearch", "_demographic"})
-    void shouldDenyMutation_whenPatientPrivilegeIsMissing(String object) {
-        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, object,
-                "_dxresearch".equals(object) ? "w" : "r", "12345")).thenReturn(false);
+    void shouldDenyMutation_whenPatientPrivilegeIsMissing(String object) throws Exception {
+        when(rights.hasPrivilege(any(), eq(object), eq("_dxresearch".equals(object) ? "w" : "r"), eq("12345"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(mockDxresearchDao, mockIcd9Dao);
-        assertThat(mockRequest.getAttribute("demographicNo")).isNull();
+        assertRefused();
     }
 
     @Test
-    void shouldDenyMutationWithSecurityRefusal_whenRegistryModuleWritePrivilegeIsMissing() {
-        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_dxresearch", "w", (String) null))
-                .thenReturn(false);
+    void shouldDenyMutationWithSecurityRefusal_whenRegistryModuleWritePrivilegeIsMissing() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_dxresearch"), eq("w"), (String) eq(null))).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(mockDxresearchDao, mockIcd9Dao);
-        assertThat(mockRequest.getAttribute("demographicNo")).isNull();
+        assertRefused();
     }
 
     @Test
-    void shouldDenyMutation_whenPatientRecordIsRestricted() {
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 12345)).thenReturn(false);
+    void shouldDenyMutation_whenPatientRecordIsRestricted() throws Exception {
+        when(rights.isAllowedAccessToPatientRecord(any(), eq(12345))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(mockDxresearchDao, mockIcd9Dao);
-        assertThat(mockRequest.getAttribute("demographicNo")).isNull();
+        assertRefused();
+    }
+
+    private void assertRefused() throws Exception {
+        for (MockHttpServletRequest request : List.of(typed("401"), ticked("icd9,401"))) {
+            assertThat(pages.send(request).getStatus()).isEqualTo(403);
+            assertThat(request.getAttribute("demographicNo")).isNull();
+        }
+        verifyNoInteractions(registry, icd9);
     }
 }

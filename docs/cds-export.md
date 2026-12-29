@@ -769,7 +769,7 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
   (`CDS_EXPORT_NATIVE_PROBLEM_REGISTRY_STATUS_REQUIRES_REVIEW`), but nothing writes one: the
   column is written only as `A` (`DxResearchController`, `DiseaseRegistryService`,
   `DiseaseRegistryHandler`, `BillingOnReviewDiagPersister`, `CaseManagementManagerImpl.saveToDx`)
-  and changed only to `C` or `D` (`DxResearchUpdateController`); OSCAR 19's registry screens write
+  and changed only to `C` or `D` (`DxResearchController`); OSCAR 19's registry screens write
   the same three, and the CDS importer never writes `dxresearch`. Only a row changed in the
   database has another.
 - An episode with status `Current` is `Active` and `Complete` is `Resolved`; `startDate` and

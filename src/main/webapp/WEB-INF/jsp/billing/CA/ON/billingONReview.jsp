@@ -832,7 +832,7 @@
 
     function addToDiseaseRegistry() {
         if (validateItems()) {
-            var url = ctx + "/oscarResearch/oscarDxResearch/dxResearch";
+            var url = ctx + "/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList";
             data = jQuery('#dxForm').serialize();
             jQuery.post(url, data, function (data) {
                 jQuery("#dxListing").html(data);
@@ -895,9 +895,6 @@
                                                    style="font-size:small;"><fmt:message key="oscar.billing.ca.on.billingON.review.showHide"/></a></h3>
         <form id="dxForm">
             <input type="hidden" name="demographicNo" value="<carlos:encode value='${reviewModel.requestParamEchoes[\"demographic_no\"]}' context='htmlAttribute'/>"/>
-            <input type="hidden" name="providerNo" value="<carlos:encode value='${reviewModel.loggedInUserNo}' context='htmlAttribute'/>"/>
-            <input type="hidden" name="forward" value=""/>
-            <input type="hidden" name="forwardTo" value="codeList"/>
             <div class="wrapper" id="dxListing">
                 <jsp:include page="/WEB-INF/jsp/oscarResearch/oscarDxResearch/quickCodeList.jsp">
                     <jsp:param name="demographicNo" value="${reviewModel.requestParamEchoes['demographic_no']}"/>

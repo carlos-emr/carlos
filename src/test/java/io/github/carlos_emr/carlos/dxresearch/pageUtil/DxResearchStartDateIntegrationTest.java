@@ -11,7 +11,6 @@ import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.text.MessageFormat;
@@ -35,7 +34,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * A Disease Registry onset date is a date and its precision (year, year and month, or full date).
@@ -48,6 +47,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registe
 @Transactional
 class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
     private static final int PATIENT = 994461;
+    private static final String REGISTRY =
+            "redirect:/oscarResearch/dxresearch/setupDxResearch?demographicNo=994461&providerNo=999998";
 
     @Autowired
     private DxresearchDAO registry;
@@ -58,7 +59,6 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
     void allowTheRegistryUser() {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        mockRequest.setMethod("POST");
     }
 
     @ParameterizedTest(name = "{0} is stored as {1}")
@@ -71,10 +71,9 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
     void shouldStoreDateAndPrecision_asEntered(String typed, LocalDate stored, String precision) throws Exception {
         Dxresearch entry = entry("2015-01-01", "2015");
 
-        assertThat(submit(entry, "", typed)).isEqualTo("none");
+        assertThat(submit(entry, "", typed)).isEqualTo(REGISTRY);
 
         assertStored(entry, stored, precision, 'A');
-        assertThat(mockResponse.getRedirectedUrl()).contains("/oscarResearch/dxresearch/setupDxResearch?demographicNo=" + PATIENT);
     }
 
     @ParameterizedTest
@@ -89,12 +88,11 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
         String result = submit(entry, "", typed, messages);
 
         assertStored(entry, LocalDate.of(2015, 3, 1), PartialDate.YEARMONTH, 'A');
-        assertThat(result).isEqualTo("failure");
+        assertThat(result).isEqualTo("oscarResearch/oscarDxResearch/dxResearch");
         assertThat(messages.errors()).singleElement().asString()
                 .contains(typed).contains("YYYY-MM-DD").doesNotContain("{0}");
         assertThat(mockRequest.getAttribute("demographicNo")).isEqualTo(Integer.toString(PATIENT));
         assertThat(mockRequest.getAttribute("allDiagnostics")).isNotNull();
-        assertThat(mockResponse.getRedirectedUrl()).isNull();
     }
 
     /** One hidden form serves Update, Resolve and Delete; the last two always post an empty date. */
@@ -104,7 +102,7 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
     void shouldKeepTheApproximateDate_whenNoDateIsSubmitted(String status, String onset) throws Exception {
         Dxresearch entry = entry(onset.length() == 4 ? onset + "-01-01" : onset + "-01", onset);
 
-        assertThat(submit(entry, status, "")).isEqualTo("none");
+        assertThat(submit(entry, status, "")).isEqualTo(REGISTRY);
 
         assertStored(entry, LocalDate.parse(onset.length() == 4 ? onset + "-01-01" : onset + "-01"),
                 onset.length() == 4 ? PartialDate.YEARONLY : PartialDate.YEARMONTH, status.isEmpty() ? 'A' : status.charAt(0));
@@ -153,18 +151,15 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
         return entry;
     }
 
-    private String submit(Dxresearch entry, String status, String startDate) throws Exception {
+    private String submit(Dxresearch entry, String status, String startDate) {
         return submit(entry, status, startDate, PageRequests.messages());
     }
 
-    private String submit(Dxresearch entry, String status, String startDate, PageMessages messages) throws Exception {
-        addRequestParameter("did", entry.getId().toString());
-        addRequestParameter("demographicNo", Integer.toString(PATIENT));
-        addRequestParameter("providerNo", "999998");
-        addRequestParameter("status", status);
-        addRequestParameter("startdate", startDate);
+    private String submit(Dxresearch entry, String status, String startDate, PageMessages messages) {
+        DxResearchUpdateForm form = new DxResearchUpdateForm(entry.getId().toString(), Integer.toString(PATIENT), "999998",
+                status, startDate);
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            return executeAction(new DxResearchUpdateController(registered(PartialDateDao.class), registered(SecurityInfoManager.class), registered(DxresearchDAO.class)), messages);
+            return newController(DxResearchController.class).update(mockRequest, mockLoggedInInfo, form, messages);
         }
     }
 

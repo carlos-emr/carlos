@@ -140,7 +140,6 @@ public class BillingOnReviewViewModelAssembler {
 
         populateRequestParamEchoes(request, b);
         String loggedInUserNo = loggedInInfo == null ? "" : nullToEmpty(loggedInInfo.getLoggedInProviderNo());
-        b.loggedInUserNo(loggedInUserNo);
         populateLabelFields(request, b);
         populateDemoHeader(request, b);
         populateServiceCodeAndPercRows(request, billRefDate, b, validation.codeValid());

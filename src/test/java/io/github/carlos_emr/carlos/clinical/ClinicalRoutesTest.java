@@ -104,7 +104,7 @@ class ClinicalRoutesTest {
     @Test
     @DisplayName("should show the disease registry again after a code that does not exist")
     void shouldShowRegistryAgain_afterInvalidCode() {
-        assertThat(PageRoutes.of("/oscarResearch/oscarDxResearch/dxResearch").page("failure"))
+        assertThat(PageRoutes.of("/oscarResearch/oscarDxResearch/dxResearch").page())
                 .as("a redirect to setupDxResearch would lose the message")
                 .isEqualTo("/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp");
     }

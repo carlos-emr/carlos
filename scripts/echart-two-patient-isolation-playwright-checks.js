@@ -957,7 +957,7 @@ async function run(s) {
         const popupProvider = ((await plus.getAttribute('onclick')) || '').match(/providerNo=([0-9]+)/)?.[1];
         h.assert(popupProvider === provider, 'The native Dx link does not match its preference fixture provider');
         const registry = await s.popup(d.chart, plus, `${d.label}-dx`);
-        const form = registry.locator('form[action*="/oscarResearch/oscarDxResearch/dxResearch"]');
+        const form = registry.locator('form[action$="/oscarResearch/oscarDxResearch/dxResearch"]');
         await form.locator('input[name="demographicNo"]').waitFor({state: 'attached'});
         h.assert(await form.locator('input[name="demographicNo"]').inputValue() === d.patient, 'Dx opened for another patient');
         await form.locator('select[name="selectedCodingSystem"]').selectOption('icd9');

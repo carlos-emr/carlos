@@ -6,3 +6,4 @@ old address	parameter=value	new address	old address	firewall
 /dxCodeSearchJSON	method=searchICD9	/dxCodeSearchICD9JSON	-	-
 /dxCodeSearchJSON	method=searchMSP	/dxCodeSearchMSPJSON	-	-
 /dxCodeSearchJSON	method=validateCode	/dxCodeValidateJSON	-	-
+/oscarResearch/oscarDxResearch/dxResearch	forwardTo=codeList	/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList	-	-

@@ -102,7 +102,6 @@ public final class BillingOnReviewViewModel {
     private final java.util.List<PaymentType> paymentTypes;
     private final boolean paymentTypeLookupFailed;
     private final java.util.List<ParamPair> allRequestParams;
-    private final String loggedInUserNo;
 
     /** Provider name pair surfaced for the payee lookup. */
     public record ProviderName(String lastName, String firstName) { }
@@ -248,7 +247,6 @@ public final class BillingOnReviewViewModel {
         this.allRequestParams = b.allRequestParams == null
                 ? java.util.Collections.emptyList()
                 : java.util.List.copyOf(b.allRequestParams);
-        this.loggedInUserNo = BillingViewStrings.nullToEmpty(b.loggedInUserNo);
     }
 
     public static Builder builder() {
@@ -344,7 +342,6 @@ public final class BillingOnReviewViewModel {
     public java.util.List<PaymentType> getPaymentTypes() { return paymentTypes; }
     public boolean isPaymentTypeLookupFailed() { return paymentTypeLookupFailed; }
     public java.util.List<ParamPair> getAllRequestParams() { return allRequestParams; }
-    public String getLoggedInUserNo() { return loggedInUserNo; }
 
     public static final class Builder {
         // ---- Composed-record setters (preferred) ----
@@ -426,7 +423,6 @@ public final class BillingOnReviewViewModel {
         private java.util.List<PaymentType> paymentTypes;
         private boolean paymentTypeLookupFailed = false;
         private java.util.List<ParamPair> allRequestParams;
-        private String loggedInUserNo = "";
 
         public Builder validationMessages(java.util.List<io.github.carlos_emr.carlos.billings.ca.on.validator.BillingOnReviewValidator.Message> v) {
             this.validationMessages = v == null ? null : java.util.List.copyOf(v); return this;
@@ -500,7 +496,6 @@ public final class BillingOnReviewViewModel {
         public Builder paymentTypes(java.util.List<PaymentType> v) { this.paymentTypes = v == null ? null : java.util.List.copyOf(v); return this; }
         public Builder paymentTypeLookupFailed(boolean v) { this.paymentTypeLookupFailed = v; return this; }
         public Builder allRequestParams(java.util.List<ParamPair> v) { this.allRequestParams = v == null ? null : java.util.List.copyOf(v); return this; }
-        public Builder loggedInUserNo(String v) { this.loggedInUserNo = v; return this; }
 
         public BillingOnReviewViewModel build() {
             return new BillingOnReviewViewModel(this);

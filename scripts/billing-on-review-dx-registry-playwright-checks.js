@@ -5,7 +5,7 @@
  * patient's disease registry without saving the bill.
  *
  * WHY THIS CHECK EXISTS. The review page carries the clinic's Dx quick lists (oscarResearch/oscarDxResearch/quickCodeList)
- * under the bill, and its button posts the ticked codes to oscarResearch/oscarDxResearch/dxResearch in the background. The
+ * under the bill, and its button posts the ticked codes to dxResearchAddFromQuickCodeList in the background. The
  * review-page checks (gap-billing-private-bill-save-actions, billing-review-failed-calculation, double-submit-billing-on)
  * press its Save, Settle and Back to Edit buttons; dashboard-display drives a different page's bulk "add to registry", and
  * dx-registry-quicklist the registry page's own quick list. Nothing pressed the review page's button.
@@ -30,7 +30,7 @@ const { createBillingFixture } = require('./billing-on-ohip-simulation-report-pl
 const g = require('./lib/gap-billing-support');
 
 const q = h.sqlString;
-const DX_POST = r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/oscarResearch/oscarDxResearch/dxResearch');
+const DX_POST = r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList');
 
 async function workflow(s) {
   const { sql, patient } = s;
@@ -60,10 +60,10 @@ async function workflow(s) {
   let review;
   const offered = () => review.locator('#dxListing input[name="xml_research"]').evaluateAll(boxes => boxes.map(box => box.value));
   const button = () => review.locator('#dxForm input[type="button"][onclick^="addToDiseaseRegistry"]');
-  /** POSTs to dxResearch while `body` runs and briefly after. */
+  /** POSTs to dxResearchAddFromQuickCodeList while `body` runs and briefly after. */
   async function postsDuring(body) {
     const posted = [];
-    const watch = request => { if (request.method() === 'POST' && /\/oscarDxResearch\/dxResearch$/.test(new URL(request.url()).pathname)) posted.push(request); };
+    const watch = request => { if (request.method() === 'POST' && request.url().endsWith('/dxResearchAddFromQuickCodeList')) posted.push(request); };
     review.on('request', watch);
     try {
       await body();
@@ -89,7 +89,7 @@ async function workflow(s) {
       dialogs = await h.withExpectedDialogs(review, () => button().click());
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'alert', `Nothing ticked raised ${JSON.stringify(dialogs)}, not one alert`);
-    h.assert(posted.length === 0, 'Add to Disease Registry with nothing ticked still posted to dxResearch');
+    h.assert(posted.length === 0, 'Add to Disease Registry with nothing ticked still posted');
     h.assert(registry().length === 0, 'Add to Disease Registry with nothing ticked wrote a registry row');
   });
 
@@ -100,7 +100,7 @@ async function workflow(s) {
       dialogs = await h.withExpectedDialogs(review, () => button().click(), { accept: false });
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', `Add to Disease Registry raised ${JSON.stringify(dialogs)}, not one confirmation`);
-    h.assert(posted.length === 0, 'A dismissed confirmation still posted to dxResearch');
+    h.assert(posted.length === 0, 'A dismissed confirmation still posted');
     h.assert(registry().length === 0, 'A dismissed confirmation wrote a registry row');
   });
 
@@ -114,7 +114,7 @@ async function workflow(s) {
     const sent = new URLSearchParams(response.request().postData() || '');
     h.assert(sent.get('demographicNo') === patient && JSON.stringify(sent.getAll('xml_research')) === JSON.stringify([`${system},${code}`]),
       `Add to Disease Registry posted ${JSON.stringify(Object.fromEntries(sent))}, not the ticked code for the owned patient`);
-    // dxResearch answers with a redirect to the patient's refreshed quick code list, which the page's XHR follows.
+    // The answer is a redirect to the patient's refreshed quick code list, which the page's XHR follows.
     const next = response.status() === 302 ? new URL(response.headers().location || '', response.url()) : null;
     h.assert(next && next.pathname.endsWith('/oscarResearch/oscarDxResearch/ViewQuickCodeList')
       && next.searchParams.get('demographicNo') === patient,

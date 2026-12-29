@@ -27,113 +27,23 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 
-
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import java.util.List;
+
 /**
- * The fields of a request to {@link DxResearchController}.
+ * What the registry page sends to add diagnoses.
  *
- * @since 2026-12-29
+ * @param forward the code that was clicked in the quick list; empty when codes were typed
  */
-public class DxResearchForm {
+public record DxResearchForm(String demographicNo, String providerNo, String selectedCodingSystem, String xml_research1,
+        String xml_research2, String xml_research3, String xml_research4, String xml_research5, String forward,
+        String quickList) {
 
-    private String demographicNo;
-    private String providerNo;
-    private String xml_research1;
-    private String xml_research2;
-    private String xml_research3;
-    private String xml_research4;
-    private String xml_research5;
-    private String quickList;
-    private String[] quickListItems;
-    private String forward;
-    private String curCodingSystem;
-
-    public String getDemographicNo() {
-        return demographicNo;
-    }
-
-    public void setDemographicNo(String demographicNo) {
-        this.demographicNo = demographicNo;
-    }
-
-    public String getProviderNo() {
-        return providerNo;
-    }
-
-    public void setProviderNo(String providerNo) {
-        this.providerNo = providerNo;
-    }
-
-    public String getXml_research1() {
-        return xml_research1;
-    }
-
-    public void setXml_research1(String xml_research1) {
-        this.xml_research1 = xml_research1;
-    }
-
-    public String getXml_research2() {
-        return xml_research2;
-    }
-
-    public void setXml_research2(String xml_research2) {
-        this.xml_research2 = xml_research2;
-    }
-
-    public String getXml_research3() {
-        return xml_research3;
-    }
-
-    public void setXml_research3(String xml_research3) {
-        this.xml_research3 = xml_research3;
-    }
-
-    public String getXml_research4() {
-        return xml_research4;
-    }
-
-    public void setXml_research4(String xml_research4) {
-        this.xml_research4 = xml_research4;
-    }
-
-    public String getXml_research5() {
-        return xml_research5;
-    }
-
-    public void setXml_research5(String xml_research5) {
-        this.xml_research5 = xml_research5;
-    }
-
-    public String getQuickList() {
-        return quickList;
-    }
-
-    public void setQuickList(String quickList) {
-        this.quickList = quickList;
-    }
-
-    public String[] getQuickListItems() {
-        return quickListItems;
-    }
-
-    public void setQuickListItems(String[] quickListItems) {
-        this.quickListItems = quickListItems;
-    }
-
-    public String getForward() {
-        return forward;
-    }
-
-    public void setForward(String forward) {
-        this.forward = forward;
-    }
-
-    public String getSelectedCodingSystem() {
-        return curCodingSystem;
-    }
-
-    public void setSelectedCodingSystem(String cs) {
-        curCodingSystem = cs;
+    /** The code that was clicked, or else those that were typed. */
+    List<String> codes() {
+        List<String> codes = forward.isEmpty()
+                ? List.of(xml_research1, xml_research2, xml_research3, xml_research4, xml_research5) : List.of(forward);
+        return codes.stream().filter(code -> !code.isEmpty()).toList();
     }
 }
