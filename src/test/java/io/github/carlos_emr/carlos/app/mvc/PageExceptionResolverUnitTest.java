@@ -142,7 +142,6 @@ class PageExceptionResolverUnitTest {
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/errorpage.jsp");
         assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
-        assertThat(request.getAttribute(IncidentLog.STATUS_ATTRIBUTE)).isEqualTo(503);
         assertThat(event().getLevel()).isEqualTo(Level.WARN);
         assertThat(event().getThrown()).isNull();
         assertThat(rendered()).matches("Report refused \\[incident " + UUID + "]: all report sessions are in use "

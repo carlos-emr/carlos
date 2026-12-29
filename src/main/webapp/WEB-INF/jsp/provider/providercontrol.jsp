@@ -202,17 +202,12 @@
         response.setContentType("text/plain;charset=UTF-8");
     }
     request.getRequestDispatcher(includeTarget).include(request, response);
-    // The included address is the whole answer, so its refusal or failure is the status of this page as well.
-    Object failed = request.getAttribute(io.github.carlos_emr.carlos.app.mvc.IncidentLog.STATUS_ATTRIBUTE);
-    if (failed instanceof Integer) {
-        response.setStatus((Integer) failed);
+    // The included address is the whole answer, so its refusal or failure is that of this page as well.
+    if (io.github.carlos_emr.carlos.app.mvc.IncludedResponse.repeatRefusal(request, response)) {
         return;
     }
     if (statusRequest) {
-        Object status = request.getAttribute("providerAddStatusHttpStatus");
-        if (status instanceof Integer) {
-            response.sendError((Integer) status);
-        } else if (ajaxStatusRequest) {
+        if (ajaxStatusRequest) {
             response.setContentType("text/plain;charset=UTF-8");
         } else {
             Object redirectTarget = request.getAttribute("providerAddStatusRedirectTarget");

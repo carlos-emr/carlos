@@ -143,9 +143,6 @@ class SchedulePageStatusUpdateRegressionTest {
     private static final Pattern ADD_STATUS_AJAX_ERROR_SETS_STATUS = Pattern.compile(
             "if\\s*\\(\\s*ajaxRequest\\s*\\).*?response\\.setStatus\\s*\\(\\s*status\\s*\\)",
             Pattern.DOTALL);
-    private static final Pattern ADD_STATUS_EXPOSES_INCLUDED_ERROR_STATUS = Pattern.compile(
-            "request\\.setAttribute\\s*\\(\\s*\"providerAddStatusHttpStatus\"\\s*,\\s*status\\s*\\)",
-            Pattern.DOTALL);
     private static final Pattern ADD_STATUS_EXPOSES_INCLUDED_REDIRECT = Pattern.compile(
             "request\\.setAttribute\\s*\\(\\s*\"providerAddStatusRedirectTarget\"\\s*,"
                     + "\\s*displaypage\\s*\\)",
@@ -153,11 +150,6 @@ class SchedulePageStatusUpdateRegressionTest {
     private static final Pattern ADD_STATUS_AJAX_USES_PLAIN_TEXT = Pattern.compile(
             "if\\s*\\(\\s*ajaxRequest\\s*\\).*?"
                     + "response\\.setContentType\\s*\\(\\s*\"text/plain;charset=UTF-8\"\\s*\\)",
-            Pattern.DOTALL);
-    private static final Pattern PROVIDER_CONTROL_APPLIES_AJAX_STATUS = Pattern.compile(
-            "ajaxStatusRequest.*?request\\.getRequestDispatcher\\(includeTarget\\)\\.include"
-                    + ".*?request\\.getAttribute\\(\"providerAddStatusHttpStatus\"\\)"
-                    + ".*?response\\.sendError",
             Pattern.DOTALL);
     private static final Pattern PROVIDER_CONTROL_APPLIES_PLAIN_TEXT = Pattern.compile(
             "ajaxStatusRequest.*?response\\.setContentType"
@@ -227,10 +219,8 @@ class SchedulePageStatusUpdateRegressionTest {
         assertThat(ajaxResponseBranches)
                 .anyMatch(branch -> matches(branch, ADD_STATUS_RETURNS_URL_FOR_AJAX));
         assertThat(matches(addStatus, ADD_STATUS_AJAX_ERROR_SETS_STATUS)).isTrue();
-        assertThat(matches(addStatus, ADD_STATUS_EXPOSES_INCLUDED_ERROR_STATUS)).isTrue();
         assertThat(matches(addStatus, ADD_STATUS_EXPOSES_INCLUDED_REDIRECT)).isTrue();
         assertThat(matches(addStatus, ADD_STATUS_AJAX_USES_PLAIN_TEXT)).isTrue();
-        assertThat(matches(providerControl, PROVIDER_CONTROL_APPLIES_AJAX_STATUS)).isTrue();
         assertThat(matches(providerControl, PROVIDER_CONTROL_APPLIES_PLAIN_TEXT)).isTrue();
         assertThat(matches(providerControl, PROVIDER_CONTROL_APPLIES_INCLUDED_REDIRECT)).isTrue();
     }

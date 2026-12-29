@@ -68,16 +68,10 @@
 <%@page import="jakarta.servlet.jsp.JspWriter" %>
 <%!
   private void sendStatusError(
-      HttpServletRequest request,
       HttpServletResponse response,
       JspWriter out,
       boolean ajaxRequest,
       int status) throws IOException {
-    // providercontrol.jsp dispatches this JSP with RequestDispatcher.include().
-    // Included resources cannot set their caller's status, so always expose the
-    // intended status for the outer JSP to apply. The attribute is harmless for
-    // direct /provider/AddStatus requests.
-    request.setAttribute("providerAddStatusHttpStatus", status);
     if (ajaxRequest) {
       // Setting a status avoids Tomcat's HTML error-page dispatch, which can
       // turn a Fetch response into a misleading 200 after an internal forward.
@@ -115,7 +109,7 @@
   String appointmentStatus = ProviderAddStatusValidator.buildValidatedAppointmentStatus(status, statusch);
 
   if (appointmentStatus == null || submittedCurrentStatus == null || providerNoParam == null) {
-    sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
+    sendStatusError(response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
     return;
   }
 
@@ -124,13 +118,13 @@
   try {
     appointmentNo = Integer.parseInt(appointmentNoParam);
   } catch (NumberFormatException e) {
-    sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
+    sendStatusError(response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
     return;
   }
   try {
     Integer.parseInt(providerNoParam);
   } catch (NumberFormatException e) {
-    sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
+    sendStatusError(response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
     return;
   }
 
@@ -140,7 +134,7 @@
 
   if (viewParam != null) {
     if (!"0".equals(viewParam) && !"1".equals(viewParam)) {
-      sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
+      sendStatusError(response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
       return;
     }
 
@@ -159,15 +153,15 @@
       io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request)
     );
   } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
-    sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_FORBIDDEN);
+    sendStatusError(response, out, ajaxRequest, HttpServletResponse.SC_FORBIDDEN);
     return;
   } catch (AppointmentStatusTransitionException e) {
     if (e.getReason() == AppointmentStatusTransitionException.Reason.APPOINTMENT_NOT_FOUND) {
-      sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_NOT_FOUND);
+      sendStatusError(response, out, ajaxRequest, HttpServletResponse.SC_NOT_FOUND);
     } else if (e.getReason() == AppointmentStatusTransitionException.Reason.STALE_STATUS) {
-      sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_CONFLICT);
+      sendStatusError(response, out, ajaxRequest, HttpServletResponse.SC_CONFLICT);
     } else {
-      sendStatusError(request, response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
+      sendStatusError(response, out, ajaxRequest, HttpServletResponse.SC_BAD_REQUEST);
     }
     return;
   }

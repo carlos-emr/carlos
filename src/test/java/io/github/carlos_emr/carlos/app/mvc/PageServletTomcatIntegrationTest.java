@@ -52,6 +52,7 @@ class PageServletTomcatIntegrationTest {
         server = PageTomcat.in(directory).controllers(Pages.class, StandardPages.class, Upload.class)
                 .servlet("outer", new OuterPage(), "/WEB-INF/jsp/outer.jsp")
                 .servlet("inner", new InnerPage(), "/WEB-INF/jsp/inner.jsp")
+                .servlet("refusing", new RefusingPage(), "/WEB-INF/jsp/refusing.jsp")
                 .servlet("form", new FormPage(), "/WEB-INF/jsp/form.jsp")
                 .servlet("error", new ErrorPage(), "/WEB-INF/jsp/error/errorpage.jsp")
                 .start();
@@ -131,6 +132,16 @@ class PageServletTomcatIntegrationTest {
             request.setAttribute("sharedByPanel", "for the page around it");
             return "inner";
         }
+
+        @GetMapping("/standard/refused")
+        public void refused(HttpServletResponse response) throws IOException {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        }
+
+        @GetMapping("/standard/refusedByPage")
+        public String refusedByPage() {
+            return "refusing";
+        }
     }
 
     /** Takes one file. */
@@ -163,7 +174,7 @@ class PageServletTomcatIntegrationTest {
         }
     }
 
-    /** Stands for a page that includes the address in its parameter. */
+    /** Stands for a page that includes the address in its parameter, which can be the whole answer. */
     static class OuterPage extends HttpServlet {
         private static final long serialVersionUID = 1L;
 
@@ -177,8 +188,8 @@ class PageServletTomcatIntegrationTest {
             if (request.getAttribute("sharedByPanel") != null) {
                 response.getWriter().write(" " + request.getAttribute("address") + " " + request.getAttribute("sharedByPanel"));
             }
-            if (request.getAttribute(IncidentLog.STATUS_ATTRIBUTE) != null) {
-                response.getWriter().write(", status of the panel " + request.getAttribute(IncidentLog.STATUS_ATTRIBUTE));
+            if (request.getParameter("whole") != null) {
+                IncludedResponse.repeatRefusal(request, response);
             }
         }
     }
@@ -191,6 +202,16 @@ class PageServletTomcatIntegrationTest {
         protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
             response.setContentType("text/html;charset=UTF-8");
             response.getWriter().write("[" + request.getAttribute("text") + " " + request.getAttribute("address") + "]");
+        }
+    }
+
+    /** Stands for a page that refuses by itself. */
+    static class RefusingPage extends HttpServlet {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
         }
     }
 
@@ -235,16 +256,26 @@ class PageServletTomcatIntegrationTest {
     @DisplayName("should keep the page around a panel that fails")
     void shouldKeepOuterPage_whenIncludeFails() throws Exception {
         assertThat(get("/around?include=/brokenPanel")).startsWith("HTTP/1.1 200")
-                .endsWith("before outer value [half a panel]{error page, incident true} after outer value, "
-                        + "status of the panel 500")
+                .endsWith("before outer value [half a panel]{error page, incident true} after outer value")
                 .doesNotContain("FAKE detail");
     }
 
+    @ParameterizedTest
+    @CsvSource({"GET, /nowhere, 404", "POST, /standard/panel, 405", "GET, /standard/refused, 403",
+            "GET, /standard/refusedByPage, 409"})
+    @DisplayName("should keep the page around a refused address, or refuse as well when there is nothing else")
+    void shouldRefuse_whenIncludeIsWholeAnswer(String method, String included, int status) throws Exception {
+        assertThat(send(method, "/around?include=" + included))
+                .startsWith("HTTP/1.1 200").endsWith("before outer value  after outer value");
+        assertThat(send(method, "/around?whole=1&include=" + included))
+                .startsWith("HTTP/1.1 " + status).doesNotContain("outer value");
+    }
+
     @Test
-    @DisplayName("should keep the page around an address that does not exist")
-    void shouldKeepOuterPage_whenIncludeIsUnknown() throws Exception {
-        assertThat(get("/around?include=/nowhere")).startsWith("HTTP/1.1 200")
-                .contains("before outer value ").doesNotContain("nowhere");
+    @DisplayName("should keep the error page of an included address and its status")
+    void shouldKeepErrorPage_whenIncludeIsWholeAnswer() throws Exception {
+        assertThat(get("/around?whole=1&include=/brokenPanel")).startsWith("HTTP/1.1 500")
+                .endsWith("[half a panel]{error page, incident true} after outer value");
     }
 
     /** This server would put the session id into the address, because the browser has not sent the cookie back yet. */
@@ -322,6 +353,10 @@ class PageServletTomcatIntegrationTest {
         try (Stream<Path> files = Files.walk(directory.resolve("tomcat"))) {
             return files.map(Path::toFile).filter(file -> file.getName().startsWith("upload_")).toList();
         }
+    }
+
+    private static String send(String method, String address) throws IOException {
+        return "POST".equals(method) ? post(address, "application/x-www-form-urlencoded", "") : get(address);
     }
 
     private static String get(String address) throws IOException {

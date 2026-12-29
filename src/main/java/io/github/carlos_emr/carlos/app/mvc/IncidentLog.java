@@ -48,12 +48,6 @@ public final class IncidentLog {
     /** Request attribute with the id of the log entry, for the error pages. */
     public static final String ATTRIBUTE = "carlosIncidentId";
 
-    /**
-     * Request attribute with the status that belongs to the incident. A page that includes another address
-     * needs it, because the container ignores the status of what is included.
-     */
-    public static final String STATUS_ATTRIBUTE = "carlosIncidentStatus";
-
     private static final Logger LOGGER = LogManager.getLogger(IncidentLog.class);
 
     /** Canonical refusal text (see CLAUDE.md); the object name is a bare identifier. */

@@ -312,8 +312,9 @@ The target of a forward or an include is an address like any other: its own righ
 The HTTP method is that of the first request, so the target accepts GET and POST. A value for the target is better put into
 the model than into the address. After an include the page finds the values of its own model again.
 
-The container ignores the status of an included address. A JSP that shows nothing but such an address sets the status
-itself, as `providercontrol.jsp` does. Otherwise a failure looks like a success.
+The container ignores the status of an included address. A JSP that shows nothing but such an address calls
+`IncludedResponse.repeatRefusal(request, response)` after the include, as `providercontrol.jsp` does. Otherwise a failure
+looks like a success.
 
 ### Downloads and JSON
 

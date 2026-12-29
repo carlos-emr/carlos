@@ -96,15 +96,15 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
         String controller = handler instanceof HandlerMethod method ? method.getBeanType().getName() : "none";
         if (cause instanceof SecurityException || isSpringRefusal(cause)) {
             show(request, IncidentLog.refusal(cause, controller, request));
-            return page(REFUSAL_PAGE, HttpStatus.FORBIDDEN, request, response);
+            return page(REFUSAL_PAGE, HttpStatus.FORBIDDEN, response);
         }
         if (ReportBusyNotice.causedBy(cause)) {
             show(request, IncidentLog.busy(controller, request));
             request.setAttribute(ReportBusyNotice.ATTRIBUTE, Boolean.TRUE);
-            return page(failurePage(handler), HttpStatus.SERVICE_UNAVAILABLE, request, response);
+            return page(failurePage(handler), HttpStatus.SERVICE_UNAVAILABLE, response);
         }
         show(request, IncidentLog.fault(cause, controller, request));
-        return page(failurePage(handler), HttpStatus.INTERNAL_SERVER_ERROR, request, response);
+        return page(failurePage(handler), HttpStatus.INTERNAL_SERVER_ERROR, response);
     }
 
     /**
@@ -123,15 +123,12 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
                                  HttpServletResponse response) {
         PageMessages messages = new PageMessages(texts, RequestContextUtils.getLocale(request));
         messages.addErrors(refused);
-        ModelAndView page = page(REFUSED_FORM_PAGE, HttpStatus.BAD_REQUEST, request, response);
+        ModelAndView page = page(REFUSED_FORM_PAGE, HttpStatus.BAD_REQUEST, response);
         messages.publish(page.getModel());
         return page;
     }
 
-    /** The container ignores the status of an included address, so the page around it finds it as an attribute. */
-    private static ModelAndView page(OutcomeView view, HttpStatus status, HttpServletRequest request,
-                                     HttpServletResponse response) {
-        request.setAttribute(IncidentLog.STATUS_ATTRIBUTE, status.value());
+    private static ModelAndView page(OutcomeView view, HttpStatus status, HttpServletResponse response) {
         response.setStatus(status.value());
         return new ModelAndView(view);
     }
