@@ -21,6 +21,14 @@ CRLF, fit within 512 octets and carry the same code. A final line may contain
 just that code. Only a complete 250 confirms acceptance. Truncated replies,
 including partial refusals, leave the message UNCONFIRMED.
 
+An explicit password takes precedence when the login name also appears in the
+transport URL. Jakarta Mail listeners receive MESSAGE_DELIVERED only for verified
+acceptance. The envelope is all-or-nothing, so there is no partial delivery event.
+Jakarta Mail has no event for an uncertain outcome. In that case the provider
+sends MESSAGE_NOT_DELIVERED with neither sent nor unsent addresses, and CARLOS
+records UNCONFIRMED. A listener must never treat a failure event alone as
+permission to resend.
+
 The verbose Maven tree resolves Geronimo Mail spec 1.2.0, Commons Net 3.13.0,
 Commons IO 2.22.0 (over Net's 2.21.0), Jakarta Activation 2.1.4 and Angus Activation
 2.0.3. Metro and MOXy are test dependencies. The Metro, MOXy and WSS4J exclusions
@@ -35,7 +43,7 @@ python3 scripts/ci/check_service_war.py target/*.war
 ## Verification for issue #7608
 
 The Ubuntu 26.04 and JDK 25 loopback run passed 24 cases with the previous sender,
-including disconnects after DATA with and without SIZE. With the new provider, 66
+including disconnects after DATA with and without SIZE. With the new provider, 95
 focused cases passed, including delayed greetings, TLS negotiation, blocked writes,
 timer cleanup, bad certificates, malformed replies, partial serialization and
 SOAP 1.1/1.2 attachments. WSS4J produced the same canonical MIME headers on both
