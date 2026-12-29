@@ -468,6 +468,14 @@ class QueryByExampleSqlValidatorUnitTest {
                 .isInstanceOf(QueryByExampleValidationException.class).hasMessageContaining("Qualify the wildcard");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {" ", " $$ ", " ' ", "\n\n\n", "\n/\n", "\ngo\n"})
+    void shouldRefuseARestrictedTable_whenItFollowsTextTheParserMightStopAt(String between) {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validate(
+                "SELECT password, user_name" + between + "FROM security", properties))
+                .isInstanceOf(QueryByExampleValidationException.class);
+    }
+
     @Test
     void shouldTraverseGroupedJoins_withoutExpandingDerivedTablesOrCoalescedStars() throws Exception {
         String group = " FROM (CVCMapping m LEFT JOIN (provider p JOIN demographic d ON p.provider_no = d.provider_no)"

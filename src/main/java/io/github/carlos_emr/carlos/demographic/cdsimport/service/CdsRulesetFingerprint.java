@@ -80,6 +80,7 @@ public record CdsRulesetFingerprint(String sha256) {
         "utility/MariaDbCompatibilityDriver",
         "utility/MariaDbJdbcCompatibility",
         "utility/MariaDbPreferredTlsPlugin",
+        "utility/MariaDbSqlParser",
         "commn/model/Drug",
         "commn/model/Allergy",
         "commn/model/Prevention",

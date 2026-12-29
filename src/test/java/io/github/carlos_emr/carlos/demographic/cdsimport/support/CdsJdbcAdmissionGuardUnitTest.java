@@ -661,6 +661,16 @@ class CdsJdbcAdmissionGuardUnitTest {
                 .hasMessage("Stored or unsupported SQL functions require a reviewed maintenance adapter");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "INSERT INTO oceansetting (id, settings) VALUES (?, ?) ON DUPLICATE KEY UPDATE settings = VALUES(settings)",
+            "SELECT MAX(id) FROM casemgmt_note WHERE demographic_no = ? GROUP BY uuid",
+            "SELECT map.message_No FROM messagelisttbl map WHERE map.provider_No = ?"
+    })
+    void shouldAdmitCarlosStatements_forNamesJSqlParserReserves(String sql) {
+        assertThatCode(() -> CdsJdbcAdmissionGuard.clinical(sql)).doesNotThrowAnyException();
+    }
+
     @Test
     void shouldAdmitTheRegularExpressionFunctions_withoutWideningQueryByExample() throws Exception {
         assertThat(CdsJdbcAdmissionGuard.clinical(

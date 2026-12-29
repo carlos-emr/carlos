@@ -24,6 +24,7 @@ import com.google.common.base.CharMatcher;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState.Lease;
 import io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidator;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
+import io.github.carlos_emr.carlos.utility.MariaDbSqlParser;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -45,7 +46,6 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Function;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.select.Select;
@@ -919,7 +919,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         });
         try {
             var statements =
-                    CCJSqlParserUtil.parseStatements(parserSql, parserExecutor, null)
+                    MariaDbSqlParser.parseStatements(parserSql, parserExecutor)
                             .getStatements();
             if (statements.size() != 1)
                 throw refused("Only one SQL statement may use a CDS admission lease");
@@ -998,6 +998,8 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                     || QueryByExampleSqlValidator.isSupportedGroupConcat(function)
                                     || Set.of(
                                                     "last_insert_id",
+                                                    // The new row in ON DUPLICATE KEY UPDATE
+                                                    "values",
                                                     "uuid",
                                                     "uuid_short",
                                                     "connection_id",

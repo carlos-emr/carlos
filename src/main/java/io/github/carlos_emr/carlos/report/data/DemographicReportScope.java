@@ -2,8 +2,8 @@
 package io.github.carlos_emr.carlos.report.data;
 
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
+import io.github.carlos_emr.carlos.utility.MariaDbSqlParser;
 import net.sf.jsqlparser.JSQLParserException;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
@@ -19,7 +19,7 @@ final class DemographicReportScope {
     /** Whether each returned row represents exactly one physical demographic. */
     static boolean hasIndependentlyScopedDemographicRows(String sql) {
         try {
-            Statement parsed = CCJSqlParserUtil.parse(sql);
+            Statement parsed = MariaDbSqlParser.parse(sql);
             if (!(parsed instanceof PlainSelect select) || !(select.getFromItem() instanceof Table table)
                     || !(AsciiStrings.equalsIgnoreCase("demographic", table.getName())
                          || AsciiStrings.equalsIgnoreCase("`demographic`", table.getName()))

@@ -39,6 +39,7 @@ import java.util.regex.Pattern;
 
 import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.utility.MariaDbSqlParser;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.AnalyticExpression;
 import net.sf.jsqlparser.expression.Expression;
@@ -49,7 +50,6 @@ import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.UserVariable;
 import net.sf.jsqlparser.expression.WindowDefinition;
 import net.sf.jsqlparser.expression.WindowElement;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
@@ -347,7 +347,7 @@ public final class QueryByExampleSqlValidator {
     private static Select parseSingleSelect(String sql, boolean template) throws QueryByExampleValidationException {
         Statement statement;
         try {
-            statement = CCJSqlParserUtil.parse(sql);
+            statement = MariaDbSqlParser.parse(sql);
         } catch (JSQLParserException | RuntimeException e) {
             throw new QueryByExampleValidationException("The query could not be parsed as a single SELECT", e);
         }

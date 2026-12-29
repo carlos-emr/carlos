@@ -66,10 +66,10 @@ import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import io.github.carlos_emr.carlos.report.data.ReportingAccountUnavailableException;
 import io.github.carlos_emr.carlos.report.data.ReportingConnectionService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MariaDbSqlParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import net.sf.jsqlparser.JSQLParserException;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.AllColumns;
@@ -443,7 +443,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
             return false;
         }
         try {
-            Statement parsed = CCJSqlParserUtil.parse("SELECT (" + expr + ")");
+            Statement parsed = MariaDbSqlParser.parse("SELECT (" + expr + ")");
             if (!(parsed instanceof Select select)) {
                 return false;
             }
