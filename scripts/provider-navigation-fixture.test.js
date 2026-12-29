@@ -188,3 +188,30 @@ for (const method of ['tamper', 'addForm']) test(`performs no database mutation 
   assert.throws(() => f.fixture.cleanup(), /refusing cleanup/);
   assert.equal(f.writes.length, 0);
 });
+
+for (const check of ['echart-navbar-modules', 'page-health-echart-navbar']) {
+  test(`${check} audit restores the authenticated provider's first registry read`, () => {
+    const now = '2026-08-12 13:15:00';
+    let quickLists = [];
+    const sql = {
+      value(query) {
+        if (query === 'SELECT NOW()') return now;
+        assert.match(query, /^SELECT provider_no FROM security WHERE user_name=/);
+        return '999998';
+      },
+      rows(query) {
+        if (query.startsWith('SELECT DISTINCT LEFT(quickListName')) return [['Registry']];
+        assert.match(query, /FROM quickListUser WHERE BINARY providerNo=BINARY '999998'/);
+        return quickLists;
+      },
+      execute(query) {
+        assert.match(query, /DELETE FROM quickListUser WHERE id='37' AND BINARY providerNo=BINARY '999998'/);
+        quickLists = [];
+      },
+    };
+    const fixture = providerNavigationFixture(sql, 'demo', check);
+    quickLists = [['37', '999998', 'Registry', now]];
+    fixture.cleanup();
+    assert.deepEqual(quickLists, []);
+  });
+}

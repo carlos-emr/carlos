@@ -6,6 +6,7 @@ const path = require('node:path');
 const h = require('./playwright-harness');
 const ui = require('./playwright-ui');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
+const { waitForNotePreview } = require('./note-browser-preview');
 const { watchChartPrintDownload } = require('./chart-print-download');
 const { directory, requirePoppler, ownedPdfDocuments, refiledPdfName, seedOwnedPdfDocuments,
   removeOwnedPdfDocuments, assertOwnedPdfDocumentsRemoved, sha, pdfText } = require('./stored-pdf-documents');
@@ -150,7 +151,7 @@ async function checkNoteBrowserProgramContext(s, { context, charts, tokens, prog
   'The staged PDFs do not have exactly their owned patient relationships');
   const sourceHashes = docs.map(doc => sha(doc.file));
   const status = doc => sql.value(`SELECT status FROM document WHERE document_no=${doc.id}`);
-  const assertContext = async label => {
+  const assertContext = async (label, { reloaded = true } = {}) => {
     const address = new URL(browser.url());
     h.assert(address.pathname.endsWith('/casemgmt/ViewNoteBrowser')
       && address.searchParams.get('chartContext') === tokens[0]
@@ -158,7 +159,9 @@ async function checkNoteBrowserProgramContext(s, { context, charts, tokens, prog
     `${label}: the note browser lost its originating program context`);
     h.assert(address.searchParams.get('demographic_no') === patient,
       `${label}: the note browser changed its patient`);
+    if (reloaded) await waitForNotePreview(browser);
     await browser.locator('#encounterlist').selectOption(noteId);
+    await waitForNotePreview(browser);
     const preview = browser.frameLocator('#docdisp iframe');
     await preview.locator('body', { hasText: text }).waitFor();
     const source = new URL(await browser.locator('#docdisp iframe').getAttribute('src'), browser.url());
@@ -268,7 +271,8 @@ async function checkNoteBrowserProgramContext(s, { context, charts, tokens, prog
       'The actual downloaded PDF did not retain the originating-program Unicode note');
     } finally { downloaded.cancel(); }
     for (const page of context.pages()) if (!pagesBefore.has(page) && !page.isClosed()) await page.close();
-    await assertContext('Post-print Browse Notes');
+    // Print clears the iframe without reloading the note browser.
+    await assertContext('Post-print Browse Notes', { reloaded: false });
   });
   await browser.close();
   cleanup();

@@ -40,7 +40,8 @@ const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { fixturePdf } = require('./incoming-pdf-extraction-playwright-checks');
 const { masterRecordLink } = require('./lib/master-record-link');
-const { pdfText } = require('./lib/stored-pdf-documents');
+const { pdfText, requirePoppler } = require('./lib/stored-pdf-documents');
+const { waitForNotePreview } = require('./lib/note-browser-preview');
 const { watchChartPrintDownload } = require('./lib/chart-print-download');
 
 const TIMEOUT = 20000;
@@ -291,6 +292,7 @@ async function workflow(s) {
     notes = await s.popup(chart, chart.locator('#note-control-panel button', { hasText: 'Browse Notes' }), 'note-browser');
     h.assert(new URL(notes.url()).searchParams.get('demographic_no') === patient, 'The note browser opened another patient');
     await notes.locator('#doclist').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await waitForNotePreview(notes, TIMEOUT);
     h.assert(await notes.evaluate(() => ['OnLoad', 'getDoc', 'getEncounter', 'showEncounter', 'PrintEncounter', 'DocEdit'].every(name => typeof window[name] === 'function')),
       'The note browser script did not define its handlers');
     h.assert(await notes.locator(`#doclist option[value="${optionValue}"]`).count() === 1, 'The owned PDF is missing from the note browser');
@@ -312,6 +314,7 @@ async function workflow(s) {
     h.assert(response.request().method() === 'GET', `Changing the view status sent ${response.request().method()}`);
     h.assert(response.status() === 200, `Changing the view status answered HTTP ${response.status()}`);
     await notes.locator('#doclist').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await waitForNotePreview(notes, TIMEOUT);
     h.assert(new URL(notes.url()).searchParams.get('viewstatus') === value, 'The reloaded note browser lost the chosen status');
     h.assert(!new URL(notes.url()).searchParams.has('CSRF-TOKEN'), 'The filter reload copied the CSRF token into the URL');
   }
@@ -344,6 +347,7 @@ async function workflow(s) {
       link.click(),
     ]);
     await notes.locator('#doclist').waitFor({ state: 'attached', timeout: TIMEOUT });
+    await waitForNotePreview(notes, TIMEOUT);
     for (const status of ['deleted', 'active']) {
       await chooseStatus(status);
       h.assert(new URL(notes.url()).searchParams.get('view') === docType, `Reloading with status ${status} changed the document-type filter`);
@@ -355,6 +359,7 @@ async function workflow(s) {
 
   await s.step('Print opens the print popup and leaves the note browser in place', async () => {
     await notes.locator('#encounterlist').selectOption(noteId);
+    await waitForNotePreview(notes, TIMEOUT);
     await notes.locator('#printnotesbutton').waitFor({ state: 'visible', timeout: TIMEOUT });
     const before = notes.url();
     let posted = false;
@@ -511,5 +516,5 @@ async function workflow(s) {
   });
 }
 
-if (require.main === module) runWorkflow('page-script-repairs', workflow, { preflight: () => { documentStore(); } });
+if (require.main === module) runWorkflow('page-script-repairs', workflow, { preflight: () => { documentStore(); requirePoppler('pdftotext'); } });
 module.exports = { workflow };

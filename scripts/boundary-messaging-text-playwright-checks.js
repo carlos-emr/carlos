@@ -6,9 +6,9 @@
  * subject + body > Send Message > the message in the inbox > Reply > read the reply.
  * Asserts: a tickler text with an apostrophe, accents, CJK, an emoji, "&amp;", quotes, backslash, "%41", "+"
  * and ";" is stored byte for byte and listed unchanged; a message subject that fills the 128-character column
- * and a body with the same characters are stored whole and shown unchanged by the message view. Last (the
- * defects): a subject past the column and a tickler text past the 65,535-byte TEXT column are refused or
- * visibly limited, never silently cut.
+ * and a body with the same characters are stored whole and shown unchanged in the viewer, print and reply.
+ * A subject past the column and a tickler text past the former 65,535-byte TEXT limit must be refused,
+ * visibly limited or stored whole.
  * Fixtures: the owned FAKE- patient (lib/workflow-session.js); ticklers and messages carry the run marker and
  * are deleted by cleanup, which asserts they are gone.
  * Implements the wave-6 "boundary values" pattern, Part 1 (tickler text, message subject/body).

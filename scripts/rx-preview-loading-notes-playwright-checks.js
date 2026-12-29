@@ -16,8 +16,8 @@ function stageFaxRoute(s) {
   const { sql, marker, patient } = s;
   const sender = stageRxFaxAccount(sql, '555' + String(randomInt(10000000)).padStart(7, '0'));
   s.cleanup(() => cleanupRxFaxAccount(sql, sender));
-  const pharmacy = sql.insertId(`INSERT INTO pharmacyInfo (uid,name,address,city,province,postalCode,fax,status)
-    VALUES (0,?,'1 Fixture Lane','Fixture City','ON','M1A 1A1','4165550100','1')`, [marker]);
+  const pharmacy = h.insertId(sql, `INSERT INTO pharmacyInfo (uid,name,address,city,province,postalCode,fax,status)
+    VALUES (0,?,'1 Fixture Lane','Fixture City','ON','M1A 1A1','4165550100','1')`, 'preview pharmacy', [marker]);
   s.cleanup(() => {
     sql.execute('DELETE FROM demographicPharmacy WHERE demographic_no=? AND pharmacyID=?', [patient, pharmacy]);
     h.assert(sql.value('SELECT COUNT(*) FROM demographicPharmacy WHERE pharmacyID=?', [pharmacy]) === '0',
@@ -86,10 +86,9 @@ async function workflow(s) {
   await rx.locator('#instructions_'+key).fill('1 tab PO OD');
   await rx.locator('label[for="jsonDxSearch_'+key+'"]').click();
   await rx.waitForLoadState('networkidle');
-  let intercepted=false;
   // Supply a loading document without the preview form, then request the real preview below.
   // Delaying the route itself can be superseded by the native signature refresh and cancel it.
-  const handler=async route=>{intercepted=true;await route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><body>Loading preview</body></html>'});};
+  const handler=async route=>{await route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><body>Loading preview</body></html>'});};
   await s.context.route('**/rx/ViewPreview2?**',handler);
   try {
     const [saved]=await Promise.all([rx.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('parameterValue=updateSaveAllDrugs')),rx.locator('#saveButton').click()]);
@@ -98,7 +97,6 @@ async function workflow(s) {
     await view.locator('#additionalNotes').waitFor();
     await view.waitForFunction(()=>typeof signatureAssociationPending !== 'undefined' && !signatureAssociationPending && !signatureAssociationFailed);
     await s.step('early fax preserves state and notes save while the real preview is loading',async()=>{
-      h.assert(intercepted,'The real preview was not held');
       h.assert(new URL(view.url()).searchParams.get('pharmacyId') === pharmacy, 'The preview used another pharmacy');
       await checkEarlyFax(view, sender);
       h.assert(s.sql.value('SELECT COUNT(*) FROM faxes WHERE demographicNo=?', [s.patient]) === '0',

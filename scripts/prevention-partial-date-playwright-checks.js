@@ -145,12 +145,18 @@ async function workflow(s) {
     assert(/^[1-9]\d*$/.test(replacement), 'The full-date replacement is missing');
     const procedure = index.locator(`.preventionProcedure[onclick*="id=${replacement}&"]`);
     await procedure.waitFor({ state: 'visible' });
+    await index.waitForLoadState('load');
     const inline = procedure.locator('.comments');
     if (await inline.isVisible()) {
       assert((await inline.innerText()).trim() === comment, 'The inline comment changed the saved text');
     } else {
-      await procedure.locator('.footnote').waitFor({ state: 'visible' });
-      await procedure.hover();
+      const footnote = procedure.locator('.footnote').filter({ hasText: /^1$/ });
+      await footnote.waitFor({ state: 'visible' });
+      // Scrolling dismisses the tooltip. Finish the reload and scroll before
+      // entering the marker so the application sees a fresh mouseover.
+      await footnote.scrollIntoViewIfNeeded();
+      await index.mouse.move(0, 0);
+      await footnote.hover();
       const tooltip = index.locator('#carlos-tooltip .carlos-tooltip-body');
       await tooltip.waitFor({ state: 'visible' });
       assert((await tooltip.innerText()).split('\n').includes(comment), 'The tooltip changed the saved comment');

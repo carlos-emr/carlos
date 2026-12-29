@@ -50,10 +50,11 @@ async function openSelectionPopup(context, chart, config) {
   const responses = [];
   const observe = answer => { if (answer.request().isNavigationRequest()) responses.push(answer); };
   context.on('response', observe);
-  const opened = context.waitForEvent('page');
   try {
-    await chart.locator('#groupNoteImg').click();
-    const page = await opened;
+    const [page] = await Promise.all([
+      chart.waitForEvent('popup'),
+      chart.locator('#groupNoteImg').click(),
+    ]);
     await page.waitForLoadState('networkidle');
     assertSelectionPopupResponse(responses.filter(answer => answer.frame() === page.mainFrame()).at(-1), { baseUrl: config.baseUrl });
     return page;
