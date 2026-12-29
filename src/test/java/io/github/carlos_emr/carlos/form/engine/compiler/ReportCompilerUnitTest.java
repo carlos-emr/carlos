@@ -172,7 +172,7 @@ class ReportCompilerUnitTest {
         var sample = outside().set("exports", EXTRA_FIELD, "{'name':'notes','textLines':['remarks','painWhere']}");
         var file = writeTrip(sample, Map.of("remarks", Answer.of("First & second"), "painWhere", Answer.of("<third>")));
         assertThat(new String(file.content(), StandardCharsets.UTF_8))
-                .contains("<notes>First &amp; second\\n&lt;third&gt;</notes>");
+                .contains("<notes>First &amp; second\n&lt;third></notes>");
         assertThat(file.omitted()).isEmpty();
     }
 
@@ -188,6 +188,49 @@ class ReportCompilerUnitTest {
     void shouldRejectInvalidDestinationsAndConversions_beforeInstallation(String rule) {
         var sample = numberedStops().set("exports", EXTRA_FIELD, rule);
         assertThat(refused(sample)).extracting(SpecException::pointer).asString().startsWith("/exports/trail/fields");
+    }
+
+    private SamplePackage shapes() {
+        return SamplePackage.of("shape-map").attachment(SamplePackage.QUESTIONNAIRE, file ->
+                ((com.fasterxml.jackson.databind.node.ObjectNode) file.get("companions")).putObject("exports")
+                        .put("path", "assets/exports.json").put("sha256", "0".repeat(64)))
+                .file("assets/exports.json", """
+                        {"format":1,"exports":{"trail":{"title":"Fake route","type":"xml","element":"trip",
+                        "records":"latestOfEach","fields":[{"name":"size","answer":"shapeSize","omitCode":"3"},
+                        {"name":"shape","firstTicked":[{"answer":"circleSeen","code":"C"},
+                        {"answer":"squareSeen","code":"S"}],"ifUnticked":"unknown"}]}}}
+                        """.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldReconcileBothMarks_whenAnExclusiveChoiceHasTwoAnswers() throws Exception {
+        var sample = shapes().set("behaviour", "/choices", "[{'members':['circleSeen','squareSeen'],'relation':'exclusive'}]");
+        var file = writeTrip(sample, Map.of("circleSeen", Answer.YES, "squareSeen", Answer.YES));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).doesNotContain("<shape>");
+        assertThat(file.omitted()).containsExactlyInAnyOrder("circleSeen", "squareSeen");
+    }
+
+    @Test
+    void shouldReconcileAdditionalMarks_whenMultipleSelectionsAreAllowed() throws Exception {
+        var file = writeTrip(shapes(), Map.of("circleSeen", Answer.YES, "squareSeen", Answer.YES));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).contains("<shape>C</shape>");
+        assertThat(file.omitted()).containsExactly("squareSeen");
+    }
+
+    @Test
+    void shouldConsumeNegativeMarksAfterTheSelectedOption_andKeepAValidChoice() throws Exception {
+        var file = writeTrip(shapes(), Map.of("circleSeen", Answer.YES, "squareSeen", Answer.NO, "shapeSize", Answer.of("1")));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).contains("<size>1</size><shape>C</shape>");
+        assertThat(file.omitted()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"3", "11"})
+    void shouldReconcileUnsetAndUnrepresentableChoiceCodes(String input) throws Exception {
+        var value = input.equals("3") ? Answer.of(input) : new Answer(Answer.State.UNREPRESENTED, input);
+        var file = writeTrip(shapes(), Map.of("shapeSize", value));
+        assertThat(new String(file.content(), StandardCharsets.UTF_8)).doesNotContain("<size>");
+        assertThat(file.omitted()).containsExactly("shapeSize");
     }
 
     private static SamplePackage plot(String type, String min, String max, String corner) {

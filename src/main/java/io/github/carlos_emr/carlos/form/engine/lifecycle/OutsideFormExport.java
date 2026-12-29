@@ -72,6 +72,7 @@ public final class OutsideFormExport {
         var bytes = new ByteArrayOutputStream();
         var answers = record.answers();
         var used = new HashSet<String>();
+        var conflicts = conflictingTicks(form, answers.values());
         try {
             var xml = XMLOutputFactory.newFactory().createXMLStreamWriter(bytes, "UTF-8");
             xml.writeStartDocument("UTF-8", "1.0");
@@ -80,6 +81,8 @@ public final class OutsideFormExport {
             for (var field : spec.fields()) {
                 if (field.integerList() != null) {
                     writeList(xml, field, answers.values(), used);
+                } else if (!field.ticks().isEmpty()) {
+                    writeElement(xml, field.name(), tickValue(field, answers.values(), used, conflicts));
                 } else {
                     writeElement(xml, field.name(), value(field, answers.values(), patient, used));
                 }
@@ -135,6 +138,33 @@ public final class OutsideFormExport {
                 || ch >= 0xe000 && ch <= 0xfffd || ch >= 0x10000 && ch <= 0x10ffff;
     }
 
+    /** Earlier records can contain contradictory marks even where the current form prevents them. */
+    private static Set<String> conflictingTicks(ExportedForm form, Map<String, Answer> answers) {
+        var conflicts = new HashSet<String>();
+        for (var choice : form.plan().behaviour().choices()) {
+            if (choice.mirror()) continue;
+            var marked = choice.members().stream().filter(id -> Answer.YES.equals(answers.get(id))).toList();
+            if (marked.size() > 1) conflicts.addAll(marked);
+        }
+        return conflicts;
+    }
+
+    private static String tickValue(ExportFormat.Field field, Map<String, Answer> answers, Set<String> used,
+                                    Set<String> conflicts) {
+        ExportFormat.Tick first = null;
+        boolean ambiguous = false;
+        for (var tick : field.ticks()) {
+            var answer = answers.getOrDefault(tick.answer(), Answer.NULL);
+            if (Answer.NO.equals(answer)) used.add(tick.answer());
+            if (Answer.YES.equals(answer) && first == null) first = tick;
+            if (conflicts.contains(tick.answer()) || answer.state() == Answer.State.UNREPRESENTED) ambiguous = true;
+        }
+        if (ambiguous) return null;
+        if (first == null) return field.ifUnticked();
+        used.add(first.answer());
+        return first.code();
+    }
+
     private static String value(ExportFormat.Field field, Map<String, Answer> answers, Map<String, String> patient,
                                 Set<String> used) throws FormRefusal {
         if (field.unassessed() != null) return field.unassessed();
@@ -156,19 +186,9 @@ public final class OutsideFormExport {
             if (mapped == null) throw refused();
             return mapped;
         }
-        if (field.answer() == null) {
-            for (var tick : field.ticks()) {
-                var answer = answers.getOrDefault(tick.answer(), Answer.NULL);
-                if (Answer.YES.equals(answer)) {
-                    used.add(tick.answer());
-                    return tick.code();
-                }
-                if (Answer.NO.equals(answer)) used.add(tick.answer());
-            }
-            return field.ifUnticked();
-        }
         var saved = answers.getOrDefault(field.answer(), Answer.NULL);
-        if (!saved.isRecorded() || saved.text().equals(field.omitCode())) return null;
+        if (!saved.isRecorded() || saved.text().equals(field.omitCode())
+                || field.omitCode() != null && saved.state() != Answer.State.VALUE) return null;
         String result = convert(field, saved.text());
         if (result != null) used.add(field.answer());
         return result;

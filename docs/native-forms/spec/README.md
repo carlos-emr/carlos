@@ -476,7 +476,9 @@ An outside format may also declare the following constrained rules at field leve
   commas or semicolons. Only supplied items are written. Reject the entire list to
   reconciliation on malformed input, duplicates, extra items or over 1,024 trimmed characters.
   At most 32 slots are allowed, including the field itself. Names must be unique in the document.
-- The first marked boolean wins in array order. An unanswered group emits no element unless
+- The first marked boolean wins in array order. Additional marks stay in reconciliation.
+  If a saved response contradicts a package’s exclusive choice or has an unrepresentable
+  tick, the group produces no element, even if it has a default. An unanswered group emits no element unless
   it declares `ifUnticked`, the receiving format’s explicit default code. When no question
   exists for a destination, `"unassessed":"U"` may supply only the receiving format’s
   explicit unassessed code. It cannot be combined with an answer or other source.
