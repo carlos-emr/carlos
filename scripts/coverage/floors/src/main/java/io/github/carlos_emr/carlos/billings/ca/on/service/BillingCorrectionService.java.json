@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 518,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 90.80882352941177,
-    "sourceBlob": "24619686b17b4795245a27afee7303434e2304ea"
+    "branches": 92.5,
+    "executableLines": 271,
+    "sourceBlob": "289163dcb591166360601f6579c07f82d5264eec"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "e7d6f51bc779bb73f49eacdf6032228453b8d099129f4d5a3a6593e28a04f097"
 }

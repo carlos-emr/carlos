@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnRaImportService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 60,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "384789061b550506dc5126de183df9f4e4471ee3"
+    "executableLines": 27,
+    "sourceBlob": "037b837115fdb9122ba4613ba569c45e8d3b3a17"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "e7d6f51bc779bb73f49eacdf6032228453b8d099129f4d5a3a6593e28a04f097"
 }
