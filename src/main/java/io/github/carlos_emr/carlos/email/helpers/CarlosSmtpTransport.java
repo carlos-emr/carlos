@@ -9,7 +9,6 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -28,6 +27,8 @@ import org.apache.commons.io.output.WriterOutputStream;
 import org.apache.commons.net.smtp.AuthenticatingSMTPClient;
 import org.apache.commons.net.smtp.AuthenticatingSMTPClient.AUTH_METHOD;
 import org.apache.commons.net.smtp.SMTPConnectionClosedException;
+
+import com.google.common.base.Ascii;
 
 import io.github.carlos_emr.carlos.utility.EmailSendingException.Reason;
 
@@ -121,13 +122,13 @@ public final class CarlosSmtpTransport extends Transport {
 
     private boolean offers(String extension) {
         return Arrays.stream(client.getReplyStrings())
-                .anyMatch(line -> line.length() > 4 && line.substring(4).trim().equalsIgnoreCase(extension));
+                .anyMatch(line -> line.length() > 4 && Ascii.equalsIgnoreCase(line.substring(4).trim(), extension));
     }
 
     private boolean login(String user, String password) throws IOException, GeneralSecurityException {
         Set<String> methods = Arrays.stream(client.getReplyStrings())
                 .filter(line -> line.length() > 4)
-                .map(line -> line.substring(4).toUpperCase(Locale.ROOT))
+                .map(line -> Ascii.toUpperCase(line.substring(4)))
                 .filter(line -> line.startsWith("AUTH ") || line.startsWith("AUTH="))
                 .flatMap(line -> Arrays.stream(line.substring(5).split("\\s+")))
                 .collect(Collectors.toSet());

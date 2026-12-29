@@ -255,6 +255,15 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @Test
+    void refusesUnsupportedAuthenticationWithoutSendingCredentials() throws Exception {
+        try (Peer peer = new Peer(false, trusted)) {
+            peer.method = "XOAUTH2";
+            assertThrows(AuthenticationFailedException.class, () -> peer.sender().testConnection());
+            assertThat(peer.commands).contains("STARTTLS").noneMatch(line -> line.startsWith("AUTH"));
+        }
+    }
+
+    @Test
     void neverRepeatsRejectedLoginWithinOneConnect() throws Exception {
         try (Peer peer = new Peer(false, trusted)) {
             peer.reject = true;
@@ -454,8 +463,8 @@ class CarlosSmtpTransportUnitTest {
                 if (line.startsWith("EHLO")) {
                     reply(out, "250-synthetic");
                     reply(out, "250-SIZE 100000000");
-                    reply(out, socket instanceof SSLSocket ? "250 AUTH " + method
-                            : context == null ? "250 OK" : "250 STARTTLS");
+                    reply(out, socket instanceof SSLSocket ? "250 aUtH " + method.toLowerCase(java.util.Locale.ROOT)
+                            : context == null ? "250 OK" : "250 StArTtLs");
                 } else if (line.equals("STARTTLS") && context != null) {
                     reply(out, "220 ready");
                     try (Socket tls = upgrade(socket)) {

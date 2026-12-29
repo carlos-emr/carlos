@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.net.DefaultSocketFactory;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 /**
  * Commons Net layers JSSE over this socket for both STARTTLS and SMTPS. A blocked TLS writer
  * can hold the lock needed by SSLSocket.close(), so the deadline must close TCP directly.
@@ -36,6 +38,9 @@ final class SmtpSocketFactory extends DefaultSocketFactory {
                 Thread.ofVirtual().name("CARLOS SMTP write deadline").factory());
         private final int timeout;
 
+        @SuppressFBWarnings(value = "UNENCRYPTED_SOCKET",
+                justification = "Commons Net layers verified TLS over this TCP socket before AUTH. "
+                        + "The write watchdog must close TCP independently of the JSSE write lock.")
         DeadlineSocket(int timeout) {
             this.timeout = timeout;
             timer.setRemoveOnCancelPolicy(true);
