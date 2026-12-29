@@ -31,7 +31,7 @@
 <%@page import="io.github.carlos_emr.carlos.web.AppointmentProviderAdminDayUIBean"%>
 <%@page import="java.util.Collection, java.util.Collections, java.util.List, java.util.ArrayList"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference"%>
-<%@page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleMessages"%>
+<%@page import="io.github.carlos_emr.carlos.utility.LocaleUtils"%>
 <%@page import="io.github.carlos_emr.carlos.utility.AppointmentQuickLinks"%>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.EForm"%>
@@ -128,8 +128,7 @@
 				validation = AppointmentQuickLinks.validate(url, hinExposed);
 			}
 			if (validation == AppointmentQuickLinks.Validation.HTTPS_REQUIRED) {
-				String explanation = ScheduleMessages.of(request.getLocale()).get("provider.providerpreference.js.quickLinkHttpsRequired",
-						"External quick links with a health number or version code require HTTPS.");
+				String explanation = LocaleUtils.getMessage(request, "provider.providerpreference.js.quickLinkHttpsRequired");
 				%>
 				|<span role="link" aria-disabled="true" title='<carlos:encode value='<%= explanation %>' context="htmlAttribute"/>'><s><carlos:encode value='<%= trimmedLinkName %>' context="html"/></s></span>
 				<%
