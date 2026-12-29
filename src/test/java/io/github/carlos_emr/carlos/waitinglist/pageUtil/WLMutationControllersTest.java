@@ -772,6 +772,18 @@ class WLMutationControllersTest extends CarlosUnitTestBase {
     @DisplayName("WLEditWaitingListNameController")
     class EditWaitingListNameAction {
 
+        @Test
+        @DisplayName("should leave the names of the lists out of the session, because the page reads them itself")
+        void shouldLeaveTheNamesOutOfTheSession_whenThePageIsOpened() throws Exception {
+            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull()))
+                .thenReturn(true);
+
+            assertThat(newController(WLEditWaitingListNameController.class)
+                .execute(mockRequest, mockResponse, new WLEditWaitingListNameForm())).isEqualTo("continue");
+
+            assertThat(mockRequest.getSession().getAttribute("waitingListNames")).isNull();
+        }
+
         private MockedStatic<WLWaitingListNameUtil> waitingListNameUtilMock;
 
         @BeforeEach

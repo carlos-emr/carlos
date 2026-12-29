@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-import io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListNameBeanHandler;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListNameUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -190,11 +189,7 @@ public final class WLEditWaitingListNameController extends PageSupport {
         MiscUtils.getLogger().debug("WLEditWaitingListNameController/execute(): wlNewName = " + form.getWlNewName());
 
 
-        WLWaitingListNameBeanHandler wlNameHd = new WLWaitingListNameBeanHandler(groupNo, providerNo);
-
         String today = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
-
-        session.setAttribute("waitingListNames", wlNameHd.getWaitingListNameList()); // nosemgrep: tainted-session-from-http-request -- DAO-sourced list from WLWaitingListNameBeanHandler
 
         session.setAttribute("today", today); // nosemgrep: tainted-session-from-http-request -- server-generated date string from new Date()
 

@@ -58,6 +58,7 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
             assertThat(lists.constructed()).isEmpty();
             assertThat(request.getSession().getAttributeNames().asIterator()).toIterable()
                     .doesNotContain("allMatchedCodes", "allQuickListItems", "codeType", "quickListName", "codingSystem");
+            assertThat(request.getAttribute("allMatchedCodes")).isNull();
         }
     }
 
@@ -84,7 +85,8 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
                 assertThat(request.getSession().getAttribute("codingSystem")).isSameAs(systems.constructed().getFirst());
             } else {
                 assertThat(searches.constructed()).hasSize(1);
-                assertThat(request.getSession().getAttribute("allMatchedCodes")).isSameAs(searches.constructed().getFirst());
+                assertThat(request.getAttribute("allMatchedCodes")).isSameAs(searches.constructed().getFirst());
+                assertThat(request.getSession().getAttribute("allMatchedCodes")).as("only the page drawn next reads it").isNull();
                 assertThat(request.getSession().getAttribute("codeType")).isEqualTo("icd9");
             }
             assertThat(response.getStatus()).isEqualTo(200);

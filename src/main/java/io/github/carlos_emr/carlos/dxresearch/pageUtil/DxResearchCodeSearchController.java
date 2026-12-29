@@ -100,7 +100,7 @@ public final class DxResearchCodeSearchController extends PageSupport {
 
         dxCodeSearchBeanHandler hd = new dxCodeSearchBeanHandler(codeType, xml_research);
         HttpSession session = request.getSession();
-        session.setAttribute("allMatchedCodes", hd); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
+        request.setAttribute("allMatchedCodes", hd);
         session.setAttribute("codeType", codeType); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep
 
         return SUCCESS;
