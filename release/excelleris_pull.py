@@ -232,7 +232,7 @@ MAX_RESPONSE_BYTES = 256 * 1024 * 1024
 
 # The largest multipart request each EMR accepts; anything bigger is refused
 # before the upload action runs. CARLOS: MAX_BODY_BYTES in
-# MultipartReader.java (52428800). OSCAR 19: maxFileSize="100M" on the
+# MultipartParts.java (52428800). OSCAR 19: maxFileSize="100M" on the
 # Struts 1 controller in struts-config.xml.
 MULTIPART_MAX_BYTES = {
     "carlos": 50 * 1024 * 1024,
@@ -1984,7 +1984,8 @@ class Archive:
 
 
 class LabUploadEnvelope:
-    """Client half of the envelope ``LabUploadController`` opens.
+    """Client half of the envelope ``LabUploadController`` opens
+    (``LabUpload2Action`` in CARLOS releases before the move to Spring MVC).
 
     Server side (``LabUploadController.decryptMessage`` / ``validateSignature``):
 
@@ -2039,7 +2040,7 @@ class LabUploadEnvelope:
         aes_key = secrets.token_bytes(16)
         padder = PKCS7(128).padder()
         padded = padder.update(plaintext) + padder.finalize()
-        # codeql[py/weak-cryptographic-algorithm]: ECB and MD5 are what LabUploadController
+        # codeql[py/weak-cryptographic-algorithm]: ECB and MD5 are what LabUpload2Action
         # decrypts and verifies; the receiver dictates them (CARLOS issue #3413 tracks
         # the replacement). See the class docstring.
         encryptor = Cipher(
@@ -2048,8 +2049,8 @@ class LabUploadEnvelope:
         ciphertext = encryptor.update(padded) + encryptor.finalize()
         wrapped = self.server_key.encrypt(
             aes_key, padding.PKCS1v15()
-        )  # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-encrypt.cryptography-rsa-pkcs1-encrypt -- LabUploadController unwraps with RSA/ECB/PKCS1Padding; OAEP tracked in #3413
-        # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-signature.cryptography-rsa-pkcs1-signature, python.cryptography.security.insecure-hash-algorithms-md5.insecure-hash-algorithm-md5 -- LabUploadController verifies MD5WithRSA; replacement tracked in #3413
+        )  # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-encrypt.cryptography-rsa-pkcs1-encrypt -- LabUpload2Action unwraps with RSA/ECB/PKCS1Padding; OAEP tracked in #3413
+        # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-signature.cryptography-rsa-pkcs1-signature, python.cryptography.security.insecure-hash-algorithms-md5.insecure-hash-algorithm-md5 -- LabUpload2Action verifies MD5WithRSA; replacement tracked in #3413
         signature = self.client_key.sign(
             plaintext, padding.PKCS1v15(), hashes.MD5()
         )  # codeql[py/weak-sensitive-data-hashing]  # nosemgrep: python.cryptography.cryptography-rsa-pkcs1-signature.cryptography-rsa-pkcs1-signature, python.cryptography.security.insecure-hash-algorithms-md5.insecure-hash-algorithm-md5

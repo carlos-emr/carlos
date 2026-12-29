@@ -3319,7 +3319,7 @@ class UploadSizeLimitTest(_OrchestrationBase):
         self.assertEqual(len(list(self.cfg.failed_dir.glob("*.xml"))), 1)
 
     def test_limits_match_the_two_emrs(self):
-        self.assertEqual(ep.MULTIPART_MAX_BYTES["carlos"], 52428800)  # MAX_BODY_BYTES in MultipartReader.java
+        self.assertEqual(ep.MULTIPART_MAX_BYTES["carlos"], 52428800)  # MAX_BODY_BYTES in MultipartParts.java
         self.assertEqual(ep.MULTIPART_MAX_BYTES["oscar19"], 100 * 1024 * 1024)  # maxFileSize="100M"
         self.assertTrue(ep.fits_upload_limit("carlos", 52428800 - ep.MULTIPART_OVERHEAD_BYTES))
         self.assertFalse(ep.fits_upload_limit("carlos", 52428800 - ep.MULTIPART_OVERHEAD_BYTES + 1))
