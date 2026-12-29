@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.ContentType;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -74,9 +73,7 @@ public class ClientImageController extends PageSupport implements UploadReceiver
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/gif");
 
     private File clientImage;
-    @FormField
     private String clientImageFileName;
-    private boolean frameworkUpload;
 
     private static Logger log = MiscUtils.getLogger();
 
@@ -203,14 +200,10 @@ public class ClientImageController extends PageSupport implements UploadReceiver
         return PHOTO_ERROR;
     }
 
-    /** A framework-created upload outside the configured temp roots is a server failure. */
+    /** CARLOS itself puts an upload where it is, so one outside the configured temp roots is a server failure. */
     private String uploadPathError(HttpServletResponse response) {
-        if (frameworkUpload) {
-            log.error("framework client image upload failed temp-file validation; check upload temp configuration");
-            return imageError(response, "Error saving image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        }
-        log.warn("client image upload rejected by path validation");
-        return imageError(response, "Invalid image upload.", HttpServletResponse.SC_BAD_REQUEST);
+        log.error("framework client image upload failed temp-file validation; check upload temp configuration");
+        return imageError(response, "Error saving image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
     }
 
     /** Refuses photo mutations from safe-method requests, including direct action entry points. */
@@ -295,17 +288,6 @@ public class ClientImageController extends PageSupport implements UploadReceiver
             UploadedFile uploaded = uploadedFiles.get(0);
             this.clientImage = new File(uploaded.getAbsolutePath());
             this.clientImageFileName = uploaded.getOriginalName();
-            this.frameworkUpload = true;
         }
-    }
-
-    public void setClientImage(File clientImage) {
-        this.clientImage = clientImage; 
-        // Parameter binding must not retain the provenance of a framework-created file.
-        this.frameworkUpload = false;
-    }
-
-    public void setClientImageFileName(String name) { 
-        this.clientImageFileName = name; 
     }
 }

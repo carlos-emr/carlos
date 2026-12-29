@@ -343,8 +343,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
     void shouldReturnServerError_whenImageStorageFails(String failure) throws Exception {
         tempUploadFile = File.createTempFile("client-image", ".jpg");
         Files.write(tempUploadFile.toPath(), new byte[]{1, 2, 3});
-        action.setClientImage(tempUploadFile);
-        action.setClientImageFileName("photo.jpg");
+        upload(tempUploadFile);
         RuntimeException exception = "jpa".equals(failure)
                 ? new PersistenceException("storage unavailable") : new DataAccessResourceFailureException("storage unavailable");
         doThrow(exception).when(clientImageManager).saveClientImage(any(ClientImage.class));
@@ -357,47 +356,28 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"outside", "missing"})
-    @DisplayName("should return bad request when the upload path is invalid")
-    void shouldReturnBadRequest_whenUploadPathInvalid(String path) throws Exception {
+    @DisplayName("should return server error when the file is not where uploads are kept, or no longer there")
+    void shouldReturnServerError_whenUploadPathInvalid(String path) throws Exception {
+        File file = new File("photo.jpg").getAbsoluteFile();
         if ("missing".equals(path)) {
-            tempUploadFile = File.createTempFile("client-image", ".jpg");
-            Files.delete(tempUploadFile.toPath());
-            action.setClientImage(tempUploadFile);
-        } else {
-            action.setClientImage(new File("photo.jpg").getAbsoluteFile());
+            file = File.createTempFile("client-image", ".jpg");
+            Files.delete(file.toPath());
         }
-        action.setClientImageFileName("photo.jpg");
+        upload(file);
 
         assertThat(action.execute(request, response)).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(action.getActionErrors()).containsExactly("Invalid image upload.");
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(action.getActionErrors()).containsExactly("Error saving image.");
         assertThat(request.getAttribute("success")).isNull();
         verifyNoInteractions(clientImageManager);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"framework", "request", "overridden"})
-    @DisplayName("should distinguish a framework temp-file failure from a request-bound path")
-    void shouldClassifyUploadFailure_byFileProvenance(String source) {
-        File outside = new File("photo.jpg").getAbsoluteFile();
-        if (!"request".equals(source)) {
-            UploadedFile uploaded = mock(UploadedFile.class);
-            when(uploaded.getAbsolutePath()).thenReturn(outside.getAbsolutePath());
-            when(uploaded.getOriginalName()).thenReturn("photo.jpg");
-            when(uploaded.getContentType()).thenReturn("image/jpeg");
-            action.withUploadedFiles(List.of(uploaded));
-        }
-        if (!"framework".equals(source)) {
-            action.setClientImage(outside);
-            action.setClientImageFileName("photo.jpg");
-        }
-
-        assertThat(action.execute(request, response)).isEqualTo("photoError");
-        assertThat(response.getStatus()).isEqualTo("framework".equals(source) ? 500 : 400);
-        assertThat(action.getActionErrors()).containsExactly("framework".equals(source)
-                ? "Error saving image." : "Invalid image upload.");
-        assertThat(request.getAttribute("success")).isNull();
-        verifyNoInteractions(clientImageManager);
+    private void upload(File file) {
+        UploadedFile uploaded = mock(UploadedFile.class);
+        when(uploaded.getAbsolutePath()).thenReturn(file.getAbsolutePath());
+        when(uploaded.getOriginalName()).thenReturn("photo.jpg");
+        when(uploaded.getContentType()).thenReturn("image/jpeg");
+        action.withUploadedFiles(List.of(uploaded));
     }
 
     @ParameterizedTest
@@ -409,8 +389,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         if ("saveImage".equals(method)) {
             tempUploadFile = File.createTempFile("client-image", ".jpg");
             Files.write(tempUploadFile.toPath(), new byte[]{1, 2, 3});
-            action.setClientImage(tempUploadFile);
-            action.setClientImageFileName("photo.jpg");
+            upload(tempUploadFile);
             doThrow(failure).when(clientImageManager).saveClientImage(any(ClientImage.class));
         } else {
             doThrow(failure).when(clientImageManager).deleteClientImage(123);

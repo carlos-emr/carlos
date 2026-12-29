@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,15 +73,21 @@ class ClientImageUploadJspIntegrationTest {
     }
 
     private static JspRenderServer.RenderedPage upload(String name, String type, String content) throws Exception {
-        return server.open("/ClientImage").parameter("method", "saveImage").parameter("demographicNo", PATIENT)
-                .file("clientImage", name, type, content)
-                .render(request -> {
-                    LoggedInInfo login = new LoggedInInfo();
-                    login.setLoggedInProvider(new Provider("999998"));
-                    LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-                    request.getSession().setAttribute("userrole", "doctor");
-                    request.getSession().setAttribute("user", "999998");
-                });
+        return send(form().file("clientImage", name, type, content));
+    }
+
+    private static JspRenderServer.Request form() {
+        return server.open("/ClientImage").parameter("method", "saveImage").parameter("demographicNo", PATIENT);
+    }
+
+    private static JspRenderServer.RenderedPage send(JspRenderServer.Request form) throws Exception {
+        return form.render(request -> {
+            LoggedInInfo login = new LoggedInInfo();
+            login.setLoggedInProvider(new Provider("999998"));
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+            request.getSession().setAttribute("userrole", "doctor");
+            request.getSession().setAttribute("user", "999998");
+        });
     }
 
     /** Both files are refused before the controller runs; the popup stays with its patient. */
@@ -102,8 +109,19 @@ class ClientImageUploadJspIntegrationTest {
 
     @Test
     void shouldCloseTheWindow_afterThePhotoIsStored() throws Exception {
-        Document page = upload("FAKE.jpg", "image/jpeg", "FAKE photo").assertOk().document();
+        assertStored(upload("FAKE.jpg", "image/jpeg", "FAKE photo"));
+    }
 
+    /** The name decides what kind of picture is stored. Only the file itself brings it, whatever else the form says. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "FAKE.gif", "FAKE.exe"})
+    void shouldKeepTheNameOfTheFile_whenTextFieldsHaveAnother(String text) throws Exception {
+        assertStored(send(form().parameter("clientImage", text).parameter("clientImageFileName", text)
+                .parameter("ClientImageFileName", text).file("clientImage", "FAKE.jpg", "image/jpeg", "FAKE photo")));
+    }
+
+    private static void assertStored(JspRenderServer.RenderedPage answer) {
+        Document page = answer.assertOk().document();
         ArgumentCaptor<ClientImage> photo = ArgumentCaptor.forClass(ClientImage.class);
         verify(IMAGES).saveClientImage(photo.capture());
         assertThat(photo.getValue().getDemographic_no()).isEqualTo(Integer.parseInt(PATIENT));
