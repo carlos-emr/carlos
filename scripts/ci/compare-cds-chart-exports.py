@@ -160,11 +160,9 @@ def provision(stack, directory, webapp, province, image):
     name = "cds-compare-" + province + "-" + secrets.token_hex(8)
     db = name + "-db"
     runtime = name + "-runtime"
-    password = secrets.token_hex(32)
-    (directory / "password").write_text(password)
-    (directory / "jdbc.properties").write_text(
-        f"jdbcUrl=jdbc:mariadb://{db}:3306/carlos_cds_test\njdbcUser=root\njdbcPassword={password}\n"
-    )
+    # Credentials travel over stdin only. Keep the database secret, JDBC settings
+    # and generated runtime configuration on the respective containers' tmpfs.
+    password = secrets.token_hex(32).encode("ascii")
 
     def clean(*args):
         subprocess.run(["docker", *args], capture_output=True, timeout=60, check=True)
@@ -174,20 +172,27 @@ def provision(stack, directory, webapp, province, image):
     docker(
         "run", "-d", "--name", db, "--network", name, "--memory", "2g",
         "--tmpfs", "/var/lib/mysql:rw,nosuid,noexec,size=1536m",
-        "-v", f"{directory}/password:/run/password:ro",
-        "-e", "MARIADB_ROOT_PASSWORD_FILE=/run/password", "-e", "MARIADB_ROOT_HOST=%",
+        "--tmpfs", "/run/cds-secrets:rw,nosuid,nodev,noexec,size=1m,mode=0700",
+        "-e", "MARIADB_ROOT_PASSWORD_FILE=/run/cds-secrets/password", "-e", "MARIADB_ROOT_HOST=%",
+        "--entrypoint", "sh",
         "mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8",
+        "-ec", 'until test -s "$MARIADB_ROOT_PASSWORD_FILE"; do sleep 0.1; done; '
+        'exec docker-entrypoint.sh "$@"', "bootstrap", "mariadbd",
         "--innodb-page-size=32768", "--innodb-snapshot-isolation=ON",
         "--character-set-server=utf8mb4", "--collation-server=utf8mb4_general_ci",
         "--innodb-strict-mode=OFF", "--innodb-default-row-format=dynamic",
         "--innodb-buffer-pool-size=128M", "--wait-timeout=600",
     )
     stack.callback(clean, "rm", "-f", db)
+    # Publish the complete 0600 file before the entrypoint drops to the mysql user.
+    docker("exec", "-i", "-u", "0", db, "sh", "-ec",
+           "umask 077; cd /run/cds-secrets; cat > pending; "
+           "chown mysql:mysql . pending; mv pending password", data=password)
 
     def sql(data, *args):
         return docker(
             "exec", "-i", db, "sh", "-ec",
-            'MYSQL_PWD=$(cat /run/password) mariadb --protocol=tcp -h127.0.0.1 -uroot "$@"',
+            'MYSQL_PWD=$(cat /run/cds-secrets/password) mariadb --protocol=tcp -h127.0.0.1 -uroot "$@"',
             "sql", *args, data=data,
         )
 
@@ -205,7 +210,8 @@ def provision(stack, directory, webapp, province, image):
         "-v", f"{webapp}:{WEBAPP}:ro",
         "-v", f"{REPO}/scripts/ci:/fixtures:ro",
         "-v", f"{REPO}/debian/assets/tomcat:/workspace/debian/assets/tomcat:ro",
-        "-v", f"{directory}/jdbc.properties:/run/jdbc.properties:ro", image,
+        "--tmpfs", "/run:rw,nosuid,nodev,noexec,size=32m,mode=0755",
+        "--tmpfs", "/etc/carlos-emr:rw,nosuid,nodev,noexec,size=1m,mode=0755", image,
     )
     stack.callback(clean, "rm", "-f", runtime)
 
@@ -219,6 +225,9 @@ def provision(stack, directory, webapp, province, image):
     cp = f"/opt/cds-ci-helper:{WEBAPP}/WEB-INF/classes:{WEBAPP}/WEB-INF/lib/*:/usr/share/tomcat11/lib/*"
     java = ["java", "-Xmx384m", "-cp", cp]
     jdbc = "/run/jdbc.properties"
+    docker("exec", "-i", "-u", "0", runtime, "sh", "-ec", 'umask 077; cat > "$1"', "jdbc", jdbc,
+           data=f"jdbcUrl=jdbc:mariadb://{db}:3306/carlos_cds_test\njdbcUser=root\njdbcPassword=".encode("ascii")
+           + password + b"\n")
     run("install", "-d", "-m755", "/opt/cds-ci-helper")
     run("javac", "-proc:none", "-cp", cp, "-d", "/opt/cds-ci-helper",
         "/fixtures/CdsExportInstalledFixture.java", "/fixtures/CdsImportMariaDbBootstrap.java")

@@ -167,6 +167,8 @@ python3 scripts/ci/compare-cds-chart-exports.py --war "$WAR" --runtime-image "$I
 The runner works through Ontario then BC, creating a fresh private network,
 database and runtime per province. Use `--province on` or `--province bc` to
 run just one.
+The temporary database password and JDBC properties travel through standard input.
+The containers keep them in private files on memory-backed mounts.
 Only Tomcat's loopback TLS port is published. The cleartext legacy archive is
 enabled solely inside that disposable test runtime. The comparison checks the
 ordered field paths and equality classifications against these findings, checks
