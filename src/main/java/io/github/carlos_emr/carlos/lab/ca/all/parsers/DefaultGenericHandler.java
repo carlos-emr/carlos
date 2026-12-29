@@ -43,13 +43,17 @@ import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.StringJoiner;
 import java.util.StringTokenizer;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -186,9 +190,23 @@ public class DefaultGenericHandler implements MessageHandler {
      * @return String formatted time, empty when nothing was sent or the text is not a valid calendar HL7 time
      */
     static String safeFormatDateTime(String raw) {
+        return parseLabTime(raw).display();
+    }
+
+    // A local display string cannot distinguish the two occurrences of a repeated hour.
+    record LabTime(String display, Instant instant) {
+        static final LabTime EMPTY = new LabTime("", null);
+
+        Instant measurementInstant(Supplier<LabTime> serviceTime) {
+            // A full date without an offset still takes precedence over the report date.
+            return display.length() >= "yyyy-MM-dd".length() ? instant : serviceTime.get().instant();
+        }
+    }
+
+    static LabTime parseLabTime(String raw) {
         Matcher sent = SENT_TIME.matcher(raw == null ? "" : raw.trim());
         if (!sent.matches()) {
-            return "";
+            return LabTime.EMPTY;
         }
         String digits = sent.group("time");
         if (digits == null) {
@@ -201,9 +219,6 @@ public class DefaultGenericHandler implements MessageHandler {
         int known = digits.length() / 2 * 2;
         String truncated = digits.substring(0, known);
         String offset = sent.group("offset");
-        if (known > 8 && offset != null) {
-            return ObservationTime.display(truncated + offset);
-        }
         try {
             // Some systems write the midnight that ends a day as 24:00 of that day.
             boolean endOfDay = truncated.matches("\\d{8}24(?:00){0,2}");
@@ -211,9 +226,14 @@ public class DefaultGenericHandler implements MessageHandler {
             LocalDateTime parsed = LocalDateTime.parse(
                     parseDigits + "00000101000000".substring(parseDigits.length()), STRICT_HL7_DIGITS)
                     .plusDays(endOfDay ? 1 : 0);
-            return DISPLAYED_TIME.format(parsed).substring(0, known + known / 2 - 2);
+            Instant instant = null;
+            if (known > 8 && offset != null) {
+                instant = parsed.toInstant(ZoneOffset.of(offset));
+                parsed = LocalDateTime.ofInstant(instant, ZoneId.systemDefault());
+            }
+            return new LabTime(DISPLAYED_TIME.format(parsed).substring(0, known + known / 2 - 2), instant);
         } catch (DateTimeException invalid) {
-            return "";
+            return LabTime.EMPTY;
         }
     }
 

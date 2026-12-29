@@ -25,6 +25,7 @@ import java.io.Reader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Calendar;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -279,6 +281,34 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
             assertThat(Hl7textResultsData.buildFiledMeasurements(report, "4616", "42")).as(sent).singleElement()
                     .satisfies(filed -> assertThat(filed.measurement().getDateObserved())
                             .isEqualTo(inDefaultTimeZone(collected)));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ALPHA", "CDL"})
+    void shouldFileDistinctInstants_whenTheCollectionTimesShareTheRepeatedHour(String feed) {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Toronto"));
+            MessageHandler report = Factory.getHandler(feed, String.join("\r",
+                    "MSH|^~\\&|SYNTHETIC|LAB|CARLOS|TEST|20261101120000||ORU^R01|TIMES-2|P|2.3",
+                    "PID|1|9999999999|9999999999||FAKE^RESULT||19800102|F",
+                    "OBR|1|TEST1|TEST1|CHEM^Synthetic panel|||20261101053000+0000",
+                    "OBX|1|NM|K^Potassium||4.2|mmol/L|3.5-5.0|N|||F",
+                    "OBR|2|TEST2|TEST2|CHEM^Synthetic panel|||20261101063000+0000",
+                    "OBX|1|NM|K^Potassium||4.4|mmol/L|3.5-5.0|N|||F",
+                    // Without its own collection time, the third order falls back to the first one.
+                    "OBR|3|TEST3|TEST3|CHEM^Synthetic panel",
+                    "OBX|1|NM|K^Potassium||4.5|mmol/L|3.5-5.0|N|||F") + "\r");
+
+            assertThat(report.getTimeStamp(0, 0)).isEqualTo("2026-11-01 01:30:00");
+            assertThat(report.getTimeStamp(1, 0)).isEqualTo("2026-11-01 01:30:00");
+            assertThat(Hl7textResultsData.buildFiledMeasurements(report, "4616", "42"))
+                    .extracting(filed -> filed.measurement().getDateObserved().toInstant())
+                    .containsExactly(Instant.parse("2026-11-01T05:30:00Z"), Instant.parse("2026-11-01T06:30:00Z"),
+                            Instant.parse("2026-11-01T05:30:00Z"));
+        } finally {
+            TimeZone.setDefault(previous);
         }
     }
 

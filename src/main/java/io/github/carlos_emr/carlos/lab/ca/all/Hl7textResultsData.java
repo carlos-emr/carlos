@@ -382,6 +382,11 @@ public class Hl7textResultsData {
      *         filed as a measurement and stays readable in the report itself
      */
     private static Date dateObserved(MessageHandler h, String observationDate, String lab_no, int i, int j) {
+        // The local string loses the source offset during the autumn clock change.
+        var instant = h.getObservationInstant(i, j);
+        if (instant != null) {
+            return Date.from(instant);
+        }
         Date observed = parseObservationDate(observationDate);
         if (observed == null) {
             observed = parseObservationDate(h.getServiceDate());
