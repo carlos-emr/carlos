@@ -57,6 +57,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -541,23 +542,21 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(DashboardManager.class);
         createAndRegisterMock(DemographicExtDao.class);
         IndicatorQueryHandler handler = mock(IndicatorQueryHandler.class);
-        List<Map<String, Object>> rows = List.of(Map.of("Eligible", 5));
+        List<Map<String, Object>> rows = List.of(Map.of("surplus", 5, "stocked", 8));
         org.mockito.Mockito.doReturn(rows).when(handler).execute();
         org.mockito.Mockito.doReturn(rows).when(handler).getQueryResultList();
         when(handler.getGraphPlots()).thenReturn(IndicatorQueryHandler.createGraphPlots(rows));
         registerMock(IndicatorQueryHandler.class, handler);
 
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        Document doc;
-        try (InputStream in = Files.newInputStream(TEMPLATE_DIR.resolve("diab_hba1c_range.xml"))) {
-            doc = factory.newDocumentBuilder().parse(in);
-        }
-        IndicatorTemplateXML xml = new IndicatorTemplateXML(doc);
+        byte[] fixture = new ClassPathResource("dashboard/synthetic-query.xml").getContentAsByteArray();
+        IndicatorTemplateXML xml = new IndicatorTemplateHandler(fixture).getIndicatorTemplateXML();
         xml.setProviderNo("999998");
         var beanFactory = new io.github.carlos_emr.carlos.dashboard.factory.IndicatorBeanFactory(xml);
-        assertThat(beanFactory.getIndicatorBean()).isNotNull();
-        assertThat(beanFactory.getIndicatorBean().getName()).isNotBlank();
+        var bean = beanFactory.getIndicatorBean();
+        assertThat(bean).isNotNull();
+        assertThat(bean.getName()).isEqualTo("Kite stock");
+        assertThat(bean.getRanges()).hasSize(2);
+        assertThat(bean.getQueryResult()).isEqualTo(rows);
     }
 
     @Test
