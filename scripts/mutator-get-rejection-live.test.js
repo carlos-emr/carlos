@@ -49,6 +49,22 @@ test('a controller resolves to its own addresses', () => {
   assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.NoSuchController'), []);
 });
 
+test('an entry can name one handler of a controller that also shows pages', () => {
+  const synthetic = [
+    'static Stream<Arguments> unconditionalMutators() { return Stream.of(',
+    '  Arguments.of("io.example.LoginController#save", "_admin", "w"));',
+    '}',
+    'private static final Set<String> CONDITIONAL_MUTATORS = Set.of();',
+  ].join('\n');
+  const routes = [
+    { controller: 'io.example.LoginController', handler: 'show', address: '/login/show' },
+    { controller: 'io.example.LoginController', handler: 'save', address: '/login/save' },
+  ];
+  const [entry] = unconditionalMutatorClasses(synthetic);
+  assert.deepEqual(routesForClass(entry, routes), ['login/save']);
+  assert.deepEqual(routesForClass('io.example.LoginController', routes), ['login/show', 'login/save']);
+});
+
 test('the parser fails loudly if the contract block is renamed', () => {
   // Returning an empty list would leave the check passing while driving nothing.
   assert.throws(

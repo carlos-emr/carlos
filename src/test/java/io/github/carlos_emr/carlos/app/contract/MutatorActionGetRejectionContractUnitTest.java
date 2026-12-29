@@ -162,8 +162,9 @@ class MutatorActionGetRejectionContractUnitTest {
             "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceContextController";
 
     /**
-     * Unconditional POST-only mutator 2Actions. Each entry is
-     * {@code {fully-qualified-class-name, securityObject, privilegeLevel}}.
+     * What only changes something, and so answers no GET. Each entry is
+     * {@code {fully-qualified-class-name, securityObject, privilegeLevel}}, with {@code #handler} behind
+     * the name for a controller that also shows pages.
      * The parameterized test drives GET against every entry.
      */
     static Stream<Arguments> unconditionalMutators() {
@@ -2057,10 +2058,11 @@ class MutatorActionGetRejectionContractUnitTest {
             Map<String, String> requestParams)
             throws Exception {
 
-        Class<?> actionClass = Class.forName(className);
+        Class<?> actionClass = Class.forName(controllerOf(className));
         // A handler inherited from another controller answers for that controller alone.
         List<Method> handlers = Stream.of(actionClass.getDeclaredMethods())
                 .filter(method -> !method.isBridge() && AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class))
+                .filter(method -> !className.contains("#") || className.endsWith("#" + method.getName()))
                 .toList();
         assertThat(handlers).as("handlers of %s", className).isNotEmpty();
         for (Method handler : handlers) {
@@ -2074,6 +2076,11 @@ class MutatorActionGetRejectionContractUnitTest {
                         actionClass, handler, privilegeObject, privilegeLevel, httpMethod, requestParams);
             }
         }
+    }
+
+    /** The class of an entry that may name one handler: {@code package.Controller#handler}. */
+    private static String controllerOf(String entry) {
+        return entry.split("#", 2)[0];
     }
 
     /**
@@ -2311,7 +2318,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 .exists();
 
         Set<String> registered = new HashSet<>();
-        unconditionalMutators().forEach(a -> registered.add((String) a.get()[0]));
+        unconditionalMutators().forEach(a -> registered.add(controllerOf((String) a.get()[0])));
         registered.addAll(CONDITIONAL_MUTATORS);
         registered.addAll(NON_MUTATOR_GATES);
 

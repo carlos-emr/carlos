@@ -53,9 +53,10 @@ const CONTRACT_SOURCE = path.join(
  * the file does not declare is an error rather than a skipped entry.
  *
  * Page classes are named `*Controller`. `Login2Action` keeps its old name, because the
- * carlos-ctl tests read that file; both endings are accepted.
+ * carlos-ctl tests read that file; both endings are accepted. An entry of a controller that also
+ * shows pages names the one handler that is meant: `package.SaveController#save`.
  */
-const REGISTERED_CLASS = /(?:"([a-zA-Z0-9_.]+(?:Controller|Action))"|\b([A-Z][A-Z0-9_]*)\b(?=\s*[,)]|\s*$))/g;
+const REGISTERED_CLASS = /(?:"([a-zA-Z0-9_.]+(?:Controller|Action)(?:#[a-zA-Z]+)?)"|\b([A-Z][A-Z0-9_]*)\b(?=\s*[,)]|\s*$))/g;
 
 function stringConstants(source) {
   const constants = new Map();
@@ -86,7 +87,7 @@ function registeredClasses(block, source, pattern) {
   return classes;
 }
 
-/** The fully-qualified class names registered as unconditional mutators. */
+/** The fully-qualified class names registered as unconditional mutators, some with `#handler`. */
 function unconditionalMutatorClasses(source = fs.readFileSync(CONTRACT_SOURCE, 'utf8')) {
   const start = source.indexOf('static Stream<Arguments> unconditionalMutators()');
   const end = source.indexOf('private static final Set<String> CONDITIONAL_MUTATORS');
@@ -102,7 +103,7 @@ function unconditionalMutatorClasses(source = fs.readFileSync(CONTRACT_SOURCE, '
   return registeredClasses(
     source.slice(start, end),
     source,
-    /Arguments\.of\(\s*(?:"([a-zA-Z0-9_.]+(?:Controller|Action))"|([A-Z][A-Z0-9_]*)\s*,)/g,
+    /Arguments\.of\(\s*(?:"([a-zA-Z0-9_.]+(?:Controller|Action)(?:#[a-zA-Z]+)?)"|([A-Z][A-Z0-9_]*)\s*,)/g,
   );
 }
 
@@ -136,9 +137,11 @@ function conditionalMutatorClasses(source = fs.readFileSync(CONTRACT_SOURCE, 'ut
   return registeredClasses(rest.slice(open + 'Set.of('.length, end), source, REGISTERED_CLASS);
 }
 
-/** The addresses of a controller, without the leading slash. */
+/** The addresses of a controller, or of its handler in `className#handler`, without the leading slash. */
 function routesForClass(className, routes = pageRoutes()) {
-  return routes.filter((route) => route.controller === className).map((route) => route.address.slice(1));
+  const [controller, handler] = className.split('#');
+  return routes.filter((route) => route.controller === controller && (!handler || route.handler === handler))
+    .map((route) => route.address.slice(1));
 }
 
 /**
