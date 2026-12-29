@@ -115,3 +115,57 @@ The additional fresh setup test ran the updated setup helper and a repackaged WA
 [Clinic settings](live-clinic.png) · [Prefilled chart](live-patient.png) · [Completed job](live-ready.png)
 
 The installed screenshots hide the submission and job identifiers. No passwords, keys, clinical data or form artwork are included.
+
+## Downloaded archives at 1c9f3a94524
+
+![Chart archive results with synthetic data](downloads.png)
+
+The [paired clinical comparison](https://github.com/carlos-emr/carlos/blob/1c9f3a945242f2cfde3d6a6de417c2e0f96c3bf9/docs/cds-chart-comparison.md)
+ran again on an incrementally compiled WAR at `1c9f3a94524`. The SHA-256 of the WAR was
+`f1f5b5ebb87ba25dd27fd5d363d1376b94f821bab6f10e910a4c282621e441af`.
+Both stock provinces matched the comparison for all 15 shared clinical sections,
+including the native document and the inline hospital report. The [tracked comparison
+runner](https://github.com/carlos-emr/carlos/blob/1c9f3a945242f2cfde3d6a6de417c2e0f96c3bf9/scripts/ci/compare-cds-chart-exports.py)
+ran without intervention. The following two additional exercises used separate, disposable
+fixtures and the same WAR.
+
+**With installed forms.** The site generation used the 56 general packages at
+`c9ded8d` and five rebuilt Rourke packages at `3b32da6`, including 2009 version 3.0.5.
+The test supplied synthetic permissions and source inventory, with one invented record
+per available table. The legacy single-patient form ran through the authenticated TLS
+session with every clinical section selected. The installed CLI submitted the transfer
+to the web worker and downloaded the encrypted result. The test recipient recovered
+the ZIP. We checked the XML report references, opened each distinct PDF, read the embedded
+QuestionnaireResponse in each summary and matched the package name, edition, release
+and manifest SHA-256 against the installed generation. The exact sets of questionnaires
+matched the printed rows in the stock schema matrix above.
+
+| Province | Legacy reports | CDS 5.2 reports | Summary pages | Printed pages | FHIR responses | Encrypted bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| Ontario | 2 | 104 | 150 | 189 | 51 | 20,269,016 |
+| BC | 2 | 118 | 223 | 221 | 58 | 40,768,318 |
+
+There were no missing, repeated or orphan PDF references. Apart from the additional
+form reports, the same field paths had the same comparison outcomes as the original
+text test. Neither database needed extra tables. The original legacy transfer supplied
+no PDFs for the forms on these fixtures.
+
+The initial Ontario run exhausted a 3 GiB container during capture. The job reached
+READY after increasing the container limit and restarting Tomcat. Its multi-form archive
+exceeded the single-document test recipient's 2 MiB limit. The two reported clean runs
+used 5 GiB runtime containers, the same 1536 MiB web heap, and a separate recipient
+fixture with a 96 MiB limit. The application and the repository's single-document
+test retain their original limits.
+
+**Binary hospital report.** A second variant supplied the three-page test PDF from
+`src/test/resources/pdf/unicode-clinical-print.pdf` in the existing synthetic HRM binary
+message. Both provinces preserved all 21,434 bytes, comparing the original with both the
+decoded legacy XML content and the file referenced by the current chart. In each
+province 120 fields were equal, 52 changed, 50 appeared only in the old XML and 143
+only in the new. Compared with the text test, one common content field became a legacy
+media field and a new relative path.
+
+These are single-patient tests of native charts. They do not establish paired parity
+for imported charts or bulk selection. Clinical interpretation and permission changes
+still require review. The stand-alone 2009 XML comparison and package release remain
+separate retirement conditions.
