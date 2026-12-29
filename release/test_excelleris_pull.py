@@ -747,6 +747,8 @@ class ArchiveTest(TempEnv):
 
     def test_state_directory_owned_by_someone_else_is_refused(self):
         self.cfg.state_dir.mkdir(mode=0o750, exist_ok=True)
+        # A restrictive umask would make the directory 0700 before Archive sees it.
+        self.cfg.state_dir.chmod(0o750)
         with mock.patch.object(ep.os, "geteuid", return_value=os.geteuid() + 1):
             with self.assertRaisesRegex(ep.ConfigError, "owned by uid"):
                 ep.Archive(self.cfg)

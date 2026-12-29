@@ -85,3 +85,7 @@ They stand complete in these files. "Found, not changed" there is the list for t
 | [differences/sonar.md](differences/sonar.md) | the table of changed translations; its other entries are rows |
 
 The answers that changed in `admin`, `bc-2`, `demographic` and `documents` stand in the notes of these modules (`notes/`).
+
+## Test fixtures
+
+- The Excelleris ownership test sets its temporary directory to 0750 explicitly. With a 0077 umask the fixture used to start at 0700, so the test could not tell whether the client had changed its permissions. The client and upload protocol are unchanged.
