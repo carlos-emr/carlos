@@ -34,12 +34,15 @@
         "codes": {"type": "object", "minProperties": 1, "maxProperties": 64,
           "propertyNames": {"minLength": 1, "maxLength": 128},
           "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 128}},
+        "ifUnticked": {"type": "string", "minLength": 1, "maxLength": 128},
         "firstTicked": {"type": "array", "minItems": 1, "maxItems": 128, "items": {
           "type": "object", "required": ["answer", "code"], "additionalProperties": false,
           "properties": {"answer": {"$ref": "#/$defs/question"}, "code": {"type": "string", "minLength": 1, "maxLength": 128}}
         }}
       },
       "allOf": [
+        {"not": {"required": ["ifUnticked", "answer"]}},
+        {"not": {"required": ["ifUnticked", "patient"]}},
         {"not": {"required": ["date", "number"]}},
         {"not": {"required": ["date", "patient"]}},
         {"not": {"required": ["number", "patient"]}},

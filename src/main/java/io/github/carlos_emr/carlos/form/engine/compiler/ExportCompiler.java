@@ -61,7 +61,7 @@ final class ExportCompiler {
                 var codes = new LinkedHashMap<String, String>();
                 for (var code : field.at("codes").entries()) codes.put(code.key(), code.text());
                 fields.add(new ExportFormat.Field(name, answer.text(), field.at("patient").text(), whole, date,
-                        List.copyOf(ticks), Map.copyOf(codes)));
+                        List.copyOf(ticks), Map.copyOf(codes), field.at("ifUnticked").text()));
             }
             result.put(format.key(), new ExportFormat(format.at("title").text(), format.at("element").text(),
                     format.at("namespace").text(), "latestOfEach".equals(format.at("records").text()), List.copyOf(fields)));

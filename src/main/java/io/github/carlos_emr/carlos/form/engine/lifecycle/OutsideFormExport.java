@@ -102,7 +102,7 @@ public final class OutsideFormExport {
                 }
                 if (Answer.NO.equals(answer)) used.add(tick.answer());
             }
-            return null;
+            return field.ifUnticked();
         }
         var saved = answers.getOrDefault(field.answer(), Answer.NULL);
         if (!saved.isRecorded()) return null;

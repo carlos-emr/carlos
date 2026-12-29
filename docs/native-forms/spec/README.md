@@ -458,7 +458,9 @@ Each saved record yields a UTF-8 document in field order. Use `namespace` for a 
 An `answer` copies a scalar response. ISO dates require a date question and rounding to a whole
 number (nearest, ties away from zero) requires a decimal. For older measurements stored as
 a short string, declare `"number":"wholeText"`. The saved text must parse as a decimal. The first marked boolean wins in array
-order. An unanswered field produces no element. The only patient facts are `name`, `birthDate`, `birthMonth` (YYYY-MM),
+order. An unanswered field produces no element unless a tick group declares `ifUnticked`, the
+outside specification’s explicit default code. Use this only when the receiving format defines
+the meaning of a missing tick. The only patient facts are `name`, `birthDate`, `birthMonth` (YYYY-MM),
 `healthNumber`, `sex` and `postalPrefix` (first three characters). The standalone export reads
 these from the authorized chart at export time. A patient field may declare a `codes` object
 mapping exact source strings to output codes. Unrecognized values refuse the record. No scripting, templates or external references

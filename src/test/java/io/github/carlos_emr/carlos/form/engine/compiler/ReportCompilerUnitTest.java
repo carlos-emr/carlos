@@ -61,7 +61,7 @@ class ReportCompilerUnitTest {
                         "records":"latestOfEach","fields":[{"name":"who","patient":"name"},
                         {"name":"distance","answer":"weight","number":"whole"},
                         {"name":"date","answer":"visitDate","date":"iso"},
-                        {"name":"rest","firstTicked":[{"answer":"hasPain","code":"Y"}]}]}}}
+                        {"name":"rest","firstTicked":[{"answer":"hasPain","code":"Y"}],"ifUnticked":"unknown"}]}}}
                         """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
@@ -82,6 +82,12 @@ class ReportCompilerUnitTest {
         assertThat(new String(file.content(), java.nio.charset.StandardCharsets.UTF_8))
                 .contains("<trip><who>A &amp; B</who><distance>6</distance><date>2026-05-01</date><rest>Y</rest></trip>");
         assertThat(file.omitted()).containsExactly("remarks");
+        var unanswered = new io.github.carlos_emr.carlos.form.engine.store.StoredRecord(record.ref(), 7, "5", null, null,
+                plan.manifest(), "unknown", new io.github.carlos_emr.carlos.form.engine.store.Answers(java.util.Map.of(), java.util.Map.of()),
+                java.util.List.of(), "fake", true, true, true);
+        var empty = new io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm(plan, unanswered, java.time.ZoneOffset.UTC);
+        var defaulted = io.github.carlos_emr.carlos.form.engine.lifecycle.OutsideFormExport.write(empty, "trail", java.util.Map.of());
+        assertThat(new String(defaulted.content(), java.nio.charset.StandardCharsets.UTF_8)).contains("<rest>unknown</rest>");
     }
 
     @ParameterizedTest

@@ -459,7 +459,8 @@ class CdsExportWebActionsUnitTest {
         var action = new CdsExportSettings2Action(web, config, access, exports, security);
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
-        response.reset();
+        response = new MockHttpServletResponse();
+        ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
         when(settings.managed()).thenReturn(true);
         org.mockito.Mockito.doThrow(new SecurityException()).when(access).requireSettingsAdministrator(viewer);
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
