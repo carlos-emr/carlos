@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.drools.DroolsCompilationException;
@@ -124,6 +125,34 @@ public class PreventionDaoIntegrationTest extends CarlosTestBase {
         assertThat(rows.get(DEMO_1)).singleElement()
                 .satisfies(row -> assertThat(row.getPreventionExts()).hasSize(1));
         assertThat(preventionDao.findActiveByDemoIds(List.of())).isEmpty();
+    }
+
+    @Test
+    void shouldReadOnlyLatestSubmissionBadges_forListedPreventions() {
+        Prevention first = createSimplePrevention(DEMO_1, false);
+        Prevention pending = createSimplePrevention(DEMO_1, false);
+        Prevention missing = createSimplePrevention(DEMO_1, false);
+        Prevention other = createSimplePrevention(DEMO_2, false);
+        addSubmission(first, "Submitted", 2000L);
+        addSubmission(first, "Pending", 1000L);
+        addSubmission(pending, "Pending", 3000L);
+        addSubmission(other, "Submitted", 4000L);
+        entityManager.flush();
+        entityManager.clear();
+
+        var statuses = submissionDao.findLatestStatuses(List.of(first.getId(), pending.getId(), missing.getId()));
+
+        assertThat(statuses).hasSize(2).containsEntry(first.getId(), "Submitted").containsEntry(pending.getId(), "Pending");
+        assertThat(submissionDao.findLatestStatuses(List.of())).isEmpty();
+    }
+
+    private void addSubmission(Prevention prevention, String status, long created) {
+        var submission = new DHIRSubmissionLog();
+        submission.setDemographicNo(prevention.getDemographicId());
+        submission.setPreventionId(prevention.getId());
+        submission.setDateCreated(new Date(created));
+        submission.setStatus(status);
+        submissionDao.persist(submission);
     }
 
     @Test

@@ -58,7 +58,7 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Consent" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog" %>
+<%@ page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPrevention2Action" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.data.*" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.DHIRSubmissionManager" %>
@@ -73,7 +73,6 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@page import="org.apache.commons.lang3.StringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog" %>
 <%@page import="io.github.carlos_emr.carlos.managers.DHIRSubmissionManager" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.Consent" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.ConsentDao" %>
@@ -127,6 +126,8 @@
     PreventionPageData pageData = new PreventionPageData(loggedInInfo, demographic_no);
     Demographic demo = pageData.getDemographic();
     PreventionManager preventionManager = SpringUtils.getBean(PreventionManager.class);
+    Set<String> hiddenTypes = EctDisplayPrevention2Action.parseHiddenPreventionNames(
+            preventionManager.getCustomPreventionItems());
 
     PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
     ArrayList<HashMap<String, String>> prevList = pdc.getPreventions();
@@ -171,10 +172,11 @@
 
     CVCMappingDao cvcMappingDao = SpringUtils.getBean(CVCMappingDao.class);
     // Use the same choice in the sidebar and both chart views. Existing records open by ID.
-    Map<String, String> addRoutes = new HashMap<>();
-    java.util.function.Function<String, String> addRoute = type -> addRoutes.computeIfAbsent(type,
-            key -> cvcMappingDao.findMultipleByOscarName(key).size() > 1
-                    ? "ViewAddPreventionDataDisambiguate" : "ViewAddPreventionData");
+    Set<String> ambiguousTypes = cvcMappingDao.findAmbiguousPreventionTypes();
+    java.util.function.Function<String, String> addRoute = type -> ambiguousTypes.contains(type)
+            ? "ViewAddPreventionDataDisambiguate" : "ViewAddPreventionData";
+    Map<Integer, String> dhirStatuses = classicPreventionView || preventionsUnreadable ? Map.of()
+            : submissionManager.findLatestStatuses(pageData.getListedPreventionIds());
 
     // Several picklist labels may represent the same configured type and code.
     java.util.function.Function<Map<String, String>, String> vaccineLabelQuery = row -> {
@@ -730,7 +732,7 @@
                                     String snomedId = h.get("snomedConceptCode") != null ? h.get("snomedConceptCode") : null;
                                     String hcType = h.get("healthCanadaType");
                                     if (hcType == null) {
-                                        if (!preventionManager.hideItem(prevName) && !OTHERS.contains(prevName)) {
+                                        if (!hiddenTypes.contains(prevName) && !OTHERS.contains(prevName)) {
                             %>
                             <li class="py-0"><a
                                     href="javascript: function myFunction() {return false; }"
@@ -766,7 +768,7 @@
                                     }
 
                                     if (hcType != null) {
-                                        if (!preventionManager.hideItem(prevName) && !OTHERS.contains(prevName)) {
+                                        if (!hiddenTypes.contains(prevName) && !OTHERS.contains(prevName)) {
                             %>
                             <li class="py-0"><a
                                     href="javascript: function myFunction() {return false; }"
@@ -794,7 +796,7 @@
                                     String snomedId = h.get("snomedConceptCode") != null ? h.get("snomedConceptCode") : null;
                                     String hcType = h.get("healthCanadaType");
 
-                                    if (!preventionManager.hideItem(prevName)) {
+                                    if (!hiddenTypes.contains(prevName)) {
 
                                         if (OTHERS.contains(prevName)) {
 
@@ -967,7 +969,7 @@
                             continue;
                         }
 
-                        boolean show = pdc.display(h, demo, alist.size());
+                        boolean show = pdc.display(h, demo, alist.size(), hiddenTypes::contains);
                         if(!show){
                             Map<String,Object> h2 = new HashMap<String,Object>();
                             h2.put("prev",h);
@@ -1015,7 +1017,7 @@
                                 <% String result;
                                     for (int k = 0; k < alist.size(); k++) {
                                         Map<String, Object> hdata = alist.get(k);
-                                        Map<String, String> hExt = PreventionData.getPreventionKeyValues((String) hdata.get("id"));
+                                        Map<String, String> hExt = pageData.getPreventionKeyValues((String) hdata.get("id"));
                                         result = hExt.get("result");
                                         String vaccineName = StringUtils.trimToEmpty(hExt.get("name"));
 
@@ -1047,11 +1049,11 @@
                                     <%
                                         /* Some results may not have a local database ID */
                                         if (hdata.containsKey("id")) {
-                                            List<DHIRSubmissionLog> dhirLogs = submissionManager.findByPreventionId(Integer.parseInt((String) hdata.get("id")));
+                                            Integer preventionId = Integer.valueOf((String) hdata.get("id"));
 
-                                            if (!dhirLogs.isEmpty()) {
+                                            if (dhirStatuses.containsKey(preventionId)) {
                                     %> <span class="footnote"
-                                             style="background-color:black;color:white"><carlos:encode value='<%= dhirLogs.get(0).getStatus() %>' context="html"/></span> <%
+                                             style="background-color:black;color:white"><carlos:encode value='<%= dhirStatuses.get(preventionId) %>' context="html"/></span> <%
                                 } else {
                                     if (dhirEnabled && !StringUtils.isEmpty(snomedId)) {
                                         if ((ispa && hasIspaConsent) || (!ispa && hasNonIspaConsent)) {
@@ -1121,7 +1123,7 @@
                                             String result;
                                             for (int k = 0; k < alist.size(); k++) {
                                                 Map<String, String> hdata = alist.get(k);
-                                                Map<String, String> hExt = PreventionData.getPreventionKeyValues(hdata.get("id"));
+                                                Map<String, String> hExt = pageData.getPreventionKeyValues(hdata.get("id"));
                                                 result = hExt.get("result");
                                                 String vaccineName = StringUtils.trimToEmpty(hExt.get("name"));
                                         %>
@@ -1144,11 +1146,11 @@
                                             <%
                                                 /* Integrated results dont have an "ID" key */
                                                 if (hdata.containsKey("id")) {
-                                                    List<DHIRSubmissionLog> dhirLogs = submissionManager.findByPreventionId(Integer.parseInt((String) hdata.get("id")));
+                                                    Integer preventionId = Integer.valueOf((String) hdata.get("id"));
 
-                                                    if (!dhirLogs.isEmpty()) {
+                                                    if (dhirStatuses.containsKey(preventionId)) {
                                             %> <span class="footnote"
-                                                     style="background-color:black;color:white"><carlos:encode value='<%= dhirLogs.get(0).getStatus() %>' context="html"/></span> <%
+                                                     style="background-color:black;color:white"><carlos:encode value='<%= dhirStatuses.get(preventionId) %>' context="html"/></span> <%
                                         } else {
                                             if (dhirEnabled && !StringUtils.isEmpty(snomedId)) {
                                                 if ((ispa && hasIspaConsent) || (!ispa && hasNonIspaConsent)) {
@@ -1233,7 +1235,7 @@
                                             String result;
                                             for (int k = 0; k < alist.size(); k++) {
                                                 Map<String, Object> hdata = alist.get(k);
-                                                Map<String, String> hExt = PreventionData.getPreventionKeyValues((String) hdata.get("id"));
+                                                Map<String, String> hExt = pageData.getPreventionKeyValues((String) hdata.get("id"));
                                                 result = hExt.get("result");
                                                 String vaccineName = StringUtils.trimToEmpty(hExt.get("name"));
 
