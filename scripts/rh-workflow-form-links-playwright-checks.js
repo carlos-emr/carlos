@@ -22,6 +22,7 @@
 // linked to both, whose lot carries inert markup; the injection the editor saves. Cleanup deletes the patient's
 // preventions and their extensions, RH forms and workflows, and asserts them gone.
 const h = require('./lib/playwright-harness');
+const { resultTable } = require('./lib/results-table');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const NAME = 'rh-workflow-form-links';
@@ -124,6 +125,22 @@ async function workflow(s) {
         h.assert(response && response.status() === 200, `The WorkFlow queue answered HTTP ${response && response.status()}`);
         const link = queue.locator(`a[href*="formRhImmuneGlobulin?demographic_no=${patient}&"]`);
         h.assert(await link.count() === 1, 'The queue has no RH link for the owned patient\'s workflow');
+        const row = link.locator('xpath=ancestor::tr[1]');
+        const record = () => row.evaluate(tr => [tr.innerText, tr.style.backgroundColor,
+          tr.querySelector('[title="Master File"]').getAttribute('onclick')]);
+        const table = await resultTable(queue);
+        const original = await record();
+        for (const [column, type] of [['Create Date', 'date'], ['EDD', 'date'], ['Weeks', 'number'], ['Next Appt', 'date']]) {
+          const button = table.getByRole('button', { name: column, exact: true });
+          const index = await button.evaluate(a => a.closest('th').cellIndex);
+          const cell = row.locator('td').nth(index);
+          h.assert(await cell.getAttribute('data-sort-type') === type, `Missing typed ${column} key`);
+          if (column !== 'Next Appt') h.assert(/^-?\d+$/.test(await cell.getAttribute('data-sort-value')), `Invalid ${column} key`);
+          await button.click();
+          h.assert(await table.locator('th[aria-sort="ascending"]').innerText() === column, `Could not sort by ${column}`);
+        }
+        const sorted = await record();
+        h.assert(JSON.stringify(original) === JSON.stringify(sorted), 'Sorting changed the workflow row or its patient link');
         const target = new URL(await link.evaluate(anchor => anchor.href));
         const base = new URL(s.config.baseUrl);
         h.assert(target.origin === base.origin && target.pathname === `${base.pathname.replace(/\/$/, '')}/form/formRhImmuneGlobulin`,

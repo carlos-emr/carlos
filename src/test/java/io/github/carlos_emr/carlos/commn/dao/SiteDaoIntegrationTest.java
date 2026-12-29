@@ -38,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Date;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -76,6 +77,38 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
         entity.setShortName(shortName);
         siteDao.persist(entity);
         return entity;
+    }
+
+    @Test
+    void shouldReturnCanonicalProviderNumbers_whenLegacyLinksDifferInCaseOrLeadingSpace() {
+        for (String number : Set.of("W4Ba", "W4Bb", " W4Bc", "W4Bc")) {
+            providerDao.saveProvider(new Provider(number, "FAKE", "doctor", "F", "GP", "Test"));
+        }
+        entityManager.flush();
+        entityManager.createNativeQuery("""
+                insert into site (name, short_name, status) values ('FAKE W4B Site', 'W4B', 2)
+                """).executeUpdate();
+        entityManager.createNativeQuery("""
+                insert into providersite (provider_no, site_id)
+                select 'W4Ba', site_id from site where name = 'FAKE W4B Site'
+                union all
+                select 'w4bb', site_id from site where name = 'FAKE W4B Site'
+                union all
+                select ' W4Bc', site_id from site where name = 'FAKE W4B Site'
+                """).executeUpdate();
+
+        // MariaDB and the test schema both match this link case-insensitively.
+        // Callers compare provider numbers using exact Java strings.
+        var assignments = siteDao.getActiveSitesByProviderNo("W4Bb");
+        assertThat(assignments).hasSize(1);
+        assertThat(siteDao.findActiveSiteIdsByProviderNo("W4Bb"))
+                .containsExactly(assignments.getFirst().getSiteId());
+        assertThat(siteDao.findActiveSiteIdsByProviderNo("W4Bc")).isEmpty();
+        assertThat(siteDao.findProviderNosSharingActiveSite("W4Ba"))
+                .containsExactlyInAnyOrder("W4Ba", "W4Bb", " W4Bc");
+        assertThat(providerSiteDao.findLinksAtSharedActiveSites("W4Bb"))
+                .extracting(link -> link.getId().getProviderNo())
+                .containsExactlyInAnyOrder("W4Ba", "w4bb", " W4Bc");
     }
 
     @Test
@@ -194,6 +227,32 @@ public class SiteDaoIntegrationTest extends CarlosTestBase {
             Site s = siteDao.find(siteId1);
             assertThat(s.getProviders()).isNotNull();
             assertThat(s.getProviders()).hasSize(1);
+
+            // Measure a cold provider lookup, including the eager membership collections.
+            entityManager.clear();
+            var statistics = entityManager.getEntityManagerFactory()
+                    .unwrap(org.hibernate.SessionFactory.class).getStatistics();
+            boolean enabled = statistics.isStatisticsEnabled();
+            statistics.setStatisticsEnabled(true);
+            try {
+                long loadedBefore = statistics.getEntityLoadCount();
+                long statementsBefore = statistics.getPrepareStatementCount();
+                assertThat(siteDao.findProviderNosSharingActiveSite(p.getProviderNo())).containsExactly(p.getProviderNo());
+                assertThat(statistics.getPrepareStatementCount() - statementsBefore).isEqualTo(1);
+                assertThat(siteDao.findActiveSiteIdsByProviderNo(p.getProviderNo()))
+                        .containsExactlyInAnyOrder(siteId1, siteId2);
+                assertThat(statistics.getPrepareStatementCount() - statementsBefore).isEqualTo(2);
+                assertThat(statistics.getEntityLoadCount()).isEqualTo(loadedBefore);
+
+                long before = statistics.getPrepareStatementCount();
+                var sites = siteDao.getActiveSitesByProviderNo(p.getProviderNo());
+                assertThat(sites).extracting(Site::getId).containsExactlyInAnyOrder(siteId1, siteId2);
+                assertThat(sites).allSatisfy(site -> assertThat(site.getProviders())
+                        .extracting(Provider::getProviderNo).containsExactly(p.getProviderNo()));
+                assertThat(statistics.getPrepareStatementCount() - before).isEqualTo(1);
+            } finally {
+                statistics.setStatisticsEnabled(enabled);
+            }
         }
     }
 }

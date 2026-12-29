@@ -559,6 +559,26 @@ class TestTheCarlosCtlPin(unittest.TestCase):
         self.assertNotIn("fallback", fetch)
 
 
+class TestProxyParamsReachUpgradedServers(unittest.TestCase):
+
+    """proxy-params.conf is not a conffile, so dpkg never updates it.
+
+    carlos-ctl init-config does, and only when the hash of the installed file is
+    one it knows a release shipped. Any other file counts as edited and is kept.
+    carlos-ctl did not know the version that 2026.08.0-alpha13 to beta12
+    shipped, so later changes to it would have reached new installs only.
+    """
+
+    def test_a_change_to_the_file_is_also_made_known_to_carlos_ctl(self):
+        proxy_params = ROOT / "debian" / "assets" / "nginx" / "proxy-params.conf"
+        self.assertEqual(
+            hashlib.sha256(proxy_params.read_bytes()).hexdigest(),
+            "f57f9eb30384a943263453e92e27002c47e723cbfdceed3a5fb1fd4e6aa396f2",
+            "proxy-params.conf changed. If a release has shipped the version with the hash expected here, "
+            "add that hash to _STOCK_PROXY_PARAMS_SHA256 in carlos-ctl (carlos_ctl/config.py) and require "
+            "the version of carlos-ctl that has it. Then expect the new hash here.")
+
+
 class TestTheDrugrefPin(unittest.TestCase):
 
     """debian/drugref.pin names the DrugRef revision carlos-emr-drugref is

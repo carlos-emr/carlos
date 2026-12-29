@@ -93,6 +93,32 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
     }
 
     @Override
+    public void persistBatch(List<OscarLog> oscarLogs) {
+        insertEntries(oscarLogs);
+    }
+
+    // One REQUIRES_NEW transaction for the full batch collapses N checkouts and N commit fsyncs into one.
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void persistBatchInNewTransaction(List<OscarLog> oscarLogs) {
+        insertEntries(oscarLogs);
+    }
+
+    private void insertEntries(List<OscarLog> oscarLogs) {
+        if (oscarLogs == null || oscarLogs.isEmpty()) {
+            return;
+        }
+        try {
+            for (OscarLog oscarLog : oscarLogs) {
+                entityManager.persist(oscarLog);
+            }
+        } catch (RuntimeException failure) {
+            // IDENTITY inserts run here. Escaping the method rolls back this batch.
+            throw new BatchInsertException(failure);
+        }
+    }
+
+    @Override
     public List<OscarLog> findByDemographicId(Integer demographicId) {
 
         String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.demographicId=?1";

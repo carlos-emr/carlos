@@ -1,34 +1,10 @@
-# Archived Legacy Tests
+# Archived REST web service tests
 
-These tests were removed from `src/test/` during the JUnit 5 migration because they
-cannot run in a standard CI/CD pipeline. They are preserved here for reference.
+The `webserv/` directory contains three JUnit 4 test classes and their base class.
+The functional tests require a running CARLOS instance and the
+`test.webserv.rest.enabled=true` property. They were archived during the JUnit 5
+migration and are outside the Maven test suite.
 
-## Categories
-
-### `mcedt/` — Ontario MCEDT Conformance Tests (JUnit 4)
-Ontario Ministry of Health Electronic Data Transfer conformance tests. Require live
-MCEDT service connectivity (https://204.41.14.200:1443/EDTService). All tests were
-`@Ignore`d and annotated "Not intended to be run as build tests."
-
-- 10 test classes, ~100 test methods
-- Test data files in `mcedt/resources/`
-
-### `webserv/` — REST Web Service Tests (JUnit 4)
-Functional REST API tests requiring a running CARLOS application instance.
-Disabled by default (`test.webserv.rest.enabled=true` required in properties).
-
-- 3 test classes + 1 base class
-- `DemographicConverterTest` could potentially be rewritten as a modern unit test
-
-### `selenium-ui/` — Browser Automation Tests (TestNG)
-End-to-end UI tests using Selenium WebDriver with headless Chrome.
-Require a running CARLOS instance and browser environment.
-
-- 10 test classes, ~51 test methods
-- Uses TestNG framework (not JUnit)
-
-## Restoration
-
-If these tests need to be restored for integration testing environments,
-move the Java files back to `src/test/java/` under their original package paths
-and the resources to `src/test/resources/`.
+To bring a scenario back into the build, port it to the
+[current test framework](../../test/README.md) under `src/test/java/`.
+`DemographicConverterTest` is a candidate for a standalone unit test.

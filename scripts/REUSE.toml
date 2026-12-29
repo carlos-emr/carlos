@@ -4,8 +4,8 @@ version = 1
 # files that cannot hold a comment, and the one-line notice most scripts use ("Copyright (c) 2026
 # CARLOS Contributors. SPDX-License-Identifier: ..."), which the reuse tool cannot read.
 #
-# A licence or holder the tool can read in the file itself wins. Left out on purpose: files from
-# before February 2026 and files from other projects. Do not add "**".
+# A licence or holder the tool can read in the file itself wins. The CARLOS entry below excludes
+# files from before February 2026 and files from other projects. Do not add "**".
 [[annotations]]
 path = [
   "REUSE.toml",
@@ -55,6 +55,21 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# The @svgr/plugin-svgo 8.1.0 runtime and MIT licence are unchanged from upstream.
+# The local package.json records the runtime checksum and omits the unused deepmerge dependency.
+[[annotations]]
+path = "npm/svgr-plugin-svgo/index.js"
+SPDX-FileCopyrightText = "2017 Smooth Code"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "npm/svgr-plugin-svgo/package.json"
+SPDX-FileCopyrightText = [
+  "2017 Smooth Code",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "MIT"
 
 # The Galaxy declarations and the historical formInvoice.jsp schema are documented
 # in migration/o19/fixtures/PROVENANCE.md. Include the authors of the original tables.

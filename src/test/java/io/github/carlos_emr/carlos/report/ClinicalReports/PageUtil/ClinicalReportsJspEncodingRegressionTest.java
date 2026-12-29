@@ -109,9 +109,11 @@ class ClinicalReportsJspEncodingRegressionTest extends io.github.carlos_emr.carl
 
         assertThat(jsp)
                 // showfields is posted, and head() returns an unknown field as it came
-                .contains("<th><carlos:encode value='<%= head(heading) %>'/>")
-                .contains("<th><carlos:encode value='<%= replaceHeading(outputfields[i], forView, measurementTitles) %>'/>")
-                .contains("<td><carlos:encode value='<%= String.valueOf(display(h.get(outputfield))) %>'/>")
+                .contains("<th scope=\"col\"><span data-table-sort><carlos:encode value='<%= head(heading) %>'/>")
+                .contains("<th scope=\"col\"><span data-table-sort><carlos:encode value='<%= replaceHeading(outputfields[i], forView, measurementTitles) %>'/>")
+                .contains("data-sort-type=\"<carlos:encode value='<%= sortKey.type() %>' context=\"htmlAttribute\"/>\"")
+                .contains("data-sort-value=\"<carlos:encode value='<%= sortKey.value() %>' context=\"htmlAttribute\"/>\"")
+                .contains("<carlos:encode value='<%= String.valueOf(displayed) %>'/>")
                 .contains("value=\"<carlos:encode value='<%= (String) request.getAttribute(\"csv\") %>' context=\"htmlAttribute\"/>\"")
                 .contains("<carlos:encode value='<%= (String) request.getAttribute(\"name\") %>'/>")
                 .contains("title=\"<carlos:encode value='<%= re.getName() %>' context=\"htmlAttribute\"/>\"")

@@ -43,8 +43,8 @@ const views = [
   web + 'js/newCaseManagementView.js.jsp'
 ];
 
-// These three same-origin endpoints still generate a different program for each request.
-const dynamic = new Set(['/csrfguard', '/casemgmt/ViewNewEncounterLayoutJs', '/js/newCaseManagementView.js.jsp']);
+// These two same-origin endpoints still generate a different program for each request.
+const dynamic = new Set(['/csrfguard', '/js/newCaseManagementView.js.jsp']);
 
 function integrity(file) {
   return 'sha384-' + createHash('sha384').update(fs.readFileSync(path.join(root, file))).digest('base64');

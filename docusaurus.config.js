@@ -58,11 +58,9 @@ const config = {
     // Docusaurus 3 defaults to compiling every .md file as MDX, which is far
     // stricter than CommonMark: raw XML/XSD samples, `<?xml ... ?>` prologues,
     // `<https://...>` autolinks, HTML comments, and unclosed `<br>` all become
-    // hard build errors. Most of docs/ is verbatim imported material -- OHIP and
-    // MOH technical specifications under docs/billing/external/ plus archived
-    // API notes under docs/archive/ -- where those constructs are the content,
-    // not markup we control. Under MDX, 25 of 135 files failed to compile and
-    // the docs build could not run at all.
+    // hard build errors. The OHIP and MOH technical specifications under
+    // docs/billing/external/ contain these constructs in the original text.
+    // Under MDX, 25 of 135 files failed to compile and blocked the docs build.
     //
     // 'detect' keeps that content byte-for-byte intact while leaving full MDX
     // available to anything that opts in by using the .mdx extension. No file

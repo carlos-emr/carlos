@@ -15556,8 +15556,8 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "The owned FAKE- patient and three marker-named current custom drugs inserted for it with positions 1, 2 and 3. Cleanup removes the patient's drugs and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The drug profile's up and down arrows (rx/reorderDrug method=update) swap the position of two of the patient's drugs; the profile lists drugs highest position first. Steps: the profile shows the three drugs highest position first, with only Down on the top row, both arrows on the middle row and only Up on the bottom row; Down on the top drug swaps its position with the drug below it in the database and the profile order, leaving the third drug alone; Up on it swaps them back and the order holds after a reload."
+      "fixtures": "The owned FAKE- patient has three custom drugs with positions 1, 2 and 3 and two Other Medications notes. Cleanup removes the drugs, notes, links and issue. The test uses the provider’s existing prescribing preference.",
+      "notes": "In legacy Rx or CARLOS Rx, Other Medications and the prescription profile sort independently before and after refresh. Sorting hides manual reorder controls. Current restores them. Down and Up exchange only the two selected drug positions, and the original order persists after reload."
     },
     {
       "name": "rx-rerx-cancel",

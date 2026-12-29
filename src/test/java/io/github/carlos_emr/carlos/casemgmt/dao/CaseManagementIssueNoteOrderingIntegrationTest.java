@@ -178,7 +178,7 @@ class CaseManagementIssueNoteOrderingIntegrationTest extends CaseManagementNoteD
     }
 
     private CaseManagementNote linked(CaseManagementIssue issue, String uuid, long observed, long updated, String body) {
-        CaseManagementNote note = new CaseManagementNote();
+        CaseManagementNote note = newNoteFixture();
         note.setDemographic_no(issue.getDemographic_no().toString());
         note.setProviderNo("999998");
         note.setUuid(uuid);

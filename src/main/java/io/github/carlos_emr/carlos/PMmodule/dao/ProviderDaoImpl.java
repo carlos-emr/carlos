@@ -505,7 +505,8 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
         @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
-        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
+        @CacheEvict(value = {CacheConfig.SEC_USER_ROLES, CacheConfig.SITES,
+                CacheConfig.PROVIDER_SITES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     })
     @Override
     public void updateProvider(Provider provider) {
@@ -517,7 +518,8 @@ public class ProviderDaoImpl extends AbstractJpaDao implements ProviderDao {
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDERS,           allEntries = true),
         @CacheEvict(value = CacheConfig.ACTIVE_PROVIDER_SUMMARIES,  allEntries = true),
         @CacheEvict(value = CacheConfig.PROVIDERS,                  allEntries = true),
-        @CacheEvict(value = CacheConfig.SEC_USER_ROLES,             allEntries = true)
+        @CacheEvict(value = {CacheConfig.SEC_USER_ROLES, CacheConfig.SITES,
+                CacheConfig.PROVIDER_SITES, CacheConfig.PROGRAM_PROVIDERS}, allEntries = true)
     })
     @Override
     public void saveProvider(Provider provider) {

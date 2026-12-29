@@ -103,6 +103,7 @@ path = [
   "spring-method-security-poc.md",
   "startup-encryption-key.md",
   "static-analysis-workflows.md",
+  "stored-times-of-day.md",
   "struts-web-endpoints.md",
   "superpowers/**/*.md",
   "test/endpoint-*.md",
