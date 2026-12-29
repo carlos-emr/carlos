@@ -169,3 +169,128 @@ These are single-patient tests of native charts. They do not establish paired pa
 for imported charts or bulk selection. Clinical interpretation and permission changes
 still require review. The stand-alone 2009 XML comparison and package release remain
 separate retirement conditions.
+
+## Installed exports and required elements
+
+These Chromium screenshots show a synthetic clinic using the administrator and
+provider screens. The submission key is hidden. No patient chart, answers, clinical
+artwork or download credentials appear in the screenshots.
+
+[Active-only provider roster](on-active.png) · [Standalone form and two-member set](on-outside.png) · [Password delivery](setup-ready.png)
+
+The chart comparison used a disposable Ubuntu 26.04 environment with Java 25,
+Tomcat 11 and MariaDB 11.8. The command package came from
+[carlos-ctl #65](https://github.com/carlos-emr/carlos-ctl/pull/65) at `8cf21ee`.
+The following manual-page commit changes no behavior.
+
+### Earlier controls
+
+At CARLOS `f4a262f16cb` and Rourke `f4b43a2`, the active-only roster selected
+one active chart and excluded an inactive chart for the same provider. Both
+provinces retained all expected form PDFs and embedded responses. We compared
+every printed PDF by rendering each page at 135 dpi and matching the ordered
+pages of each document, including multiplicities. All 189 Ontario pages and
+221 BC pages matched the earlier single-patient run. Neither writer included
+the inactive control. A separately selected two-member set included both.
+
+For an imported synthetic chart in each province the legacy endpoint returned
+409 with no ZIP. The current writer exported one chart with zero holds. Both
+decrypted documents passed the schema. The comparison with the source found
+130 exact fields, two expected sender and clock changes, zero missing fields and
+19 additional fields. Ontario preserved report order. BC reversed the two reports.
+All ordered fields in each complete report matched.
+
+### Outside XML
+
+The [3.0.6 draft](https://github.com/carlos-emr/carlos-forms-rourke/blob/b8d4937c56938764f54a9c71a11451ddc6d0201d/docs/2009-clinical-review.md)
+declares every XML element required. The offline comparison at CARLOS
+`19d67feca32` produced the same results on all eight synthetic records as
+the previous run. No legacy document validated. One package document validated.
+No pair matched field for field. Of 227 differences, copying 112 legacy results
+would introduce a schema violation. The other 115 concern developmental
+assessments, weight, exposure, nutrition and history. The review worksheet
+identifies the questions that still need a clinician and the recipient.
+The legacy route remains available.
+
+### Browser downloads of individual forms
+
+On the stock Ontario and BC schemas, Chromium listed all 61 installed packages.
+We selected the approved synthetic 2009 edition and downloaded PDF, FHIR and XML
+for one person and then the two-member set. Each PDF and FHIR download reported
+one or two records and zero incomplete charts. For XML, the writer listed every
+missing required name in declaration order. Both provinces returned these counts.
+
+| Synthetic input | Elements written | Required elements absent | Screening slots absent |
+| --- | ---: | ---: | ---: |
+| Two distinct screening items | 410 | 62 | 3 |
+| Ambiguous range | 407 | 65 | 5 |
+
+The first case produced one incomplete chart. Together they produced two.
+The range stayed in the omitted-answer list. For each record the present and
+missing names exactly partitioned the 472 declarations. The new check reports
+missing elements. It cannot certify a document for the recipient.
+
+The earlier WAR was `2c2f1639b68caed3a691c6dcf64846e4fa9e9647b8519b032ea29397a4ea7fc9`.
+The 3.0.6 check used the incremental test WAR
+`25c07b166529798b27daea3940e9dc21152a565cf0f0c11fb903823250303de1`
+with the updated XML compiler, writer, action, schema and translations.
+
+### Chart archives with the 3.0.6 package
+
+| Stock schema | Forms printed | Summaries with embedded FHIR | Distinct PDFs | Printed pages | Summary pages |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ontario | 51 | 51 | 102 | 190 | 150 |
+| BC | 58 | 58 | 116 | 222 | 223 |
+
+Each available record printed. Each FHIR response matched the installed title,
+edition, release and manifest digest. There were no duplicate or unreferenced
+files. Each old archive contained two reports. Each new one included both of
+those reports plus the PDFs. The non-form comparison repeated the same 121
+equal, 52 changed, 49 legacy-only and 142 current-only field classifications.
+
+This time the 2009 record contained a screening answer without a box on Guide IV.
+The package printed four guides and put the answer on its continuation page.
+We checked the answer on page five in both archives. The two versions have
+byte-identical report definitions, sheet selections, storage definitions and
+paper assets. No growth chart was selected. All other documents matched the
+control page for page at 135 dpi, including the 2017 and 2020 editions.
+
+### Mixed permissions and revocation
+
+Each provincial set contained three readable charts, one without chart access
+and one archived membership. The browser and CLI excluded the archived member.
+The chart denial held one patient. The CLI returned 5 for a package with held
+patients. Both exports had identical membership, report types, version counts,
+PDF page counts, FHIR answers and form refusals. The legacy control for the three
+readable patients included no form attachments.
+
+| Province | Data summaries | FHIR responses | Latest prints | Summaries only, NOT_AUTHORIZED |
+| --- | ---: | ---: | ---: | ---: |
+| Ontario | 8 | 5 | 4 | 3 |
+| BC | 10 | 6 | 5 | 4 |
+
+This exercise covered the 2-minute walk, invoice, mental health and BC workers'
+compensation packages. Permission checks included form read access, author
+restrictions, a patient-specific exclusion and the additional BC billing right.
+An older revision retained its own FHIR response. Only the latest printed.
+A denied form retained its summary without a print or FHIR response.
+Revoking the two bulk permissions during the session then denied status,
+download and standalone forms with HTTP 403. CLI status returned 3. The
+separately authorized legacy screen still opened without a CDS link.
+
+### First browser download
+
+In a new disposable environment in each province we started with no export
+configuration, store or keys. The paired CLI identified the missing setup.
+The installer helper created the paths, two keys and time-zone settings under
+the provisioning lock. Rechecking and repairing with the CLI preserved the
+properties file and both keys byte for byte. We tested the helper and the
+installed CLI package together with the WAR. A full operating-system package
+install and an interactive browser were separate checks.
+
+An administrator enabled delivery from the initially disabled settings page.
+In both provinces the [chart Export button](chart-prefill.png) opened the form with the
+patient already selected. The protected ZIP was the default. The worker
+processed one chart with zero holds, the browser downloaded the package,
+and a separate authorized request returned the ZIP password with no-store.
+An independent reader decrypted and read every inner entry.
