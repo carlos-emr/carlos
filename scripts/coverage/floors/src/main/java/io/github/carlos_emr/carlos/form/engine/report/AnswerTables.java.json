@@ -3,30 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/report/AnswerTables.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 120,
     "lines": 95.0,
     "instructions": 93.78733572281959,
-    "branches": 82.3529411764706,
-    "missedLines": [
-      148,
-      149,
-      150,
-      151,
-      152,
-      153
-    ],
-    "missedBranchLines": [
-      83,
-      90,
-      102,
-      126,
-      139,
-      147,
-      148,
-      176,
-      222
-    ],
-    "executableLines": 120,
-    "sourceBlob": "4c4f7098bcc0babc7982f8e797fa047edd6b6164"
+    "branches": 84.21052631578948,
+    "sourceBlob": "cde228349aecdb0074ff0765008411a30fd9c710"
   },
-  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+  "evidenceSha256": "d897e0c0d5f0ff628a1eea5bd462f2ffa91ebec9492c53a008824598d9e9e9d2"
 }

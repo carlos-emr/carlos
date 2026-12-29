@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeSourceReader.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 19,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      152
-    ],
-    "missedBranchLines": [],
-    "executableLines": 18,
-    "sourceBlob": "8c5b46d2fb2e1b574a9b5df102f6dfa3ee46c7f3"
+    "sourceBlob": "5b23ed16e026e55adac0f8f207aff779b53671cc"
   },
-  "evidenceSha256": "18e92d9f79d17e575e000f4b50cf72542b8adac70c060b9742a37a690da76cef"
+  "evidenceSha256": "d897e0c0d5f0ff628a1eea5bd462f2ffa91ebec9492c53a008824598d9e9e9d2"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecord.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 7,
+    "executableLines": 9,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "cca7c827e7ae46ad117ea30630279feb7a50c088"
+    "sourceBlob": "ffe07a04c8070ff24d84b116e3ca0e481779e69a"
   },
-  "evidenceSha256": "05633396ad3181dab90f6b9468f24059b3d7e4a8535a85e2906c3dfce438c455"
+  "evidenceSha256": "d897e0c0d5f0ff628a1eea5bd462f2ffa91ebec9492c53a008824598d9e9e9d2"
 }

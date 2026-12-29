@@ -3,16 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/Registration.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 24,
     "lines": 100.0,
     "instructions": 97.52066115702479,
     "branches": 87.5,
-    "missedLines": [],
-    "missedBranchLines": [
-      44,
-      73
-    ],
-    "executableLines": 21,
-    "sourceBlob": "cebaab9f4ed81beeacce5096b5722d5ecb4a71d6"
+    "sourceBlob": "48e17980ceaa6314c62d50ff6a675ed7e9323ba6"
   },
-  "evidenceSha256": "49a207c67316c1168c70cc9e3f9c57b18bd48993c31c82d1de687a051bea67b4"
+  "evidenceSha256": "d897e0c0d5f0ff628a1eea5bd462f2ffa91ebec9492c53a008824598d9e9e9d2"
 }
