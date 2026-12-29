@@ -9,7 +9,7 @@ Every change that a clinic, an administrator or a developer can notice is writte
 
 **How a number becomes a row there.** While a module is worked on, its differences have numbers of their own, such as `rx-1`, in `differences/<module>.md` and in `tables/later/<module>.tsv` (the
 comparison of both versions reads them there). When the module is merged, each entry that somebody can notice becomes a row of the page with the next free number; an entry that
-nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D135.
+nobody can notice gets none. The rows are renumbered once, at the end. The older numbers with D come from one common list; the next free one is D137.
 
 ## Numbers that are rows already (D-number → row)
 
@@ -89,6 +89,12 @@ The answers that changed in `admin`, `bc-2`, `demographic` and `documents` stand
 ## Session expiry
 
 D134. If a session ends after Spring checks access but before a protected handler reads the signed-in user, the affected pages refuse the request instead of failing with a null-pointer error. Reading the user never creates a session. The public-page lookup still allows an anonymous request. Covered by `AccessInterceptorUnitTest`, `CppPreferencesControllerUnitTest` and `MsgAdjustAttachmentsControllerTest`.
+
+## Logging
+
+D135. When an eForm template is missing, a parameter lookup or update logs only the numeric key used to look it up. Previously the error included the submitted ID or the form object. The lookup still returns an empty string and the update still stops. Covered by `EFormUtilUnitTest`.
+
+D136. A bulk message update warns about invalid selections without copying the submitted text to the log. The failure count still includes every invalid selection. Covered by `MsgBulkOperationHelperTest`.
 
 ## Test fixtures
 

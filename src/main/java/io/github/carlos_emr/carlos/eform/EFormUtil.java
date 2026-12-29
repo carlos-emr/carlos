@@ -508,12 +508,10 @@ public class EFormUtil {
     }
 
     public static void updateEForm(EFormBase updatedForm) {
-        // Updates the form - used by editForm
-
-
-        io.github.carlos_emr.carlos.commn.model.EForm eform = eformDao().find(Integer.parseInt(updatedForm.getFid()));
+        int id = Integer.parseInt(updatedForm.getFid());
+        io.github.carlos_emr.carlos.commn.model.EForm eform = eformDao().find(id);
         if (eform == null) {
-            logger.error("Unable to find eform for update: " + updatedForm);
+            logger.error("Unable to find eForm for update, ID = {}", id);
             return;
         }
 
@@ -550,9 +548,10 @@ public class EFormUtil {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public static String getEFormParameter(String fid, String fieldName) {
 
-        io.github.carlos_emr.carlos.commn.model.EForm eform = eformDao().find(ConversionUtils.fromIntString(fid));
+        Integer id = ConversionUtils.fromIntString(fid);
+        io.github.carlos_emr.carlos.commn.model.EForm eform = eformDao().find(id);
         if (eform == null) {
-            logger.error("Unable to find EForm for ID = " + fid);
+            logger.error("Unable to find eForm for parameter lookup, ID = {}", id);
             return "";
         }
 

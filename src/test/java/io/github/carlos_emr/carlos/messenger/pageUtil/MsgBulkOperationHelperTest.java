@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.MessageList;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import org.junit.jupiter.api.*;
@@ -67,6 +68,17 @@ class MsgBulkOperationHelperTest extends CarlosUnitTestBase {
         registerMock(MessageListDao.class, mockDao);
         locations = createAndRegisterMock(OscarCommLocationsDao.class);
         mockRequest = new MockHttpServletRequest();
+    }
+
+    @Test
+    void shouldReportFailureWithoutLoggingTheSelection_whenTheMessageIdIsInvalid() {
+        try (LogCapture logs = LogCapture.forLogger(MsgBulkOperationHelper.class)) {
+            MsgBulkOperationHelper.updateSelectedMessages(mockRequest, PROVIDER_NO,
+                    new String[]{"FAKE\r\ntext"}, msg -> msg.setDeleted(true));
+
+            assertThat(mockRequest.getAttribute("updateFailureCount")).isEqualTo(1);
+            assertThat(logs.messages()).containsExactly("Skipping invalid message ID", "1 message(s) failed to update");
+        }
     }
 
     @Test

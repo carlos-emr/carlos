@@ -37,8 +37,10 @@ import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.eform.data.EFormBase;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -46,6 +48,29 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @Tag("unit")
 @DisplayName("eForm utilities")
 class EFormUtilUnitTest extends CarlosUnitTestBase {
+
+    @Test
+    void shouldLogOnlyTheNumericId_whenAnUpdatedTemplateIsMissing() {
+        createAndRegisterMock(EFormDao.class);
+        EFormBase form = new EFormBase();
+        form.setFid("007");
+        form.setFormSubject("FAKE subject");
+        try (LogCapture logs = LogCapture.forLogger(EFormUtil.class)) {
+            EFormUtil.updateEForm(form);
+
+            assertThat(logs.messages()).containsExactly("Unable to find eForm for update, ID = 7");
+        }
+    }
+
+    @Test
+    void shouldKeepSubmittedTextOutOfTheLog_whenTheTemplateIdIsInvalid() {
+        createAndRegisterMock(EFormDao.class);
+        try (LogCapture logs = LogCapture.forLogger(EFormUtil.class)) {
+            assertThat(EFormUtil.getEFormParameter("FAKE\r\ntext", "formName")).isEmpty();
+
+            assertThat(logs.messages()).containsExactly("Unable to find eForm for parameter lookup, ID = 0");
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "Intake"})

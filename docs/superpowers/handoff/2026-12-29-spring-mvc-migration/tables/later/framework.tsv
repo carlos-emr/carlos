@@ -22,3 +22,7 @@ oneId/jwks|oneId/status|oneId/logoutReturn	*	*	. && ^status 405->403$ && ^new 40
 admin/dhdr/settings|admin/olis/consentReport|admin/ereferral/viewAuditLog|olis/search|ereferral/printPacket	*	*	. && ^status 405->(?:200|400|404)$ && ^new \d+ HEAD$	D43	the same answer as to GET, without its body
 # D88
 upload documentManager/addEditDocument mixed @upload	*	log	^-ERROR actions\.AddEditDocumentController Failed to add uploaded document	D88	nothing is read from this body, so there is no file whose storing could fail
+# D135 and D136, log messages for missing or invalid selections
+eform/editForm	*	log	s~(?m)^ERROR eform\.EFormUtil Unable to find EForm for ID = (-?\d+)$~ERROR eform.EFormUtil Unable to find eForm for parameter lookup, ID = \1~	D135	the numeric key of the missing template
+eform/editForm	*	log	^(?:-ERROR eform\.EFormUtil Unable to find eform for update: io\.github\.carlos_emr\.carlos\.eform\.data\.EFormBase@[\da-f]+|\+ERROR eform\.EFormUtil Unable to find eForm for update, ID = -?\d+)$ && ^log -ERROR eform\.EFormUtil Unable to find eform for update:  && ^log \+ERROR eform\.EFormUtil Unable to find eForm for update, ID = -?\d+$	D135	the numeric key replaces the form object
+messenger/DisplayMessages|messenger/ReDisplayMessages|messenger/CreateMessage	*	log	s~(?m)^WARN pageUtil\.MsgBulkOperationHelper Skipping invalid message ID: (?:0|-\d+|[a-zA-Z]+)$~WARN pageUtil.MsgBulkOperationHelper Skipping invalid message ID~	D136	omit the invalid message selection

@@ -95,7 +95,7 @@ final class MsgBulkOperationHelper {
             Long parsedId = ConversionUtils.fromLongString(messageId);
             if (parsedId <= 0L) {
                 failureCount++;
-                logger.warn("Skipping invalid message ID: {}", messageId);
+                logger.warn("Skipping invalid message ID");
                 continue;
             }
             try {
