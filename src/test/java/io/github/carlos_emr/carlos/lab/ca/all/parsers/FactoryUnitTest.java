@@ -312,6 +312,44 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheBundledParserOrGenericFallback_whenResolvingNonDynacareServiceDates() {
+        var message = new Hl7TextMessage();
+        message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(
+                PathL7EmbeddedDocumentMessage.message().getBytes(StandardCharsets.UTF_8)));
+        var properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            var snapshot = Factory.bundledSnapshot();
+            assertThat(snapshot).isNotNull();
+            message.setType(null);
+            assertThat(snapshot.serviceDate(message)).as("generic handler").isEmpty();
+            message.setType("PATHL7");
+            assertThat(snapshot.serviceDate(message)).isEqualTo("2026-09-01 10:00:00");
+            message.setBase64EncodedeMessage(null);
+            assertThat(snapshot.serviceDate(message)).as("no handler without a body").isNull();
+        }
+    }
+
+    @Test
+    void shouldRespectTheConfiguredServiceDate_whenGdmlMapsToAnotherHandler(@TempDir Path directory) throws Exception {
+        var message = new Hl7TextMessage();
+        message.setType("GDML");
+        message.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(
+                PathL7EmbeddedDocumentMessage.message().getBytes(StandardCharsets.UTF_8)));
+        Path file = Files.writeString(directory.resolve("handlers.xml"),
+                "<handlers><handler name='GDML' className='DefaultGenericHandler'/></handlers>");
+        var properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+             var factory = mockStatic(Factory.class, CALLS_REAL_METHODS)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
+            factory.when(() -> Factory.bundledPath(Factory.class.getClassLoader())).thenReturn(file);
+            var snapshot = Factory.bundledSnapshot();
+            assertThat(snapshot).isNotNull();
+            assertThat(snapshot.serviceDate(message)).as("generic handler ignores OBR-7").isEmpty();
+        }
+    }
+
+    @Test
     void shouldUseOneMappingPerPageAndBypassUnavailableOrLiveConfiguration(@TempDir Path directory) throws Exception {
         var message = new Hl7TextMessage();
         message.setType("CUSTOM");

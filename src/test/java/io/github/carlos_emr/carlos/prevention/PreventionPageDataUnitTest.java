@@ -216,15 +216,23 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
     @DisplayName("should pass a date that needs review through without remembering it as unreadable")
     void shouldPassTheDateReviewRefusalThrough_withoutMarkingThePageUnreadable() {
         Prevention flu = prevention(1, "Flu", 2020);
-        when(flu.isCdsImported()).thenThrow(new PreventionDatePrecisionException());
+        var result = new PreventionExt();
+        result.setKeyval("result");
+        result.setVal("abnormal");
+        when(flu.getPreventionExts()).thenReturn(List.of(result));
         Prevention pap = prevention(2, "PAP", 2021);
         when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(flu, pap));
+        when(partialDateDao.findFormatsByTableFieldAndIds(PartialDate.PREVENTION,
+                PartialDate.PREVENTION_PREVENTIONDATE, List.of(1, 2))).thenReturn(Map.of(1, "unsupported"));
         PreventionPageData pageData = new PreventionPageData(user, PATIENT, demographicManager);
 
         assertThatThrownBy(() -> pageData.getPreventionData("Flu"))
                 .isExactlyInstanceOf(PreventionDatePrecisionException.class);
+        assertThat(pageData.getListedPreventionIds()).isEmpty();
+        assertThat(pageData.getPreventionKeyValues("1")).isEmpty();
 
         assertThat(pageData.getPreventionData("PAP")).hasSize(1);
+        assertThat(pageData.getListedPreventionIds()).containsExactly(2);
     }
 
     @Test

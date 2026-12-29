@@ -832,11 +832,13 @@ public class Hl7textResultsData {
                 Hl7TextInfo source = row.info();
                 boolean gdml = "GDML".equals(type);
                 if (gdml && solePatient(owners.get(id)).isEmpty()) return labNo;
-                return groups.get(row.feedGroup()).stream().map(ChartVersion::info)
+                String chain = groups.get(row.feedGroup()).stream().map(ChartVersion::info)
                         .filter(candidate -> matchesRoutedFeed(candidate, source, gdml,
                                 number -> solePatient(owners.get(number))))
                         .filter(candidate -> LabVersionChain.withinVersionWindow(candidate.getObrDate(), source.getObrDate()))
                         .map(candidate -> Integer.toString(candidate.getLabNumber())).collect(Collectors.joining(","));
+                // An unusable OBR date excludes even the selected report from its own window.
+                return chain.isEmpty() ? labNo : chain;
             };
         }
 

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
@@ -31,6 +32,19 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("lab")
 class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase {
+    @Test
+    void shouldUseTheRowDateForInvalidIdsAndTheIndividualReaderForValidIds_whenNoCacheIsAvailable() {
+        var report = new LabResultData("HL7");
+        report.segmentID = "invalid";
+        report.setDateObj(new Date(1000));
+        Date individual = new Date(2000);
+        assertThat(LabServiceDateCache.forDisplay(List.of(report), ignored -> individual).apply(report))
+                .isEqualTo(report.getDateObj());
+        report.segmentID = "42";
+        assertThat(LabServiceDateCache.forDisplay(List.of(report), ignored -> individual).apply(report))
+                .isEqualTo(individual);
+    }
+
     @Test
     void shouldKeepSingleReportDatesForBothPanels_whenCacheIsUnavailableOrCold() {
         createAndRegisterMock(SecurityInfoManager.class);
@@ -87,6 +101,73 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         assertThat(batches.getAllValues().stream().flatMap(List::stream).toList())
                 .containsExactlyInAnyOrderElementsOf(lengths.keySet());
         verifyNoMoreInteractions(messages);
+    }
+
+    @Test
+    void shouldSkipPayloadQueriesAndRetryNextRender_whenAllMessageLengthsAreMissing() {
+        var messages = mock(Hl7TextMessageDao.class);
+        var cache = new LabServiceDateCache(messages);
+        cache.invalidate("17"); // A delivery may arrive before the first render initializes the cache.
+        registerMock(LabServiceDateCache.class, cache);
+        List<LabResultData> labs = new ArrayList<>();
+        for (int id = 1; id <= 17; id++) {
+            var lab = new LabResultData("HL7");
+            lab.segmentID = Integer.toString(id);
+            lab.dateTime = "2026-10-08 11:00:00";
+            labs.add(lab);
+        }
+        var stored = mock(Hl7TextMessage.class);
+        when(stored.getId()).thenReturn(17);
+        when(messages.findEncodedLengths(anyList())).thenReturn(Map.of()).thenReturn(Map.of(17, 100));
+        when(messages.findByIds(List.of(17))).thenReturn(List.of(stored));
+        try (var factory = mockStatic(Factory.class)) {
+            var snapshot = mock(Factory.MappingSnapshot.class);
+            factory.when(Factory::bundledSnapshot).thenReturn(snapshot);
+            when(snapshot.serviceDate(stored)).thenReturn("2026-10-01");
+
+            var first = LabServiceDateCache.forDisplay(labs, LabResultData::getDateObj);
+            for (var lab : labs) {
+                assertThat(first.apply(lab)).isNotNull().isEqualTo(lab.getDateObj());
+            }
+            verify(messages, never()).findByIds(anyList());
+
+            var retry = LabServiceDateCache.forDisplay(labs, LabResultData::getDateObj);
+            assertThat(retry.apply(labs.getLast())).isEqualTo(java.sql.Date.valueOf("2026-10-01"));
+            assertThat(retry.apply(labs.getFirst())).isEqualTo(labs.getFirst().getDateObj());
+            verify(messages, times(2)).findEncodedLengths(argThat(ids -> ids.size() == 17 && ids.contains(17)));
+            verify(messages).findByIds(List.of(17));
+            verifyNoMoreInteractions(messages);
+        }
+    }
+
+    @Test
+    void shouldReparseLiveMessagesOnEachRender_whenIndividualRetryHasNoHandler() {
+        var messages = mock(Hl7TextMessageDao.class);
+        registerMock(LabServiceDateCache.class, new LabServiceDateCache(messages));
+        var lab = new LabResultData("HL7");
+        lab.segmentID = "42";
+        lab.dateTime = "2026-10-08 11:00:00";
+        var stored = mock(Hl7TextMessage.class);
+        when(stored.getId()).thenReturn(42);
+        when(messages.findByIds(List.of(42))).thenThrow(new IllegalStateException("batch unavailable"))
+                .thenReturn(List.of(stored));
+        var handler = mock(MessageHandler.class);
+        when(handler.getServiceDate()).thenReturn("2026-10-01", "2026-10-02");
+        try (var factory = mockStatic(Factory.class)) {
+            factory.when(Factory::bundledSnapshot).thenReturn(null);
+            factory.when(() -> Factory.getHandler("42")).thenReturn(null);
+            factory.when(() -> Factory.getHandler(stored)).thenReturn(handler);
+
+            var first = LabServiceDateCache.forDisplay(List.of(lab), LabResultData::getDateObj);
+            assertThat(first.apply(lab)).isNotNull().isEqualTo(lab.getDateObj());
+            for (String date : List.of("2026-10-01", "2026-10-02")) {
+                var next = LabServiceDateCache.forDisplay(List.of(lab), LabResultData::getDateObj);
+                assertThat(next.apply(lab)).isEqualTo(java.sql.Date.valueOf(date));
+            }
+            verify(messages, times(3)).findByIds(List.of(42));
+            factory.verify(() -> Factory.getHandler("42"));
+            factory.verify(() -> Factory.getHandler(stored), times(2));
+        }
     }
 
     @Test

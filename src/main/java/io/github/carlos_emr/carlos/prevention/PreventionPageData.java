@@ -148,11 +148,13 @@ public final class PreventionPageData {
         ArrayList<Map<String, Object>> list(String type, Date dob) {
             List<Prevention> selected = type == null ? records
                     : byType.getOrDefault(PreventionTypeAliases.current(type), List.of());
+            // A date precision refusal leaves other types readable. Publish IDs only after this list succeeds.
+            var rows = PreventionData.displayRows(selected, dob, formats, this::providerName);
             for (Prevention record : selected) {
                 // The DAO fetch-joins these. Preserve the CDS name fallback used by the edit form.
                 extensions.computeIfAbsent(record.getId(), _ -> PreventionData.extensionValues(record.getPreventionExts()));
             }
-            return PreventionData.displayRows(selected, dob, formats, this::providerName);
+            return rows;
         }
     }
 

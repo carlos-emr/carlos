@@ -153,6 +153,25 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldSkipMetadataQueries_whenNoReportsAreVisible() {
+        var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            long before = stats.getPrepareStatementCount();
+            assertThat(hl7TextMessageDao.findEncodedLengths(List.of())).isEmpty();
+            assertThat(hl7TextMessageDao.findTypesByIds(List.of())).isEmpty();
+            assertThat(hl7TextMessageDao.findTypesByIds(null)).isEmpty();
+            assertThat(hl7TextInfoDao.findChartVersions(Set.of())).isEmpty();
+            assertThat(hl7TextInfoDao.findVersionCandidatesByLabIds(List.of())).isEmpty();
+            assertThat(hl7TextInfoDao.findLabIdsWithMultipleVersionRows(List.of())).isEmpty();
+            assertThat(stats.getPrepareStatementCount()).isEqualTo(before);
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    @Test
     void shouldUseBoundedQueriesAndPreserveRoutedChains_whenChartGrowsTenfold() {
         String date = "2026-12-01 09:00:00";
         List<LabResultData> visible = new java.util.ArrayList<>();

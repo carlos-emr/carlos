@@ -58,6 +58,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.ChartVersion;
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao.VersionCandidate;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
@@ -508,6 +509,109 @@ class Hl7textResultsDataUnitTest extends CarlosUnitTestBase {
         }
         verify(routes).findDemographicNosByLabTypeAndLabNos("HL7", ids);
         verify(infos, never()).findByLabIdViaMagic(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GDML", "ExcellerisON"})
+    void shouldMatchTheIndividualReader_whenHealthNumbersOrChartLinksAreMissing(String type) {
+        var infos = createAndRegisterMock(Hl7TextInfoDao.class);
+        var routes = createAndRegisterMock(PatientLabRoutingDao.class);
+        var health = Map.of(20, "9999999999AB", 21, "9999999999CD", 22, "9999999998",
+                23, "", 24, "9999999999", 25, "");
+        var rows = health.keySet().stream().sorted().map(id -> {
+            var report = infoOf(id, "");
+            report.setHealthNumber(health.get(id));
+            report.setSendingFacility("FAKE");
+            report.setAccessionNumber("FAKE-ORDER");
+            report.setObrDate("2026-12-01 09:00:00");
+            return new ChartVersion(report, 1L, 6L, 1L);
+        }).toList();
+        when(infos.findChartVersions(health.keySet())).thenReturn(rows);
+        // Reports 24 and 25 have no patient routing. Only ExcellerisON can use two
+        // matching, nonblank health numbers as sufficient evidence in that case.
+        var owners = Map.of(20, Set.of(42), 21, Set.of(42), 22, Set.of(42), 23, Set.of(42));
+        when(routes.findDemographicNosByLabTypeAndLabNos("HL7", health.keySet())).thenReturn(owners);
+        owners.keySet().forEach(id -> when(routes.findByLabNoAndLabType(id, "HL7"))
+                .thenReturn(List.of(new PatientLabRouting(id, "HL7", 42))));
+        var types = health.keySet().stream().collect(java.util.stream.Collectors.toMap(id -> id, id -> type));
+        var listing = new Hl7textResultsData.ListingVersions(Map.of(), types);
+        var chart = listing.forChart(health.keySet());
+
+        boolean gdml = "GDML".equals(type);
+        var expected = Map.of(20, gdml ? "20,21,23" : "20,21,23,24", 21, gdml ? "20,21,23" : "20,21,23,24",
+                22, "22,23", 23, "20,21,22,23", 24, gdml ? "24" : "20,21,24", 25, "25");
+        for (var selected : rows) {
+            int id = selected.info().getLabNumber();
+            when(infos.findByLabIdViaMagic(id)).thenReturn(rows.stream()
+                    .map(row -> new Object[]{row.info(), selected.info()}).toList());
+            assertThat(chart.apply(Integer.toString(id))).as("chart %s", id).isEqualTo(expected.get(id));
+            assertThat(listing.history(Integer.toString(id))).as("single %s", id).isEqualTo(expected.get(id));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GDML", "ExcellerisON"})
+    void shouldKeepTheSelectedReport_whenItsObservationTimestampCannotFormAWindow(String type) {
+        var infos = createAndRegisterMock(Hl7TextInfoDao.class);
+        var routes = createAndRegisterMock(PatientLabRoutingDao.class);
+        var ids = Set.of(20, 21, 22, 23);
+        var rows = ids.stream().sorted().map(id -> {
+            var report = infoOf(id, "");
+            report.setSendingFacility("FAKE");
+            report.setAccessionNumber("FAKE-ORDER");
+            report.setHealthNumber(id == 23 ? "9999999999" : "UNKNOWN");
+            // Hibernate can hydrate a blank stored value directly, bypassing the trimming setter.
+            String date = switch (id) {
+                case 20 -> null;
+                case 21 -> " ";
+                case 22 -> "2026-12-01";
+                default -> "2026-12-01 09:00:00";
+            };
+            ReflectionTestUtils.setField(report, "obrDate", date);
+            return new ChartVersion(report, 1L, 4L, 1L);
+        }).toList();
+        when(infos.findChartVersions(ids)).thenReturn(rows);
+        when(routes.findDemographicNosByLabTypeAndLabNos("HL7", ids)).thenReturn(Map.of(
+                20, Set.of(42), 21, Set.of(42), 22, Set.of(42), 23, Set.of(42)));
+        var types = ids.stream().collect(java.util.stream.Collectors.toMap(id -> id, id -> type));
+        var chart = new Hl7textResultsData.ListingVersions(Map.of(), types).forChart(ids);
+
+        for (String id : List.of("20", "21", "22", "23")) {
+            assertThat(chart.apply(id)).isEqualTo(id);
+        }
+        verify(infos, never()).findByLabIdViaMagic(any());
+    }
+
+    @Test
+    void shouldReuseOrdinaryHistoryAndSkipIndividualQueries_whenTheOnlySpecializedReportIsUnique() {
+        var infos = createAndRegisterMock(Hl7TextInfoDao.class);
+        var messages = createAndRegisterMock(Hl7TextMessageDao.class);
+        var ids = Set.of(20, 21, 22);
+        String date = "2026-12-01 09:00:00";
+        when(messages.findTypesByIds(ids)).thenReturn(Map.of(20, "PATHL7", 21, "PATHL7", 22, "CLS"));
+        when(infos.findVersionCandidatesByLabIds(Set.of(20, 21))).thenReturn(List.of(
+                new VersionCandidate(20, date, 1L), new VersionCandidate(21, date, 1L)));
+        when(infos.findChartVersions(ids)).thenReturn(List.of(
+                new ChartVersion(infoOf(20, ""), 1L, 2L, 1L),
+                new ChartVersion(infoOf(21, ""), 1L, 2L, 1L),
+                new ChartVersion(infoOf(22, ""), 2L, 1L, 1L)));
+
+        var chart = Hl7textResultsData.preloadListingVersions(ids).forChart(ids);
+        assertThat(chart.apply("20")).isEqualTo("20,21");
+        assertThat(chart.apply("22")).isEqualTo("22");
+        verify(infos).findChartVersions(ids);
+        verify(infos, never()).findByLabIdViaMagic(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 30_001})
+    void shouldUseTheOriginalResolver_whenChartSizeIsOutsideTheBatchRange(int count) {
+        var infos = createAndRegisterMock(Hl7TextInfoDao.class);
+        var ids = java.util.stream.IntStream.rangeClosed(1, count).boxed().collect(java.util.stream.Collectors.toSet());
+        var listing = new Hl7textResultsData.ListingVersions(Map.of(), Map.of(1, "CLS"));
+        assertThat(listing.forChart(ids).apply("1")).isEqualTo("1");
+        verify(infos, never()).findChartVersions(any());
+        verify(infos).findByLabIdViaMagic(1);
     }
 
     @ParameterizedTest
