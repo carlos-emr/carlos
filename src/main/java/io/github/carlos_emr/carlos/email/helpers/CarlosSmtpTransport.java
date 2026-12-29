@@ -39,7 +39,6 @@ import org.apache.commons.io.output.CloseShieldOutputStream;
 import org.apache.commons.io.output.WriterOutputStream;
 import org.apache.commons.net.smtp.AuthenticatingSMTPClient;
 import org.apache.commons.net.smtp.AuthenticatingSMTPClient.AUTH_METHOD;
-import org.apache.commons.net.smtp.SMTPConnectionClosedException;
 
 import com.google.common.base.Ascii;
 
@@ -169,16 +168,26 @@ public final class CarlosSmtpTransport extends Transport {
                 .filter(line -> line.startsWith("AUTH ") || line.startsWith("AUTH="))
                 .flatMap(line -> Arrays.stream(line.substring(5).split("\\s+")))
                 .collect(Collectors.toSet());
-        for (AUTH_METHOD method : new AUTH_METHOD[]{AUTH_METHOD.LOGIN, AUTH_METHOD.PLAIN, AUTH_METHOD.CRAM_MD5}) {
-            if (methods.contains(AUTH_METHOD.getAuthName(method))) {
-                return client.auth(method, user, password) && client.getReplyCode() == 235;
+        // As in Angus, an explicit list replaces the defaults, including their disable flags.
+        String configured = session.getProperty(prefix + "auth.mechanisms");
+        String order = configured == null ? "LOGIN PLAIN CRAM-MD5 DIGEST-MD5 NTLM" : Ascii.toUpperCase(configured);
+        for (String method : order.split("\\s+")) {
+            if (!methods.contains(method)
+                    || configured == null && enabled("auth." + Ascii.toLowerCase(method) + ".disable")) {
+                continue;
             }
-        }
-        // Commons Net does not implement these Angus mechanisms. Use the JDK
-        // providers only after verified TLS, and never try another login on rejection.
-        for (String method : new String[]{"DIGEST-MD5", "NTLM"}) {
-            if (methods.contains(method) && !enabled("auth." + Ascii.toLowerCase(method) + ".disable")) {
+            // Only select a supported method. Never try a second login after a refusal.
+            if (method.equals("DIGEST-MD5") || method.equals("NTLM")) {
                 return loginSasl(method, relay, user, password);
+            }
+            AUTH_METHOD auth = switch (method) {
+                case "LOGIN" -> AUTH_METHOD.LOGIN;
+                case "PLAIN" -> AUTH_METHOD.PLAIN;
+                case "CRAM-MD5" -> AUTH_METHOD.CRAM_MD5;
+                default -> null;
+            };
+            if (auth != null) {
+                return client.auth(auth, user, password) && client.getReplyCode() == 235;
             }
         }
         return false;
@@ -223,6 +232,29 @@ public final class CarlosSmtpTransport extends Transport {
     }
 
     /**
+     * Spring checks this before reusing the transport in a batch. A relay may
+     * disconnect after accepting a message, so probe before the next envelope.
+     *
+     * @return whether the connection is available for another submission
+     */
+    @Override
+    public synchronized boolean isConnected() {
+        if (!super.isConnected()) {
+            return false;
+        }
+        try {
+            if (!client.submitting || client.noop() == 250) {
+                return true;
+            }
+        } catch (IOException ignored) {
+            // A failed probe can only affect the next message.
+        }
+        disconnect();
+        setConnected(false);
+        return false;
+    }
+
+    /**
      * Submits a MIME message to the entire envelope or aborts the transaction.
      * An UNCONFIRMED message may already have arrived. Ask the recipient or
      * check the account's sent messages before resending. Jakarta Mail has no
@@ -235,7 +267,7 @@ public final class CarlosSmtpTransport extends Transport {
      */
     @Override
     public synchronized void sendMessage(Message message, Address[] addresses) throws MessagingException {
-        if (!isConnected()) {
+        if (!super.isConnected()) {
             throw new IllegalStateException("SMTP is not connected");
         }
         boolean accepted = false;
@@ -245,6 +277,7 @@ public final class CarlosSmtpTransport extends Transport {
             if (!(message instanceof MimeMessage mime) || addresses == null || addresses.length == 0) {
                 throw new Failure(Reason.OTHER, 0);
             }
+            client.submitting = true;
             if (!client.setSender(sender(mime))) {
                 throw replyFailure(Reason.OTHER);
             }
@@ -268,19 +301,15 @@ public final class CarlosSmtpTransport extends Transport {
             interrupted = Reason.UNCONFIRMED;
             unsent = null;
             data.close();
-            int code = client.readDataReply();
-            if (code >= 400) {
-                unsent = addresses;
-                throw new Failure(Reason.REFUSED, code);
-            }
-            if (code != 250) {
-                throw new Failure(Reason.UNCONFIRMED, 0);
+            if (!client.completePendingCommand() || client.getReplyCode() != 250) {
+                if (client.getReplyCode() >= 400) {
+                    unsent = addresses;
+                }
+                throw replyFailure(Reason.UNCONFIRMED);
             }
             accepted = true;
         } catch (Failure failure) {
             throw failure;
-        } catch (SMTPConnectionClosedException closed) {
-            throw client.getReplyCode() == 421 ? replyFailure(interrupted) : new Failure(interrupted, 0);
         } catch (IOException | MessagingException | RuntimeException failure) {
             throw new Failure(interrupted, 0);
         } finally {
@@ -299,29 +328,42 @@ public final class CarlosSmtpTransport extends Transport {
         private static final int MAX_REPLY_LINE = 512; // RFC 5321 §4.5.3.1.5, including CRLF
         private static final Pattern REPLY_LINE = Pattern.compile("([2-5][0-9]{2})(?:([- ])[\\t\\x20-\\x7e]*)?\\r\\n");
 
+        private boolean submitting;
+        private int submissionCode;
+
         SmtpClient(boolean implicit) {
             super("TLS", implicit, StandardCharsets.ISO_8859_1.name());
         }
 
         /**
-         * Commons Net's completePendingCommand() loses the distinction between CRLF and EOF
-         * and waits for more text after a bare final code in a multiline reply. The relay
-         * cannot reply to the dot until after the 354 has been consumed and DATA written,
-         * so read this reply directly from the active (possibly TLS) stream.
+         * Commons Net accepts partial lines at EOF and waits for more text after
+         * a bare final code in a multiline reply. Use its normal capability and
+         * AUTH handling, then switch to strict framing for every reply starting
+         * with MAIL FROM, including the one read by completePendingCommand().
          */
-        int readDataReply() throws IOException, Failure {
+        @Override
+        public int getReply() throws IOException {
+            if (!submitting) {
+                return super.getReply();
+            }
             Matcher line = readReplyLine();
             String code = line.group(1);
             while ("-".equals(line.group(2))) {
                 line = readReplyLine();
                 if (!code.equals(line.group(1))) {
-                    throw new Failure(Reason.UNCONFIRMED, 0);
+                    throw new IOException("Inconsistent SMTP reply codes");
                 }
             }
-            return Integer.parseInt(code);
+            submissionCode = Integer.parseInt(code);
+            return submissionCode;
         }
 
-        private Matcher readReplyLine() throws IOException, Failure {
+        @Override
+        public int getReplyCode() {
+            return submitting ? submissionCode : super.getReplyCode();
+        }
+
+        private Matcher readReplyLine() throws IOException {
             var line = new StringBuilder();
             while (line.length() < MAX_REPLY_LINE) {
                 int next = _input_.read();
@@ -337,7 +379,7 @@ public final class CarlosSmtpTransport extends Transport {
                     break;
                 }
             }
-            throw new Failure(Reason.UNCONFIRMED, 0);
+            throw new IOException("Incomplete or malformed SMTP reply");
         }
     }
 
@@ -361,21 +403,9 @@ public final class CarlosSmtpTransport extends Transport {
         return value;
     }
 
-    private boolean validReply() {
-        String code = Integer.toString(client.getReplyCode());
-        String[] lines = client.getReplyStrings();
-        for (int i = 0; i < lines.length; i++) {
-            String separator = i == lines.length - 1 ? " " : "-";
-            if (!lines[i].startsWith(code + separator) && !(i == lines.length - 1 && lines[i].equals(code))) {
-                return false;
-            }
-        }
-        return lines.length != 0;
-    }
-
     private Failure replyFailure(Reason fallback) {
         int code = client.getReplyCode();
-        return code >= 400 && code <= 599 && validReply() ? new Failure(Reason.REFUSED, code) : new Failure(fallback, 0);
+        return code >= 400 ? new Failure(Reason.REFUSED, code) : new Failure(fallback, 0);
     }
 
     private void disconnect() {

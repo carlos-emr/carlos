@@ -74,6 +74,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.task.SyncTaskExecutor;
@@ -242,6 +243,34 @@ class CarlosSmtpTransportUnitTest {
             var failure = assertThrows(EmailSendingException.class, () -> adapter.send(RECIPIENT, "LOGIN", "notice"));
             assertThat(failure.getReason()).isEqualTo(Reason.UNCONFIRMED);
             assertThat(peer.messages.get()).isOne();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, login.disable, true", "true, login.disable, true",
+            "false, mechanisms, PLAIN", "true, mechanisms, plain LOGIN"})
+    void shouldSelectPermittedMechanism_whenLoginIsNotPreferred(boolean implicit, String setting, String value)
+            throws Exception {
+        try (Peer peer = new Peer(implicit, trusted)) {
+            peer.method = "LOGIN PLAIN";
+            var sender = peer.sender();
+            sender.getJavaMailProperties().setProperty("mail." + sender.getProtocol() + ".auth." + setting, value);
+            sender.testConnection();
+            assertThat(peer.commands).filteredOn(line -> line.startsWith("AUTH ")).containsExactly("AUTH PLAIN");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, plain.disable, true", "true, plain.disable, true",
+            "false, mechanisms, LOGIN", "true, mechanisms, LOGIN"})
+    void shouldWithholdLogin_whenOfferedMechanismIsNotPermitted(boolean implicit, String setting, String value)
+            throws Exception {
+        try (Peer peer = new Peer(implicit, trusted)) {
+            peer.method = "PLAIN";
+            var sender = peer.sender();
+            sender.getJavaMailProperties().setProperty("mail." + sender.getProtocol() + ".auth." + setting, value);
+            assertThrows(AuthenticationFailedException.class, sender::testConnection);
+            assertThat(peer.commands).noneMatch(line -> line.startsWith("AUTH "));
         }
     }
 
@@ -446,6 +475,45 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"MAIL FROM:", "RCPT TO:", "DATA"})
+    void shouldReportBareMultilineRefusal_whenRelayKeepsConnectionOpen(String command) throws Exception {
+        try (Peer peer = new Peer(false, trusted)) {
+            peer.refuseCommand = command;
+            var sender = peer.sender();
+            sender.getJavaMailProperties().setProperty("mail.smtp.timeout", "1200");
+            var failure = SMTPEmailSender.deliveryFailure(assertThrows(MailException.class,
+                    () -> sender.send(notice("refused"))));
+            assertThat(failure.getReason()).isEqualTo(Reason.REFUSED);
+            assertThat(failure.getReplyCode()).isEqualTo(550);
+            assertThat(peer.messages.get()).isZero();
+            assertThat(peer.commands.getLast()).startsWith(command);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, false", "true, false", "true, true"})
+    void shouldSendEachNoticeOnce_whenSpringChecksForConnectionReuse(boolean tls, boolean keepOpen) throws Exception {
+        try (Peer peer = new Peer(false, tls ? trusted : null)) {
+            peer.keepOpen = keepOpen;
+            var sender = peer.sender();
+            sender.getJavaMailProperties().setProperty("mail.smtp.auth", Boolean.toString(tls));
+            sender.send(notice("first"), notice("second"));
+            assertThat(peer.messages.get()).isEqualTo(2);
+            assertThat(peer.data.toString()).containsOnlyOnce("Subject: first").containsOnlyOnce("Subject: second");
+            assertThat(peer.commands).filteredOn("NOOP"::equals).hasSize(keepOpen ? 1 : 0);
+        }
+    }
+
+    private static SimpleMailMessage notice(String subject) {
+        var message = new SimpleMailMessage();
+        message.setFrom("clinic@example.invalid");
+        message.setTo(RECIPIENT);
+        message.setSubject(subject);
+        message.setText("notice");
+        return message;
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReportUnconfirmed_whenAcknowledgmentIsLate(boolean implicit) throws Exception {
         try (Peer peer = new Peer(implicit, trusted)) {
@@ -546,6 +614,8 @@ class CarlosSmtpTransportUnitTest {
         private volatile String finalReply = "250 accepted";
         private volatile boolean reject;
         private volatile boolean rejectSecond;
+        private volatile String refuseCommand;
+        private volatile boolean keepOpen;
         private volatile boolean silent;
         private volatile boolean stall;
 
@@ -638,6 +708,8 @@ class CarlosSmtpTransportUnitTest {
                         wrongPassword = !expected.equals(in.readLine());
                     }
                     reply(out, reject || wrongPassword ? "535 private reply" : "235 OK");
+                } else if (refuseCommand != null && line.startsWith(refuseCommand)) {
+                    reply(out, "550-synthetic\r\n550");
                 } else if (rejectSecond && line.startsWith("RCPT TO:<other")) {
                     reply(out, "550 private reply");
                 } else if (line.equals("DATA")) {
@@ -659,6 +731,9 @@ class CarlosSmtpTransportUnitTest {
                             out.flush();
                         } else {
                             reply(out, finalReply);
+                        }
+                        if (keepOpen) {
+                            continue;
                         }
                     }
                     return; // Deliberately do not wait for QUIT.
