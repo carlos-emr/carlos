@@ -45,9 +45,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class DxResearchLoadQuickListItemsController extends PageSupport {
@@ -60,7 +60,7 @@ public class DxResearchLoadQuickListItemsController extends PageSupport {
     @RequestMapping(path = "/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp")
-    public String execute(HttpServletRequest request, @ModelAttribute DxResearchLoadQuickListItemsForm form)
+    public String execute(HttpServletRequest request, @RequestParam(required = false) String quickListName)
             throws ServletException, IOException {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_dxresearch", "r", null)) {
             throw new SecurityException("missing required sec object (_dxresearch)");
@@ -68,7 +68,6 @@ public class DxResearchLoadQuickListItemsController extends PageSupport {
 
         //dxResearchLoadQuickListItemsForm frm = (dxResearchLoadQuickListItemsForm) form;
         //request.getSession().setAttribute("dxResearchLoadQuickListItemsFrm", frm);
-        String quickListName = form.getQuickListName();
 
         // CWE-501: validate quickListName at trust boundary -- reject control chars and excessive length
         if (quickListName == null || quickListName.isEmpty() || quickListName.length() > 100

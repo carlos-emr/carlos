@@ -26,31 +26,12 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
  *
  * @since 2026-12-29
  */
-public class SearchEndYearStatementForm {
+public record SearchEndYearStatementForm(String firstNameParam, String lastNameParam, String fromDateParam,
+        String toDateParam, String demographicNoParam) {
 
-    private String firstNameParam;
-    private String lastNameParam;
-    private String fromDateParam;
-    private String toDateParam;
-    private String demographicNoParam;
-
-    public String getFirstNameParam() { return firstNameParam; }
-
-    public void setFirstNameParam(String firstNameParam) { this.firstNameParam = firstNameParam; }
-
-    public String getLastNameParam() { return lastNameParam; }
-
-    public void setLastNameParam(String lastNameParam) { this.lastNameParam = lastNameParam; }
-
-    public String getFromDateParam() { return fromDateParam; }
-
-    public void setFromDateParam(String fromDateParam) { this.fromDateParam = fromDateParam; }
-
-    public String getToDateParam() { return toDateParam; }
-
-    public void setToDateParam(String toDateParam) { this.toDateParam = toDateParam; }
-
-    public String getDemographicNoParam() { return demographicNoParam; }
-
-    public void setDemographicNoParam(String demographicNoParam) { this.demographicNoParam = demographicNoParam; }
+    /** Names no value: it carries the name of a patient. */
+    @Override
+    public String toString() {
+        return "SearchEndYearStatementForm";
+    }
 }

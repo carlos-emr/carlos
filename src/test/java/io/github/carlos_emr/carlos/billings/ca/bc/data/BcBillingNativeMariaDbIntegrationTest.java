@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportForm;
@@ -13,6 +14,8 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -273,20 +276,19 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         var security = Mockito.mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
         Mockito.when(security.hasPrivilege(Mockito.any(), Mockito.eq("_billing"), Mockito.eq("r"), Mockito.isNull())).thenReturn(true);
         var action = newController(io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.class);
-        CreateBillingReportForm form = new CreateBillingReportForm();
+        Map<String, Object> form = new HashMap<>();
         org.springframework.test.util.ReflectionTestUtils.setField(action, "securityInfoManager", security);
-        form.setDocFormat("pdf");
-        form.setRepType(report);
-        form.setSelAccount("ALL");
-        form.setSelProv("ALL");
-        form.setSelPayee("81234");
-        form.setXml_vdate("");
-        form.setXml_appointment_date("");
-        for (var show : java.util.List.<java.util.function.Consumer<String>>of(form::setShowMSP, form::setShowPRIV,
-                form::setShowWCB, form::setShowICBC)) {
-            show.accept("true");
+        form.put("docFormat", "pdf");
+        form.put("repType", report);
+        form.put("selAccount", "ALL");
+        form.put("selProv", "ALL");
+        form.put("selPayee", "81234");
+        form.put("xml_vdate", "");
+        form.put("xml_appointment_date", "");
+        for (String show : java.util.List.of("showMSP", "showPRIV", "showWCB", "showICBC")) {
+            form.put(show, "true");
         }
-        action.execute(request, response, form);
+        action.execute(request, response, Forms.of(CreateBillingReportForm.class, form));
         assertThat(response.getStatus()).as(report).isEqualTo(200);
         try (var pdf = org.apache.pdfbox.Loader.loadPDF(response.getContentAsByteArray())) {
             return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replaceAll("\\s+", "");

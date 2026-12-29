@@ -108,16 +108,16 @@ public class EctAddMeasurementTypeController extends PageSupport {
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
             List<String> messages = new LinkedList<String>();
 
-            String type = form.getType();
+            String type = form.type();
             if (StringUtils.isBlank(type)) {
                 pageMessages.addError(ERRORS_INVALID, "Measurement type is required");
                 return "failure";
             }
             String typeUp = type.trim().toUpperCase(Locale.ROOT);
-            String typeDesc = form.getTypeDesc();
-            String typeDisplayName = form.getTypeDisplayName();
-            String measuringInstrc = form.getMeasuringInstrc();
-            String validation = form.getValidation();
+            String typeDesc = form.typeDesc();
+            String typeDisplayName = form.typeDisplayName();
+            String measuringInstrc = form.measuringInstrc();
+            String validation = form.validation();
             if (!allInputIsValid(pageMessages, type, typeUp, typeDesc, typeDisplayName, measuringInstrc, validation)) {
                 return "failure";
             }

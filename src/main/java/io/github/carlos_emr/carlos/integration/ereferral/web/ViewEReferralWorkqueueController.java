@@ -26,9 +26,9 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -97,7 +97,10 @@ public class ViewEReferralWorkqueueController extends PageSupport {
 
     @RequestMapping(path = "/ereferral/viewWorkqueue", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/integration/ereferral/workqueue.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ViewEReferralWorkqueueForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String demographicNo,
+            @RequestParam(defaultValue = "false") boolean includeClosed,
+            @RequestParam(required = false) String after) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
@@ -117,17 +120,17 @@ public class ViewEReferralWorkqueueController extends PageSupport {
         }
 
         Position start = null;
-        if (form.getAfter() != null && !form.getAfter().isBlank()) {
-            start = Position.parse(form.getAfter());
-            if (start == null || (start.closed() && !form.isIncludeClosed())) {
+        if (after != null && !after.isBlank()) {
+            start = Position.parse(after);
+            if (start == null || (start.closed() && !includeClosed)) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
         }
 
         int demoId = -1;
-        if (form.getDemographicNo() != null && !form.getDemographicNo().isBlank()) {
-            demoId = parsePositiveInt(form.getDemographicNo());
+        if (demographicNo != null && !demographicNo.isBlank()) {
+            demoId = parsePositiveInt(demographicNo);
             if (demoId <= 0) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
@@ -143,7 +146,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
             }
         }
 
-        Page page = readPage(form, loggedInInfo, demoId > 0 ? demoId : null, start);
+        Page page = readPage(includeClosed, loggedInInfo, demoId > 0 ? demoId : null, start);
 
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
         request.setAttribute("ereferralRequests", page.rows());
@@ -151,7 +154,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
                 page.rows().stream().filter(row -> !row.isRevoked()).map(EReferralRequest::getId).toList()));
         request.setAttribute("ereferralPatients", patientsOf(page.rows()));
         request.setAttribute("ereferralDemographicNo", demoId > 0 ? demoId : null);
-        request.setAttribute("ereferralIncludeClosed", form.isIncludeClosed());
+        request.setAttribute("ereferralIncludeClosed", includeClosed);
         request.setAttribute("ereferralContinued", start != null);
         request.setAttribute("ereferralNextAfter", page.next() != null ? page.next().toString() : null);
         request.setAttribute("ereferralCanWrite", Boolean.valueOf(securityInfoManager.hasPrivilege(
@@ -170,7 +173,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
      * another page follows, bounded by {@link #MAX_SCAN_BATCHES} batches per request. Access is
      * decided per patient in code, so a limit in the query alone would leave rows out unnoticed.
      */
-    private Page readPage(ViewEReferralWorkqueueForm form, LoggedInInfo loggedInInfo, Integer patient, Position start) {
+    private Page readPage(boolean includeClosed, LoggedInInfo loggedInInfo, Integer patient, Position start) {
         List<EReferralRequest> rows = new ArrayList<>();
         Position last = null;
         Position read = start;
@@ -191,7 +194,7 @@ public class ViewEReferralWorkqueueController extends PageSupport {
             }
             if (batch.size() > PAGE_SIZE) {
                 read = Position.of(batch.getLast(), closed);
-            } else if (form.isIncludeClosed() && !closed) {
+            } else if (includeClosed && !closed) {
                 closed = true;
                 read = null;
             } else {

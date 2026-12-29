@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -39,6 +41,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
@@ -212,10 +215,10 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
 
     private String download(String messageId, String fileId) throws Exception {
         MsgViewPDFController action = newController(MsgViewPDFController.class);
-        MsgViewPDFForm form = new MsgViewPDFForm();
-        form.setAttId(messageId);
-        form.setFile_id(fileId);
-        return action.execute(request, response, form);
+        Map<String, Object> form = new HashMap<>();
+        form.put("attId", messageId);
+        form.put("file_id", fileId);
+        return action.execute(request, response, Forms.of(MsgViewPDFForm.class, form));
     }
 
     private static String pdf(String text) {

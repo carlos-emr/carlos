@@ -265,12 +265,11 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
 
     private String run(MockHttpServletRequest request, MockHttpServletResponse response, String method, String... search) {
         var action = newController(BillingreferralEditController.class);
-        BillingreferralEditForm form = new BillingreferralEditForm();
-        if (search.length > 0) form.setSearch(search[0]);
+        String requestedSearch = search.length > 0 ? search[0] : null;
         return switch (method) {
-            case "searchByNo" -> action.searchByNo(request, response, form);
-            case "searchBySpecialty" -> action.searchBySpecialty(request, response, form);
-            case "searchByName" -> action.searchByName(request, response, form);
+            case "searchByNo" -> action.searchByNo(request, response, requestedSearch);
+            case "searchBySpecialty" -> action.searchBySpecialty(request, response, requestedSearch);
+            case "searchByName" -> action.searchByName(request, response, requestedSearch);
             case "advancedSearch" -> action.advancedSearch(request, response);
             default -> action.list(request, response);
         };

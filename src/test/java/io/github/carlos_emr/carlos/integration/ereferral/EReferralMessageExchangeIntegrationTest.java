@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicMergedDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -55,14 +56,11 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirect
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailForm;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
@@ -80,6 +78,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -3033,13 +3032,14 @@ class EReferralMessageExchangeIntegrationTest {
             String decision, LocalDateTime correctionReceived, Object contentApplied) throws Exception {
         var action = new ReconcileEReferralCorrectionController(
                 security, availability, providerOf(requestDao), providerOf(messaging), providerOf(audit), providerOf(mock(EReferralWorkflowService.class)), registered(CaseManagementManager.class));
-        ReconcileEReferralCorrectionForm form = new ReconcileEReferralCorrectionForm();
-        form.setServiceRequestId(SR);
-        form.setDecision(decision);
-        form.setCorrectionReceived(correctionReceived.toString());
-        form.setContentApplied(Objects.toString(contentApplied, ""));
+        Map<String, Object> form = new HashMap<>();
+        form.put("serviceRequestId", SR);
+        form.put("decision", decision);
+        form.put("correctionReceived", correctionReceived.toString());
+        form.put("contentApplied", Objects.toString(contentApplied, ""));
         MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, form, new MockHttpServletRequest("POST", "/ereferral/reconcileCorrection"), response);
+        run(action, new MockHttpServletRequest("POST", "/ereferral/reconcileCorrection"), response,
+                Forms.of(ReconcileEReferralCorrectionForm.class, form));
         return response;
     }
 
@@ -3047,10 +3047,8 @@ class EReferralMessageExchangeIntegrationTest {
         var action = newController(ViewEReferralDetailController.class,
                 security, availability, requestDao, communicationDao, qrDao, messageLogDao, demographicDao,
                 configDao, new SdcQuestionnaireService());
-        ViewEReferralDetailForm form = new ViewEReferralDetailForm();
-        form.setServiceRequestId(SR);
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/ereferral/viewDetail");
-        assertThat(run(action, form, request, new MockHttpServletResponse())).isEqualTo("success");
+        MockHttpServletRequest request = request("GET", "/ereferral/viewDetail");
+        assertThat(run(action, request, new MockHttpServletResponse())).isEqualTo("success");
         return request;
     }
 
@@ -3072,10 +3070,8 @@ class EReferralMessageExchangeIntegrationTest {
     /** Presses Revoke and returns the page that follows. */
     private String revokeOnPage() throws Exception {
         var action = new RevokeEReferralRequestController(security, availability, providerOf(requestDao), providerOf(revocation), registered(CaseManagementManager.class));
-        RevokeEReferralRequestForm form = new RevokeEReferralRequestForm();
-        form.setServiceRequestId(SR);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, form, new MockHttpServletRequest("POST", "/ereferral/revokeRequest"), response);
+        run(action, request("POST", "/ereferral/revokeRequest"), response);
         session.flush();
         session.clear();
         return response.getHeader("Location");
@@ -3085,9 +3081,7 @@ class EReferralMessageExchangeIntegrationTest {
     private void convertOnPage() throws Exception {
         var action = new ConvertEConsultToReferralController(security, availability, providerOf(requestDao),
                 providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, audit, clock)), registered(CaseManagementManager.class));
-        ConvertEConsultToReferralForm form = new ConvertEConsultToReferralForm();
-        form.setServiceRequestId(SR);
-        run(action, form, new MockHttpServletRequest("POST", "/ereferral/convertToReferral"), new MockHttpServletResponse());
+        run(action, request("POST", "/ereferral/convertToReferral"), new MockHttpServletResponse());
         assertThat(stored().getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
     }
 
@@ -3160,9 +3154,15 @@ class EReferralMessageExchangeIntegrationTest {
         return address.getAllValues();
     }
 
-    private static String run(PageSupport action, Object form, MockHttpServletRequest request,
-                              MockHttpServletResponse response)
-            throws Exception {
+    /** A request that names the referral. */
+    private static MockHttpServletRequest request(String method, String path) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
+        request.setParameter("serviceRequestId", SR);
+        return request;
+    }
+
+    private static String run(PageSupport action, MockHttpServletRequest request, MockHttpServletResponse response,
+                              Object... form) throws Exception {
         LoggedInInfo clinician = new LoggedInInfo();
         clinician.setLoggedInProvider(new Provider("999998"));
         request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);

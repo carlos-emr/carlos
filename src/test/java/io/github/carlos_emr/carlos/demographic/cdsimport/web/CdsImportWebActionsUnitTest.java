@@ -537,10 +537,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         request.addParameter("path", "/private/secret");
         var report =
                 new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
-        CdsImportReportForm form = new CdsImportReportForm();
-        form.setRunId("11111111-1111-4111-8111-111111111111");
-        form.setType("event");
-        report.execute(request, response, form);
+        report.execute(request, response, "11111111-1111-4111-8111-111111111111", "event");
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(imports);
         assertThat(response.getContentAsString()).doesNotContain("/private");
@@ -563,10 +560,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
         when(imports.report(actor, run, "units")).thenReturn(file);
         var report =
                 new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
-        CdsImportReportForm form = new CdsImportReportForm();
-        form.setRunId(run);
-        form.setType("units");
-        report.execute(request, response, form);
+        report.execute(request, response, run, "units");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).isEqualTo("application/octet-stream");
         assertThat(response.getHeader("Content-Length")).isEqualTo(Integer.toString(bytes.length));
@@ -598,10 +592,7 @@ class CdsImportWebActionsUnitTest extends CarlosUnitTestBase {
                     .thenThrow(new SecurityException("private ownership detail"));
         var report =
                 new CdsImportReportController(new CdsWebService(access), imports, securityInfoManager);
-        CdsImportReportForm form = new CdsImportReportForm();
-        form.setRunId(run);
-        form.setType("units");
-        report.execute(request, response, form);
+        report.execute(request, response, run, "units");
         assertThat(response.getStatus()).isEqualTo("anonymous".equals(principal) ? 401 : 403);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsString()).doesNotContain("private", "unitKey", "Exception");

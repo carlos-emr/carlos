@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
@@ -361,9 +362,7 @@ class RxPatientWriteAuthorizationUnitTest {
         String result = switch (write) {
             case "rePrescribe.represcribe" -> {
                 RxRePrescribeController action = newController(RxRePrescribeController.class);
-                RxRePrescribeForm form = new RxRePrescribeForm();
-                form.setDrugList("5");
-                yield action.represcribe(request, response, form);
+                yield action.represcribe(request, response, "5");
             }
             case "rePrescribe.represcribe2" -> newController(RxRePrescribeController.class).represcribe2(request, response);
             case "rePrescribe.saveReRxDrugIdToStash" -> newController(RxRePrescribeController.class).saveReRxDrugIdToStash(request, response);
@@ -371,9 +370,7 @@ class RxPatientWriteAuthorizationUnitTest {
             case "rePrescribe.represcribeMultiple" -> newController(RxRePrescribeController.class).represcribeMultiple(request, response);
             case "deleteRx.execute" -> {
                 RxDeleteRxController action = newController(RxDeleteRxController.class);
-                RxDeleteRxForm actionForm = new RxDeleteRxForm();
-                actionForm.setDrugList("77");
-                yield action.execute(request, response, actionForm);
+                yield action.execute(request, response, "77");
             }
             case "deleteRx.Delete2" -> newController(RxDeleteRxController.class).Delete2(request, response);
             case "deleteRx.Discontinue" -> newController(RxDeleteRxController.class).Discontinue(request, response);
@@ -381,11 +378,11 @@ class RxPatientWriteAuthorizationUnitTest {
             case "deleteRx.clearReRxDrugList" -> newController(RxDeleteRxController.class).clearReRxDrugList(request, response);
             case "pharmacy.pharmacyAction" -> {
                 request.setParameter("pharmacyAction", "Delete");
-                yield newController(RxManagePharmacyController.class).execute(request, response, new RxManagePharmacyForm());
+                yield newController(RxManagePharmacyController.class).execute(request, response, Forms.of(RxManagePharmacyForm.class, Map.of()));
             }
             default -> {
                 request.setParameter("method", write.substring("pharmacy.".length()));
-                yield newController(RxManagePharmacyController.class).execute(request, response, new RxManagePharmacyForm());
+                yield newController(RxManagePharmacyController.class).execute(request, response, Forms.of(RxManagePharmacyForm.class, Map.of()));
             }
         };
 
@@ -572,9 +569,7 @@ class RxPatientWriteAuthorizationUnitTest {
             case "clearPending":
                 return () -> {
                     RxClearPendingController action = newController(RxClearPendingController.class);
-                    RxClearPendingForm form = new RxClearPendingForm();
-                    form.setAction("");
-                    action.execute(request, response, form);
+                    action.execute(request, response, "");
                 };
             case "deleteRx.Delete2":
                 request.setParameter("deleteRxId", "prefix_77");
@@ -594,10 +589,10 @@ class RxPatientWriteAuthorizationUnitTest {
             case "addFavorite.execute":
                 return () -> {
                     RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-                    RxAddFavoriteForm actionForm = new RxAddFavoriteForm();
+                    Map<String, Object> actionForm = new HashMap<>();
                     request.setParameter("randomId", String.valueOf(cardKey));
-                    actionForm.setFavoriteName("fav");
-                    action.execute(request, response, actionForm);
+                    actionForm.put("favoriteName", "fav");
+                    action.execute(request, response, Forms.of(RxAddFavoriteForm.class, actionForm));
                 };
             case "addFavorite.addFav2":
                 request.setParameter("randomId", String.valueOf(cardKey));
@@ -606,19 +601,19 @@ class RxPatientWriteAuthorizationUnitTest {
             case "addFavorite.savedDrug":
                 return () -> {
                     RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-                    RxAddFavoriteForm actionForm2 = new RxAddFavoriteForm();
-                    actionForm2.setDrugId("5");
-                    actionForm2.setFavoriteName("fav");
-                    action.execute(request, response, actionForm2);
+                    Map<String, Object> actionForm2 = new HashMap<>();
+                    actionForm2.put("drugId", "5");
+                    actionForm2.put("favoriteName", "fav");
+                    action.execute(request, response, Forms.of(RxAddFavoriteForm.class, actionForm2));
                 };
             case "addFavorite.savedDrugAjax":
                 request.setParameter("parameterValue", "addFav2");
                 request.setParameter("drugId", "5");
                 request.setParameter("favoriteName", "fav");
-                return () -> newController(RxAddFavoriteController.class).execute(request, response, new RxAddFavoriteForm());
+                return () -> newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
             case "useFavorite.execute":
                 request.setParameter("favoriteId", "3");
-                return () -> newController(RxUseFavoriteController.class).execute(request, response, new RxUseFavoriteForm());
+                return () -> newController(RxUseFavoriteController.class).execute(request, response, null);
             case "useFavorite.useFav2":
                 request.setParameter("favoriteId", "3");
                 request.setParameter("randomId", "4242");
@@ -634,9 +629,7 @@ class RxPatientWriteAuthorizationUnitTest {
             case "rePrescribe.represcribe":
                 return () -> {
                     RxRePrescribeController action = newController(RxRePrescribeController.class);
-                    RxRePrescribeForm actionForm22 = new RxRePrescribeForm();
-                    actionForm22.setDrugList("5");
-                    action.represcribe(request, response, actionForm22);
+                    action.represcribe(request, response, "5");
                 };
             case "rePrescribe.represcribe2", "rePrescribe.saveReRxDrugIdToStash":
                 request.setParameter("drugId", "5");
@@ -655,9 +648,7 @@ class RxPatientWriteAuthorizationUnitTest {
             case "rePrescribe.reprint":
                 return () -> {
                     RxRePrescribeController action = newController(RxRePrescribeController.class);
-                    RxRePrescribeForm actionForm222 = new RxRePrescribeForm();
-                    actionForm222.setDrugList("5");
-                    action.reprint(request, response, actionForm222);
+                    action.reprint(request, response, "5");
                 };
             case "rePrescribe.reprint2":
                 request.setParameter("scriptNo", "5");

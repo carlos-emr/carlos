@@ -27,96 +27,13 @@ package io.github.carlos_emr.carlos.integration.smart.web;
  *
  * @since 2026-12-29
  */
-public class SaveSmartClientForm {
+public record SaveSmartClientForm(String clientId, String displayName, String authMethod, String clientSecret,
+        String jwksUri, String jwksJson, String redirectUris, String allowedScopes, Boolean enabled,
+        String actionMode) {
 
-    private String clientId;
-    private String displayName;
-    private String authMethod;
-    private String clientSecret;
-    private String jwksUri;
-    private String jwksJson;
-    private String redirectUris;
-    private String allowedScopes;
-    private Boolean enabled;
-    private String actionMode;
-
-    public void setClientId(String clientId) {
-        this.clientId = clientId;
-    }
-
-    public void setDisplayName(String displayName) {
-        this.displayName = displayName;
-    }
-
-    public void setAuthMethod(String authMethod) {
-        this.authMethod = authMethod;
-    }
-
-    public void setClientSecret(String clientSecret) {
-        this.clientSecret = clientSecret;
-    }
-
-    public void setJwksUri(String jwksUri) {
-        this.jwksUri = jwksUri;
-    }
-
-    public void setJwksJson(String jwksJson) {
-        this.jwksJson = jwksJson;
-    }
-
-    public void setRedirectUris(String redirectUris) {
-        this.redirectUris = redirectUris;
-    }
-
-    public void setAllowedScopes(String allowedScopes) {
-        this.allowedScopes = allowedScopes;
-    }
-
-    public void setEnabled(Boolean enabled) {
-        this.enabled = enabled;
-    }
-
-    public void setActionMode(String actionMode) {
-        this.actionMode = actionMode;
-    }
-
-    public String getActionMode() {
-        return actionMode;
-    }
-
-    public String getAllowedScopes() {
-        return allowedScopes;
-    }
-
-    public String getAuthMethod() {
-        return authMethod;
-    }
-
-    public String getClientId() {
-        return clientId;
-    }
-
-    public String getClientSecret() {
-        return clientSecret;
-    }
-
-    public String getDisplayName() {
-        return displayName;
-    }
-
-    public Boolean getEnabled() {
-        return enabled;
-    }
-
-    public String getJwksJson() {
-        return jwksJson;
-    }
-
-    public String getJwksUri() {
-        return jwksUri;
-    }
-
-    public String getRedirectUris() {
-        return redirectUris;
+    /** Names no value: it carries the secret of a client. */
+    @Override
+    public String toString() {
+        return "SaveSmartClientForm";
     }
 }

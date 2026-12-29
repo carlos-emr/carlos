@@ -100,21 +100,21 @@ class ViewEReferralAuditLogControllerUnitTest {
         when(security.hasPrivilege(administrator, "_admin.ereferral", "r", null)).thenReturn(false);
         when(security.hasPrivilege(administrator, right, "r", null)).thenReturn(true);
 
-        assertThat(action("ON").execute(request, response, new ViewEReferralAuditLogForm())).isEqualTo("success");
+        assertThat(action("ON").execute(request, response, null, null)).isEqualTo("success");
     }
 
     @Test
     void shouldRefuse_withoutEitherRight() {
         when(security.hasPrivilege(administrator, "_admin.ereferral", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action("ON").execute(request, response, new ViewEReferralAuditLogForm())).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action("ON").execute(request, response, null, null)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.ereferral)");
         verifyNoInteractions(dao);
     }
 
     @Test
     void shouldNotExist_outsideOntario() throws Exception {
-        assertThat(action("BC").execute(request, response, new ViewEReferralAuditLogForm())).isEqualTo("none");
+        assertThat(action("BC").execute(request, response, null, null)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(dao);
     }
@@ -122,7 +122,7 @@ class ViewEReferralAuditLogControllerUnitTest {
     @Test
     void shouldAnswerGetOnly_forTheList() throws Exception {
         request.setMethod("POST");
-        assertThat(action("ON").execute(request, response, new ViewEReferralAuditLogForm())).isEqualTo("none");
+        assertThat(action("ON").execute(request, response, null, null)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(dao);
     }
@@ -134,10 +134,8 @@ class ViewEReferralAuditLogControllerUnitTest {
         known.setErrorCategory("ACCESS_DENIED");
         when(dao.findNewestFirst(eq(7), isNull(), anyInt())).thenReturn(List.of(known, row(11, "FAKE-gone", 7), row(10, null, 7)));
         ViewEReferralAuditLogController action = action("ON");
-        ViewEReferralAuditLogForm form = new ViewEReferralAuditLogForm();
-        form.setDemographicNo(" 7 ");
 
-        assertThat(action.execute(request, response, form)).isEqualTo("success");
+        assertThat(action.execute(request, response, " 7 ", null)).isEqualTo("success");
 
         assertThat(request.getAttribute("auditEntries")).asInstanceOf(list(EReferralAuditEntryDto.class)).containsExactly(
                 new EReferralAuditEntryDto("2026-12-24 07:05:09", "FAKE-Admin, Ada (999998)", 7, "FAKE-client",
@@ -156,10 +154,8 @@ class ViewEReferralAuditLogControllerUnitTest {
         when(dao.findNewestFirst(isNull(), eq(200L), anyInt())).thenAnswer(call -> LongStream.range(0, call.getArgument(2, Integer.class))
                 .mapToObj(place -> row(199 - place, "999998", 7)).toList());
         ViewEReferralAuditLogController action = action("ON");
-        ViewEReferralAuditLogForm form = new ViewEReferralAuditLogForm();
-        form.setAfter("200");
 
-        assertThat(action.execute(request, response, form)).isEqualTo("success");
+        assertThat(action.execute(request, response, null, "200")).isEqualTo("success");
 
         assertThat(request.getAttribute("auditEntries")).asInstanceOf(list(EReferralAuditEntryDto.class)).hasSize(50);
         assertThat(request.getAttribute("auditNextAfter")).as("the last row on this page").isEqualTo(150L);
@@ -170,10 +166,8 @@ class ViewEReferralAuditLogControllerUnitTest {
     @ValueSource(strings = {"FAKE-DOE", "0", "-7", "7 8", "99999999999", "2147483648"})
     void shouldAskForANumber_insteadOfListingEverybody(String entered) throws Exception {
         ViewEReferralAuditLogController action = action("ON");
-        ViewEReferralAuditLogForm form = new ViewEReferralAuditLogForm();
-        form.setDemographicNo(entered);
 
-        assertThat(action.execute(request, response, form)).isEqualTo("success");
+        assertThat(action.execute(request, response, entered, null)).isEqualTo("success");
 
         assertThat(request.getAttribute("auditFilterInvalid")).isEqualTo(true);
         assertThat(request.getAttribute("auditDemographicNo")).isEqualTo(entered);
@@ -183,10 +177,8 @@ class ViewEReferralAuditLogControllerUnitTest {
     @Test
     void shouldRefuseThePage_whenItsPlaceIsNoNumber() throws Exception {
         ViewEReferralAuditLogController action = action("ON");
-        ViewEReferralAuditLogForm form = new ViewEReferralAuditLogForm();
-        form.setAfter("first");
 
-        assertThat(action.execute(request, response, form)).isEqualTo("none");
+        assertThat(action.execute(request, response, null, "first")).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
     }
 

@@ -85,18 +85,18 @@ public class ProEditPrinterController extends PageSupport {
         }
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT, form.getDefaultPrinterNameAppointmentReceipt());
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE, form.getDefaultPrinterNamePDFEnvelope());
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_LABEL, form.getDefaultPrinterNamePDFLabel());
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ADDRESS_LABEL, form.getDefaultPrinterNamePDFAddressLabel());
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_CHART_LABEL, form.getDefaultPrinterNamePDFChartLabel());
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_CLIENT_LAB_LABEL, form.getDefaultPrinterNameClientLabLabel());
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT_SILENT_PRINT, form.isSilentPrintAppointmentReceipt() ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE_SILENT_PRINT, form.isSilentPrintPDFEnvelope() ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_LABEL_SILENT_PRINT, form.isSilentPrintPDFLabel() ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ADDRESS_LABEL_SILENT_PRINT, form.isSilentPrintPDFAddressLabel() ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_CHART_LABEL_SILENT_PRINT, form.isSilentPrintPDFChartLabel() ? "yes" : "no");
-        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_CLIENT_LAB_LABEL_SILENT_PRINT, form.isSilentPrintClientLabLabel() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT, form.defaultPrinterNameAppointmentReceipt());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE, form.defaultPrinterNamePDFEnvelope());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_LABEL, form.defaultPrinterNamePDFLabel());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ADDRESS_LABEL, form.defaultPrinterNamePDFAddressLabel());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_CHART_LABEL, form.defaultPrinterNamePDFChartLabel());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_CLIENT_LAB_LABEL, form.defaultPrinterNameClientLabLabel());
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_APPOINTMENT_RECEIPT_SILENT_PRINT, form.silentPrintAppointmentReceipt() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ENVELOPE_SILENT_PRINT, form.silentPrintPDFEnvelope() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_LABEL_SILENT_PRINT, form.silentPrintPDFLabel() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_ADDRESS_LABEL_SILENT_PRINT, form.silentPrintPDFAddressLabel() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_PDF_CHART_LABEL_SILENT_PRINT, form.silentPrintPDFChartLabel() ? "yes" : "no");
+        createOrUpdateProperty(providerNo, UserProperty.DEFAULT_PRINTER_CLIENT_LAB_LABEL_SILENT_PRINT, form.silentPrintClientLabLabel() ? "yes" : "no");
 
         request.setAttribute("status", new String("complete"));
         return SUCCESS;

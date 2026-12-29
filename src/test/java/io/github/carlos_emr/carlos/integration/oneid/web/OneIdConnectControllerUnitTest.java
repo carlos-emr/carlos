@@ -83,10 +83,8 @@ class OneIdConnectControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             when(enforcementService.findSessionGrantOrganisation(scenario.request)).thenReturn(Optional.of(ORG_A));
             OneIdConnectController action = action(scenario);
-            OneIdConnectForm form = new OneIdConnectForm();
-            form.setReturnDestination("DHDR_RESUME");
 
-            action.execute(scenario.request, scenario.response, form);
+            action.execute(scenario.request, scenario.response, "DHDR_RESUME", null);
 
             verify(flowService).launchAuthorization(
                     eq(scenario.request), eq(scenario.response),
@@ -108,10 +106,8 @@ class OneIdConnectControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             when(enforcementService.findSessionGrantOrganisation(scenario.request)).thenReturn(Optional.of(ORG_A));
             OneIdConnectController action = action(scenario);
-            OneIdConnectForm form = new OneIdConnectForm();
-            form.setUao(ORG_B);
 
-            action.execute(scenario.request, scenario.response, form);
+            action.execute(scenario.request, scenario.response, null, ORG_B);
 
             verify(flowService).launchAuthorization(
                     any(), any(), eq(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH),
@@ -125,10 +121,8 @@ class OneIdConnectControllerUnitTest {
     void shouldLeaveChoiceToLaunch_whenNoOrganisationIsKnown() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             OneIdConnectController action = action(scenario);
-            OneIdConnectForm form = new OneIdConnectForm();
-            form.setUao("  ");
 
-            action.execute(scenario.request, scenario.response, form);
+            action.execute(scenario.request, scenario.response, null, "  ");
 
             verify(flowService).launchAuthorization(
                     any(), any(), eq(OneIdAuthorizationFlowService.FLOW_STEP_UP),
@@ -145,7 +139,7 @@ class OneIdConnectControllerUnitTest {
                     .thenReturn(new OneIdAuthorizationFlowService.LaunchOutcome(
                             false, null, "UAO_NOT_AUTHORIZED", "fake-ref"));
 
-            action(scenario).execute(scenario.request, scenario.response, new OneIdConnectForm());
+            action(scenario).execute(scenario.request, scenario.response, null, null);
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED&ref=fake-ref");
@@ -156,7 +150,7 @@ class OneIdConnectControllerUnitTest {
     @DisplayName("should refuse a GET before anything is launched")
     void shouldRefuseGet_beforeAnythingIsLaunched() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            action(scenario).execute(scenario.request, scenario.response, new OneIdConnectForm());
+            action(scenario).execute(scenario.request, scenario.response, null, null);
 
             assertThat(scenario.response.getStatus()).isEqualTo(405);
             verifyNoInteractions(flowService, enforcementService);

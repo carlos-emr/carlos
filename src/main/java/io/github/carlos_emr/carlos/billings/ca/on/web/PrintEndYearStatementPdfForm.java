@@ -24,51 +24,18 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 /**
  * The fields of a request to {@link PrintEndYearStatementPdfController}.
  *
+ * @param statementDemographicNo the patient of the statement the page shows, or null when it shows none
+ * @param statementFromDate the start date of the statement the page shows ({@code yyyy-MM-dd}, or empty for none)
+ * @param statementToDate the end date of the statement the page shows ({@code yyyy-MM-dd}, or empty for none)
  * @since 2026-12-29
  */
-public class PrintEndYearStatementPdfForm {
+public record PrintEndYearStatementPdfForm(String firstNameParam, String lastNameParam, String fromDateParam,
+        String toDateParam, String demographicNoParam, String statementDemographicNo, String statementFromDate,
+        String statementToDate) {
 
-    private String firstNameParam;
-    private String lastNameParam;
-    private String fromDateParam;
-    private String toDateParam;
-    private String demographicNoParam;
-    private String statementDemographicNo;
-    private String statementFromDate;
-    private String statementToDate;
-
-    public String getFirstNameParam() { return firstNameParam; }
-
-    public void setFirstNameParam(String firstNameParam) { this.firstNameParam = firstNameParam; }
-
-    public String getLastNameParam() { return lastNameParam; }
-
-    public void setLastNameParam(String lastNameParam) { this.lastNameParam = lastNameParam; }
-
-    public String getFromDateParam() { return fromDateParam; }
-
-    public void setFromDateParam(String fromDateParam) { this.fromDateParam = fromDateParam; }
-
-    public String getToDateParam() { return toDateParam; }
-
-    public void setToDateParam(String toDateParam) { this.toDateParam = toDateParam; }
-
-    public String getDemographicNoParam() { return demographicNoParam; }
-
-    public void setDemographicNoParam(String demographicNoParam) { this.demographicNoParam = demographicNoParam; }
-
-    /** @return the patient of the statement the page shows, or null when it shows none */
-    public String getStatementDemographicNo() { return statementDemographicNo; }
-
-    public void setStatementDemographicNo(String statementDemographicNo) { this.statementDemographicNo = statementDemographicNo; }
-
-    /** @return the start date of the statement the page shows ({@code yyyy-MM-dd}, or empty for none) */
-    public String getStatementFromDate() { return statementFromDate; }
-
-    public void setStatementFromDate(String statementFromDate) { this.statementFromDate = statementFromDate; }
-
-    /** @return the end date of the statement the page shows ({@code yyyy-MM-dd}, or empty for none) */
-    public String getStatementToDate() { return statementToDate; }
-
-    public void setStatementToDate(String statementToDate) { this.statementToDate = statementToDate; }
+    /** Names no value: it carries the name of a patient. */
+    @Override
+    public String toString() {
+        return "PrintEndYearStatementPdfForm";
+    }
 }

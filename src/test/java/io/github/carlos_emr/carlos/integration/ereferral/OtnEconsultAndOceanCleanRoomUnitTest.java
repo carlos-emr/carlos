@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.enumerator.ConsultationRequestExtKey;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultForm;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsultController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
@@ -154,7 +153,6 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
         EConsultController action = new EConsultController(sec, new SmartFeatureAvailability(() -> "ON"), providerOf(launch),
                 programs, mock(DemographicDao.class));
-        EConsultForm form = new EConsultForm();
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/econsult");
         req.setContextPath("/carlos");
@@ -166,8 +164,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
 
         // Missing _con r privilege throws SecurityException
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(false);
-        form.setDemographicNo("1001");
-        assertThatThrownBy(() -> action.execute(req, resp, form)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(req, resp, "1001", null, null)).isInstanceOf(SecurityException.class);
 
         // Granted _con r (global + per-patient) + _demographic r, STEP_UP_REQUIRED -> renders CSRF-protected stepUp JSP
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
@@ -175,12 +172,12 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         // Per-patient _con$1001 denied -> throws SecurityException (HIGH-6)
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(false);
-        assertThatThrownBy(() -> action.execute(req, resp, form)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(req, resp, "1001", null, null)).isInstanceOf(SecurityException.class);
 
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         when(launch.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.stepUpRequired(OneIdReturnDestination.ECONSULT_RESUME, "NO_ACTIVE_GRANT"));
-        String stepUpResult = action.execute(req, resp, form);
+        String stepUpResult = action.execute(req, resp, "1001", null, null);
         assertThat(stepUpResult).isEqualTo("stepUp");
         assertThat(resp.getRedirectedUrl()).isNull();
         assertThat(req.getAttribute("econsultResumeStatus")).isEqualTo("STEP_UP_REQUIRED");
@@ -193,13 +190,13 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
                 ContextualLaunchResult.ready(
                         "https://otnhub.example.test/econsult?launch=opaque", "opaque",
                         Instant.parse("2026-12-21T07:10:00Z"), "topic-1", "uao-1"));
-        action.execute(req, readyResp, form);
+        action.execute(req, readyResp, "1001", null, null);
         assertThat(readyResp.getRedirectedUrl()).isEqualTo("https://otnhub.example.test/econsult?launch=opaque");
 
         // Unsupported HTTP method PUT -> 405 Method Not Allowed
         MockHttpServletRequest putReq = new MockHttpServletRequest("PUT", "/carlos/econsult");
         MockHttpServletResponse putResp = new MockHttpServletResponse();
-        action.execute(putReq, putResp, form);
+        action.execute(putReq, putResp, "1001", null, null);
         assertThat(putResp.getStatus()).isEqualTo(405);
     }
 

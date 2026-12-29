@@ -50,6 +50,9 @@ import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * Shared unit-test fixture for {@link DemographicExportController}.
  *
@@ -98,7 +101,7 @@ abstract class DemographicExportActionUnitTestBase extends CarlosUnitTestBase {
 
     /** Action under test, rebuilt for each test method. */
     protected DemographicExportController action;
-    final DemographicExportForm form = new DemographicExportForm();
+    final Map<String, Object> form = new HashMap<>();
 
     @BeforeEach
     void setUpExportAction() {

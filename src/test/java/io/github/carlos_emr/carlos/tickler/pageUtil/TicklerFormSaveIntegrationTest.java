@@ -135,10 +135,8 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
     void shouldRejectNonPostSuggestedText_withoutChangingSuggestions(String method) {
         mockRequest.setMethod(method);
         EditTicklerController action = editAction();
-        EditTicklerForm form = new EditTicklerForm();
-        form.setActiveText(new String[] { "new suggestion" });
-        form.setInactiveText(new String[0]);
-        assertThat(action.updateTextSuggest(mockRequest, mockResponse, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        String[] inactiveText = new String[0];
+        assertThat(action.updateTextSuggest(mockRequest, mockResponse, new String[] { "new suggestion" }, inactiveText, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(suggestDao);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
@@ -283,12 +281,11 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
     void shouldPersistNewSuggestionsPrivately_whenTextIsNotAnIdentifier(boolean active) {
         String text = "private-fixture-clinical-suggestion";
         EditTicklerController action = editAction();
-        EditTicklerForm form = new EditTicklerForm();
-        form.setActiveText(active ? new String[] {text} : new String[0]);
-        form.setInactiveText(active ? new String[0] : new String[] {text});
+        String[] activeText = active ? new String[] {text} : new String[0];
+        String[] inactiveText = active ? new String[0] : new String[] {text};
         try (LogCapture logs = LogCapture.forLogger(EditTicklerController.class)) {
             org.apache.logging.log4j.LogManager.getLogger(EditTicklerController.class).error("privacy capture control");
-            assertThat(action.updateTextSuggest(mockRequest, mockResponse, form, PageRequests.messages())).isEqualTo("close");
+            assertThat(action.updateTextSuggest(mockRequest, mockResponse, activeText, inactiveText, PageRequests.messages())).isEqualTo("close");
             ArgumentCaptor<TicklerTextSuggest> saved = ArgumentCaptor.forClass(TicklerTextSuggest.class);
             verify(suggestDao).persist(saved.capture());
             assertThat(saved.getValue().getSuggestedText()).isEqualTo(text);

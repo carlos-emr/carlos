@@ -26,42 +26,5 @@ package io.github.carlos_emr.carlos.programs.web;
  *
  * @since 2026-12-29
  */
-public class ProgramReportForm {
-
-    private String method;
-    private String startDate;
-    private String endDate;
-    private Integer programId;
-
-    public void setMethod(String method) {
-        this.method = method;
-    }
-
-    public void setStartDate(String startDate) {
-        this.startDate = startDate;
-    }
-
-    public void setEndDate(String endDate) {
-        this.endDate = endDate;
-    }
-
-    public void setProgramId(Integer programId) {
-        this.programId = programId;
-    }
-
-    public String getEndDate() {
-        return endDate;
-    }
-
-    public String getMethod() {
-        return method;
-    }
-
-    public Integer getProgramId() {
-        return programId;
-    }
-
-    public String getStartDate() {
-        return startDate;
-    }
+public record ProgramReportForm(String method, String startDate, String endDate, Integer programId) {
 }

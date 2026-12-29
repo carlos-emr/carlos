@@ -45,9 +45,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class EctSetupEditMeasurementGroupController extends PageSupport {
@@ -60,23 +60,24 @@ public class EctSetupEditMeasurementGroupController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupEditMeasurementGroup",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/EditMeasurementGroup.jsp")
-    public String execute(HttpServletRequest request, @ModelAttribute EctSetupEditMeasurementGroupForm form) throws ServletException, IOException {
+    public String execute(HttpServletRequest request,
+            @RequestParam(required = false) String groupName) throws ServletException, IOException {
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
             // CWE-501: validate groupName BEFORE any DAO use or session storage
-            if (form.getGroupName() != null && (form.getGroupName().length() > 100 || !form.getGroupName().matches("[^\\p{Cntrl}]+"))) {
+            if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
                 throw new SecurityException("Invalid measurement group name");
             }
 
-            EctTypeDisplayNameBeanHandler hd = new EctTypeDisplayNameBeanHandler(form.getGroupName(), false);
+            EctTypeDisplayNameBeanHandler hd = new EctTypeDisplayNameBeanHandler(groupName, false);
             Collection existingTypeDisplayName = hd.getTypeDisplayNameVector();
-            hd = new EctTypeDisplayNameBeanHandler(form.getGroupName(), true);
+            hd = new EctTypeDisplayNameBeanHandler(groupName, true);
             Collection allTypeDisplayName = hd.getTypeDisplayNameVector();
 
             HttpSession session = request.getSession();
             session.setAttribute("existingTypeDisplayNames", existingTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (existing types for group)
             session.setAttribute("allTypeDisplayNames", allTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
             // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
-            session.setAttribute("groupName", form.getGroupName());
+            session.setAttribute("groupName", groupName);
             return "continue";
 
         } else {

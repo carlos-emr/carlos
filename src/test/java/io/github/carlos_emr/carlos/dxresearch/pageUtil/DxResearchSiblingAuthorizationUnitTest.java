@@ -37,13 +37,6 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         return items ? newController(DxResearchLoadQuickListItemsController.class) : newController(DxResearchCodeSearchController.class);
     }
 
-    /** The quick list that a request names; the search has no use for it. */
-    private static DxResearchLoadQuickListItemsForm quickList() {
-        DxResearchLoadQuickListItemsForm form = new DxResearchLoadQuickListItemsForm();
-        form.setQuickListName("FAKE sibling");
-        return form;
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldUseForbiddenMapping_whenReadPrivilegeIsMissing(boolean items) throws Exception {
@@ -53,11 +46,12 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         request.setParameter("codeType", "icd9");
+        request.setParameter("quickListName", "FAKE sibling");
         try (var searches = mockConstruction(dxCodeSearchBeanHandler.class);
              var lists = mockConstruction(dxQuickListItemsHandler.class)) {
             var action = action(items);
 
-            assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response, quickList())).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_dxresearch)");
             verify(security).hasPrivilege(login, "_dxresearch", "r", null);
             assertThat(searches.constructed()).isEmpty();
@@ -76,12 +70,13 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         request.setParameter("codeType", "icd9");
+        request.setParameter("quickListName", "FAKE sibling");
         request.setParameter("xml_research1", "250.0");
         when(security.hasPrivilege(login, "_dxresearch", "r", null)).thenReturn(true);
         try (var searches = mockConstruction(dxCodeSearchBeanHandler.class);
              var lists = mockConstruction(dxQuickListItemsHandler.class);
              var systems = mockConstruction(dxResearchCodingSystem.class)) {
-            assertThat(PageRequests.call(action(items), "execute", request, response, quickList())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(PageRequests.call(action(items), "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
             if (items) {
                 assertThat(lists.constructed()).hasSize(1);
                 assertThat(request.getSession().getAttribute("allQuickListItems")).isSameAs(lists.constructed().getFirst());

@@ -37,9 +37,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * {@code POST /oneId/connect} — Authenticated "Connect ONE ID" Step-Up launch action.
@@ -76,7 +76,9 @@ public final class OneIdConnectController extends OneIdControllerSupport {
     }
 
     @RequestMapping(path = "/oneId/connect", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdConnectForm form) throws Exception {
+    public String execute(HttpServletRequest req, HttpServletResponse resp,
+            @RequestParam(required = false) String returnDestination,
+            @RequestParam(required = false) String uao) throws Exception {
         if (!"POST".equalsIgnoreCase(req.getMethod())) {
             return rejectMethod(resp, "POST");
         }
@@ -103,11 +105,11 @@ public final class OneIdConnectController extends OneIdControllerSupport {
         }
 
         OneIdReturnDestination dest = OneIdReturnDestination.parseOrDefault(
-                form.getReturnDestination(), OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
+                returnDestination, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT);
         // A connect that names no organisation is for the one the session already has, when it
         // has one: the user chose it at sign-in or at an earlier connect and is not asked again.
         // The launch still checks that the organisation is the user's.
-        String organisation = (form.getUao() != null && !form.getUao().isBlank()) ? form.getUao() : sessionOrganisation(req);
+        String organisation = (uao != null && !uao.isBlank()) ? uao : sessionOrganisation(req);
         String flowType = organisation != null
                 ? OneIdAuthorizationFlowService.FLOW_UAO_SWITCH
                 : OneIdAuthorizationFlowService.FLOW_STEP_UP;

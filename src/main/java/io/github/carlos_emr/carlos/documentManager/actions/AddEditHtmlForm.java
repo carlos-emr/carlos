@@ -79,11 +79,9 @@ public class AddEditHtmlForm {
     }
 
     /**
-     * Lowercase binding alias for {@code functionid} — same defect and same fix as
-     * {@link AddEditDocumentController#setFunctionid(String)}: addDocument.jsp's Add-Link form and
-     * addedithtmldocument.jsp post BOTH spellings, Struts 7's case-insensitive parameter map
-     * collapses them into the lowercase key, and the case-sensitive {@code @StrutsParameter}
-     * lookup dropped the value — so a link/HTML document saved attached to no patient.
+     * Lowercase spelling of {@code functionId}: addDocument.jsp's Add-Link form and
+     * addedithtmldocument.jsp post both spellings. Without it a link or HTML document was once saved
+     * attached to no patient.
      */
     public void setFunctionid(String functionId) {
         setFunctionId(functionId);

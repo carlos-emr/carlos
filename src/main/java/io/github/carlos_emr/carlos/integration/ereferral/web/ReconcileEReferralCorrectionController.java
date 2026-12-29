@@ -109,22 +109,22 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (form.getServiceRequestId() == null || !form.getServiceRequestId().matches("^[A-Za-z0-9._-]{1,128}$")) {
+        if (form.serviceRequestId() == null || !form.serviceRequestId().matches("^[A-Za-z0-9._-]{1,128}$")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        boolean legacy = form.getDecision() == null && form.getCorrectionReceived() == null && form.getContentApplied() == null;
-        boolean accept = "accept".equals(form.getDecision());
-        LocalDateTime received = parseTime(form.getCorrectionReceived());
-        boolean contentTimeKnown = form.getContentApplied() != null && !form.getContentApplied().isBlank();
-        LocalDateTime contentTime = contentTimeKnown ? parseTime(form.getContentApplied()) : null;
-        if (!legacy && (form.getCorrectionVersion() != null || received == null || contentTimeKnown && contentTime == null
-                || !accept && !"keep".equals(form.getDecision()))) {
+        boolean legacy = form.decision() == null && form.correctionReceived() == null && form.contentApplied() == null;
+        boolean accept = "accept".equals(form.decision());
+        LocalDateTime received = parseTime(form.correctionReceived());
+        boolean contentTimeKnown = form.contentApplied() != null && !form.contentApplied().isBlank();
+        LocalDateTime contentTime = contentTimeKnown ? parseTime(form.contentApplied()) : null;
+        if (!legacy && (form.correctionVersion() != null || received == null || contentTimeKnown && contentTime == null
+                || !accept && !"keep".equals(form.decision()))) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(form.getServiceRequestId());
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(form.serviceRequestId());
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
@@ -144,15 +144,15 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
         }
 
         if (legacy) {
-            if (!workflowService.getObject().reconcileCorrection(entity, loggedInInfo.getLoggedInProviderNo(), form.getCorrectionVersion())) {
+            if (!workflowService.getObject().reconcileCorrection(entity, loggedInInfo.getLoggedInProviderNo(), form.correctionVersion())) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
-            redirectToDetail(request, response, form.getServiceRequestId());
+            redirectToDetail(request, response, form.serviceRequestId());
             return NONE;
         }
         if (!messagingService.getObject().decideOnCorrection(
-                form.getServiceRequestId(), received, contentTime, accept, loggedInInfo.getLoggedInProviderNo())) {
+                form.serviceRequestId(), received, contentTime, accept, loggedInInfo.getLoggedInProviderNo())) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
         }
@@ -162,7 +162,7 @@ public class ReconcileEReferralCorrectionController extends PageSupport {
                 accept ? "EREFERRAL_DATA_CORRECTION_ACCEPTED" : "EREFERRAL_DATA_CORRECTION_DECLINED", "RMS_SOURCE", null,
                 "SUCCESS", UUID.randomUUID().toString(), null);
 
-        redirectToDetail(request, response, form.getServiceRequestId());
+        redirectToDetail(request, response, form.serviceRequestId());
         return NONE;
     }
 

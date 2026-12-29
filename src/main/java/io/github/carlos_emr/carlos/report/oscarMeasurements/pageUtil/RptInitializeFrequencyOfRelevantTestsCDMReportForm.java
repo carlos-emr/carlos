@@ -40,9 +40,7 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportForm {
     private String startDateA;
     private String endDateA;
 
-    /******************************************************************
-     *Getter and Setter for Frequency of Relevant tests being performed
-     ******************************************************************/
+    // Frequency of the relevant tests: the ticked rows, and one entry for each row of the page
     private String[] frequencyCheckbox;
 
     private String[] startDateD;

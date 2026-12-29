@@ -60,8 +60,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * <li>Edit - Create or update service code associations</li>
  * <li>Delete - Remove service code associations</li>
  * </ul>
- * <p>
- * All properties are automatically populated by Struts 2 property injection.
  *
  * @since 2006-04-20
  */
@@ -88,9 +86,9 @@ public class SupServiceCodeAssocController extends PageSupport {
      * </ul>
      * <p>
      * For edit and delete operations, redirects back to the association list page
-     * after processing. Validation errors are displayed via action errors.
+     * after processing. The page shows the messages of a refused edit.
      *
-     * Expected request parameters (via Struts 2 property injection):
+     * Expected request parameters:
      * <ul>
      * <li>actionMode - String operation mode ("view", "edit", or "delete")</li>
      * <li>primaryCode - String primary service code (for edit)</li>
@@ -172,7 +170,7 @@ public class SupServiceCodeAssocController extends PageSupport {
      * <li>Secondary code exists in the billing service code table</li>
      * </ul>
      * <p>
-     * Validation errors are added to action errors for display to the user.
+     * Every failed check adds a message for the page.
      *
      * @return boolean true if validation passes, false if any validation fails
      */

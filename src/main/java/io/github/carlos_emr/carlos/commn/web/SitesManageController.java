@@ -162,7 +162,7 @@ public class SitesManageController extends PageSupport {
         }
 
         // SiteDao needs the detached name to detect a rename. Keep that contract while restoring
-        // the native contact columns that Struts replaced on its form-bound object.
+        // the native contact columns that the submitted values replaced on it.
         final Site row = s;
         row.restorePhoneColumns(stored);
         var phones = new PhoneColumnForm(request, "site", null);

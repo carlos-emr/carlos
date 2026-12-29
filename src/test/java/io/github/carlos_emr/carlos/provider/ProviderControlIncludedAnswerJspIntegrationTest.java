@@ -4,13 +4,13 @@
  */
 package io.github.carlos_emr.carlos.provider;
 
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -55,8 +55,8 @@ class ProviderControlIncludedAnswerJspIntegrationTest {
         }
 
         @RequestMapping(path = "/provider/ViewProviderDisplayMyGroup", method = {RequestMethod.GET, RequestMethod.POST})
-        public String answer() throws IOException {
-            CurrentRequest.getResponse().getWriter().write("FAKE group");
+        public String answer(HttpServletResponse response) throws IOException {
+            response.getWriter().write("FAKE group");
             return NONE;
         }
     }

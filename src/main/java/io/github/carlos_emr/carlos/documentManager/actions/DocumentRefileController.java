@@ -74,16 +74,16 @@ public class DocumentRefileController extends PageSupport {
         }
 
         String errorMessage = null;
-        if (form.getRefileDocumentNo() != null && !form.getRefileDocumentNo().isEmpty()) {
-            if (!isPositiveInteger(form.getRefileDocumentNo()) || !isPositiveInteger(form.getQueueId())) {
+        if (form.refileDocumentNo() != null && !form.refileDocumentNo().isEmpty()) {
+            if (!isPositiveInteger(form.refileDocumentNo()) || !isPositiveInteger(form.queueId())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid refileDocumentNo or queueId");
                 return NONE;
             }
-            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo, form.getQueueId());
+            io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireQueueAccess(securityInfoManager, loggedInInfo, form.queueId());
             io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.requireRefileSourceAccess(
-                    securityInfoManager, loggedInInfo, Integer.parseInt(form.getRefileDocumentNo()));
+                    securityInfoManager, loggedInInfo, Integer.parseInt(form.refileDocumentNo()));
             try {
-                refileDocument(form.getRefileDocumentNo(), form.getQueueId());
+                refileDocument(form.refileDocumentNo(), form.queueId());
             } catch (SecurityException | Error e) {
                 // Never swallow auth failures or JVM errors.
                 throw e;
@@ -92,8 +92,8 @@ public class DocumentRefileController extends PageSupport {
                 // a generic message — e.getMessage() from EDocUtil.refileDocument
                 // can contain the document description, which is PHI-adjacent.
                 MiscUtils.getLogger().error(
-                    "refileDocument failed docNo=" + form.getRefileDocumentNo()
-                    + " queueId=" + form.getQueueId()
+                    "refileDocument failed docNo=" + form.refileDocumentNo()
+                    + " queueId=" + form.queueId()
                     + " provider=" + loggedInInfo.getLoggedInProviderNo(), e);
                 errorMessage = "Refile failed. Please contact support if the issue persists.";
             }
@@ -101,12 +101,12 @@ public class DocumentRefileController extends PageSupport {
 
         String redirect = new RedirectUrlBuilder(
                     request.getContextPath() + "/documentManager/ViewDocumentBrowser")
-                .param("demographicID", form.getDemographicID())
-                .param("function", form.getFunction())
-                .param("doctype", form.getDoctype())
-                .param("functionid", form.getFunctionid())
-                .param("categorykey", form.getCategorykey())
-                .param("viewstatus", form.getViewstatus())
+                .param("demographicID", form.demographicID())
+                .param("function", form.function())
+                .param("doctype", form.doctype())
+                .param("functionid", form.functionid())
+                .param("categorykey", form.categorykey())
+                .param("viewstatus", form.viewstatus())
                 .param("errorMessage", errorMessage)
                 .toString();
         response.sendRedirect(redirect);

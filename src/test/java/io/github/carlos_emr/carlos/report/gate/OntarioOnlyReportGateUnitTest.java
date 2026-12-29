@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.ObecController;
 import io.github.carlos_emr.carlos.report.pageUtil.ObecForm;
 import io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController;
-import io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingForm;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -120,7 +119,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenRptFluBillingRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = newController(RptFluBillingController.class).execute(request, response, new RptFluBillingForm());
+        String result = newController(RptFluBillingController.class).execute(request, response, null);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

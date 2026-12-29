@@ -37,9 +37,9 @@ import java.io.IOException;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Saves clinic-wide SMART settings with {@code _admin.smart w}.
@@ -62,7 +62,9 @@ public class SaveSmartConfigController extends PageSupport {
     }
 
     @RequestMapping(path = "/admin/smart/saveConfig", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SaveSmartConfigForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(defaultValue = "false") boolean smartEnabled,
+            @RequestParam(required = false) String fhirBaseUrl) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
@@ -75,7 +77,7 @@ public class SaveSmartConfigController extends PageSupport {
         }
 
         try {
-            adminService.getObject().savePlatformConfig(loggedInInfo, form.isSmartEnabled(), form.getFhirBaseUrl());
+            adminService.getObject().savePlatformConfig(loggedInInfo, smartEnabled, fhirBaseUrl);
         } catch (SmartProtocolException invalid) {
             response.sendError(invalid.getHttpStatus());
             return NONE;

@@ -42,7 +42,9 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private final PageMessages messages = PageRequests.messages();
     private EctAddMeasuringInstructionController action;
-    private final EctAddMeasuringInstructionForm form = new EctAddMeasuringInstructionForm();
+    private String typeDisplayName;
+    private String measuringInstrc;
+    private String validation;
 
     @BeforeEach
     void setUp() {
@@ -54,9 +56,9 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/encounter/oscarMeasurements/AddMeasuringInstruction");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
         action = new EctAddMeasuringInstructionController(types, security);
-        form.setTypeDisplayName("Synthetic weight");
-        form.setMeasuringInstrc("in kg");
-        form.setValidation("4");
+        typeDisplayName = "Synthetic weight";
+        measuringInstrc = "in kg";
+        validation = "4";
     }
 
     @Test
@@ -70,7 +72,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(types).persist(any());
 
-        assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("success");
+        assertThat(action.execute(request, new MockHttpServletResponse(), typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("success");
 
         ArgumentCaptor<MeasurementType> stored = ArgumentCaptor.forClass(MeasurementType.class);
         verify(types).persist(stored.capture());
@@ -83,7 +85,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStoreNothing_whenNoTypeHasTheDisplayName() throws Exception {
-        assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("failure");
+        assertThat(action.execute(request, new MockHttpServletResponse(), typeDisplayName, measuringInstrc, validation, messages)).isEqualTo("failure");
 
         verify(types, never()).persist(any());
         assertThat(messages.errors()).singleElement().asString().contains("no matching measurement type found");

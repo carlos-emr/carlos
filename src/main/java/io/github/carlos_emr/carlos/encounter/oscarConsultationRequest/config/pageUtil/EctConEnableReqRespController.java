@@ -49,9 +49,9 @@ import io.github.carlos_emr.carlos.managers.ConsultationManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class EctConEnableReqRespController extends PageSupport {
@@ -68,7 +68,9 @@ public class EctConEnableReqRespController extends PageSupport {
 
     @RequestMapping(path = "/encounter/EnableConRequestResponse", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EnableRequestResponse.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConEnableReqRespForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(name = "consultRequestEnabled", defaultValue = "false") boolean requestedConsultRequestEnabled,
+            @RequestParam(name = "consultResponseEnabled", defaultValue = "false") boolean requestedConsultResponseEnabled)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
@@ -92,15 +94,15 @@ public class EctConEnableReqRespController extends PageSupport {
         results = propertyDao.findByName(manager.CON_RESPONSE_ENABLED);
         if (results.size() > 0) consultResponseEnabled = results.get(0);
 
-        consultRequestEnabled.setValue(form.isConsultRequestEnabled() ? manager.ENABLED_YES : null);
-        consultResponseEnabled.setValue(form.isConsultResponseEnabled() ? manager.ENABLED_YES : null);
+        consultRequestEnabled.setValue(requestedConsultRequestEnabled ? manager.ENABLED_YES : null);
+        consultResponseEnabled.setValue(requestedConsultResponseEnabled ? manager.ENABLED_YES : null);
 
         propertyDao.merge(consultRequestEnabled);
         propertyDao.merge(consultResponseEnabled);
 
         ConsultationServices referringDocService = serviceDao.findReferringDoctorService(serviceDao.WITH_INACTIVE);
         if (referringDocService == null) referringDocService = new ConsultationServices(serviceDao.REFERRING_DOCTOR);
-        if (form.isConsultResponseEnabled()) referringDocService.setActive(serviceDao.ACTIVE);
+        if (requestedConsultResponseEnabled) referringDocService.setActive(serviceDao.ACTIVE);
         else referringDocService.setActive(serviceDao.INACTIVE);
 
         serviceDao.merge(referringDocService);

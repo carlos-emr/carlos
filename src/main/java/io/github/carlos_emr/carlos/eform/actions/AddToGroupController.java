@@ -40,9 +40,9 @@ import io.github.carlos_emr.carlos.eform.EFormUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class AddToGroupController extends PageSupport {
@@ -53,7 +53,8 @@ public class AddToGroupController extends PageSupport {
     }
 
     @RequestMapping(path = "/eform/addToGroup", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AddToGroupForm form) {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String fid, @RequestParam(required = false) String groupName) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -63,10 +64,10 @@ public class AddToGroupController extends PageSupport {
 
         //String fid = fm.getFid();
         //String groupName = fm.getGroupName();
-        if (form.getFid() != null) {
-            EFormUtil.addEFormToGroup(form.getGroupName(), form.getFid());
+        if (fid != null) {
+            EFormUtil.addEFormToGroup(groupName, fid);
         }
-        return REDIRECT + redirectTarget(request, form);
+        return REDIRECT + redirectTarget(request, groupName);
     }
 
     /**
@@ -75,7 +76,7 @@ public class AddToGroupController extends PageSupport {
      *
      * @return the application-relative groups page for this group, never null
      */
-    String redirectTarget(HttpServletRequest request, AddToGroupForm form) {
-        return EFormGroupRedirect.toGroup(form.getGroupName(), request);
+    String redirectTarget(HttpServletRequest request, String groupName) {
+        return EFormGroupRedirect.toGroup(groupName, request);
     }
 }

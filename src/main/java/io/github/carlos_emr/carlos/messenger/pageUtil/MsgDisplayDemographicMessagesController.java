@@ -47,9 +47,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 
 
@@ -138,7 +138,8 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/DisplayDemographicMessages", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "demoMsg", view = "/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgDisplayDemographicMessagesForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String[] messageNo)
             throws IOException, ServletException {
 
         // Verify user has permission to read messages
@@ -163,7 +164,7 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
             return NONE;
         }
 
-        boolean unlink = form.getMessageNo() != null && form.getMessageNo().length > 0;
+        boolean unlink = messageNo != null && messageNo.length > 0;
         if (unlink && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -177,7 +178,7 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
                 throw new SecurityException("missing required sec object (_msg)");
             }
             // Validate the complete selection before changing any links.
-            for (String selectedMessage : form.getMessageNo()) {
+            for (String selectedMessage : messageNo) {
                 if (MsgAttachmentAccess.find(LoggedInInfo.getLoggedInInfoFromSession(request),
                         io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(selectedMessage)) == null) {
                     response.sendError(HttpServletResponse.SC_NOT_FOUND);
@@ -186,7 +187,7 @@ public class MsgDisplayDemographicMessagesController extends PageSupport {
             }
             int patient = Integer.parseInt(demographicNo);
             new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
-                for (String message : form.getMessageNo()) {
+                for (String message : messageNo) {
                     msgDemoMapDao.remove(Integer.valueOf(message), patient);
                 }
             });

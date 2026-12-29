@@ -50,8 +50,8 @@ public class EctViewConsultationRequestsForm {
     private Integer offset;
     private Integer limit = ConsultationRequestDaoImpl.DEFAULT_CONSULT_REQUEST_RESULTS_LIMIT;
 
-    // Bound as text and parsed here: an Integer property would turn "abc" into a Struts
-    // conversion error and an unmapped "input" result instead of simply ignoring the filter.
+    // Text, which the controller parses: a number here would refuse the whole request for "abc"
+    // instead of simply ignoring the filter.
     private String consultantId;
 
     private String filterProviderNo;
@@ -196,8 +196,8 @@ public class EctViewConsultationRequestsForm {
         this.limit = limit;
     }
 
-    // No getters for consultantId / filterProviderNo on purpose: the JSP must only ever see the
-    // values ConsultationListFilterResolver validated, never the raw parameters via the value stack.
+    // consultantId and filterProviderNo are the raw parameters. The page must only ever see the values
+    // ConsultationListFilterResolver validated, which the controller publishes under the same names.
     public void setConsultantId(String consultantId) {
         this.consultantId = consultantId;
     }

@@ -48,9 +48,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Adds a consultation service from Consultation configuration &gt; Add Service.
@@ -78,7 +78,8 @@ public class EctConAddServiceController extends PageSupport {
     @RequestMapping(path = "/encounter/AddService", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddService.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConAddServiceForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String service)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_admin,_admin.consult", "w", null)) {
@@ -114,7 +115,7 @@ public class EctConAddServiceController extends PageSupport {
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
             ConsultationServices cs = new ConsultationServices();
             cs.setActive(ConsultationServiceDao.ACTIVE);
-            cs.setServiceDesc(form.getService());
+            cs.setServiceDesc(service);
             // The insert commits in a transaction the claim observes: a rolled-back add leaves the
             // form submittable, and one whose commit could not be confirmed never does.
             new TransactionTemplate(platformTransactionManager).executeWithoutResult(status -> {
@@ -128,7 +129,7 @@ public class EctConAddServiceController extends PageSupport {
                 claim.saved(String.valueOf(cs.getId()));
             }
         }
-        request.setAttribute("SERVADD", form.getService());
+        request.setAttribute("SERVADD", service);
 
         return SUCCESS;
     }

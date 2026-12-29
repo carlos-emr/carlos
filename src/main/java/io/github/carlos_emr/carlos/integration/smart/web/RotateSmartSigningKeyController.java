@@ -37,9 +37,9 @@ import java.io.IOException;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * {@code POST /admin/smart/rotateKey}: POST-only admin mutator rotating CARLOS's active
@@ -64,7 +64,9 @@ public class RotateSmartSigningKeyController extends PageSupport {
     }
 
     @RequestMapping(path = "/admin/smart/rotateKey", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RotateSmartSigningKeyForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String algorithm, @RequestParam(required = false) String deactivateKid,
+            @RequestParam(required = false) String actionMode) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
@@ -78,19 +80,19 @@ public class RotateSmartSigningKeyController extends PageSupport {
 
         boolean deactivated = false;
         try {
-            if ("deactivate".equals(form.getActionMode())) {
-                if (form.getDeactivateKid() == null || form.getDeactivateKid().isBlank()) {
+            if ("deactivate".equals(actionMode)) {
+                if (deactivateKid == null || deactivateKid.isBlank()) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                adminService.getObject().deactivateSigningKey(loggedInInfo, form.getDeactivateKid());
+                adminService.getObject().deactivateSigningKey(loggedInInfo, deactivateKid);
                 deactivated = true;
-            } else if ("rotate".equals(form.getActionMode())) {
-                if (form.getDeactivateKid() != null && !form.getDeactivateKid().isBlank()) {
+            } else if ("rotate".equals(actionMode)) {
+                if (deactivateKid != null && !deactivateKid.isBlank()) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                String selected = form.getAlgorithm() == null || form.getAlgorithm().isBlank() ? "RS256" : form.getAlgorithm().trim();
+                String selected = algorithm == null || algorithm.isBlank() ? "RS256" : algorithm.trim();
                 if (!"ES384".equals(selected) && !"RS256".equals(selected)) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;

@@ -265,36 +265,25 @@ class EReferralAccessAuditUnitTest extends CarlosUnitTestBase {
         switch (page) {
             case WORKQUEUE -> {
                 var action = newController(ViewEReferralWorkqueueController.class);
-                ViewEReferralWorkqueueForm form = new ViewEReferralWorkqueueForm();
-                form.setDemographicNo(patient);
-                action.execute(request, response, form);
+                action.execute(request, response, patient, false, null);
             }
             case DETAILS -> {
                 var action = newController(ViewEReferralDetailController.class);
-                ViewEReferralDetailForm actionForm = new ViewEReferralDetailForm();
-                actionForm.setServiceRequestId(serviceRequestId);
-                action.execute(request, response, actionForm);
+                action.execute(request, response, serviceRequestId);
             }
             case PACKET -> {
                 var action = newController(PrintEReferralPacketController.class);
-                PrintEReferralPacketForm actionForm2 = new PrintEReferralPacketForm();
-                actionForm2.setServiceRequestId(serviceRequestId);
-                action.execute(request, response, actionForm2);
+                action.execute(request, response, serviceRequestId);
             }
             case SUMMARY -> {
                 var action = newController(EReferralPdfDownloadController.class);
-                EReferralPdfDownloadForm actionForm22 = new EReferralPdfDownloadForm();
-                actionForm22.setServiceRequestId(serviceRequestId);
-                action.execute(request, response, actionForm22);
+                action.execute(request, response, serviceRequestId);
             }
             case MESSAGE -> {
                 var action = newController(SendEReferralMessageController.class, security, mockOf(SmartFeatureAvailability.class),
                         mockOf(EReferralConfigDao.class), requestDao, communicationDao,
                         mockOf(EReferralMessageLogDao.class), Clock.systemUTC());
-                SendEReferralMessageForm actionForm222 = new SendEReferralMessageForm();
-                actionForm222.setServiceRequestId(serviceRequestId);
-                actionForm222.setMessageText("FAKE question to the specialist");
-                action.execute(request, response, actionForm222);
+                action.execute(request, response, serviceRequestId, "FAKE question to the specialist");
             }
         }
     }

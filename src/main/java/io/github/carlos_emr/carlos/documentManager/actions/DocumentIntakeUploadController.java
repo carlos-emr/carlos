@@ -147,19 +147,19 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
                 throw new SecurityException("missing required sec object (_edoc)");
             }
 
-            String op = resolveParam(form.getMethod(), request, "method");
+            String op = resolveParam(form.method(), request, "method");
             if (op == null || op.isBlank() || METHOD_EXECUTE_UPLOAD.equals(op)) {
                 return handleUpload(request, response, form, loggedInInfo);
             }
             if (METHOD_SET_UPLOAD_DESTINATION.equals(op)) {
-                String targetDestination = resolveParam(form.getDestination(), request, "destination");
+                String targetDestination = resolveParam(form.destination(), request, "destination");
                 if (!documentUploadService.saveUploadDestination(loggedInInfo, targetDestination)) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 }
                 return NONE;
             }
             if (METHOD_SET_UPLOAD_INCOMING_FOLDER.equals(op)) {
-                String targetFolder = resolveParam(form.getDestFolder(), request, "destFolder");
+                String targetFolder = resolveParam(form.destFolder(), request, "destFolder");
                 if (!documentUploadService.saveIncomingDocumentFolder(loggedInInfo, targetFolder)) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 }
@@ -185,11 +185,11 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
                 activeFile,
                 activeFilename,
                 activeContentType,
-                resolveParam(form.getDestination(), request, "destination"),
-                resolveParam(form.getDestFolder(), request, "destFolder"),
-                resolveParam(form.getProvider(), request, "provider"),
-                resolveParam(form.getQueue(), request, "queue"),
-                resolveParam(form.getSource(), request, "source"),
+                resolveParam(form.destination(), request, "destination"),
+                resolveParam(form.destFolder(), request, "destFolder"),
+                resolveParam(form.provider(), request, "provider"),
+                resolveParam(form.queue(), request, "queue"),
+                resolveParam(form.source(), request, "source"),
                 request.getRemoteAddr(),
                 request.getLocale(),
                 request.getSession(false),

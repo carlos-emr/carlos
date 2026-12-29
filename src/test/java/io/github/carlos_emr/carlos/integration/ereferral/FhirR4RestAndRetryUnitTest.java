@@ -69,8 +69,6 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolExcepti
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsForm;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageForm;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueForm;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -830,8 +828,7 @@ class FhirR4RestAndRetryUnitTest {
             var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController(
                     sec, onAvail, providerOf(reqDao), providerOf(mock(EReferralCommunicationDao.class)),
                     mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), registered(CaseManagementManager.class));
-            ViewEReferralWorkqueueForm form = new ViewEReferralWorkqueueForm();
-            assertThat(wqAction.execute(wqReq, wqResp, form)).isEqualTo("success");
+            assertThat(wqAction.execute(wqReq, wqResp, null, false, null)).isEqualTo("success");
             @SuppressWarnings("unchecked")
             List<EReferralRequest> visible = (List<EReferralRequest>) wqReq.getAttribute("ereferralRequests");
             assertThat(visible).extracting(EReferralRequest::getFhirServiceRequestId)
@@ -840,11 +837,9 @@ class FhirR4RestAndRetryUnitTest {
             when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2147483647"))).thenReturn(true);
             when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("2147483647"))).thenReturn(true);
             when(sec.isAllowedAccessToPatientRecord(any(), eq(Integer.MAX_VALUE))).thenReturn(true);
-            form.setDemographicNo("2147483647");
-            assertThat(wqAction.execute(wqReq, wqResp, form)).isEqualTo("success");
+            assertThat(wqAction.execute(wqReq, wqResp, "2147483647", false, null)).isEqualTo("success");
             verify(reqDao).findForWorkqueue(eq(Integer.MAX_VALUE), eq(false), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), anyInt());
-            form.setDemographicNo("2147483648");
-            wqAction.execute(wqReq, wqResp, form);
+            wqAction.execute(wqReq, wqResp, "2147483648", false, null);
             assertThat(wqResp.getStatus()).isEqualTo(400);
 
             // M4: SendEReferralMessageController stages outbound EReferralMessageLog when directMessagingEnabled
@@ -864,9 +859,6 @@ class FhirR4RestAndRetryUnitTest {
 
             var sendAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController.class,
                     sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
-            SendEReferralMessageForm sendActionForm = new SendEReferralMessageForm();
-            sendActionForm.setServiceRequestId("fake-sr-1001");
-            sendActionForm.setMessageText("FAKE clinician clarification");
             // The initial lookup succeeds, but a concurrent change wins before the lock.
             EReferralRequest concurrentRevocation = new EReferralRequest();
             concurrentRevocation.setRevoked(true);
@@ -875,11 +867,11 @@ class FhirR4RestAndRetryUnitTest {
                     .thenReturn(Optional.of(rowAllowed));
             for (int attempt = 0; attempt < 2; attempt++) {
                 var conflict = new MockHttpServletResponse();
-                sendAction.execute(sendReq, conflict, sendActionForm);
+                sendAction.execute(sendReq, conflict, "fake-sr-1001", "FAKE clinician clarification");
                 assertThat(conflict.getStatus()).isEqualTo(409);
                 org.mockito.Mockito.verifyNoInteractions(commDao, msgLogDao);
             }
-            sendAction.execute(sendReq, sendResp, sendActionForm);
+            sendAction.execute(sendReq, sendResp, "fake-sr-1001", "FAKE clinician clarification");
             assertThat(sendResp.getStatus()).isEqualTo(303);
             verify(commDao).persist(any());
             verify(msgLogDao).persist(any(EReferralMessageLog.class));
@@ -1274,10 +1266,7 @@ class FhirR4RestAndRetryUnitTest {
             MockHttpServletResponse sendResp = new MockHttpServletResponse();
             var sendAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController.class,
                     sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
-            SendEReferralMessageForm form = new SendEReferralMessageForm();
-            form.setServiceRequestId("fake-sr-multi-comm");
-            form.setMessageText(bodyText);
-            sendAction.execute(sendReq, sendResp, form);
+            sendAction.execute(sendReq, sendResp, "fake-sr-multi-comm", bodyText);
             assertThat(sendResp.getStatus()).isEqualTo(303);
         }
 

@@ -27,78 +27,12 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
  *
  * @since 2026-12-29
  */
-public class OneIdDirectChallengeForm {
+public record OneIdDirectChallengeForm(String localPassword, String newPassword, String confirmNewPassword, String pin,
+        String mfaCode, String auaAccepted, String submitType, boolean mobileOptimized) {
 
-    private String localPassword;
-    private String newPassword;
-    private String confirmNewPassword;
-    private String pin;
-    private String mfaCode;
-    private String auaAccepted;
-    private String submitType;
-    private boolean mobileOptimized;
-
-    public void setLocalPassword(String localPassword) {
-        this.localPassword = localPassword;
-    }
-
-    public void setNewPassword(String newPassword) {
-        this.newPassword = newPassword;
-    }
-
-    public void setConfirmNewPassword(String confirmNewPassword) {
-        this.confirmNewPassword = confirmNewPassword;
-    }
-
-    public void setPin(String pin) {
-        this.pin = pin;
-    }
-
-    public void setMfaCode(String mfaCode) {
-        this.mfaCode = mfaCode;
-    }
-
-    public void setAuaAccepted(String auaAccepted) {
-        this.auaAccepted = auaAccepted;
-    }
-
-    public void setSubmitType(String submitType) {
-        this.submitType = submitType;
-    }
-
-    public void setMobileOptimized(boolean mobileOptimized) {
-        this.mobileOptimized = mobileOptimized;
-    }
-
-    public String getAuaAccepted() {
-        return auaAccepted;
-    }
-
-    public String getConfirmNewPassword() {
-        return confirmNewPassword;
-    }
-
-    public String getLocalPassword() {
-        return localPassword;
-    }
-
-    public String getMfaCode() {
-        return mfaCode;
-    }
-
-    public boolean isMobileOptimized() {
-        return mobileOptimized;
-    }
-
-    public String getNewPassword() {
-        return newPassword;
-    }
-
-    public String getPin() {
-        return pin;
-    }
-
-    public String getSubmitType() {
-        return submitType;
+    /** Names no value: it carries passwords and codes. */
+    @Override
+    public String toString() {
+        return "OneIdDirectChallengeForm";
     }
 }

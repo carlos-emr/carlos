@@ -89,20 +89,20 @@ public class PrintEndYearStatementPdfController extends PageSupport {
         // The statement on the page, never the statement another window searched last. The page
         // names it in its statement* fields: its date fields can be changed in place without
         // pressing Create Statement again, and the PDF must be the statement on screen.
-        boolean shown = form.getStatementDemographicNo() != null && !form.getStatementDemographicNo().isEmpty();
-        if (shown && !STATEMENT_PATIENT.matcher(form.getStatementDemographicNo()).matches()) {
+        boolean shown = form.statementDemographicNo() != null && !form.statementDemographicNo().isEmpty();
+        if (shown && !STATEMENT_PATIENT.matcher(form.statementDemographicNo()).matches()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        String demographicNo = shown ? form.getStatementDemographicNo() : form.getDemographicNoParam();
-        String from = shown ? form.getStatementFromDate() : form.getFromDateParam();
-        String to = shown ? form.getStatementToDate() : form.getToDateParam();
+        String demographicNo = shown ? form.statementDemographicNo() : form.demographicNoParam();
+        String from = shown ? form.statementFromDate() : form.fromDateParam();
+        String to = shown ? form.statementToDate() : form.toDateParam();
         PatientEndYearStatementService.Result result;
         try {
             Date fromDate = PatientEndYearStatements.parseIso(from, "from date");
             Date toDate = PatientEndYearStatements.parseIso(to, "to date");
             Demographic demographic = statementService.findUniquePatient(loggedInInfo, demographicNo,
-                    shown ? null : form.getFirstNameParam(), shown ? null : form.getLastNameParam());
+                    shown ? null : form.firstNameParam(), shown ? null : form.lastNameParam());
             result = statementService.aggregateInvoices(demographic, fromDate, toDate);
         } catch (PatientEndYearStatements.InvalidDateFilterException ex) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, ex.getMessage());

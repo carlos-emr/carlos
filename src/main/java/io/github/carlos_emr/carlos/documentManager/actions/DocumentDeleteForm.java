@@ -26,51 +26,6 @@ package io.github.carlos_emr.carlos.documentManager.actions;
  *
  * @since 2026-12-29
  */
-public class DocumentDeleteForm {
-
-    private String delDocumentNo;
-    private String function;
-    private String doctype;
-    private String functionid;
-    private String curUser;
-    private String view;
-    private String viewstatus;
-    private String categorykey;
-    private String source;
-
-    public String getDelDocumentNo() { return delDocumentNo; }
-
-    public void setDelDocumentNo(String v) { this.delDocumentNo = v; }
-
-    public String getFunction() { return function; }
-
-    public void setFunction(String v) { this.function = v; }
-
-    public String getDoctype() { return doctype; }
-
-    public void setDoctype(String v) { this.doctype = v; }
-
-    public String getFunctionid() { return functionid; }
-
-    public void setFunctionid(String v) { this.functionid = v; }
-
-    public String getCurUser() { return curUser; }
-
-    public void setCurUser(String v) { this.curUser = v; }
-
-    public String getView() { return view; }
-
-    public void setView(String v) { this.view = v; }
-
-    public String getViewstatus() { return viewstatus; }
-
-    public void setViewstatus(String v) { this.viewstatus = v; }
-
-    public String getCategorykey() { return categorykey; }
-
-    public void setCategorykey(String v) { this.categorykey = v; }
-
-    public String getSource() { return source; }
-
-    public void setSource(String v) { this.source = v; }
+public record DocumentDeleteForm(String delDocumentNo, String function, String doctype, String functionid,
+        String curUser, String view, String viewstatus, String categorykey, String source) {
 }

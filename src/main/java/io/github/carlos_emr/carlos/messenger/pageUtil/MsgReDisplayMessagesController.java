@@ -46,9 +46,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Struts2 action for bulk message operations on the deleted/archived message view.
@@ -98,6 +98,7 @@ public class MsgReDisplayMessagesController extends PageSupport {
      *   <li>Returns success to redisplay the updated message list</li>
      * </ol>
      * 
+     * @param messageNo the messages to take out of the archive
      * @return SUCCESS to redisplay the message list, or NONE if the action handled the response
      * @throws IOException if there's an I/O error during redirect
      * @throws ServletException if there's a servlet processing error
@@ -108,7 +109,8 @@ public class MsgReDisplayMessagesController extends PageSupport {
     @RequestMapping(path = "/messenger/ReDisplayMessages", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/DisplayMessages.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgReDisplayMessagesForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String[] messageNo)
             throws IOException, ServletException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -146,13 +148,13 @@ public class MsgReDisplayMessagesController extends PageSupport {
         String providerNo = bean.getProviderNo();
 
         // Check if there are messages to process
-        if (form.getMessageNo() == null || form.getMessageNo().length == 0) {
+        if (messageNo == null || messageNo.length == 0) {
             return SUCCESS;
         }
 
         // Delegate to shared helper which validates IDs and logs failures per-message
         MsgBulkOperationHelper.updateSelectedMessages(
-                request, providerNo, form.getMessageNo(),
+                request, providerNo, messageNo,
                 msg -> msg.setStatus(MessageList.STATUS_READ));
 
         return SUCCESS;

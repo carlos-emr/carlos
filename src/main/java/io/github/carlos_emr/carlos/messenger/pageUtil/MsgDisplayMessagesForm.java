@@ -56,10 +56,6 @@ public class MsgDisplayMessagesForm {
     /**
      * Sets the array of message IDs for bulk operations.
      *
-     * <p>This method is called by the Struts framework when processing
-     * form submissions containing selected messages. Used for deletion,
-     * marking as read, and marking as unread operations.</p>
-     *
      * @param mess String[] array of message IDs selected for processing
      */
     public void setMessageNo(String[] mess) {

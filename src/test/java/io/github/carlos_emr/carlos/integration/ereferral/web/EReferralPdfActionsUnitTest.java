@@ -156,14 +156,10 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
     private void open(Pdf pdf, String serviceRequestId) throws Exception {
         if (pdf == Pdf.PACKET) {
             var action = newController(PrintEReferralPacketController.class);
-            PrintEReferralPacketForm form = new PrintEReferralPacketForm();
-            form.setServiceRequestId(serviceRequestId);
-            assertThat(action.execute(request, response, form)).isEqualTo("none");
+            assertThat(action.execute(request, response, serviceRequestId)).isEqualTo("none");
         } else {
             var action = newController(EReferralPdfDownloadController.class);
-            EReferralPdfDownloadForm actionForm = new EReferralPdfDownloadForm();
-            actionForm.setServiceRequestId(serviceRequestId);
-            assertThat(action.execute(request, response, actionForm)).isEqualTo("none");
+            assertThat(action.execute(request, response, serviceRequestId)).isEqualTo("none");
         }
     }
 

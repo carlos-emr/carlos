@@ -146,14 +146,14 @@ public final class RxManagePharmacyController extends PageSupport {
                 break;
         }
 
-        String actionType = form.getPharmacyAction();
+        String actionType = form.pharmacyAction();
         if (StringUtils.isNullOrEmpty(actionType)) {
             return SUCCESS;
         }
         return switch (actionType) {
             case "Add" -> writePharmacy(request, response, form, false, false);
             case "Edit" -> writePharmacy(request, response, form, true, false);
-            case "Delete" -> { new RxPharmacyData().deletePharmacy(form.getID()); yield SUCCESS; }
+            case "Delete" -> { new RxPharmacyData().deletePharmacy(form.ID()); yield SUCCESS; }
             default -> SUCCESS;
         };
     }
@@ -163,7 +163,7 @@ public final class RxManagePharmacyController extends PageSupport {
         String method = request.getParameter("method");
         return (method != null && WRITE_METHODS.contains(method))
                 || !StringUtils.isNullOrEmpty(request.getParameter("pharmacyAction"))
-                || !StringUtils.isNullOrEmpty(form.getPharmacyAction());
+                || !StringUtils.isNullOrEmpty(form.pharmacyAction());
     }
 
     private static final java.util.Set<String> READ_METHODS = java.util.Set.of("getPharmacyFromDemographic",
@@ -318,7 +318,7 @@ public final class RxManagePharmacyController extends PageSupport {
 
     private String writePharmacy(HttpServletRequest request, HttpServletResponse response,
             RxManagePharmacyForm form, boolean editing, boolean ajax) {
-        String id = ajax ? request.getParameter("pharmacyId") : form.getID();
+        String id = ajax ? request.getParameter("pharmacyId") : form.ID();
         Integer pharmacyId = editing && id != null ? RxPharmacyData.parsePharmacyId(id.trim()) : null;
         if (editing && pharmacyId == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -357,14 +357,14 @@ public final class RxManagePharmacyController extends PageSupport {
                 return NONE;
             }
             phones.save(checked, () -> {
-                row.setName(ajax ? request.getParameter("pharmacyName") : form.getName());
-                row.setAddress(ajax ? request.getParameter("pharmacyAddress") : form.getAddress());
-                row.setCity(ajax ? request.getParameter("pharmacyCity") : form.getCity());
-                row.setProvince(ajax ? request.getParameter("pharmacyProvince") : form.getProvince());
-                row.setPostalCode(ajax ? request.getParameter("pharmacyPostalCode") : form.getPostalCode());
-                row.setEmail(ajax ? request.getParameter("pharmacyEmail") : form.getEmail());
-                row.setServiceLocationIdentifier(ajax ? request.getParameter("pharmacyServiceLocationId") : form.getServiceLocationIdentifier());
-                row.setNotes(ajax ? request.getParameter("pharmacyNotes") : form.getNotes());
+                row.setName(ajax ? request.getParameter("pharmacyName") : form.name());
+                row.setAddress(ajax ? request.getParameter("pharmacyAddress") : form.address());
+                row.setCity(ajax ? request.getParameter("pharmacyCity") : form.city());
+                row.setProvince(ajax ? request.getParameter("pharmacyProvince") : form.province());
+                row.setPostalCode(ajax ? request.getParameter("pharmacyPostalCode") : form.postalCode());
+                row.setEmail(ajax ? request.getParameter("pharmacyEmail") : form.email());
+                row.setServiceLocationIdentifier(ajax ? request.getParameter("pharmacyServiceLocationId") : form.serviceLocationIdentifier());
+                row.setNotes(ajax ? request.getParameter("pharmacyNotes") : form.notes());
                 data.savePharmacy(row);
             }, row::getId);
             if (!ajax) return SUCCESS;

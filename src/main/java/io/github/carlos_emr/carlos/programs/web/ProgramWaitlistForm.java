@@ -26,69 +26,12 @@ package io.github.carlos_emr.carlos.programs.web;
  *
  * @since 2026-12-29
  */
-public class ProgramWaitlistForm {
+public record ProgramWaitlistForm(String method, Integer programId, String status, String assignedProviderNo,
+        Integer referralId, boolean confirmOverCapacity, String outcomeNotes) {
 
-    private String method;
-    private Integer programId;
-    private String status;
-    private String assignedProviderNo;
-    private Integer referralId;
-    private boolean confirmOverCapacity;
-    private String outcomeNotes;
-
-    public void setMethod(String method) {
-        this.method = method;
-    }
-
-    public void setProgramId(Integer programId) {
-        this.programId = programId;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
-    }
-
-    public void setAssignedProviderNo(String assignedProviderNo) {
-        this.assignedProviderNo = assignedProviderNo;
-    }
-
-    public void setReferralId(Integer referralId) {
-        this.referralId = referralId;
-    }
-
-    public void setConfirmOverCapacity(boolean confirmOverCapacity) {
-        this.confirmOverCapacity = confirmOverCapacity;
-    }
-
-    public void setOutcomeNotes(String outcomeNotes) {
-        this.outcomeNotes = outcomeNotes;
-    }
-
-    public String getAssignedProviderNo() {
-        return assignedProviderNo;
-    }
-
-    public boolean isConfirmOverCapacity() {
-        return confirmOverCapacity;
-    }
-
-    public String getMethod() {
-        return method;
-    }
-
-    public String getOutcomeNotes() {
-        return outcomeNotes;
-    }
-
-    public Integer getProgramId() {
-        return programId;
-    }
-
-    public Integer getReferralId() {
-        return referralId;
-    }
-
-    public String getStatus() {
-        return status;
+    /** Names no value: it carries notes on a patient. */
+    @Override
+    public String toString() {
+        return "ProgramWaitlistForm";
     }
 }

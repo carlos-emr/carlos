@@ -42,9 +42,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * {@code POST /ereferral/convertToReferral}: POST-only clinician mutator converting an Ontario
@@ -77,7 +77,8 @@ public class ConvertEConsultToReferralController extends PageSupport {
     }
 
     @RequestMapping(path = "/ereferral/convertToReferral", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ConvertEConsultToReferralForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String serviceRequestId) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
@@ -94,12 +95,12 @@ public class ConvertEConsultToReferralController extends PageSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (form.getServiceRequestId() == null || !form.getServiceRequestId().matches("^[A-Za-z0-9._-]{1,128}$")) {
+        if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(form.getServiceRequestId());
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -116,7 +117,7 @@ public class ConvertEConsultToReferralController extends PageSupport {
             return NONE;
         }
 
-        redirectToDetail(request, response, form.getServiceRequestId());
+        redirectToDetail(request, response, serviceRequestId);
         return NONE;
     }
 

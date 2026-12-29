@@ -51,9 +51,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.owasp.encoder.Encode;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
@@ -190,7 +190,8 @@ public class DxresearchReportController extends PageSupport {
     @RequestMapping(path = "/report/DxresearchReport", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DxresearchReportForm form) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String quickListName) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
@@ -213,7 +214,7 @@ public class DxresearchReportController extends PageSupport {
             }
         }
 
-        String result = dispatch(request, response, form, method);
+        String result = dispatch(request, response, quickListName, method);
         if (SUCCESS.equals(result)) {
             // Built for every render of oscarReportDxReg.jsp, never kept in the session: see
             // REPORT_QUICK_LISTS. A list created elsewhere appears on the next render.
@@ -229,7 +230,7 @@ public class DxresearchReportController extends PageSupport {
      * @return the handler's result; {@code success} renders {@code oscarReportDxReg.jsp}
      */
     private String dispatch(HttpServletRequest request, HttpServletResponse response,
-            DxresearchReportForm form, String method) throws IOException {
+            String quickListName, String method) throws IOException {
         if ("patientRegistedAll".equals(method)) {
             return patientRegistedAll(request);
         } else if ("patientExcelReport".equals(method)) {
@@ -245,7 +246,7 @@ public class DxresearchReportController extends PageSupport {
         } else if (EDIT_DESC_METHOD.equals(method)) {
             return editDesc(request);
         } else if ("addSearchCode".equals(method)) {
-            return addSearchCode(request, form);
+            return addSearchCode(request, quickListName);
         } else if ("clearSearchCode".equals(method)) {
             return clearSearchCode(request);
         }
@@ -453,9 +454,8 @@ public class DxresearchReportController extends PageSupport {
     }
 
     @SuppressWarnings("unchecked")
-    public String addSearchCode(HttpServletRequest request, DxresearchReportForm form) {
+    public String addSearchCode(HttpServletRequest request, String quickListName) {
 
-        String quickListName = form.getQuickListName();
         List<dxCodeSearchBean> codeSearch = new ArrayList<>(dxresearchdao.getQuickListItems(quickListName));
         String codeSingle = request.getParameter("codesearch");
         String codeSystem = request.getParameter("codesystem");

@@ -276,11 +276,8 @@ public class EctConsultationFormRequestController extends PageSupport {
     }
 
     /**
-     * Records why the submission is being turned away. The action error is the Struts-side record;
-     * the request attribute is what the form's alert actually reads, because the {@code input}
-     * result forwards to another action (ViewRequest) and the value stack does not survive that.
-     * Before this the {@code input} result had no mapping at all, so every one of these rejections
-     * ended in the framework's error page.
+     * Records why the submission is being turned away. The form's alert reads the request attribute,
+     * which survives the forward of the {@code input} result to another address (ViewRequest).
      */
     private void rejectInput(HttpServletRequest request, PageMessages messages, String message) {
         messages.addErrorText(message);

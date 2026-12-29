@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import java.util.Date;
 import org.apache.logging.log4j.Logger;
 
 /**

@@ -71,7 +71,7 @@ public class ProgramWaitlistController extends PageSupport {
         }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        String rawMethod = form.getMethod() != null ? form.getMethod() : request.getParameter("method");
+        String rawMethod = form.method() != null ? form.method() : request.getParameter("method");
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
         if (TRANSITION_METHODS.contains(action)) {
             requireProgramPrivilege(loggedInInfo, "w");
@@ -82,7 +82,7 @@ public class ProgramWaitlistController extends PageSupport {
             }
             try {
                 referralManager.transitionReferral(
-                        loggedInInfo, form.getReferralId(), action, form.isConfirmOverCapacity(), form.getOutcomeNotes());
+                        loggedInInfo, form.referralId(), action, form.confirmOverCapacity(), form.outcomeNotes());
                 messages.addNoteText("Referral status updated.");
             } catch (IllegalArgumentException | IllegalStateException ex) {
                 messages.addErrorText(ex.getMessage());
@@ -100,15 +100,15 @@ public class ProgramWaitlistController extends PageSupport {
     }
 
     private String list(LoggedInInfo loggedInInfo, HttpServletRequest request, ProgramWaitlistForm form) {
-        String effectiveStatus = StringUtils.isBlank(form.getStatus()) ? "ACTIVE" : form.getStatus().trim().toUpperCase(Locale.ROOT);
+        String effectiveStatus = StringUtils.isBlank(form.status()) ? "ACTIVE" : form.status().trim().toUpperCase(Locale.ROOT);
         request.setAttribute("accessiblePrograms", referralManager.getAccessibleProgramsForClinicalView(loggedInInfo));
-        request.setAttribute("selectedProgramId", form.getProgramId());
+        request.setAttribute("selectedProgramId", form.programId());
         request.setAttribute("selectedStatus", effectiveStatus);
-        request.setAttribute("selectedAssignedProviderNo", StringUtils.trimToEmpty(form.getAssignedProviderNo()));
+        request.setAttribute("selectedAssignedProviderNo", StringUtils.trimToEmpty(form.assignedProviderNo()));
         request.setAttribute("activeProviders", referralManager.getSelectableProviders(loggedInInfo));
         request.setAttribute(
                 "referrals",
-                referralManager.getWaitlistRows(loggedInInfo, form.getProgramId(), effectiveStatus, form.getAssignedProviderNo()));
+                referralManager.getWaitlistRows(loggedInInfo, form.programId(), effectiveStatus, form.assignedProviderNo()));
         return "list";
     }
 }

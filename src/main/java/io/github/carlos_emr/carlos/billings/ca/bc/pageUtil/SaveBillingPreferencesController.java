@@ -66,9 +66,6 @@ import java.util.List;
  * <li>GST number preferences</li>
  * <li>Auto-populate referral setting</li>
  * </ul>
- * <p>
- * All properties are automatically populated by Struts 2 from request parameters
- * before the execute() method is called.
  *
  * @since 2006-04-20
  */

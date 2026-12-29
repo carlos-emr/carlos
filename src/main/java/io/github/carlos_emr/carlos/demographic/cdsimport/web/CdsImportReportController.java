@@ -33,9 +33,9 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.util.Set;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /** Authorized durable run-ID download; no temporary basename or caller-controlled path is accepted. */
 @PageController
@@ -52,7 +52,9 @@ public class CdsImportReportController extends PageSupport {
     }
 
     @RequestMapping(path = "/form/cdsImportReport", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsImportReportForm form) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String runId,
+            @RequestParam(required = false) String type) throws Exception {
         if (!("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))) {
             response.setHeader("Allow", "GET, HEAD");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -73,19 +75,19 @@ public class CdsImportReportController extends PageSupport {
         try {
             var actor = web.authorize(request);
             web.readOnlyParameters(request, Set.of("runId", "type"));
-            if (form.getRunId() == null
-                    || !form.getRunId().matches("[0-9a-f-]{36}")
-                    || form.getType() == null
-                    || !Set.of("event", "error", "receipt", "units").contains(form.getType()))
+            if (runId == null
+                    || !runId.matches("[0-9a-f-]{36}")
+                    || type == null
+                    || !Set.of("event", "error", "receipt", "units").contains(type))
                 throw new CdsUploadException("IMPORT_REPORT_INVALID", 400);
-            var path = imports.report(actor, form.getRunId(), form.getType());
+            var path = imports.report(actor, runId, type);
             response.setContentType("application/octet-stream");
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("X-Content-Type-Options", "nosniff");
             response.setHeader("Content-Security-Policy", "sandbox");
             response.setHeader(
                     "Content-Disposition",
-                    "attachment; filename=\"cds-import-" + form.getRunId() + "-" + form.getType() + ".log\"");
+                    "attachment; filename=\"cds-import-" + runId + "-" + type + ".log\"");
             response.setContentLengthLong(Files.size(path));
             if (!"HEAD".equals(request.getMethod())) {
                 try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {

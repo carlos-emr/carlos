@@ -44,9 +44,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Struts2 action for viewing file attachments associated with messages.
@@ -115,7 +115,8 @@ public class MsgViewAttachmentController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/ViewAttach", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/ViewAttachment.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgViewAttachmentForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String attachId)
             throws IOException, ServletException {
 
         // Verify user has read permission for messages
@@ -125,7 +126,7 @@ public class MsgViewAttachmentController extends PageSupport {
 
         // Retrieve message and extract attachment data
         MessageTbl m = MsgAttachmentAccess.find(LoggedInInfo.getLoggedInInfoFromSession(request),
-                ConversionUtils.fromIntString(form.getAttachId()), request.getParameter("chartPatientNo"));
+                ConversionUtils.fromIntString(attachId), request.getParameter("chartPatientNo"));
         if (m == null || m.getAttachment() == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -134,7 +135,7 @@ public class MsgViewAttachmentController extends PageSupport {
         
         // Set attachment data for display
         request.setAttribute("Attachment", att);
-        request.setAttribute("attId", form.getAttachId());
+        request.setAttribute("attId", attachId);
         // The message view this window was opened from: "Save Attachments" stages the ticked items
         // under its forwarding key, for the compose page its Compose link, Reply, Reply All or
         // Forward opens (issue #4673).

@@ -40,9 +40,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class EctConShowAllInstitutionsController extends PageSupport {
@@ -54,7 +54,8 @@ public class EctConShowAllInstitutionsController extends PageSupport {
 
     @RequestMapping(path = "/encounter/ShowAllInstitutions", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/DisplayInstitution.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctConShowAllInstitutionsForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String id, @RequestParam(required = false) String name)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -64,13 +65,13 @@ public class EctConShowAllInstitutionsController extends PageSupport {
             throw new SecurityException("missing required sec object (_admin.consult)");
         }
 
-        if (form.getId() == null || !form.getId().matches("[0-9]{1,9}")) {
+        if (id == null || !id.matches("[0-9]{1,9}")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid institution");
             return NONE;
         }
 
-        request.setAttribute("id", form.getId());
-        request.setAttribute("name", form.getName());
+        request.setAttribute("id", id);
+        request.setAttribute("name", name);
         return SUCCESS;
     }
 }

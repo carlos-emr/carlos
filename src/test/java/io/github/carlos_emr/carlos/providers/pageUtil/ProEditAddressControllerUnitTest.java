@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -30,6 +31,9 @@ import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @Tag("unit")
 class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
 
@@ -56,7 +60,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(verb);
         request.addParameter(parameter, "");
 
-        assertThat(newController(ProEditAddressController.class).execute(request, response, new ProEditAddressForm())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProEditAddressController.class).execute(request, response, Forms.of(ProEditAddressForm.class, Map.of()))).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -67,7 +71,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
     void shouldRenderCurrentSettings_whenRequestHasNoAddressParameters(String verb) throws Exception {
         request.setMethod(verb);
 
-        assertThat(newController(ProEditAddressController.class).execute(request, response, new ProEditAddressForm())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(ProEditAddressController.class).execute(request, response, Forms.of(ProEditAddressForm.class, Map.of()))).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("status")).isNull();
         verifyNoInteractions(dao);
     }
@@ -76,7 +80,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseAddressRequest_forUnsupportedVerb() throws Exception {
         request.setMethod("DELETE");
 
-        assertThat(newController(ProEditAddressController.class).execute(request, response, new ProEditAddressForm())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(ProEditAddressController.class).execute(request, response, Forms.of(ProEditAddressForm.class, Map.of()))).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(dao);
@@ -87,10 +91,10 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         when(security.hasPrivilege(info, "_pref", "w", null)).thenReturn(false);
         ProEditAddressController action = newController(ProEditAddressController.class);
-        ProEditAddressForm form = new ProEditAddressForm();
-        form.setAddress("1 Test Street");
+        Map<String, Object> form = new HashMap<>();
+        form.put("address", "1 Test Street");
 
-        assertThatThrownBy(() -> action.execute(request, response, form)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response, Forms.of(ProEditAddressForm.class, form))).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(dao);
     }
@@ -104,13 +108,13 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         existingCity.setValue("Old City");
         when(dao.getProp(PROVIDER, "rxCity")).thenReturn(existingCity);
         ProEditAddressController action = newController(ProEditAddressController.class);
-        ProEditAddressForm form = new ProEditAddressForm();
-        form.setAddress("1 Test Street");
-        form.setCity("Test City");
-        form.setProvince("BC");
-        form.setPostal("V0V 0V0");
+        Map<String, Object> form = new HashMap<>();
+        form.put("address", "1 Test Street");
+        form.put("city", "Test City");
+        form.put("province", "BC");
+        form.put("postal", "V0V 0V0");
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, Forms.of(ProEditAddressForm.class, form))).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("status")).isEqualTo("complete");
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(dao, times(4)).saveProp(saved.capture());

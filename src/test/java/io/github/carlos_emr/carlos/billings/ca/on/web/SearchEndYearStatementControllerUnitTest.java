@@ -23,11 +23,14 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -121,11 +124,11 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         SearchEndYearStatementController action =
                 new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
-        SearchEndYearStatementForm form = new SearchEndYearStatementForm();
-        form.setFromDateParam("2025-01-01");
-        form.setToDateParam("2025-12-31");
+        Map<String, Object> form = new HashMap<>();
+        form.put("fromDateParam", "2025-01-01");
+        form.put("toDateParam", "2025-12-31");
 
-        assertThat(action.execute(mockRequest, form, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, Forms.of(SearchEndYearStatementForm.class, form), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("summary")).isSameAs(summary);
         assertThat(mockRequest.getAttribute("result")).isEqualTo(List.of());
         // Nothing for another window's print or page to pick up (issue #4673); the print
@@ -147,7 +150,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
         PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(mockRequest, new SearchEndYearStatementForm(), messages)).isEqualTo("failure");
+        assertThat(action.execute(mockRequest, Forms.of(SearchEndYearStatementForm.class, Map.of()), messages)).isEqualTo("failure");
         assertThat(messages.errors()).containsExactly("Can't find patient by name.");
     }
 
@@ -163,7 +166,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
         PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(mockRequest, new SearchEndYearStatementForm(), messages)).isEqualTo("failure");
+        assertThat(action.execute(mockRequest, Forms.of(SearchEndYearStatementForm.class, Map.of()), messages)).isEqualTo("failure");
         assertThat(messages.errors()).singleElement().asString().contains("Error accessing database");
     }
 
@@ -171,12 +174,12 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnFailure_whenDateFilterMalformed() throws Exception {
         SearchEndYearStatementController action =
                 new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
-        SearchEndYearStatementForm form = new SearchEndYearStatementForm();
+        Map<String, Object> form = new HashMap<>();
         PageMessages messages = PageRequests.messages();
-        form.setFromDateParam("not-a-date");
-        form.setToDateParam("2025-12-31");
+        form.put("fromDateParam", "not-a-date");
+        form.put("toDateParam", "2025-12-31");
 
-        assertThat(action.execute(mockRequest, form, messages)).isEqualTo("failure");
+        assertThat(action.execute(mockRequest, Forms.of(SearchEndYearStatementForm.class, form), messages)).isEqualTo("failure");
         assertThat(messages.errors()).containsExactly("Invalid from date. Use yyyy-MM-dd.");
         verify(mockService, never()).findUniquePatient(any(), any(), any(), any());
         verify(mockService, never()).aggregateInvoices(any(Demographic.class), any(), any());
@@ -189,7 +192,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         SearchEndYearStatementController action =
                 new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
-        assertThatThrownBy(() -> action.execute(mockRequest, new SearchEndYearStatementForm(), PageRequests.messages()))
+        assertThatThrownBy(() -> action.execute(mockRequest, Forms.of(SearchEndYearStatementForm.class, Map.of()), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

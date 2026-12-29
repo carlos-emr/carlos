@@ -18,6 +18,7 @@ import cds.OmdCdsDocument;
 import cds.ProblemListDocument.ProblemList;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.IchppccodeDao;
@@ -96,7 +97,7 @@ class DemographicExportControllerEpisodeCodeUnitTest extends DemographicExportEx
     }
 
     private ProblemList exportedProblem() throws Exception {
-        assertThat(action.execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages())).isEqualTo(PageSupport.NONE);
         String patientFile = patientXml(PATIENT, "FAKE-Ann");
         assertThat(streamedArchive()).containsKey(patientFile);
         OmdCdsDocument document = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,

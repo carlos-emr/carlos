@@ -46,9 +46,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Struts2 action for viewing PDF attachments stored directly in message records.
@@ -122,7 +122,8 @@ public class MsgViewPDFAttachmentController extends PageSupport {
      */
     @RequestMapping(path = "/messenger/ViewPDFAttach", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/messenger/ViewPDFAttachment.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute MsgViewPDFAttachmentForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String attachId)
             throws IOException, ServletException {
 
         // Verify user has read permission for messages
@@ -132,7 +133,7 @@ public class MsgViewPDFAttachmentController extends PageSupport {
 
         // Retrieve message and extract PDF attachment
         MessageTbl m = MsgAttachmentAccess.find(LoggedInInfo.getLoggedInInfoFromSession(request),
-                ConversionUtils.fromIntString(form.getAttachId()), request.getParameter("chartPatientNo"));
+                ConversionUtils.fromIntString(attachId), request.getParameter("chartPatientNo"));
         if (m == null || m.getPdfAttachment() == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -141,7 +142,7 @@ public class MsgViewPDFAttachmentController extends PageSupport {
         
         // Set PDF data for view layer
         request.setAttribute("PDFAttachment", pdfAtt);
-        request.setAttribute("attId", form.getAttachId());
+        request.setAttribute("attId", attachId);
 
         return SUCCESS;
     }

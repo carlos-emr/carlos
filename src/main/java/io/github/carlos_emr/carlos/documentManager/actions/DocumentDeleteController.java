@@ -70,30 +70,30 @@ public class DocumentDeleteController extends PageSupport {
             return METHOD_NOT_ALLOWED;
         }
 
-        if (form.getDelDocumentNo() != null && !form.getDelDocumentNo().isEmpty()) {
-            if (!IncomingDocumentCapacityResponse.positiveId(form.getDelDocumentNo())) {
+        if (form.delDocumentNo() != null && !form.delDocumentNo().isEmpty()) {
+            if (!IncomingDocumentCapacityResponse.positiveId(form.delDocumentNo())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid delDocumentNo");
                 return NONE;
             }
-            requireDocumentWriteAccess(securityInfoManager, loggedInInfo, form.getDelDocumentNo());
-            deleteDocument(form.getDelDocumentNo());
+            requireDocumentWriteAccess(securityInfoManager, loggedInInfo, form.delDocumentNo());
+            deleteDocument(form.delDocumentNo());
         }
 
-        if ("popup".equals(form.getSource())) {
+        if ("popup".equals(form.source())) {
             return "closePopup";
         }
 
-        String target = "browser".equalsIgnoreCase(form.getSource())
+        String target = "browser".equalsIgnoreCase(form.source())
                 ? "/documentManager/ViewDocumentBrowser"
                 : "/documentManager/ViewDocumentReport";
         String redirect = new RedirectUrlBuilder(request.getContextPath() + target)
-                .param("function", form.getFunction())
-                .param("doctype", form.getDoctype())
-                .param("functionid", form.getFunctionid())
-                .param("curUser", form.getCurUser())
-                .param("view", form.getView())
-                .param("viewstatus", form.getViewstatus())
-                .param("categorykey", form.getCategorykey())
+                .param("function", form.function())
+                .param("doctype", form.doctype())
+                .param("functionid", form.functionid())
+                .param("curUser", form.curUser())
+                .param("view", form.view())
+                .param("viewstatus", form.viewstatus())
+                .param("categorykey", form.categorykey())
                 // Redirect => new request, so the schedule-shell flag the report page posted
                 // with this action would otherwise be dropped and the navigation header tabs
                 // would disappear. paramValue() yields null (and is skipped) when inactive.

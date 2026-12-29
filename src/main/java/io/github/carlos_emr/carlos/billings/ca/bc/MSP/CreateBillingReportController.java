@@ -117,14 +117,14 @@ public class CreateBillingReportController extends PageSupport {
         if (!securityInfoManager.hasPrivilege(login, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
         }
-        if ("csv".equals(form.getDocFormat())) return exportCsv(request, response, form);
-        if (!"pdf".equals(form.getDocFormat()) || !BcBillingCsv.supports(form.getRepType())) {
+        if ("csv".equals(form.docFormat())) return exportCsv(request, response, form);
+        if (!"pdf".equals(form.docFormat()) || !BcBillingCsv.supports(form.repType())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         try {
             io.github.carlos_emr.carlos.report.ReportPdfResponse.write(response,
-                    "attachment; filename=\"" + form.getRepType() + ".pdf\"", output -> renderPdf(request, form, output));
+                    "attachment; filename=\"" + form.repType() + ".pdf\"", output -> renderPdf(request, form, output));
         } catch (io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO.MissingBcPaymentProviderException invalid) {
             if (!response.isCommitted()) {
                 response.reset();
@@ -150,18 +150,18 @@ public class CreateBillingReportController extends PageSupport {
         }
 
         //get form field data
-        String docFmt = form.getDocFormat();
-        String repType = form.getRepType();
-        String account = form.getSelAccount();
-        String payee = form.getSelPayee();
-        String provider = form.getSelProv();
-        String startDate = form.getXml_vdate();
-        String endDate = form.getXml_appointment_date();
+        String docFmt = form.docFormat();
+        String repType = form.repType();
+        String account = form.selAccount();
+        String payee = form.selPayee();
+        String provider = form.selProv();
+        String startDate = form.xml_vdate();
+        String endDate = form.xml_appointment_date();
         String repDef = docFmt + "_" + this.reportCfg.getProperty(repType);
-        boolean showICBC = Boolean.valueOf(form.getShowICBC()).booleanValue();
-        boolean showMSP = Boolean.valueOf(form.getShowMSP()).booleanValue();
-        boolean showPriv = Boolean.valueOf(form.getShowPRIV()).booleanValue();
-        boolean showWCB = Boolean.valueOf(form.getShowWCB()).booleanValue();
+        boolean showICBC = Boolean.valueOf(form.showICBC()).booleanValue();
+        boolean showMSP = Boolean.valueOf(form.showMSP()).booleanValue();
+        boolean showPriv = Boolean.valueOf(form.showPRIV()).booleanValue();
+        boolean showWCB = Boolean.valueOf(form.showWCB()).booleanValue();
         String insurers = createInsurerList(showICBC, showMSP, showPriv, showWCB);
 
         //Map of insurer types to be used in bill search criteria
@@ -321,14 +321,14 @@ public class CreateBillingReportController extends PageSupport {
     }
 
     private String exportCsv(HttpServletRequest request, HttpServletResponse response, CreateBillingReportForm form) throws IOException {
-        if (!BcBillingCsv.supports(form.getRepType())) {
+        if (!BcBillingCsv.supports(form.repType())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        boolean remittance = MSPReconcile.REP_MSPREM.equals(form.getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(form.getRepType());
+        boolean remittance = MSPReconcile.REP_MSPREM.equals(form.repType()) || MSPReconcile.REP_MSPREMSUM.equals(form.repType());
         String remittanceId = request.getParameter("rano");
         if (remittance && (remittanceId == null || !remittanceId.matches("[0-9]+")
-                || (MSPReconcile.REP_MSPREM.equals(form.getRepType()) && (form.getSelPayee() == null || form.getSelPayee().isBlank())))) {
+                || (MSPReconcile.REP_MSPREM.equals(form.repType()) && (form.selPayee() == null || form.selPayee().isBlank())))) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -339,7 +339,7 @@ public class CreateBillingReportController extends PageSupport {
                 writeCsv(request, form, output);
             }
             response.setContentType("application/csv; charset=UTF-8");
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + form.getRepType() + ".csv\"");
+            response.setHeader("Content-Disposition", "attachment; filename=\"" + form.repType() + ".csv\"");
             response.setContentLengthLong(Files.size(file));
             Files.copy(file, response.getOutputStream());
         } catch (Exception e) {
@@ -371,11 +371,11 @@ public class CreateBillingReportController extends PageSupport {
      */
     protected void writeCsv(HttpServletRequest request, CreateBillingReportForm form,
             OutputStream output) throws Exception {
-        if (MSPReconcile.REP_MSPREM.equals(form.getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(form.getRepType())) {
+        if (MSPReconcile.REP_MSPREM.equals(form.repType()) || MSPReconcile.REP_MSPREMSUM.equals(form.repType())) {
             try (var session = ReportSession.open(null, 120)) {
                 BcRemittanceExportDao dao = new BcRemittanceExportDao(session.connection());
-                if (MSPReconcile.REP_MSPREM.equals(form.getRepType())) {
-                    dao.writeBilled(output, form.getSelPayee(), request.getParameter("rano"));
+                if (MSPReconcile.REP_MSPREM.equals(form.repType())) {
+                    dao.writeBilled(output, form.selPayee(), request.getParameter("rano"));
                 } else {
                     dao.writeSummary(output, request.getParameter("rano"));
                 }
@@ -383,15 +383,15 @@ public class CreateBillingReportController extends PageSupport {
             return;
         }
         MSPReconcile msp = new MSPReconcile(true);
-        boolean payments = MSPReconcile.REP_PAYREF.equals(form.getRepType()) || MSPReconcile.REP_PAYREF_SUM.equals(form.getRepType());
+        boolean payments = MSPReconcile.REP_PAYREF.equals(form.repType()) || MSPReconcile.REP_PAYREF_SUM.equals(form.repType());
         BillSearch search = payments
-                ? msp.getPayments(form.getSelAccount(), form.getSelPayee(), form.getSelProv(), form.getXml_vdate(), form.getXml_appointment_date(),
-                        !Boolean.parseBoolean(form.getShowWCB()), !Boolean.parseBoolean(form.getShowMSP()),
-                        !Boolean.parseBoolean(form.getShowPRIV()), !Boolean.parseBoolean(form.getShowICBC()), form.getRepType())
-                : msp.getBillsByType(form.getSelAccount(), form.getSelPayee(), form.getSelProv(), form.getXml_vdate(), form.getXml_appointment_date(),
-                        !Boolean.parseBoolean(form.getShowWCB()), !Boolean.parseBoolean(form.getShowMSP()),
-                        !Boolean.parseBoolean(form.getShowPRIV()), !Boolean.parseBoolean(form.getShowICBC()), form.getRepType());
-        BcBillingCsv.write(output, form.getRepType(), search.list.stream().map(MSPBill.class::cast).toList(), msp.getSkippedC12Count());
+                ? msp.getPayments(form.selAccount(), form.selPayee(), form.selProv(), form.xml_vdate(), form.xml_appointment_date(),
+                        !Boolean.parseBoolean(form.showWCB()), !Boolean.parseBoolean(form.showMSP()),
+                        !Boolean.parseBoolean(form.showPRIV()), !Boolean.parseBoolean(form.showICBC()), form.repType())
+                : msp.getBillsByType(form.selAccount(), form.selPayee(), form.selProv(), form.xml_vdate(), form.xml_appointment_date(),
+                        !Boolean.parseBoolean(form.showWCB()), !Boolean.parseBoolean(form.showMSP()),
+                        !Boolean.parseBoolean(form.showPRIV()), !Boolean.parseBoolean(form.showICBC()), form.repType());
+        BcBillingCsv.write(output, form.repType(), search.list.stream().map(MSPBill.class::cast).toList(), msp.getSkippedC12Count());
     }
 
     /**

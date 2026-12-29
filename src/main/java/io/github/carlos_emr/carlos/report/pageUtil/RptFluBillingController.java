@@ -44,9 +44,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class RptFluBillingController extends PageSupport {
@@ -59,7 +59,8 @@ public class RptFluBillingController extends PageSupport {
 
     @RequestMapping(path = "/oscarReport/FluBilling", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportFluBilling.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RptFluBillingForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String requestId)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)) {
@@ -72,7 +73,7 @@ public class RptFluBillingController extends PageSupport {
         }
 
 
-        request.setAttribute("reqId", form.getRequestId());
+        request.setAttribute("reqId", requestId);
         return SUCCESS;
     }
 }

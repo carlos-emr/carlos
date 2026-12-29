@@ -35,33 +35,5 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
  *
  * @since 2026-12-29
  */
-public class RxAddFavoriteForm {
-
-    private String drugId = null;
-    private String stashId = null;
-    private String favoriteName = null;
-
-    public String getDrugId() {
-        return (this.drugId);
-    }
-
-    public void setDrugId(String drugId) {
-        this.drugId = drugId;
-    }
-
-    public String getStashId() {
-        return (this.stashId);
-    }
-
-    public void setStashId(String stashId) {
-        this.stashId = stashId;
-    }
-
-    public String getFavoriteName() {
-        return (this.favoriteName);
-    }
-
-    public void setFavoriteName(String favoriteName) {
-        this.favoriteName = favoriteName;
-    }
+public record RxAddFavoriteForm(String drugId, String stashId, String favoriteName) {
 }

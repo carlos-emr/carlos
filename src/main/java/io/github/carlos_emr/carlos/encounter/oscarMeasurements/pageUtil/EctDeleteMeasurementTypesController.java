@@ -54,9 +54,9 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementT
 
 
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class EctDeleteMeasurementTypesController extends PageSupport {
@@ -77,7 +77,8 @@ public class EctDeleteMeasurementTypesController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/DeleteMeasurementTypes",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementTypes")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctDeleteMeasurementTypesForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String[] deleteCheckbox)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
@@ -87,11 +88,11 @@ public class EctDeleteMeasurementTypesController extends PageSupport {
             return NONE;
         }
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
-            if (form.getDeleteCheckbox() != null) {
-                for (int i = 0; i < form.getDeleteCheckbox().length; i++) {
-                    MiscUtils.getLogger().debug(form.getDeleteCheckbox()[i]);
+            if (deleteCheckbox != null) {
+                for (int i = 0; i < deleteCheckbox.length; i++) {
+                    MiscUtils.getLogger().debug(deleteCheckbox[i]);
 
-                    MeasurementType mt = measurementTypeDao.find(Integer.parseInt(form.getDeleteCheckbox()[i]));
+                    MeasurementType mt = measurementTypeDao.find(Integer.parseInt(deleteCheckbox[i]));
                     if (mt != null) {
 
                         for (MeasurementGroup g : measurementGroupDao.findByTypeDisplayName(mt.getTypeDisplayName())) {

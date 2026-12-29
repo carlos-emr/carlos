@@ -83,21 +83,21 @@ public class SaveSmartClientController extends PageSupport {
         }
 
         try {
-            if ("toggle".equals(form.getActionMode())) {
-                if (form.getEnabled() == null) {
+            if ("toggle".equals(form.actionMode())) {
+                if (form.enabled() == null) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
                 }
-                adminService.getObject().setClientEnabled(loggedInInfo, form.getClientId(), form.getEnabled());
-            } else if (form.getActionMode() == null || "save".equals(form.getActionMode())) {
-                List<String> uris = form.getRedirectUris() == null ? List.of()
-                        : Arrays.stream(form.getRedirectUris().split("[\\r\\n,]+"))
+                adminService.getObject().setClientEnabled(loggedInInfo, form.clientId(), form.enabled());
+            } else if (form.actionMode() == null || "save".equals(form.actionMode())) {
+                List<String> uris = form.redirectUris() == null ? List.of()
+                        : Arrays.stream(form.redirectUris().split("[\\r\\n,]+"))
                                 .map(String::trim)
                                 .filter(s -> !s.isEmpty())
                                 .toList();
                 adminService.getObject().registerClient(
-                        loggedInInfo, form.getClientId(), form.getDisplayName(), form.getAuthMethod(), form.getClientSecret(),
-                        form.getJwksUri(), form.getJwksJson(), uris, form.getAllowedScopes(), form.getEnabled());
+                        loggedInInfo, form.clientId(), form.displayName(), form.authMethod(), form.clientSecret(),
+                        form.jwksUri(), form.jwksJson(), uris, form.allowedScopes(), form.enabled());
             } else {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
@@ -136,12 +136,12 @@ public class SaveSmartClientController extends PageSupport {
             SaveSmartClientForm form, LoggedInInfo loggedInInfo, SmartClientEntryException refused) {
         ViewSmartClientsController.fillPage(request, adminService.getObject(), loggedInInfo, true);
         Map<String, String> entries = new HashMap<>();
-        entries.put("clientId", form.getClientId());
-        entries.put("displayName", form.getDisplayName());
-        entries.put("authMethod", form.getAuthMethod());
-        entries.put("jwksUri", form.getJwksUri());
-        entries.put("redirectUris", form.getRedirectUris());
-        entries.put("allowedScopes", form.getAllowedScopes());
+        entries.put("clientId", form.clientId());
+        entries.put("displayName", form.displayName());
+        entries.put("authMethod", form.authMethod());
+        entries.put("jwksUri", form.jwksUri());
+        entries.put("redirectUris", form.redirectUris());
+        entries.put("allowedScopes", form.allowedScopes());
         request.setAttribute("smartClientEntries", entries);
         request.setAttribute("smartClientErrors", Map.of(refused.getField(), refused.getMessageKey()));
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);

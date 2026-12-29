@@ -41,9 +41,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class AddGroupController extends PageSupport {
@@ -54,15 +54,16 @@ public class AddGroupController extends PageSupport {
     }
 
     @RequestMapping(path = "/eform/addGroup", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AddGroupForm form) {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String groupName) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
         EFormLibraryAccess.requireWrite(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request));
-        EFormUtil.addEFormToGroup(form.getGroupName(), "0");  //marker for group
-        return REDIRECT + redirectTarget(request, form);
+        EFormUtil.addEFormToGroup(groupName, "0");  //marker for group
+        return REDIRECT + redirectTarget(request, groupName);
     }
 
     /**
@@ -71,7 +72,7 @@ public class AddGroupController extends PageSupport {
      *
      * @return the application-relative groups page for this group, never null
      */
-    String redirectTarget(HttpServletRequest request, AddGroupForm form) {
-        return EFormGroupRedirect.toGroup(form.getGroupName(), request);
+    String redirectTarget(HttpServletRequest request, String groupName) {
+        return EFormGroupRedirect.toGroup(groupName, request);
     }
 }

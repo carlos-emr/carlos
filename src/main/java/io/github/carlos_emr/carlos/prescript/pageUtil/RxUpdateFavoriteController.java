@@ -100,25 +100,25 @@ public final class RxUpdateFavoriteController extends PageSupport {
             return ajaxEditFavorite(request, response);
         }
 
-        String repeatText = form.getRepeat();
+        String repeatText = form.repeat();
         Integer repeatCount = RxFavoriteAccess.parseRepeat(repeatText);
         if (repeatCount == null && !"".equals(repeatText)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        RxPrescriptionData.Favorite fav = RxFavoriteAccess.loadOwned(request, response, form.getFavoriteId());
+        RxPrescriptionData.Favorite fav = RxFavoriteAccess.loadOwned(request, response, form.favoriteId());
         if (fav == null) {
             return NONE;
         }
 
-        if (form.getFavoriteName() != null) fav.setFavoriteName(form.getFavoriteName());
-        if (!prepareFavoriteEdit(response, fav, form.getCustomName(), form.getSpecial(), repeatCount,
-                form.getQuantity(), false, form.getNosubs())) return NONE;
-        if (!setDoseBounds(response, fav, form.getTakeMin(), form.getTakeMax())) return NONE;
-        fav.setFrequencyCode(form.getFrequencyCode());
-        applyFavoriteDuration(fav, form.getDuration(), form.getDurationUnit());
-        fav.setPrn(form.getPrn());
-        fav.setCustomInstr(form.getCustomInstr());
+        if (form.favoriteName() != null) fav.setFavoriteName(form.favoriteName());
+        if (!prepareFavoriteEdit(response, fav, form.customName(), form.special(), repeatCount,
+                form.quantity(), false, form.nosubs())) return NONE;
+        if (!setDoseBounds(response, fav, form.takeMin(), form.takeMax())) return NONE;
+        fav.setFrequencyCode(form.frequencyCode());
+        applyFavoriteDuration(fav, form.duration(), form.durationUnit());
+        fav.setPrn(form.prn());
+        fav.setCustomInstr(form.customInstr());
 
         if (!fitsFavoriteText(fav)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);

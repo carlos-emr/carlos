@@ -446,7 +446,7 @@ public final class Login2Action extends PageSupport {
         boolean forcedpasswordchange = true;
         boolean forcedPasswordChangeRequest = request.getParameter("forcedpasswordchange") != null
                 && request.getParameter("forcedpasswordchange").equalsIgnoreCase("true")
-                && (form.getOldPassword() != null || form.getNewPassword() != null || form.getConfirmPassword() != null);
+                && (form.oldPassword() != null || form.newPassword() != null || form.confirmPassword() != null);
         boolean resetRoute = isForcedPasswordResetSubmitPath(request);
         if (forcedPasswordChangeRequest != resetRoute) {
             String reason = forcedPasswordChangeRequest
@@ -464,7 +464,7 @@ public final class Login2Action extends PageSupport {
         // CSRF-protected /mfa/loginMfa; and /mfa/loginMfa must not run a primary
         // username/password login, which belongs to /login and its rate-limit zone. A forced
         // reset is already bound to its own route above and ignores a stray code.
-        boolean hasMfaCode = form.getCode() != null && !form.getCode().isEmpty();
+        boolean hasMfaCode = form.code() != null && !form.code().isEmpty();
         boolean mfaRoute = MFA_SUBMIT_PATH.equals(containerRoute(request));
         if (!forcedPasswordChangeRequest && hasMfaCode != mfaRoute) {
             String reason = hasMfaCode ? "mfa_code_wrong_route" : "mfa_route_without_code";
@@ -517,9 +517,9 @@ public final class Login2Action extends PageSupport {
                 nextPage = null;
             }
 
-            String newPassword = form.getNewPassword();
-            String confirmPassword = form.getConfirmPassword();
-            String oldPassword = form.getOldPassword();
+            String newPassword = form.newPassword();
+            String confirmPassword = form.confirmPassword();
+            String oldPassword = form.oldPassword();
 
             boolean oldPasswordMatched = oldPasswordMatches(oldPassword, password);
             if (!oldPasswordMatched) {
@@ -606,14 +606,14 @@ public final class Login2Action extends PageSupport {
 
         } else {
             // Standard login attempt.
-            userName = form.getUsername();
+            userName = form.username();
 
             // Username is only letters and numbers; 30 matches security.user_name varchar(30)
             if (userName == null || !Pattern.matches("[a-zA-Z0-9]{1,30}", userName)) {
                 userName = "Invalid Username";
             }
-            password = form.getPassword();
-            pin = loginPinOrBlank(form.getPin());
+            password = form.password();
+            pin = loginPinOrBlank(form.pin());
             nextPage = request.getParameter("nextPage");
 
             logger.debug("nextPage: {}", LogSafe.sanitize(nextPage)); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -1028,7 +1028,7 @@ public final class Login2Action extends PageSupport {
         SecurityDao.MfaAttempt attempt;
         PendingMfaChallengeCache.PendingMfaChallenge terminalChallenge;
         try {
-            Long step = matchingTotpStep(mfaSecret, form.getCode());
+            Long step = matchingTotpStep(mfaSecret, form.code());
             // Serialize only submissions for this exact challenge. A duplicate from
             // the same window must not count against a login that already finished.
             PendingMfaChallengeCache cache = PendingMfaChallengeCache.getInstance();

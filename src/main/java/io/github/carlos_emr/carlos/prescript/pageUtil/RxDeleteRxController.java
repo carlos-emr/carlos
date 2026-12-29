@@ -66,9 +66,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -116,20 +116,28 @@ public final class RxDeleteRxController extends PageSupport {
         this.caseManagementManager = caseManagementManager;
     }
 
+    /**
+     * @param drugList comma-separated numbers of the prescriptions to delete
+     */
     @RequestMapping(path = "/carlosrx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
     @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String deleteRx(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxDeleteRxForm form)
+    public String deleteRx(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String drugList)
             throws IOException, ServletException {
-        return execute(request, response, form);
+        return execute(request, response, drugList);
     }
 
+    /**
+     * @param drugList comma-separated numbers of the prescriptions to delete
+     */
     @RequestMapping(path = "/rx/deleteRx", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
     @Outcome(name = "successClearStash", view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxDeleteRx(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxDeleteRxForm form)
+    public String rxDeleteRx(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String drugList)
             throws IOException, ServletException {
-        return execute(request, response, form);
+        return execute(request, response, drugList);
     }
 
     /**
@@ -155,7 +163,7 @@ public final class RxDeleteRxController extends PageSupport {
      * @throws IOException if response writing fails
      * @throws ServletException if servlet processing fails
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response, RxDeleteRxForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response, String drugList)
             throws IOException, ServletException {
         // Every dispatch of this action archives drugs or clears staged state: POST-only,
         // refused before anything else (#3908). CSRFGuard does not check GET.
@@ -190,7 +198,7 @@ public final class RxDeleteRxController extends PageSupport {
             // Validate every requested drug before archiving any, so a list that mixes in another
             // patient's drug, or a malformed id, is refused as a whole rather than half-applied.
             // A malformed id used to end the loop early and still archive the ids before it (#3908).
-            Optional<List<Integer>> parsedDrugIds = parseDrugIds(form.getDrugList());
+            Optional<List<Integer>> parsedDrugIds = parseDrugIds(drugList);
             if (parsedDrugIds.isEmpty()) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;

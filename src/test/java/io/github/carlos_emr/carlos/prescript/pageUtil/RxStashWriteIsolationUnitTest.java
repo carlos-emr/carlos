@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -44,6 +45,8 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
@@ -168,10 +171,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             namePatient();
             RxReprintWorkspace.Entry reprint = RxReprintWorkspace.store(request.getSession(), bean, "previous");
             RxClearPendingController action = newController(RxClearPendingController.class);
-            RxClearPendingForm form = new RxClearPendingForm();
-            form.setAction("");
 
-            String result = action.execute(request, response, form);
+            String result = action.execute(request, response, "");
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
@@ -187,10 +188,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         @DisplayName("should keep the stash when the request names no patient")
         void shouldKeepStash_whenRequestNamesNoPatient() throws Exception {
             RxClearPendingController action = newController(RxClearPendingController.class);
-            RxClearPendingForm form = new RxClearPendingForm();
-            form.setAction("");
 
-            String result = action.execute(request, response, form);
+            String result = action.execute(request, response, "");
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
@@ -212,10 +211,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxReprintWorkspace.store(request.getSession(), bean, "discarded reprint");
             RxReprintWorkspace.Entry otherReprint = RxReprintWorkspace.store(request.getSession(), other, "other reprint");
             RxClearPendingController action = newController(RxClearPendingController.class);
-            RxClearPendingForm form = new RxClearPendingForm();
-            form.setAction(resultAction);
 
-            String result = action.execute(request, response, form);
+            String result = action.execute(request, response, resultAction);
 
             assertThat(result).isEqualTo("close".equals(resultAction) ? "close" : PageSupport.SUCCESS);
             assertThat(bean.getStashSize()).isZero();
@@ -245,7 +242,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 return null;
             }).when(resetBean).clearStash();
 
-            assertThat(newController(RxClearPendingController.class).execute(request, response, new RxClearPendingForm())).isEqualTo(PageSupport.SUCCESS);
+            assertThat(newController(RxClearPendingController.class).execute(request, response, null)).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(resetBean.getStashSize()).isZero();
             assertThat(resetBean.getReRxDrugIdList()).isEmpty();
@@ -282,7 +279,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxSessionBeanResolver.register(request.getSession(), racingBean);
 
             try {
-                assertThat(newController(RxClearPendingController.class).execute(request, response, new RxClearPendingForm())).isEqualTo(PageSupport.SUCCESS);
+                assertThat(newController(RxClearPendingController.class).execute(request, response, null)).isEqualTo(PageSupport.SUCCESS);
             } finally {
                 if (staging.get() != null) {
                     staging.get().join(TimeUnit.SECONDS.toMillis(5));
@@ -309,10 +306,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("deleteRxId", "prefix_77");
             request.setParameter("drugId", "77");
             RxDeleteRxController action = newController(RxDeleteRxController.class);
-            RxDeleteRxForm form = new RxDeleteRxForm();
-            form.setDrugList("77");
 
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, "77")).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getRedirectedUrl()).isNull();
@@ -343,7 +338,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             namePatient();
             request.setParameter("parameterValue", "clearStash");
 
-            String result = newController(RxDeleteRxController.class).execute(request, response, new RxDeleteRxForm());
+            String result = newController(RxDeleteRxController.class).execute(request, response, null);
 
             assertThat(result).isEqualTo("successClearStash");
             assertThat(bean.getStashSize()).isZero();
@@ -373,7 +368,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 }
             }
 
-            String result = newController(RxDeleteRxController.class).execute(request, response, new RxDeleteRxForm());
+            String result = newController(RxDeleteRxController.class).execute(request, response, null);
             if ("matching".equals(scenario)) {
                 assertThat(result).isEqualTo("successClearStash");
                 assertThat(bean.getStashSize()).isZero();
@@ -393,7 +388,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("parameterValue", "clearStash");
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("u"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> newController(RxDeleteRxController.class).execute(request, response, new RxDeleteRxForm()))
+            assertThatThrownBy(() -> newController(RxDeleteRxController.class).execute(request, response, null))
                     .hasMessageContaining("missing required sec object (_rx)");
             assertThat(bean.getStashSize()).isEqualTo(2);
         }
@@ -404,11 +399,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         void shouldLeavePrescriptionsUntouched_whenBulkSelectionIsEmpty(String selection) throws Exception {
             namePatient();
             var action = newController(RxDeleteRxController.class);
-            RxDeleteRxForm form = new RxDeleteRxForm();
-            form.setDrugList(selection);
 
-            assertThat(form.getDrugList()).isEqualTo(selection);
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, selection)).isEqualTo(PageSupport.SUCCESS);
             verifyNoInteractions(mockDrugDao);
             logActionMock.verifyNoInteractions();
         }
@@ -432,10 +424,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             // A malformed id used to stop validation early and still archive the ids before it (#3908).
             namePatient();
             RxDeleteRxController action = newController(RxDeleteRxController.class);
-            RxDeleteRxForm form = new RxDeleteRxForm();
-            form.setDrugList(drugList);
 
-            String result = action.execute(request, response, form);
+            String result = action.execute(request, response, drugList);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
@@ -468,11 +458,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("drugId", "78");
             request.setParameter("reason", "adverse reaction");
             RxDeleteRxController action = newController(RxDeleteRxController.class);
-            RxDeleteRxForm form = new RxDeleteRxForm();
-            form.setDrugList("77,78");
 
             String result = switch (route) {
-                case "bulk" -> action.execute(request, response, form);
+                case "bulk" -> action.execute(request, response, "77,78");
                 case "single" -> action.Delete2(request, response);
                 default -> action.Discontinue(request, response);
             };
@@ -513,9 +501,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             when(mockDrugDao.find(77)).thenReturn(drug);
             request.setParameter("deleteRxId", "del_77");
             var action = newController(RxDeleteRxController.class);
-            RxDeleteRxForm form = new RxDeleteRxForm();
-            form.setDrugList("77");
-            if (bulk) action.execute(request, response, form);
+            if (bulk) action.execute(request, response, "77");
             else action.Delete2(request, response);
             verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
             verify(mockDrugDao, never()).merge(any());
@@ -554,9 +540,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                     .when(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
 
             RxDeleteRxController action = newController(RxDeleteRxController.class);
-            RxDeleteRxForm form = new RxDeleteRxForm();
-            form.setDrugList("77");
-            assertThat(bulk ? action.execute(request, response, form) : action.Delete2(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(bulk ? action.execute(request, response, "77") : action.Delete2(request, response)).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(500);
             logActionMock.verifyNoInteractions();
@@ -765,10 +749,8 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
             when(mockDrugDao.archiveIfActive(eq(78), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
             RxDeleteRxController action = newController(RxDeleteRxController.class);
-            RxDeleteRxForm form = new RxDeleteRxForm();
-            form.setDrugList("77, 78");
 
-            String result = action.execute(request, response, form);
+            String result = action.execute(request, response, "77, 78");
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -782,7 +764,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             namePatient();
             request.setParameter("parameterValue", "clearReRxDrugList");
 
-            newController(RxDeleteRxController.class).execute(request, response, new RxDeleteRxForm());
+            newController(RxDeleteRxController.class).execute(request, response, null);
 
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(bean.getReRxDrugIdList()).isEmpty();
@@ -825,7 +807,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             if ("note".equals(change)) drug.setCustomNote(true);
             when(mockDrugDao.find(77)).thenReturn("missing".equals(change) ? null : drug);
 
-            newController(RxAddFavoriteController.class).execute(request, response, new RxAddFavoriteForm());
+            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
 
             if ("unchanged".equals(change)) {
                 assertThat(response.getStatus()).isEqualTo(200);
@@ -847,16 +829,16 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             namePatient();
             String name = "💊".repeat(length);
             var action = newController(RxAddFavoriteController.class);
-            RxAddFavoriteForm form = new RxAddFavoriteForm();
+            Map<String, Object> form = new HashMap<>();
             request.setParameter("randomId", "111111");
             if (ajax) {
                 request.setParameter("parameterValue", "addFav2");
                 request.setParameter("favoriteName", name);
             } else {
-                form.setFavoriteName(name);
+                form.put("favoriteName", name);
             }
 
-            action.execute(request, response, form);
+            action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form));
 
             if (length == 50) {
                 assertThat(response.getStatus()).isEqualTo(200);
@@ -887,7 +869,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 default -> throw new AssertionError(reason);
             }
 
-            newController(RxAddFavoriteController.class).execute(request, response, new RxAddFavoriteForm());
+            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getHeader("X-Carlos-Rx-Review")).isEqualTo(expectedReview);
@@ -901,10 +883,10 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             namePatient();
             request.setParameter("randomId", "111111");
             var action = newController(RxAddFavoriteController.class);
-            RxAddFavoriteForm form = new RxAddFavoriteForm();
-            form.setFavoriteName(name);
+            Map<String, Object> form = new HashMap<>();
+            form.put("favoriteName", name);
 
-            action.execute(request, response, form);
+            action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verify(stagedCard, never()).AddToFavorites(PROVIDER_NO, name);
@@ -915,11 +897,11 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             namePatient();
             request.setParameter("randomId", "111111");
             var action = newController(RxAddFavoriteController.class);
-            RxAddFavoriteForm form = new RxAddFavoriteForm();
-            form.setFavoriteName("My inhaler");
+            Map<String, Object> form = new HashMap<>();
+            form.put("favoriteName", "My inhaler");
             when(stagedCard.AddToFavorites(PROVIDER_NO, "My inhaler")).thenReturn(false);
 
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form))).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getRedirectedUrl()).isNull();
@@ -933,14 +915,14 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             when(mockDrugDao.find(77)).thenReturn(drug);
             when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
             var action = newController(RxAddFavoriteController.class);
-            RxAddFavoriteForm form = new RxAddFavoriteForm();
-            form.setDrugId("77");
-            form.setFavoriteName("My inhaler");
+            Map<String, Object> form = new HashMap<>();
+            form.put("drugId", "77");
+            form.put("favoriteName", "My inhaler");
             try (var prescriptions = mockStatic(RxPrescriptionData.class)) {
                 prescriptions.when(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug))
                         .thenReturn(false);
 
-                assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form))).isEqualTo(PageSupport.NONE);
 
                 prescriptions.verify(() -> RxPrescriptionData.addToFavorites(PROVIDER_NO, "My inhaler", drug));
                 assertThat(response.getStatus()).isEqualTo(500);
@@ -952,11 +934,11 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         @DisplayName("should not favourite a staged card when the request names no patient")
         void shouldNotFavouriteStagedCard_whenRequestNamesNoPatient() throws Exception {
             RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-            RxAddFavoriteForm form = new RxAddFavoriteForm();
+            Map<String, Object> form = new HashMap<>();
             request.setParameter("randomId", "111111");
-            form.setFavoriteName("fav");
+            form.put("favoriteName", "fav");
 
-            action.execute(request, response, form);
+            action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form));
 
             assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
             verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
@@ -967,11 +949,11 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         void shouldFavouriteStagedCard_whenRequestNamesPatient() throws Exception {
             namePatient();
             RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-            RxAddFavoriteForm form = new RxAddFavoriteForm();
+            Map<String, Object> form = new HashMap<>();
             request.setParameter("randomId", "111111");
-            form.setFavoriteName("fav");
+            form.put("favoriteName", "fav");
 
-            String result = action.execute(request, response, form);
+            String result = action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form));
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             verify(stagedCard).AddToFavorites(PROVIDER_NO, "fav");
@@ -984,7 +966,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("randomId", "111111");
             request.setParameter("favoriteName", "fav");
 
-            newController(RxAddFavoriteController.class).execute(request, response, new RxAddFavoriteForm());
+            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
 
             // The AJAX caller gets 409, not a redirect it would follow to a 200 page (#3908).
             assertThat(response.getStatus()).isEqualTo(409);
@@ -999,7 +981,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("randomId", "111111");
             request.setParameter("favoriteName", "fav");
 
-            newController(RxAddFavoriteController.class).execute(request, response, new RxAddFavoriteForm());
+            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
 
             assertThat(response.getRedirectedUrl()).isNull();
             verify(stagedCard).AddToFavorites(PROVIDER_NO, "fav");
@@ -1072,11 +1054,11 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         void shouldRejectFavourite_whenCardKeyInvalid(String randomId) throws Exception {
             namePatient();
             RxAddFavoriteController action = newController(RxAddFavoriteController.class);
-            RxAddFavoriteForm form = new RxAddFavoriteForm();
+            Map<String, Object> form = new HashMap<>();
             request.setParameter("randomId", randomId);
-            form.setFavoriteName("fav");
+            form.put("favoriteName", "fav");
 
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, Forms.of(RxAddFavoriteForm.class, form))).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verify(stagedCard, never()).AddToFavorites(anyString(), anyString());
         }
@@ -1090,7 +1072,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("randomId", randomId);
             request.setParameter("favoriteName", "fav");
 
-            newController(RxAddFavoriteController.class).execute(request, response, new RxAddFavoriteForm());
+            newController(RxAddFavoriteController.class).execute(request, response, Forms.of(RxAddFavoriteForm.class, Map.of()));
 
             assertThat(response.getStatus()).isEqualTo(400);
             verify(stagedCard, never()).AddToFavorites(anyString(), anyString());

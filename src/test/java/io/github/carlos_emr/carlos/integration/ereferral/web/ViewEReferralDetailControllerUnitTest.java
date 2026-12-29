@@ -73,7 +73,7 @@ class ViewEReferralDetailControllerUnitTest {
     private final EReferralRequest referral = new EReferralRequest();
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/ereferral/viewDetail");
     /** The form of the controller that was made last. */
-    private ViewEReferralDetailForm form;
+    private String serviceRequestId;
 
     @BeforeEach
     void openDetails() {
@@ -104,7 +104,7 @@ class ViewEReferralDetailControllerUnitTest {
         patient.setChartNo("FAKE-77");
         when(demographicDao.getDemographicById(PATIENT)).thenReturn(patient);
 
-        assertThat(details().execute(request, new MockHttpServletResponse(), form)).isEqualTo("success");
+        assertThat(details().execute(request, new MockHttpServletResponse(), serviceRequestId)).isEqualTo("success");
 
         assertThat(request.getAttribute("ereferralPatient"))
                 .isEqualTo(new EReferralPatientDto("FAKE-DOE, JANE", "1980-02-03", "FAKE-77"));
@@ -115,7 +115,7 @@ class ViewEReferralDetailControllerUnitTest {
     void shouldOpenWithoutName_whenPatientRecordIsMissing() throws Exception {
         allowChart(true);
 
-        assertThat(details().execute(request, new MockHttpServletResponse(), form)).isEqualTo("success");
+        assertThat(details().execute(request, new MockHttpServletResponse(), serviceRequestId)).isEqualTo("success");
 
         assertThat(request.getAttribute("ereferralPatient")).isNull();
     }
@@ -125,7 +125,7 @@ class ViewEReferralDetailControllerUnitTest {
     void shouldReadNoName_whenChartIsRefused() {
         allowChart(false);
 
-        assertThatThrownBy(() -> details().execute(request, new MockHttpServletResponse(), form))
+        assertThatThrownBy(() -> details().execute(request, new MockHttpServletResponse(), serviceRequestId))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(demographicDao);
@@ -144,7 +144,7 @@ class ViewEReferralDetailControllerUnitTest {
         settings.setPccgEndpointUrl(address);
         when(configDao.findSingleton()).thenReturn(Optional.of(settings));
 
-        assertThat(details().execute(request, new MockHttpServletResponse(), form)).isEqualTo("success");
+        assertThat(details().execute(request, new MockHttpServletResponse(), serviceRequestId)).isEqualTo("success");
 
         assertThat(request.getAttribute("ereferralMessagesDelivered")).isEqualTo(delivered);
     }
@@ -155,7 +155,7 @@ class ViewEReferralDetailControllerUnitTest {
         allowChart(true);
         when(security.hasPrivilege(any(), eq("_con"), eq("r"), eq(String.valueOf(PATIENT)))).thenReturn(false);
 
-        assertThatThrownBy(() -> details().execute(request, new MockHttpServletResponse(), form))
+        assertThatThrownBy(() -> details().execute(request, new MockHttpServletResponse(), serviceRequestId))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con/_ereferral)");
         verifyNoInteractions(demographicDao);
@@ -175,8 +175,7 @@ class ViewEReferralDetailControllerUnitTest {
                 mock(EReferralQuestionnaireResponseDao.class),
                 mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class), demographicDao,
                 configDao, new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
-        form = new ViewEReferralDetailForm();
-        form.setServiceRequestId("FAKE-sr-1");
+        serviceRequestId = "FAKE-sr-1";
         return action;
     }
 }

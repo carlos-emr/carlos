@@ -84,13 +84,13 @@ public class DocumentUndeleteController extends PageSupport {
             return METHOD_NOT_ALLOWED;
         }
 
-        if (form.getUndelDocumentNo() != null && !form.getUndelDocumentNo().isEmpty()) {
-            if (!isPositiveInteger(form.getUndelDocumentNo())) {
+        if (form.undelDocumentNo() != null && !form.undelDocumentNo().isEmpty()) {
+            if (!isPositiveInteger(form.undelDocumentNo())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid undelDocumentNo");
                 return NONE;
             }
             if (!isAdmin) {
-                EDoc doc = loadDoc(form.getUndelDocumentNo());
+                EDoc doc = loadDoc(form.undelDocumentNo());
                 String providerNo = loggedInInfo.getLoggedInProviderNo();
                 if (doc == null
                         || doc.getCreatorId() == null
@@ -99,20 +99,20 @@ public class DocumentUndeleteController extends PageSupport {
                     throw new SecurityException("only admins or the document creator may undelete");
                 }
             }
-            undeleteDocument(form.getUndelDocumentNo());
+            undeleteDocument(form.undelDocumentNo());
         }
 
-        String target = "browser".equalsIgnoreCase(form.getSource())
+        String target = "browser".equalsIgnoreCase(form.source())
                 ? "/documentManager/ViewDocumentBrowser"
                 : "/documentManager/ViewDocumentReport";
         String redirect = new RedirectUrlBuilder(request.getContextPath() + target)
-                .param("function", form.getFunction())
-                .param("doctype", form.getDoctype())
-                .param("functionid", form.getFunctionid())
-                .param("curUser", form.getCurUser())
-                .param("view", form.getView())
-                .param("viewstatus", form.getViewstatus())
-                .param("categorykey", form.getCategorykey())
+                .param("function", form.function())
+                .param("doctype", form.doctype())
+                .param("functionid", form.functionid())
+                .param("curUser", form.curUser())
+                .param("view", form.view())
+                .param("viewstatus", form.viewstatus())
+                .param("categorykey", form.categorykey())
                 // Redirect => new request, so the schedule-shell flag the report page posted
                 // with this action would otherwise be dropped and the navigation header tabs
                 // would disappear. paramValue() yields null (and is skipped) when inactive.

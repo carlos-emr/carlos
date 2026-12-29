@@ -43,9 +43,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.Date;
 import java.util.Optional;
@@ -92,7 +92,8 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
     @RequestMapping(path = "/oneId/linkConfirm", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp")
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp, @ModelAttribute OneIdLinkConfirmForm form) throws Exception {
+    public String execute(HttpServletRequest req, HttpServletResponse resp,
+            @RequestParam(required = false) String decision) throws Exception {
         String method = req.getMethod();
 
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {
@@ -104,7 +105,7 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
         if (!"POST".equalsIgnoreCase(method)) {
             return rejectMethod(resp, "GET, HEAD, POST");
         }
-        return handlePost(req, resp, form);
+        return handlePost(req, resp, decision);
     }
 
     private String handleGet(HttpServletRequest req, HttpServletResponse resp) {
@@ -155,7 +156,7 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
         return SUCCESS;
     }
 
-    private String handlePost(HttpServletRequest req, HttpServletResponse resp, OneIdLinkConfirmForm form) {
+    private String handlePost(HttpServletRequest req, HttpServletResponse resp, String decision) {
         LoggedInInfo loggedInInfo = requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "w");
 
         if (!availability.isOntarioBillingRegion()) {
@@ -183,13 +184,13 @@ public final class OneIdLinkConfirmController extends OneIdControllerSupport {
         }
 
         OneIdAuthorizationFlowService.StagedLinkIdentity staged = stagedOpt.get();
-        if ("cancel".equalsIgnoreCase(form.getDecision())) {
+        if ("cancel".equalsIgnoreCase(decision)) {
             flow.eraseStagedLinkAttempt(staged.attemptId(), false);
             clearStagedLinkSession(session);
             return redirectSeeOther(resp, OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT.resolvePath(req.getContextPath()));
         }
 
-        if (!"confirm".equalsIgnoreCase(form.getDecision())) {
+        if (!"confirm".equalsIgnoreCase(decision)) {
             return redirectToStatus(req, resp, "INVALID_DECISION", null);
         }
 

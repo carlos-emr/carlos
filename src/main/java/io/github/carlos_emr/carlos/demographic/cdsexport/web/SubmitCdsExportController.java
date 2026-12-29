@@ -79,16 +79,16 @@ public class SubmitCdsExportController extends PageSupport {
                     false);
             var command =
                     parser.parse(
-                            form.getSubmissionKey(),
-                            form.getProviderNo(),
-                            form.getFacilityId(),
-                            form.getProfile(),
-                            form.getSelection(),
-                            form.getPhysicianNos(),
-                            form.getPatientNos(),
-                            form.getCategories(),
-                            form.getRecipientId(),
-                            form.getAuditPlanId());
+                            form.submissionKey(),
+                            form.providerNo(),
+                            form.facilityId(),
+                            form.profile(),
+                            form.selection(),
+                            form.physicianNos(),
+                            form.patientNos(),
+                            form.categories(),
+                            form.recipientId(),
+                            form.auditPlanId());
             var accepted = exports.submit(actor, command);
             web.json(
                     response,

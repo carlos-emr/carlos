@@ -37,7 +37,6 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     private MockedStatic<LoggedInInfo> login;
     private MockedStatic<HCValidationFactory> factory;
     private ValidateSwipeCardController action;
-    private final ValidateSwipeCardForm form = new ValidateSwipeCardForm();
 
     @BeforeEach
     void setUp() {
@@ -64,8 +63,8 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("malformedTracks")
     void malformedTrackReturnsBadRequestWithoutValidationOrDisclosure(String track) throws Exception {
-        form.setMagneticStripe(track);
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        String magneticStripe = track;
+        assertThat(action.execute(request, response, magneticStripe)).isEqualTo(PageSupport.NONE);
         verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST);
         verify(request, never()).setAttribute(anyString(), any());
         factory.verifyNoInteractions();
@@ -76,9 +75,9 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "PATCH", "OPTIONS"})
     void shouldRefuseValidation_whenRequestMethodIsNotPost(String method) throws Exception {
         when(request.getMethod()).thenReturn(method);
-        form.setMagneticStripe(TRACK);
+        String magneticStripe = TRACK;
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, magneticStripe)).isEqualTo(PageSupport.NONE);
         verify(response).setHeader("Allow", "POST");
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(request, never()).setAttribute(anyString(), any());
@@ -90,8 +89,8 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"magneticStripe=FAKE", "%6dagneticStripe=FAKE", "unused=x&magneticStripe=FAKE", "magneticStripe", "malformed%xx=x"})
     void shouldRefuseUrlCarriedTracks_beforeValidation(String query) throws Exception {
         when(request.getQueryString()).thenReturn(query);
-        form.setMagneticStripe(TRACK);
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        String magneticStripe = TRACK;
+        assertThat(action.execute(request, response, magneticStripe)).isEqualTo(PageSupport.NONE);
         verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST);
         factory.verifyNoInteractions();
         verifyNoInteractions(validator);
@@ -103,8 +102,8 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
         HCValidationResult result = new HCValidationResult();
         result.setResponseCode("51");
         when(validator.validate("9267294685", "DK")).thenReturn(result);
-        form.setMagneticStripe(TRACK);
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+        String magneticStripe = TRACK;
+        assertThat(action.execute(request, response, magneticStripe)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<HCMagneticStripe> card = ArgumentCaptor.forClass(HCMagneticStripe.class);
         verify(request).setAttribute(eq("hcMagneticStripe"), card.capture());
         verify(request).setAttribute("localCardCheck", false);
@@ -118,8 +117,8 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void localValidationIdentifiesFormatOnlyCheck() throws Exception {
         factory.when(HCValidationFactory::getHCValidator).thenReturn(new SimpleHCValidator());
-        form.setMagneticStripe(TRACK);
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+        String magneticStripe = TRACK;
+        assertThat(action.execute(request, response, magneticStripe)).isEqualTo(PageSupport.SUCCESS);
         verify(request).setAttribute("localCardCheck", true);
         verifyNoInteractions(response);
     }
@@ -129,8 +128,8 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
         HCValidationResult result = new HCValidationResult();
         result.setResponseCode("05");
         when(validator.validate("92672X4685", "DK")).thenReturn(result);
-        form.setMagneticStripe(TRACK.replace("9267294685", "92672X4685"));
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+        String magneticStripe = TRACK.replace("9267294685", "92672X4685");
+        assertThat(action.execute(request, response, magneticStripe)).isEqualTo(PageSupport.SUCCESS);
         verify(request).setAttribute("validationResult", result);
         verifyNoInteractions(response);
     }
@@ -138,17 +137,17 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void deniedPrivilegeIsCheckedBeforeMalformedInput() {
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(false);
-        assertThatThrownBy(() -> action.execute(request, response, form)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response, null)).isInstanceOf(SecurityException.class);
         factory.verifyNoInteractions();
         verifyNoInteractions(response);
     }
 
     @Test
     void validatorFailureIsNotMisreportedAsMalformedInput() {
-        form.setMagneticStripe(TRACK);
+        String magneticStripe = TRACK;
         IllegalArgumentException failure = new IllegalArgumentException("Validator configuration failure");
         when(validator.validate("9267294685", "DK")).thenThrow(failure);
-        assertThatThrownBy(() -> action.execute(request, response, form)).isSameAs(failure);
+        assertThatThrownBy(() -> action.execute(request, response, magneticStripe)).isSameAs(failure);
         verifyNoInteractions(response);
     }
 }

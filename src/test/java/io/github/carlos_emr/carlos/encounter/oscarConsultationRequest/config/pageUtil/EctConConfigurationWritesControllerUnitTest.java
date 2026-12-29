@@ -159,10 +159,8 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
         void shouldPersistActiveService_withoutLoadingTheServiceList() throws Exception {
             ConsultationServiceDao services = createAndRegisterMock(ConsultationServiceDao.class);
             EctConAddServiceController action = newController(EctConAddServiceController.class);
-            EctConAddServiceForm form = new EctConAddServiceForm();
-            form.setService("Cardiology FAKE");
 
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, "Cardiology FAKE")).isEqualTo(PageSupport.SUCCESS);
 
             ArgumentCaptor<ConsultationServices> saved = ArgumentCaptor.forClass(ConsultationServices.class);
             verify(services).persist(saved.capture());
@@ -188,16 +186,12 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
                     FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null);
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
             EctConAddServiceController first = newController(EctConAddServiceController.class);
-            EctConAddServiceForm form = new EctConAddServiceForm();
-            form.setService("Cardiology FAKE");
             EctConAddServiceController repeat = newController(EctConAddServiceController.class);
-            EctConAddServiceForm repeatForm = new EctConAddServiceForm();
             // The repeat carries an edited name; the confirmation still names what was saved.
-            repeatForm.setService("Cardiology EDITED");
 
-            assertThat(first.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(first.execute(request, response, "Cardiology FAKE")).isEqualTo(PageSupport.SUCCESS);
             request.removeAttribute("SERVADD");
-            assertThat(repeat.execute(request, response, repeatForm)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(repeat.execute(request, response, "Cardiology EDITED")).isEqualTo(PageSupport.SUCCESS);
 
             verify(services).persist(any(ConsultationServices.class));
             verify(services).find(Integer.valueOf(61));
@@ -213,15 +207,11 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
                     FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null);
             request.setParameter(FormSubmissionGuard.PARAMETER, token);
             EctConAddServiceController first = newController(EctConAddServiceController.class);
-            EctConAddServiceForm form = new EctConAddServiceForm();
-            form.setService("Cardiology FAKE");
             EctConAddServiceController repeat = newController(EctConAddServiceController.class);
-            EctConAddServiceForm repeatForm = new EctConAddServiceForm();
-            repeatForm.setService("Cardiology EDITED");
 
-            assertThat(first.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(first.execute(request, response, "Cardiology FAKE")).isEqualTo(PageSupport.SUCCESS);
             request.removeAttribute("SERVADD");
-            assertThat(repeat.execute(request, response, repeatForm)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+            assertThat(repeat.execute(request, response, "Cardiology EDITED")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(request.getAttribute("formSubmissionMessageKey"))
@@ -238,10 +228,8 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(
                     new org.springframework.mock.web.MockHttpSession(), FormSubmissionGuard.Scope.CONSULTATION_SERVICE_ADD, null));
             EctConAddServiceController action = newController(EctConAddServiceController.class);
-            EctConAddServiceForm form = new EctConAddServiceForm();
-            form.setService("Cardiology FAKE");
 
-            assertThat(action.execute(request, response, form)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
+            assertThat(action.execute(request, response, "Cardiology FAKE")).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
 
             assertThat(response.getStatus()).isEqualTo(409);
             verifyNoMoreInteractions(services);
@@ -254,10 +242,8 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             for (String method : List.of("GET", "HEAD")) {
                 request.setMethod(method);
                 EctConAddServiceController action = newController(EctConAddServiceController.class);
-                EctConAddServiceForm form = new EctConAddServiceForm();
-                form.setService("Cardiology FAKE");
 
-                assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(request, response, "Cardiology FAKE")).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
             }

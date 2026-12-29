@@ -48,9 +48,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class EctEditMeasurementStyleController extends PageSupport {
@@ -65,7 +65,8 @@ public class EctEditMeasurementStyleController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/EditMeasurementStyle",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", forward = "/encounter/oscarMeasurements/SetupGroupList")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctEditMeasurementStyleForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String groupName, @RequestParam(required = false) String styleSheet)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
@@ -78,16 +79,16 @@ public class EctEditMeasurementStyleController extends PageSupport {
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
 
             // CWE-501: validate groupName BEFORE any use or session storage
-            if (form.getGroupName() != null && (form.getGroupName().length() > 100 || !form.getGroupName().matches("[^\\p{Cntrl}]+"))) {
+            if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
                 throw new SecurityException("Invalid measurement group name");
             }
 
-            changeCSS(form.getGroupName(), form.getStyleSheet());
+            changeCSS(groupName, styleSheet);
 
-            MiscUtils.getLogger().debug("The selected style sheet is: {}", form.getStyleSheet());
+            MiscUtils.getLogger().debug("The selected style sheet is: {}", styleSheet);
             HttpSession session = request.getSession();
             // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
-            session.setAttribute("groupName", form.getGroupName());
+            session.setAttribute("groupName", groupName);
 
             return "continue";
 

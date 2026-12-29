@@ -28,9 +28,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Map;
 import java.util.Set;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -55,7 +55,8 @@ public class CdsExportReportController extends PageSupport {
     }
 
     @RequestMapping(path = "/form/cdsExportReport", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsExportReportForm form) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String runId) throws Exception {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -64,7 +65,7 @@ public class CdsExportReportController extends PageSupport {
         try {
             var viewer = web.authorize(request, securityInfoManager);
             web.parameters(request, Set.of("runId"), false);
-            var report = exports.report(viewer, form.getRunId());
+            var report = exports.report(viewer, runId);
             response.setHeader(
                     "Content-Disposition", "attachment; filename=\"cds-export-diagnostic.json\"");
             web.json(response, 200, Map.of("ok", true, "report", report));

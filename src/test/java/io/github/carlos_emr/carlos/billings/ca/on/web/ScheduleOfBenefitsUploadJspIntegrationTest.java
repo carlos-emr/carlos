@@ -28,11 +28,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -126,5 +130,23 @@ class ScheduleOfBenefitsUploadJspIntegrationTest {
                 .startsWith("There was a problem uploading this SOB file")
                 .endsWith("No fees were changed. Correct these lines in the file and upload it again.");
         assertThat(page.select("ul.errorMessage")).isEmpty();
+    }
+
+    /** The page asks for "12.34" in every language, also where a decimal comma is usual. */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "es-ES", "fr", "pl", "pt-BR"})
+    void shouldTakeTheFeesAsThePageAsksForThem_inEachLanguage(String language) throws Exception {
+        when(IMPORT.preview(any(), any())).thenReturn(new FeeScheduleImportResult(List.of(), List.of(), false));
+
+        server.open(UPLOAD).header("Accept-Language", language)
+                .parameter("updateAssistantFees", "on").parameter("updateAssistantFeesValue", "12.34")
+                .parameter("updateAnaesthetistFees", "on").parameter("updateAnaesthetistFeesValue", "1234.5")
+                .file("importFile", "FAKE.txt", "text/plain", "FAKE fees")
+                .render(ScheduleOfBenefitsUploadJspIntegrationTest::signIn).assertOk();
+
+        ArgumentCaptor<FeeScheduleImportRequest> choices = ArgumentCaptor.forClass(FeeScheduleImportRequest.class);
+        verify(IMPORT).preview(any(), choices.capture());
+        assertThat(choices.getValue().updateAssistantFeesValue()).isEqualByComparingTo("12.34");
+        assertThat(choices.getValue().updateAnaesthetistFeesValue()).isEqualByComparingTo("1234.5");
     }
 }

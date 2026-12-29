@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -24,6 +25,7 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntime
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import jakarta.servlet.http.HttpSession;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -64,7 +66,7 @@ class OneIdDirectChallengeControllerUnitTest {
                             PrimarySessionCompletionOutcome.completed(session, new Provider(), null, "provider", "", null),
                             null, null));
 
-            String result = OneIdWebActionFactory.directChallenge(profileLoader, directLoginService, completionService).execute(scenario.request, scenario.response, new OneIdDirectChallengeForm());
+            String result = OneIdWebActionFactory.directChallenge(profileLoader, directLoginService, completionService).execute(scenario.request, scenario.response, Forms.of(OneIdDirectChallengeForm.class, Map.of()));
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(completionService).deliverPostCommitRedirect(

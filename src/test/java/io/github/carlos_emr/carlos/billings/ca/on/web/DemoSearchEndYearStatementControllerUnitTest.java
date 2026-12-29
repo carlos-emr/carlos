@@ -110,7 +110,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
         mockRequest.setParameter("demographic_no", "1");
 
-        assertThat(action.execute(mockRequest, new DemoSearchEndYearStatementForm(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, null, null, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         Object summary = mockRequest.getAttribute("summary");
         assertThat(summary).isInstanceOf(PatientEndYearStatementSummary.class);
@@ -130,7 +130,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
         PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(mockRequest, new DemoSearchEndYearStatementForm(), messages)).isEqualTo("failure");
+        assertThat(action.execute(mockRequest, null, null, messages)).isEqualTo("failure");
         assertThat(messages.errors()).isNotEmpty();
     }
 
@@ -141,7 +141,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         DemoSearchEndYearStatementController action =
                 new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
-        assertThatThrownBy(() -> action.execute(mockRequest, new DemoSearchEndYearStatementForm(), PageRequests.messages()))
+        assertThatThrownBy(() -> action.execute(mockRequest, null, null, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

@@ -57,9 +57,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * {@code POST /ereferral/sendMessage}: POST-only clinician mutator recording and staging an
@@ -104,13 +104,15 @@ public class SendEReferralMessageController extends PageSupport {
     }
 
     @RequestMapping(path = "/ereferral/sendMessage", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SendEReferralMessageForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String serviceRequestId,
+            @RequestParam(required = false) String messageText) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         boolean hasGlobalWrite = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.WRITE, null)
                 || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.WRITE, null);
         if (!hasGlobalWrite) {
-            EReferralAccessAudit.noRight(loggedInInfo, form.getServiceRequestId(), EReferralAccessAudit.MESSAGE, "_con/_ereferral");
+            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.MESSAGE, "_con/_ereferral");
             throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!"POST".equals(request.getMethod())) {
@@ -122,13 +124,13 @@ public class SendEReferralMessageController extends PageSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (form.getServiceRequestId() == null || !form.getServiceRequestId().matches("^[A-Za-z0-9._-]{1,128}$")
-                || form.getMessageText() == null || form.getMessageText().isBlank() || form.getMessageText().length() > 8192) {
+        if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")
+                || messageText == null || messageText.isBlank() || messageText.length() > 8192) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(form.getServiceRequestId());
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
             return NONE;
@@ -137,12 +139,12 @@ public class SendEReferralMessageController extends PageSupport {
         if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
                 || !SmartPrivileges.isInProgramDomain(caseManagementManager,
                         loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo())) {
-            EReferralAccessAudit.chartClosed(loggedInInfo, form.getServiceRequestId(), entity.getDemographicNo(),
+            EReferralAccessAudit.chartClosed(loggedInInfo, serviceRequestId, entity.getDemographicNo(),
                     EReferralAccessAudit.MESSAGE);
             throw new SecurityException("missing required sec object (_demographic)");
         }
         if (!SmartPrivileges.hasEReferralWriteAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            EReferralAccessAudit.noRight(loggedInInfo, form.getServiceRequestId(), EReferralAccessAudit.MESSAGE, "_con/_ereferral");
+            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.MESSAGE, "_con/_ereferral");
             throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!entity.allowsMessaging()) {
@@ -151,7 +153,7 @@ public class SendEReferralMessageController extends PageSupport {
             return NONE;
         }
 
-        Boolean persisted = persistMessageAtomically(form, loggedInInfo.getLoggedInProviderNo(), entity);
+        Boolean persisted = persistMessageAtomically(serviceRequestId, messageText, loggedInInfo.getLoggedInProviderNo(), entity);
         if (!Boolean.TRUE.equals(persisted)) {
             EReferralAccessAudit.revoked(loggedInInfo, entity, EReferralAccessAudit.MESSAGE);
             response.sendError(HttpServletResponse.SC_CONFLICT);
@@ -159,18 +161,18 @@ public class SendEReferralMessageController extends PageSupport {
         }
 
         EReferralAccessAudit.done(loggedInInfo, LogConst.ADD, entity, EReferralAccessAudit.MESSAGE);
-        redirectToDetail(request, response, form.getServiceRequestId());
+        redirectToDetail(request, response, serviceRequestId);
         return NONE;
     }
 
-    private Boolean persistMessageAtomically(SendEReferralMessageForm form,
+    private Boolean persistMessageAtomically(String serviceRequestId, String messageText,
             String providerNo, EReferralRequest authorized) {
-        return transactionTemplate.execute(status -> persistLockedMessage(form, providerNo, authorized));
+        return transactionTemplate.execute(status -> persistLockedMessage(serviceRequestId, messageText, providerNo, authorized));
     }
 
-    private Boolean persistLockedMessage(SendEReferralMessageForm form,
+    private Boolean persistLockedMessage(String serviceRequestId, String messageText,
             String providerNo, EReferralRequest authorized) {
-        Optional<EReferralRequest> lockedOpt = requestDao.getObject().findByFhirServiceRequestIdForUpdate(form.getServiceRequestId());
+        Optional<EReferralRequest> lockedOpt = requestDao.getObject().findByFhirServiceRequestIdForUpdate(serviceRequestId);
         if (lockedOpt.isEmpty() || !lockedOpt.get().allowsMessaging()) {
             return Boolean.FALSE;
         }
@@ -196,7 +198,7 @@ public class SendEReferralMessageController extends PageSupport {
         comm.setSenderRole(isRmsTarget ? "PROVIDER" : "REQUESTER");
         comm.setSentAt(now);
         comm.setPayloadRedacted(false);
-        comm.setMessageText(form.getMessageText().trim());
+        comm.setMessageText(messageText.trim());
         comm.setLastUpdateUser(providerNo);
         comm.setLastUpdateDate(now);
         communicationDao.getObject().persist(comm);

@@ -81,7 +81,6 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
     private MeasurementsDeletedDao measurementsDeletedDao;
 
     private EctDeleteDataController action;
-    private final EctDeleteDataForm form = new EctDeleteDataForm();
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
@@ -102,9 +101,8 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
     void shouldReject_whenMethodIsGet() throws Exception {
         request.setMethod("GET");
         request.setParameter("deleteCheckbox", "42");
-        form.setDeleteCheckbox(new String[] {"42"});
 
-        String result = action.execute(request, response, form);
+        String result = action.execute(request, response, new String[] {"42"}, null);
 
         assertThat(result).isEqualTo(EctDeleteDataController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -161,9 +159,8 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         // Integer from ConversionUtils, so the Object overload is the one to stub.
         when(measurementDao.find((Object) Integer.valueOf(1))).thenReturn(measurementFor(111));
         when(measurementDao.find((Object) Integer.valueOf(2))).thenReturn(measurementFor(222));
-        form.setDeleteCheckbox(new String[]{"1", "2"});
 
-        assertThatThrownBy(() -> action.execute(request, response, form))
+        assertThatThrownBy(() -> action.execute(request, response, new String[]{"1", "2"}, null))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
 
@@ -190,9 +187,8 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         first.setComments("FAKE-COMMENT after exertion");
         when(measurementDao.find((Object) Integer.valueOf(5))).thenReturn(first);
         when(measurementDao.find((Object) Integer.valueOf(6))).thenReturn(measurementFor(111, 6));
-        form.setDeleteCheckbox(new String[]{"5", "6"});
 
-        action.execute(request, response, form);
+        action.execute(request, response, new String[]{"5", "6"}, null);
 
         verify(measurementDao).remove((Object) Integer.valueOf(5));
         verify(measurementDao).remove((Object) Integer.valueOf(6));
@@ -224,9 +220,8 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(nullable(LoggedInInfo.class), eq(111)))
                 .thenReturn(true);
         when(measurementDao.find((Object) Integer.valueOf(5))).thenReturn(measurementFor(111, 5));
-        form.setDeleteCheckbox(new String[]{"5"});
 
-        String result = action.execute(request, response, form);
+        String result = action.execute(request, response, new String[]{"5"}, null);
 
         assertThat(result).isEqualTo(EctDeleteDataController.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -244,9 +239,8 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), anyString(), anyString(),
                 nullable(String.class))).thenReturn(true);
         when(measurementDao.find((Object) Integer.valueOf(7))).thenReturn(measurementFor(222, 7));
-        form.setDeleteCheckbox(new String[]{"7"});
 
-        String result = action.execute(request, response, form);
+        String result = action.execute(request, response, new String[]{"7"}, null);
 
         assertThat(result).isEqualTo(EctDeleteDataController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);

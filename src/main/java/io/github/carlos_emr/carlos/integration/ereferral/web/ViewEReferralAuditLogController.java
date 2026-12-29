@@ -45,9 +45,9 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * {@code GET /admin/ereferral/viewAuditLog}: what applications and partner systems read or changed in CARLOS, newest
@@ -86,9 +86,15 @@ public class ViewEReferralAuditLogController extends PageSupport {
         this.providerDao = Objects.requireNonNull(providerDao, "providerDao");
     }
 
+    /**
+     * @param demographicNo the patient whose entries are wanted; blank for all
+     * @param after id of the last entry of the page before
+     */
     @RequestMapping(path = "/admin/ereferral/viewAuditLog", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/integration/ereferral/auditLog.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ViewEReferralAuditLogForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String demographicNo,
+            @RequestParam(required = false) String after) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "r", null)
@@ -105,10 +111,10 @@ public class ViewEReferralAuditLogController extends PageSupport {
             return NONE;
         }
 
-        String wanted = form.getDemographicNo() == null ? "" : form.getDemographicNo().trim();
+        String wanted = demographicNo == null ? "" : demographicNo.trim();
         Long patient = readNumber(wanted, Integer.MAX_VALUE);
-        Long last = readNumber(form.getAfter(), Long.MAX_VALUE);
-        if (form.getAfter() != null && last == null) {
+        Long last = readNumber(after, Long.MAX_VALUE);
+        if (after != null && last == null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }

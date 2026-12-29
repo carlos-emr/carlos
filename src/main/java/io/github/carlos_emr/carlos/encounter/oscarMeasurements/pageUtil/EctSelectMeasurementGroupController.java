@@ -52,9 +52,9 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctStyleSheetBeanHandler;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public class EctSelectMeasurementGroupController extends PageSupport {
@@ -81,11 +81,13 @@ public class EctSelectMeasurementGroupController extends PageSupport {
     @Outcome(name = "delete", forward = "/encounter/oscarMeasurements/SetupGroupList")
     @Outcome(name = "addDSHTML", view = "/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSadd.jsp")
     @Outcome(name = "removeDSHTML", view = "/WEB-INF/jsp/encounter/oscarMeasurements/MeasurementGroupDSremove.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctSelectMeasurementGroupForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(name = "forward", required = false) String requestedForward,
+            @RequestParam(required = false) String selectedGroupName)
             throws ServletException, IOException {
         // forward=type|style|dsHTML only open an editor; forward=delete removes the whole group,
         // so that one must come from the form's POST, never a link or image tag (issue #3335).
-        if (DELETE.equals(form.getForward()) && !"POST".equals(request.getMethod())) {
+        if (DELETE.equals(requestedForward) && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -96,7 +98,7 @@ public class EctSelectMeasurementGroupController extends PageSupport {
                 && !securityInfoManager.hasPrivilege(actor, "_admin.measurements", "w", null))) {
             throw new SecurityException("missing required sec object (_admin.measurements)");
         }
-        String groupName = form.getSelectedGroupName();
+        String groupName = selectedGroupName;
 
         // CWE-501: validate groupName at trust boundary — reject control chars and excessive length
         if (groupName == null || groupName.isBlank() || groupName.length() > 100
@@ -104,10 +106,10 @@ public class EctSelectMeasurementGroupController extends PageSupport {
             throw new SecurityException("Invalid measurement group name");
         }
 
-        MiscUtils.getLogger().debug("The forward message is: " + form.getForward());
+        MiscUtils.getLogger().debug("The forward message is: " + requestedForward);
 
         HttpSession session = request.getSession();
-        if (DELETE.equals(form.getForward())) {
+        if (DELETE.equals(requestedForward)) {
             session.setAttribute("groupName", groupName);
             deleteGroup(groupName);
             return DELETE;
@@ -117,7 +119,7 @@ public class EctSelectMeasurementGroupController extends PageSupport {
         // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100
         session.setAttribute("groupName", groupName);
 
-        if ("style".equals(form.getForward())) {
+        if ("style".equals(requestedForward)) {
             //get the current style
             EctValidation ectValidation = new EctValidation();
             EctStyleSheetBeanHandler sshd = new EctStyleSheetBeanHandler();
@@ -128,7 +130,7 @@ public class EctSelectMeasurementGroupController extends PageSupport {
             request.setAttribute("groupName", groupName);
             return "style";
         }
-        if ("dsHTML".equals(form.getForward())) {
+        if ("dsHTML".equals(requestedForward)) {
 
             String state = "addDSHTML";
             String groupId = null;

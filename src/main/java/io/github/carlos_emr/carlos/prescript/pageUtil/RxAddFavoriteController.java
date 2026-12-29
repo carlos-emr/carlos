@@ -135,9 +135,9 @@ public final class RxAddFavoriteController extends PageSupport {
         // patient that drug belongs to (#3908). A staged card is looked up by key in the named
         // patient's stash, never the no-patient fallback, so a stale window cannot favourite
         // another patient's draft (#3875).
-        if (!validFavoriteName(response, form.getFavoriteName())) return NONE;
-        if (form.getDrugId() != null) {
-            return favouriteSavedDrug(request, response, form.getDrugId(), form.getFavoriteName()) ? "success" : NONE;
+        if (!validFavoriteName(response, form.favoriteName())) return NONE;
+        if (form.drugId() != null) {
+            return favouriteSavedDrug(request, response, form.drugId(), form.favoriteName()) ? "success" : NONE;
         }
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
         if (bean == null) {
@@ -161,7 +161,7 @@ public final class RxAddFavoriteController extends PageSupport {
                 return NONE;
             }
             if (!copyReviewedCard(request, response,
-                    bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, form.getFavoriteName())) return NONE;
+                    bean.getStashItem(stashIndex), bean.getDemographicNo(), providerNo, form.favoriteName())) return NONE;
         }
 
         return "success";

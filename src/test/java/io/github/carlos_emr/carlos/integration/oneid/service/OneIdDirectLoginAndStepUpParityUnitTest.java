@@ -26,6 +26,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -55,9 +56,7 @@ import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompl
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeForm;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmForm;
 import io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectForm;
 import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -424,13 +423,13 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
         uaoReq.setParameter("selectedUaoUpi", "2.16.840.1:CLINIC-A");
         MockHttpServletResponse uaoResp = new MockHttpServletResponse();
 
-        newController(OneIdLinkConfirmController.class).execute(linkReq, linkResp, new OneIdLinkConfirmForm());
+        newController(OneIdLinkConfirmController.class).execute(linkReq, linkResp, null);
         assertThat(linkResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-        newController(OneIdDirectChallengeController.class).execute(challengeReq, challengeResp, new OneIdDirectChallengeForm());
+        newController(OneIdDirectChallengeController.class).execute(challengeReq, challengeResp, Forms.of(OneIdDirectChallengeForm.class, Map.of()));
         assertThat(challengeResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
-        newController(OneIdUaoSelectController.class).execute(uaoReq, uaoResp, new OneIdUaoSelectForm());
+        newController(OneIdUaoSelectController.class).execute(uaoReq, uaoResp, null);
         assertThat(uaoResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 

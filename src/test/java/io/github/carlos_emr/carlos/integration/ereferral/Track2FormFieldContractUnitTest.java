@@ -29,8 +29,8 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
@@ -54,12 +54,11 @@ import io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledCo
 import io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import java.beans.Introspector;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
+import java.lang.reflect.Parameter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -69,15 +68,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.FieldSource;
-import org.springframework.beans.BeanUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
- * Every value of a form is marked on its controller as a {@link FormField}: a value without the mark would be
- * ignored, and a mark on a collaborator would let a request replace it. Checked for all Track 2 SMART-on-FHIR,
+ * Every value a form posts arrives at the handler that takes it, as a single value or in its form, and no request
+ * reaches the controller with its collaborators. Checked for all Track 2 SMART-on-FHIR,
  * Contextual Launch, and Ontario eReferral/eConsult actions.
  *
  * @since 2026-12-21
@@ -118,49 +118,51 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @FieldSource("TRACK2_ACTIONS")
     void shouldTakeEveryValueOfTheForm_andNothingElse(Class<?> actionClass) throws Exception {
+        Map<String, Class<?>> values = FormFields.of(actionClass);
+        assertThat(values).isNotEmpty();
+        assertThat(FormShape.of(actionClass).names()).isEmpty();
         Map<String, Object> expected = new TreeMap<>();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/");
-        Class<?> formClass = FormFields.formOf(actionClass);
-        for (Method setter : setters(formClass)) {
-            String property = Introspector.decapitalize(setter.getName().substring("set".length()));
-            Object example = EXAMPLES.get(setter.getParameterTypes()[0]);
-            assertThat(example).as(property).isNotNull();
-            expected.put(property, example);
-            request.setParameter(property, String.valueOf(example));
+        values.forEach((name, type) -> {
+            Object example = EXAMPLES.get(type);
+            assertThat(example).as(name).isNotNull();
+            expected.put(name, example);
+            request.setParameter(name, String.valueOf(example));
+        });
+
+        Map<String, Object> received = new TreeMap<>();
+        Method handler = PageRequests.handler(actionClass, "execute");
+        for (int i = 0; i < handler.getParameterCount(); i++) {
+            Parameter taken = handler.getParameters()[i];
+            if (taken.isAnnotationPresent(RequestParam.class)) {
+                received.put(taken.getName(), PageRequests.value(request, handler, i));
+            } else if (taken.isAnnotationPresent(ModelAttribute.class)) {
+                received.putAll(contents(FormFields.read(taken.getType(), request, Locale.CANADA)));
+            }
         }
-        assertThat(expected).isNotEmpty();
-        // The controller itself, and with it every collaborator, is out of reach of a request.
-        assertThat(FormShape.of(actionClass).names()).isEmpty();
-        Object form = BeanUtils.instantiateClass(formClass);
 
-        assertThat(FormFields.fill(form, request, Locale.CANADA)).isEmpty();
+        assertThat(received).isEqualTo(expected);
+    }
 
+    /** The fields of a form that hold something. */
+    private static Map<String, Object> contents(Object form) throws IllegalAccessException {
         Map<String, Object> set = new TreeMap<>();
-        for (Field field : formClass.getDeclaredFields()) {
+        for (Field field : form.getClass().getDeclaredFields()) {
             if (!Modifier.isStatic(field.getModifiers())) {
                 field.setAccessible(true);
                 Object value = field.get(form);
-                if (!Objects.equals(value, defaultValue(field.getType()))) {
+                if (!Objects.equals(value, Array.get(Array.newInstance(field.getType(), 1), 0))) {
                     set.put(field.getName(), value);
                 }
             }
         }
-        assertThat(set).isEqualTo(expected);
-    }
-
-    private static Object defaultValue(Class<?> type) {
-        return Array.get(Array.newInstance(type, 1), 0);
-    }
-
-    private static List<Method> setters(Class<?> formClass) {
-        return Arrays.stream(formClass.getDeclaredMethods()).filter(method -> Modifier.isPublic(method.getModifiers())
-                && method.getName().startsWith("set") && method.getParameterCount() == 1).toList();
+        return set;
     }
 
     @Test
     void shouldFindTheFormValues_ofAllTrack2Actions() {
-        assertThat(TRACK2_ACTIONS.stream().flatMap(action -> setters(FormFields.formOf(action)).stream())
-                .filter(setter -> EXAMPLES.containsKey(setter.getParameterTypes()[0]))).hasSizeGreaterThanOrEqualTo(32);
+        assertThat(TRACK2_ACTIONS.stream().flatMap(action -> FormFields.of(action).values().stream())
+                .filter(EXAMPLES::containsKey)).hasSizeGreaterThanOrEqualTo(32);
     }
 
     /** Without the refusal the launch would run for patient 0, or for the patient of an earlier value. */

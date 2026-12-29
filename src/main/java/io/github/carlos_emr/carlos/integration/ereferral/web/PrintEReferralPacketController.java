@@ -25,9 +25,9 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -102,7 +102,8 @@ public class PrintEReferralPacketController extends PageSupport {
     }
 
     @RequestMapping(path = "/ereferral/printPacket", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute PrintEReferralPacketForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String serviceRequestId) throws IOException {
         if (!"GET".equalsIgnoreCase(request.getMethod())) {
             response.setHeader("Allow", "GET");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -113,19 +114,19 @@ public class PrintEReferralPacketController extends PageSupport {
         boolean hasGlobalRead = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.CON, SecurityInfoManager.READ, null)
                 || securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, SecurityInfoManager.READ, null);
         if (!hasGlobalRead) {
-            EReferralAccessAudit.noRight(loggedInInfo, form.getServiceRequestId(), EReferralAccessAudit.PDF_PACKET, "_con/_ereferral");
+            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.PDF_PACKET, "_con/_ereferral");
             throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (!availability.isOntarioBillingRegion()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (form.getServiceRequestId() == null || !form.getServiceRequestId().matches("^[A-Za-z0-9._-]{1,128}$")) {
+        if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
-        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(form.getServiceRequestId());
+        Optional<EReferralRequest> foundOpt = requestDao.getObject().findByFhirServiceRequestId(serviceRequestId);
         if (foundOpt.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
@@ -134,12 +135,12 @@ public class PrintEReferralPacketController extends PageSupport {
         if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())
                 || !SmartPrivileges.isInProgramDomain(caseManagementManager,
                         loggedInInfo.getLoggedInProviderNo(), entity.getDemographicNo())) {
-            EReferralAccessAudit.chartClosed(loggedInInfo, form.getServiceRequestId(), entity.getDemographicNo(),
+            EReferralAccessAudit.chartClosed(loggedInInfo, serviceRequestId, entity.getDemographicNo(),
                     EReferralAccessAudit.PDF_PACKET);
             throw new SecurityException("missing required sec object (_demographic)");
         }
         if (!SmartPrivileges.hasEReferralReadAccess(securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
-            EReferralAccessAudit.noRight(loggedInInfo, form.getServiceRequestId(), EReferralAccessAudit.PDF_PACKET, "_con/_ereferral");
+            EReferralAccessAudit.noRight(loggedInInfo, serviceRequestId, EReferralAccessAudit.PDF_PACKET, "_con/_ereferral");
             throw new SecurityException("missing required sec object (_con/_ereferral)");
         }
         if (entity.isRevoked()) {
@@ -170,7 +171,7 @@ public class PrintEReferralPacketController extends PageSupport {
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Content-Disposition",
-                "inline; filename=\"ereferral-packet-" + form.getServiceRequestId().replaceAll("[^A-Za-z0-9._-]", "_") + ".pdf\"");
+                "inline; filename=\"ereferral-packet-" + serviceRequestId.replaceAll("[^A-Za-z0-9._-]", "_") + ".pdf\"");
         response.setContentLength(pdfBytes.length);
         // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- verified %PDF- binary eReferral packet stream with application/pdf and nosniff
         response.getOutputStream().write(pdfBytes);

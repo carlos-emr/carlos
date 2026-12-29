@@ -165,7 +165,7 @@ public class MsgHandleMessagesController extends PageSupport {
         // Delete is this route's only write: Reply, Reply All and Forward just open the compose page.
         // ViewMessage.jsp posts it, but the route's name has no verb HttpMethodGuardFilter knows, so a
         // GET carrying "delete" (which has no CSRF token) deleted the message (issue #3394). The test is
-        // the one the delete below makes: the parameter, or a value Struts already bound to the field.
+        // the one the delete below makes: the parameter, or the value in the form.
         boolean deletes = request.getParameter("delete") != null || DELETE_FLAG.equalsIgnoreCase(form.getDelete());
         if (deletes && !"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");

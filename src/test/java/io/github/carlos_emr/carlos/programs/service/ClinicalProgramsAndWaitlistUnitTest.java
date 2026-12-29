@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramReferralDao;
@@ -77,7 +78,9 @@ import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -1227,9 +1230,9 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 attachLoggedInInfo(wlReq, loggedInInfo);
                 MockHttpServletResponse wlResp = new MockHttpServletResponse();
                 ProgramWaitlistController action = newController(ProgramWaitlistController.class);
-                ProgramWaitlistForm form = new ProgramWaitlistForm();
-                form.setMethod(method);
-                assertThat(action.execute(wlReq, wlResp, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+                Map<String, Object> form = new HashMap<>();
+                form.put("method", method);
+                assertThat(action.execute(wlReq, wlResp, Forms.of(ProgramWaitlistForm.class, form), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
                 assertThat(wlResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             }
         }

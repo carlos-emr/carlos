@@ -86,10 +86,10 @@ public class ProEditAddressController extends PageSupport {
             return SUCCESS;
         }
 
-        createOrUpdateProperty(providerNo, "rxAddress", form.getAddress());
-        createOrUpdateProperty(providerNo, "rxCity", form.getCity());
-        createOrUpdateProperty(providerNo, "rxProvince", form.getProvince());
-        createOrUpdateProperty(providerNo, "rxPostal", form.getPostal());
+        createOrUpdateProperty(providerNo, "rxAddress", form.address());
+        createOrUpdateProperty(providerNo, "rxCity", form.city());
+        createOrUpdateProperty(providerNo, "rxProvince", form.province());
+        createOrUpdateProperty(providerNo, "rxPostal", form.postal());
         request.setAttribute("status", "complete");
         return SUCCESS;
     }

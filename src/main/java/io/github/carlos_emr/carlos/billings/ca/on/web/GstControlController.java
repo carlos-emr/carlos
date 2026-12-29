@@ -45,9 +45,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GstControlViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Admin form gate for the GST percent setting: GET renders the current
@@ -76,12 +76,13 @@ public class GstControlController extends PageSupport {
     @RequestMapping(path = "/admin/GstControl", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/gstControl.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, @ModelAttribute GstControlForm form, PageMessages messages) {
+    public String execute(HttpServletRequest request, @RequestParam(required = false) String gstPercent,
+            PageMessages messages) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.billing", "w", null)) {
             throw new SecurityException("missing required sec object (_admin.billing)");
         }
 
-        String submittedPercent = form.getGstPercent();
+        String submittedPercent = gstPercent;
         if (submittedPercent != null) {
             submittedPercent = submittedPercent.trim();
         }

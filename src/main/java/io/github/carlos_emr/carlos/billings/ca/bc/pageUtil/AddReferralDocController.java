@@ -76,7 +76,7 @@ public class AddReferralDocController extends PageSupport {
         String id = request.getParameter("id");
         Billingreferral row = id == null ? new Billingreferral() : billingReferralDao.getById(Integer.parseInt(id));
         if (row == null) return SUCCESS;
-        List<Billingreferral> holders = billingReferralDao.getBillingreferral(form.getReferral_no());
+        List<Billingreferral> holders = billingReferralDao.getBillingreferral(form.referral_no());
         if (holders != null && (id == null || holders.stream()
                 .anyMatch(holder -> !row.getBillingreferralNo().equals(holder.getBillingreferralNo())))) {
             request.setAttribute("Error", "Billing # already in use");
@@ -91,15 +91,15 @@ public class AddReferralDocController extends PageSupport {
         var checked = phones.check();
         if (checked.refused()) return phones.refuse(checked, response);
         phones.save(checked, () -> {
-            row.setReferralNo(form.getReferral_no());
-            row.setLastName(form.getLast_name());
-            row.setFirstName(form.getFirst_name());
-            row.setAddress1(form.getAddress1());
-            row.setAddress2(form.getAddress2());
-            row.setCity(form.getCity());
-            row.setProvince(form.getProvince());
-            row.setPostal(form.getPostal());
-            row.setSpecialty(form.getSpecialty());
+            row.setReferralNo(form.referral_no());
+            row.setLastName(form.last_name());
+            row.setFirstName(form.first_name());
+            row.setAddress1(form.address1());
+            row.setAddress2(form.address2());
+            row.setCity(form.city());
+            row.setProvince(form.province());
+            row.setPostal(form.postal());
+            row.setSpecialty(form.specialty());
             if (id == null) row.setCountry("Canada");
             billingReferralDao.updateBillingreferral(row);
         }, row::getBillingreferralNo);

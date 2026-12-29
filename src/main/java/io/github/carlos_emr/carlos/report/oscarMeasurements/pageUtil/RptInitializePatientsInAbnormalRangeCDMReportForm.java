@@ -40,9 +40,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportForm {
     private String startDateA;
     private String endDateA;
 
-    /***************************************************************
-     *Getter and Setter for Percentage of Patient in Abnormal range
-     **************************************************************/
+    // Patients in the abnormal range: the ticked rows, and one entry for each row of the page
     private String[] abnormalCheckbox;
 
     private String[] startDateC;

@@ -25,60 +25,15 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 /**
  * The fields of a request to {@link ReconcileEReferralCorrectionController}.
  *
+ * @param correctionVersion digest of a correction saved in the earlier workflow, before separate pending content
+ * @param decision {@code accept} or {@code keep}
+ * @param correctionReceived when the correction the clinician saw arrived, so that a newer one is not decided on
+ *         unseen
+ * @param contentApplied the time CARLOS keeps with the values the clinician saw as the present ones (the last update
+ *         of the partner that was applied), so that a later update is not overwritten unseen; blank for a referral
+ *         that does not know it
  * @since 2026-12-29
  */
-public class ReconcileEReferralCorrectionForm {
-
-    private String serviceRequestId;
-    private String correctionVersion;
-    private String decision;
-    private String correctionReceived;
-    private String contentApplied;
-
-    public void setServiceRequestId(String serviceRequestId) {
-        this.serviceRequestId = serviceRequestId;
-    }
-
-    /** Digest of a correction saved in the earlier workflow, before separate pending content. */
-    public void setCorrectionVersion(String correctionVersion) {
-        this.correctionVersion = correctionVersion;
-    }
-
-    /** {@code accept} or {@code keep}. */
-    public void setDecision(String decision) {
-        this.decision = decision;
-    }
-
-    /** When the correction the clinician saw arrived, so that a newer one is not decided on unseen. */
-    public void setCorrectionReceived(String correctionReceived) {
-        this.correctionReceived = correctionReceived;
-    }
-
-    /**
-     * The time CARLOS keeps with the values the clinician saw as the present ones (the last update of the partner that
-     * was applied), so that a later update is not overwritten unseen. Blank for a referral that does not know it.
-     */
-    public void setContentApplied(String contentApplied) {
-        this.contentApplied = contentApplied;
-    }
-
-    public String getContentApplied() {
-        return contentApplied;
-    }
-
-    public String getCorrectionReceived() {
-        return correctionReceived;
-    }
-
-    public String getCorrectionVersion() {
-        return correctionVersion;
-    }
-
-    public String getDecision() {
-        return decision;
-    }
-
-    public String getServiceRequestId() {
-        return serviceRequestId;
-    }
+public record ReconcileEReferralCorrectionForm(String serviceRequestId, String correctionVersion, String decision,
+        String correctionReceived, String contentApplied) {
 }

@@ -28,9 +28,9 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportServic
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Set;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -55,7 +55,9 @@ public class CdsExportDownloadController extends PageSupport {
     }
 
     @RequestMapping(path = "/form/cdsExportDownload", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CdsExportDownloadForm form) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String runId,
+            @RequestParam(required = false) String artifact) throws Exception {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -64,8 +66,8 @@ public class CdsExportDownloadController extends PageSupport {
         try {
             var viewer = web.authorize(request, securityInfoManager);
             web.parameters(request, Set.of("runId", "artifact"), false);
-            var actor = exports.downloadActor(viewer, form.getRunId());
-            try (var download = artifacts.open(actor, form.getRunId(), form.getArtifact())) {
+            var actor = exports.downloadActor(viewer, runId);
+            try (var download = artifacts.open(actor, runId, artifact)) {
                 response.setStatus(200);
                 // A package larger than one AES-GCM message is a tar archive of CMS parts.
                 response.setContentType(

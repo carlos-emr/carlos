@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.Misc;
-import io.github.carlos_emr.carlos.entities.WCB;
 
 /**
  * The fields of a request to {@link WcbFormController}.

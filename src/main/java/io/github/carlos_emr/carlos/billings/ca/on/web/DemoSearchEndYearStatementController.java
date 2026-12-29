@@ -34,9 +34,9 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Demographic-only search invoked when the demographic-search popup
@@ -66,8 +66,8 @@ public class DemoSearchEndYearStatementController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
-    public String execute(HttpServletRequest request, @ModelAttribute DemoSearchEndYearStatementForm form,
-            PageMessages messages) {
+    public String execute(HttpServletRequest request, @RequestParam(required = false) String firstNameParam,
+            @RequestParam(required = false) String lastNameParam, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -79,7 +79,7 @@ public class DemoSearchEndYearStatementController extends PageSupport {
         try {
             demographic = statementService.findUniquePatient(
                     loggedInInfo, request.getParameter("demographic_no"),
-                    form.getFirstNameParam(), form.getLastNameParam());
+                    firstNameParam, lastNameParam);
         } catch (PatientEndYearStatementService.Failure ex) {
             messages.addError(ex.reason().i18nKey());
             PatientEndYearStatements.logFailure(ex, request.getParameter("demographic_no"));

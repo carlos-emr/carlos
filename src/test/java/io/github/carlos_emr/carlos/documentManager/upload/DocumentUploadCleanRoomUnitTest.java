@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.ProviderInboxRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
@@ -68,6 +69,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -244,7 +246,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         when(userPropertyDao.getProp("999998", UserProperty.UPLOAD_DOCUMENT_DESTINATION)).thenReturn(existing);
 
         DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
-        assertThat(action.execute(request, response, new DocumentIntakeUploadForm(), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, Forms.of(DocumentIntakeUploadForm.class, Map.of()), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
         verify(userPropertyDao, never()).saveProp(anyString(), anyString(), anyString());
@@ -263,7 +265,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
         action.withUploadedFiles(List.of(badUpload));
 
-        assertThat(action.execute(request, response, new DocumentIntakeUploadForm(), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, Forms.of(DocumentIntakeUploadForm.class, Map.of()), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
         JsonNode root = JSON.readTree(response.getContentAsString());
         assertThat(root.isArray()).isTrue();
         assertThat(root).hasSize(1);
@@ -290,7 +292,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(uploaded));
 
-            assertThat(action.execute(request, response, new DocumentIntakeUploadForm(), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, Forms.of(DocumentIntakeUploadForm.class, Map.of()), PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode root = JSON.readTree(response.getContentAsString());
             assertThat(root.get(0).get("name").asText()).isEqualTo("lab_scan_1.pdf");
@@ -303,7 +305,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
             response = new MockHttpServletResponse();
             DocumentIntakeUploadController dupAction = newController(DocumentIntakeUploadController.class);
             dupAction.withUploadedFiles(List.of(uploaded));
-            dupAction.execute(request, response, new DocumentIntakeUploadForm(), PageRequests.noProblems(), PageRequests.messages());
+            dupAction.execute(request, response, Forms.of(DocumentIntakeUploadForm.class, Map.of()), PageRequests.noProblems(), PageRequests.messages());
             JsonNode dupRoot = JSON.readTree(response.getContentAsString());
             assertThat(dupRoot.get(0).get("error").asText()).contains("lab_scan_1.pdf");
         } finally {
@@ -326,14 +328,14 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             DocumentIntakeUploadController nonPdfAction = newController(DocumentIntakeUploadController.class);
             nonPdfAction.withUploadedFiles(List.of(mockUploadedFile("filedata", emptyPdf.toFile(), "note.txt")));
-            nonPdfAction.execute(request, response, new DocumentIntakeUploadForm(), PageRequests.noProblems(), PageRequests.messages());
+            nonPdfAction.execute(request, response, Forms.of(DocumentIntakeUploadForm.class, Map.of()), PageRequests.noProblems(), PageRequests.messages());
             assertThat(JSON.readTree(response.getContentAsString()).get(0).get("error").asText())
                     .contains(".pdf");
 
             response = new MockHttpServletResponse();
             DocumentIntakeUploadController emptyAction = newController(DocumentIntakeUploadController.class);
             emptyAction.withUploadedFiles(List.of(mockUploadedFile("filedata", emptyPdf.toFile(), "empty.pdf")));
-            emptyAction.execute(request, response, new DocumentIntakeUploadForm(), PageRequests.noProblems(), PageRequests.messages());
+            emptyAction.execute(request, response, Forms.of(DocumentIntakeUploadForm.class, Map.of()), PageRequests.noProblems(), PageRequests.messages());
             assertThat(JSON.readTree(response.getContentAsString()).get(0).get("error").asText())
                     .contains("Empty files");
         } finally {
@@ -358,7 +360,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "report.pdf")));
-            action.execute(request, response, new DocumentIntakeUploadForm(), PageRequests.noProblems(), PageRequests.messages());
+            action.execute(request, response, Forms.of(DocumentIntakeUploadForm.class, Map.of()), PageRequests.noProblems(), PageRequests.messages());
 
             assertThat(response.getStatus()).isEqualTo(403);
             // The page shows this reason, so it is in the user's language.
@@ -391,7 +393,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "orphan.pdf")));
-            action.execute(request, response, new DocumentIntakeUploadForm(), PageRequests.noProblems(), PageRequests.messages());
+            action.execute(request, response, Forms.of(DocumentIntakeUploadForm.class, Map.of()), PageRequests.noProblems(), PageRequests.messages());
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(JSON.readTree(response.getContentAsString()).get(0).hasNonNull("error")).isTrue();
@@ -431,7 +433,7 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             DocumentIntakeUploadController action = newController(DocumentIntakeUploadController.class);
             action.withUploadedFiles(List.of(mockUploadedFile("filedata", uploadTmp.toFile(), "scan.pdf")));
-            action.execute(request, response, new DocumentIntakeUploadForm(), PageRequests.noProblems(), PageRequests.messages());
+            action.execute(request, response, Forms.of(DocumentIntakeUploadForm.class, Map.of()), PageRequests.noProblems(), PageRequests.messages());
 
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode root = JSON.readTree(response.getContentAsString());

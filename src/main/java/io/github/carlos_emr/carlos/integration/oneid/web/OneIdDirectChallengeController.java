@@ -127,9 +127,9 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
         }
 
         OneIdDirectLoginService directSvc = directLoginService.getObject();
-        boolean acceptedAua = "true".equalsIgnoreCase(form.getAuaAccepted())
-                || "on".equalsIgnoreCase(form.getAuaAccepted())
-                || "1".equals(form.getAuaAccepted());
+        boolean acceptedAua = "true".equalsIgnoreCase(form.auaAccepted())
+                || "on".equalsIgnoreCase(form.auaAccepted())
+                || "1".equals(form.auaAccepted());
 
         // Held until the answer has been counted and committed, and the page for another try is made.
         try (OneIdLocalProofReservation reservation =
@@ -140,8 +140,8 @@ public final class OneIdDirectChallengeController extends OneIdControllerSupport
                     loadedOpt.get().config(),
                     loadedOpt.get().profile(),
                     new OneIdDirectLoginService.ChallengeSubmission(
-                            form.getLocalPassword(), form.getNewPassword(), form.getConfirmNewPassword(), form.getPin(), form.getMfaCode(),
-                            acceptedAua, form.isMobileOptimized(), form.getSubmitType()),
+                            form.localPassword(), form.newPassword(), form.confirmNewPassword(), form.pin(), form.mfaCode(),
+                            acceptedAua, form.mobileOptimized(), form.submitType()),
                     resolveClientIp(req),
                     reservation);
             return routeDirectOutcome(req, resp, loadedOpt.get(), outcome, directSvc);

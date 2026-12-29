@@ -63,7 +63,8 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private EctConShowAllInstitutionsController action;
-    private final EctConShowAllInstitutionsForm form = new EctConShowAllInstitutionsForm();
+    private String id;
+    private String name;
 
     @BeforeEach
     void setUp() {
@@ -88,9 +89,9 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldThrowSecurityException_whenOnlyConPrivilegePresent() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_con"), eq("r"), isNull())).thenReturn(true);
-        form.setId("12");
+        id = "12";
 
-        assertThatThrownBy(() -> action.execute(request, response, form))
+        assertThatThrownBy(() -> action.execute(request, response, id, name))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.consult)");
     }
@@ -99,9 +100,9 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenSessionMissing() {
         loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
-        form.setId("12");
+        id = "12";
 
-        assertThatThrownBy(() -> action.execute(request, response, form))
+        assertThatThrownBy(() -> action.execute(request, response, id, name))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.consult)");
     }
@@ -110,23 +111,21 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnSuccess_whenAdminConsultPrivilegeAndNumericIdProvided() throws Exception {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.consult"), eq("r"), isNull()))
                 .thenReturn(true);
-        form.setId("12");
-        form.setName("General Hospital");
+        id = "12";
+        name = "General Hospital";
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, id, name)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("id")).isEqualTo("12");
         assertThat(request.getAttribute("name")).isEqualTo("General Hospital");
-        assertThat(form.getId()).isEqualTo("12");
-        assertThat(form.getName()).isEqualTo("General Hospital");
     }
 
     @Test
     void shouldReturnSuccess_whenAdminPrivilegeAndNumericIdProvided() throws Exception {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
-        form.setId("5");
+        id = "5";
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, id, name)).isEqualTo(PageSupport.SUCCESS);
     }
 
     @ParameterizedTest
@@ -134,9 +133,9 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn400_whenIdIsNotValidNumericIdentifier(String badId) throws Exception {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
-        form.setId(badId);
+        id = badId;
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, id, name)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 
@@ -145,7 +144,7 @@ class EctConShowAllInstitutionsControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, id, name)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
     }
 }

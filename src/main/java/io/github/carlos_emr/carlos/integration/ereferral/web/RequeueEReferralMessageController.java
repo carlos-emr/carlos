@@ -38,9 +38,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * {@code POST /admin/ereferral/requeueMessage}: POST-only admin mutator safely re-queuing a
@@ -67,7 +67,8 @@ public class RequeueEReferralMessageController extends PageSupport {
     }
 
     @RequestMapping(path = "/admin/ereferral/requeueMessage", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RequeueEReferralMessageForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) Long messageLogId) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL_ADMIN, "w", null)) {
@@ -82,13 +83,13 @@ public class RequeueEReferralMessageController extends PageSupport {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return NONE;
         }
-        if (form.getMessageLogId() == null || form.getMessageLogId() <= 0) {
+        if (messageLogId == null || messageLogId <= 0) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
 
         boolean requeued = retryWorkerService.getObject().requeueDeadLetterMessage(
-                form.getMessageLogId(), loggedInInfo.getLoggedInProviderNo(), UUID.randomUUID().toString());
+                messageLogId, loggedInInfo.getLoggedInProviderNo(), UUID.randomUUID().toString());
         // The settings page says what may have prevented it.
         redirectToSettings(request, response, requeued);
         return NONE;

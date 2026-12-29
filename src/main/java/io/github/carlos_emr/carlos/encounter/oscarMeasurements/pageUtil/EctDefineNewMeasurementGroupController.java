@@ -44,9 +44,9 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.Measureme
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * First step of Customize Measurements ▸ Add Measurement Group: checks the new group's name
@@ -76,7 +76,8 @@ public class EctDefineNewMeasurementGroupController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessAddMeasurementGroupAction.jsp")
     @Outcome(name = "error", forward = "/encounter/oscarMeasurements/SetupStyleSheetList", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctDefineNewMeasurementGroupForm form,
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String groupName, @RequestParam(required = false) String styleSheet,
             PageMessages messages) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -90,19 +91,19 @@ public class EctDefineNewMeasurementGroupController extends PageSupport {
             throw new SecurityException("missing required sec object (_admin.measurements)");
         }
 
-        if (!MeasurementGroupCreationService.isValidGroupName(form.getGroupName())) {
-            messages.addError("errors.invalid", Objects.toString(form.getGroupName(), ""));
+        if (!MeasurementGroupCreationService.isValidGroupName(groupName)) {
+            messages.addError("errors.invalid", Objects.toString(groupName, ""));
             return "error";
         }
-        if (creationService.groupExists(form.getGroupName())) {
-            messages.addError("error.encounter.addNewMeasurementGroup.duplicateGroupName", form.getGroupName());
+        if (creationService.groupExists(groupName)) {
+            messages.addError("error.encounter.addNewMeasurementGroup.duplicateGroupName", groupName);
             return "error";
         }
 
         // nosemgrep: tainted-session-from-http-request -- groupName passed isValidGroupName ([\w ,.?], at most 100 characters); admin-only action
-        request.getSession().setAttribute("groupName", form.getGroupName());
+        request.getSession().setAttribute("groupName", groupName);
         // Carried to the type-selection page and posted back with the chosen types.
-        request.setAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(form.getStyleSheet()));
+        request.setAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(styleSheet));
         return "continue";
     }
 }

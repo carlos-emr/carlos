@@ -137,7 +137,7 @@ public final class RxStashController extends PageSupport {
      * parameterValue other than the two named dispatches (null, blank or unrelated), so the gate
      * matches the dispatch in {@link #execute} rather than only {@code method == null}; otherwise a
      * GET with {@code parameterValue=} could remove a card. Both the raw parameter and the
-     * Struts-bound field are checked since execute() acts on the latter.
+     * form are checked since execute() acts on the latter.
      */
     private boolean removesStashItem(HttpServletRequest request, RxStashForm form, String method) {
         boolean legacyDelete = !"setStashIndex".equals(method) && !METHOD_DELETE_PRESCRIBE.equals(method)

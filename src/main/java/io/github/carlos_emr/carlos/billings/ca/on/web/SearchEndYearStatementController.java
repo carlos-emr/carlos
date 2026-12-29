@@ -73,14 +73,14 @@ public class SearchEndYearStatementController extends PageSupport {
         }
 
         PatientEndYearStatements.echoNames(request);
-        request.setAttribute("fromDateParam", form.getFromDateParam());
-        request.setAttribute("toDateParam", form.getToDateParam());
+        request.setAttribute("fromDateParam", form.fromDateParam());
+        request.setAttribute("toDateParam", form.toDateParam());
 
         Date fromDate;
         Date toDate;
         try {
-            fromDate = PatientEndYearStatements.parseIso(form.getFromDateParam(), "from date");
-            toDate = PatientEndYearStatements.parseIso(form.getToDateParam(), "to date");
+            fromDate = PatientEndYearStatements.parseIso(form.fromDateParam(), "from date");
+            toDate = PatientEndYearStatements.parseIso(form.toDateParam(), "to date");
         } catch (PatientEndYearStatements.InvalidDateFilterException ex) {
             messages.addErrorText(ex.getMessage());
             return "failure";
@@ -89,8 +89,8 @@ public class SearchEndYearStatementController extends PageSupport {
         Demographic demographic;
         try {
             demographic = statementService.findUniquePatient(
-                    loggedInInfo, form.getDemographicNoParam(),
-                    form.getFirstNameParam(), form.getLastNameParam());
+                    loggedInInfo, form.demographicNoParam(),
+                    form.firstNameParam(), form.lastNameParam());
         } catch (PatientEndYearStatementService.Failure ex) {
             return failWithI18n(form, messages, ex);
         }
@@ -107,15 +107,15 @@ public class SearchEndYearStatementController extends PageSupport {
         // The statement shown, which the page's Print PDF prints whatever its date fields say by
         // then: they can be changed in place without pressing Create Statement again.
         request.setAttribute("statementDemographicNo", String.valueOf(demographic.getDemographicNo()));
-        request.setAttribute("statementFromDate", fromDate == null ? "" : form.getFromDateParam());
-        request.setAttribute("statementToDate", toDate == null ? "" : form.getToDateParam());
+        request.setAttribute("statementFromDate", fromDate == null ? "" : form.fromDateParam());
+        request.setAttribute("statementToDate", toDate == null ? "" : form.toDateParam());
         return SUCCESS;
     }
 
     private String failWithI18n(SearchEndYearStatementForm form,
             PageMessages messages, PatientEndYearStatementService.Failure failure) {
         messages.addError(failure.reason().i18nKey());
-        PatientEndYearStatements.logFailure(failure, form.getDemographicNoParam());
+        PatientEndYearStatements.logFailure(failure, form.demographicNoParam());
         return "failure";
     }
 }

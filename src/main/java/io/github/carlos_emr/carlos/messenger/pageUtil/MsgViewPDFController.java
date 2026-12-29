@@ -145,13 +145,13 @@ public class MsgViewPDFController extends PageSupport {
         // The PDFs of the message this download was chosen from, never another window's.
         int fileId;
         try {
-            fileId = Integer.parseInt(String.valueOf(form.getFile_id()).trim());
+            fileId = Integer.parseInt(String.valueOf(form.file_id()).trim());
         } catch (NumberFormatException malformed) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
         String pdfFile = null;
-        int messageId = ConversionUtils.fromIntString(form.getAttId());
+        int messageId = ConversionUtils.fromIntString(form.attId());
         if (messageId > 0 && fileId >= 0) {
             MessageTbl message = MsgAttachmentAccess.find(LoggedInInfo.getLoggedInInfoFromSession(request), messageId,
                     request.getParameter("chartPatientNo"));

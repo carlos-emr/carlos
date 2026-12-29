@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -13,6 +14,9 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
+import java.util.HashMap;
+import java.util.Map;
 
 @Tag("unit")
 class ProEditPrinterControllerUnitTest extends CarlosWebTestBase {
@@ -28,29 +32,29 @@ class ProEditPrinterControllerUnitTest extends CarlosWebTestBase {
     }
 
     @Test void shouldPreservePrinterSettings_whenOpeningPreferences() throws Exception {
-        assertThat(action("GET", true).execute(mockRequest, mockResponse, new ProEditPrinterForm())).isEqualTo("success");
+        assertThat(action("GET", true).execute(mockRequest, mockResponse, Forms.of(ProEditPrinterForm.class, Map.of()))).isEqualTo("success");
         assertThat(mockRequest.getAttribute("status")).isNull();
         verifyNoInteractions(properties);
     }
 
     @Test void shouldRejectWithoutChangingSettings_whenMethodUnsupported() throws Exception {
-        assertThat(action("PUT", true).execute(mockRequest, mockResponse, new ProEditPrinterForm())).isEqualTo("none");
+        assertThat(action("PUT", true).execute(mockRequest, mockResponse, Forms.of(ProEditPrinterForm.class, Map.of()))).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(properties);
     }
 
     @Test void shouldPreserveSettings_whenSaveDenied() {
         ProEditPrinterController action = action("POST", false);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, new ProEditPrinterForm())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, Forms.of(ProEditPrinterForm.class, Map.of()))).isInstanceOf(SecurityException.class);
         verifyNoInteractions(properties);
     }
 
     @Test void shouldPersistPrinterAndReportSuccess_whenSaveExplicit() throws Exception {
         ProEditPrinterController action = action("POST", true);
-        ProEditPrinterForm form = new ProEditPrinterForm();
-        form.setDefaultPrinterNamePDFLabel("Clinic's Label Printer");
-        form.setSilentPrintPDFLabel(true);
-        assertThat(action.execute(mockRequest, mockResponse, form)).isEqualTo("success");
+        Map<String, Object> form = new HashMap<>();
+        form.put("defaultPrinterNamePDFLabel", "Clinic's Label Printer");
+        form.put("silentPrintPDFLabel", true);
+        assertThat(action.execute(mockRequest, mockResponse, Forms.of(ProEditPrinterForm.class, form))).isEqualTo("success");
         ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(properties, times(12)).saveProp(saved.capture());
         assertThat(saved.getAllValues()).anySatisfy(prop -> {

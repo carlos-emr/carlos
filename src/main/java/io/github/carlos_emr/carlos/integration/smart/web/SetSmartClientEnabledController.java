@@ -18,9 +18,9 @@ import java.io.IOException;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * {@code POST /admin/smart/setClientEnabled}: switches a registered application on or off
@@ -44,7 +44,9 @@ public class SetSmartClientEnabledController extends PageSupport {
     }
 
     @RequestMapping(path = "/admin/smart/setClientEnabled", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SetSmartClientEnabledForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String clientId,
+            @RequestParam(defaultValue = "false") boolean enabled) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
@@ -56,7 +58,7 @@ public class SetSmartClientEnabledController extends PageSupport {
             return NONE;
         }
 
-        adminService.getObject().setClientEnabled(loggedInInfo, form.getClientId(), form.isEnabled());
+        adminService.getObject().setClientEnabled(loggedInInfo, clientId, enabled);
 
         redirectToClients(request, response);
         return NONE;

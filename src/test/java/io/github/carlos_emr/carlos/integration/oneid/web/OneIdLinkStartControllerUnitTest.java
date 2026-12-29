@@ -219,9 +219,7 @@ class OneIdLinkStartControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
         OneIdLinkStartController action = newController(OneIdLinkStartController.class,
                 privileges, securityManager, securityDao, mfaManager, OneIdActionScenario.ontario(), flow, rateLimiter, CLOCK);
-        OneIdLinkStartForm form = new OneIdLinkStartForm();
-        form.setLocalPassword(password);
-        action.execute(request, response, form);
+        action.execute(request, response, password, null, null);
         return response;
     }
 

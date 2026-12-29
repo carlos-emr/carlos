@@ -33,42 +33,5 @@ package io.github.carlos_emr.carlos.providers.pageUtil;
  *
  * @since 2026-12-29
  */
-public class ProEditAddressForm {
-
-    private String address;
-    private String city;
-    private String province;
-    private String postal;
-
-    public String getAddress() {
-        return address;
-    }
-
-    public void setAddress(String address) {
-        this.address = address;
-    }
-
-    public String getCity() {
-        return city;
-    }
-
-    public void setCity(String city) {
-        this.city = city;
-    }
-
-    public String getProvince() {
-        return province;
-    }
-
-    public void setProvince(String province) {
-        this.province = province;
-    }
-
-    public String getPostal() {
-        return postal;
-    }
-
-    public void setPostal(String postal) {
-        this.postal = postal;
-    }
+public record ProEditAddressForm(String address, String city, String province, String postal) {
 }

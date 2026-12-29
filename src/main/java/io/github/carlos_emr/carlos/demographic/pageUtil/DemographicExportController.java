@@ -435,8 +435,8 @@ public class DemographicExportController extends PageSupport {
             return SUCCESS;
         }
 
-        String setName = form.getPatientSet();
-        String templateOption = form.getTemplate();
+        String setName = form.patientSet();
+        String templateOption = form.template();
 
         // Validate the template BEFORE resolving the patient set. A request that cannot be
         // accepted must not run saved-query or provider DAO work first, and refusing here also
@@ -471,10 +471,10 @@ public class DemographicExportController extends PageSupport {
         boolean exAlertsAndSpecialNeeds = WebUtils.isChecked(request, "exAlertsAndSpecialNeeds");
         boolean exCareElements = WebUtils.isChecked(request, "exCareElements");
 
-        String providerNoMRP = form.getProviderNo();
+        String providerNoMRP = form.providerNo();
 
         List<String> list = new ArrayList<String>();
-        if (form.getDemographicNo() == null) {
+        if (form.demographicNo() == null) {
             list = new DemographicSets().getDemographicSet(setName);
             if (list.isEmpty() && !setName.isEmpty() && !"-1".equals(setName)) {
                 Date asofDate = new Date();
@@ -498,7 +498,7 @@ public class DemographicExportController extends PageSupport {
             }
 
         } else {
-            list.add(form.getDemographicNo());
+            list.add(form.demographicNo());
         }
 
         try {
@@ -2913,7 +2913,7 @@ public class DemographicExportController extends PageSupport {
                         break;
                     }
 
-                    if (form.getPgpReady().equals("Yes")) {
+                    if (form.pgpReady().equals("Yes")) {
                         //PGP encrypt zip file
                         PGPEncrypt pgp = new PGPEncrypt();
                         if (pgp.encrypt(zipName, tmpDir)) {

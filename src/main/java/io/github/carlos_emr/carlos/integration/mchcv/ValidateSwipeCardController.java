@@ -38,9 +38,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Validates health card magnetic stripe data.
@@ -69,12 +69,14 @@ public class ValidateSwipeCardController extends PageSupport {
      * <li>Sets validation results and parsed data as request attributes</li>
      * </ul>
      *
+     * @param magneticStripe raw data of the magnetic stripe of a health card
      * @return "success" for a parsed card, or "none" after rejecting non-POST or malformed input
      * @throws Exception if authorization, the response, or health-card validation fails
      */
     @RequestMapping(path = "/demographic/ValidateSwipeCard", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicswipe.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ValidateSwipeCardForm form) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String magneticStripe) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", null)) {
             throw new SecurityException("missing required sec object (_demographic)");
@@ -92,7 +94,6 @@ public class ValidateSwipeCardController extends PageSupport {
             return NONE;
         }
 
-        String magneticStripe = form.getMagneticStripe();
         HCMagneticStripe hcMagneticStripe;
         try {
             hcMagneticStripe = new HCMagneticStripe(magneticStripe);

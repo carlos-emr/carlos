@@ -37,12 +37,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultForm;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
@@ -55,11 +55,9 @@ import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWor
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcPatientPopulationContext;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageForm;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
 import io.github.carlos_emr.carlos.integration.launch.web.EConsultResumeController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
@@ -75,8 +73,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -442,9 +442,7 @@ class Pr7562EReferralRemediationUnitTest {
         MockHttpServletResponse r1 = new MockHttpServletResponse();
         ConvertEConsultToReferralController conv = new ConvertEConsultToReferralController(
                 sec, onAvail, providerOf(reqDao), providerOf(workflow), registered(CaseManagementManager.class));
-        ConvertEConsultToReferralForm form = new ConvertEConsultToReferralForm();
-        form.setServiceRequestId("FAKE-sr-mut");
-        conv.execute(postReq, r1, form);
+        conv.execute(postReq, r1, "FAKE-sr-mut");
         assertThat(r1.getStatus()).isEqualTo(303);
         assertThat(txCommits.get()).isEqualTo(1);
         verify(reqDao).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
@@ -460,7 +458,7 @@ class Pr7562EReferralRemediationUnitTest {
         ReconcileEReferralCorrectionController rec = new ReconcileEReferralCorrectionController(sec, onAvail, providerOf(reqDao),
                 providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class)),
                 providerOf(mock(SmartAuditService.class)), providerOf(workflow), registered(CaseManagementManager.class));
-        ReconcileEReferralCorrectionForm recForm = new ReconcileEReferralCorrectionForm();
+        Map<String, Object> recForm = new HashMap<>();
         reqRow.beginCorrectionReview();
         reqRow.setPayloadJson("""
                 {"resourceType":"Bundle","type":"message","entry":[
@@ -469,9 +467,9 @@ class Pr7562EReferralRemediationUnitTest {
                   {"resource":{"resourceType":"ServiceRequest","id":"FAKE-sr-mut","status":"active","intent":"order"}}
                 ]}
                 """);
-        recForm.setServiceRequestId("FAKE-sr-mut");
-        recForm.setCorrectionVersion(EReferralWorkflowService.pendingReview(reqRow).orElseThrow().version());
-        rec.execute(postReq, r2, recForm);
+        recForm.put("serviceRequestId", "FAKE-sr-mut");
+        recForm.put("correctionVersion", EReferralWorkflowService.pendingReview(reqRow).orElseThrow().version());
+        rec.execute(postReq, r2, Forms.of(ReconcileEReferralCorrectionForm.class, recForm));
         assertThat(r2.getStatus()).isEqualTo(303);
         assertThat(txCommits.get()).isEqualTo(2);
         verify(reqDao, times(2)).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
@@ -482,10 +480,7 @@ class Pr7562EReferralRemediationUnitTest {
         EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
         SendEReferralMessageController send = newController(SendEReferralMessageController.class,
                 sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock, txMgr);
-        SendEReferralMessageForm sendForm = new SendEReferralMessageForm();
-        sendForm.setServiceRequestId("FAKE-sr-mut");
-        sendForm.setMessageText("FAKE clinician message");
-        send.execute(postReq, r3, sendForm);
+        send.execute(postReq, r3, "FAKE-sr-mut", "FAKE clinician message");
         assertThat(r3.getStatus()).isEqualTo(409);
         verify(commDao, never()).persist(any());
         verify(msgLogDao, never()).persist(any());
@@ -493,7 +488,7 @@ class Pr7562EReferralRemediationUnitTest {
         // With an https:// partner URL, staging proceeds atomically inside the locked TX.
         relativeCfg.setPccgEndpointUrl("https://partner.example.test/fhir/r4/$process-message");
         MockHttpServletResponse r4 = new MockHttpServletResponse();
-        conv.execute(postReq, r4, form);
+        conv.execute(postReq, r4, "FAKE-sr-mut");
         assertThat(r4.getStatus()).isEqualTo(303);
         verify(msgLogDao).persist(history.capture());
         assertThat(history.getValue().getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
@@ -539,9 +534,7 @@ class Pr7562EReferralRemediationUnitTest {
         MockHttpServletResponse resp2 = new MockHttpServletResponse();
 
         EConsultController econsult = newController(EConsultController.class, sec, launch, bcAvail);
-        EConsultForm form = new EConsultForm();
-        form.setDemographicNo("1001");
-        econsult.execute(req, resp1, form);
+        econsult.execute(req, resp1, "1001", null, null);
         assertThat(resp1.getStatus()).isEqualTo(404);
 
         EConsultResumeController resume = new EConsultResumeController(sec, bcAvail, providerOf(launch));
@@ -564,17 +557,13 @@ class Pr7562EReferralRemediationUnitTest {
         // Invalid demographicNo -> 400
         MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
         EConsultController badDemo = newController(EConsultController.class, sec, onAvail);
-        EConsultForm form = new EConsultForm();
-        form.setDemographicNo("not-a-number");
-        badDemo.execute(req, badDemoResp, form);
+        badDemo.execute(req, badDemoResp, "not-a-number", null, null);
         assertThat(badDemoResp.getStatus()).isEqualTo(400);
 
         // Missing per-patient _demographic/_con privilege -> SecurityException
         when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
         EConsultController deniedChart = newController(EConsultController.class, sec, onAvail);
-        EConsultForm deniedChartForm = new EConsultForm();
-        deniedChartForm.setDemographicNo("1001");
-        assertThatThrownBy(() -> deniedChart.execute(req, badDemoResp, deniedChartForm)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> deniedChart.execute(req, badDemoResp, "1001", null, null)).isInstanceOf(SecurityException.class);
 
         // Null ContextualLaunchService -> 503
         when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
@@ -584,9 +573,7 @@ class Pr7562EReferralRemediationUnitTest {
         CaseManagementManager programs = mock(CaseManagementManager.class);
         when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
         EConsultController unavail = new EConsultController(sec, onAvail, providerOf(null), programs, mock(DemographicDao.class));
-        EConsultForm unavailForm = new EConsultForm();
-        unavailForm.setDemographicNo("1001");
-        unavail.execute(req, unavailResp, unavailForm);
+        unavail.execute(req, unavailResp, "1001", null, null);
         assertThat(unavailResp.getStatus()).isEqualTo(503);
 
         // The launch service is asked for only when a launch is wanted, not together with the controller.
@@ -596,11 +583,9 @@ class Pr7562EReferralRemediationUnitTest {
         ObjectProvider<ContextualLaunchService> launchProvider = mock();
         when(launchProvider.getIfAvailable()).thenReturn(lazyLaunch);
         EConsultController lazyAction = new EConsultController(sec, onAvail, launchProvider, programs, mock(DemographicDao.class));
-        EConsultForm lazyActionForm = new EConsultForm();
         verifyNoInteractions(launchProvider);
-        lazyActionForm.setDemographicNo("1001");
         MockHttpServletResponse lazyResp = new MockHttpServletResponse();
-        assertThat(lazyAction.execute(req, lazyResp, lazyActionForm)).isEqualTo(PageSupport.NONE);
+        assertThat(lazyAction.execute(req, lazyResp, "1001", null, null)).isEqualTo(PageSupport.NONE);
         assertThat(lazyResp.getStatus()).isEqualTo(503);
         verify(launchProvider).getIfAvailable();
     }

@@ -33,6 +33,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDto;
@@ -42,6 +43,8 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportServic
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +64,7 @@ class CdsExportWebActionsUnitTest {
     private SecurityInfoManager security;
     private LoggedInInfo viewer;
     /** The form of the controller that was made last. */
-    private SubmitCdsExportForm form;
+    private Map<String, Object> form;
 
     @BeforeEach
     void prepare() {
@@ -175,9 +178,7 @@ class CdsExportWebActionsUnitTest {
                         java.util.List.of());
         when(exports.report(viewer, id)).thenReturn(report);
         var action = new CdsExportReportController(web, exports, security);
-        CdsExportReportForm actionForm = new CdsExportReportForm();
-        actionForm.setRunId(id);
-        assertThat(action.execute(request, response, actionForm)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, id)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Content-Disposition"))
                 .isEqualTo("attachment; filename=\"cds-export-diagnostic.json\"");
@@ -224,7 +225,7 @@ class CdsExportWebActionsUnitTest {
     void shouldRejectNonPostSubmissionAndControl_beforeAnyService(String method) throws Exception {
         request.setMethod(method);
         var parser = mock(CdsExportWebCommandParser.class);
-        assertThat(new SubmitCdsExportController(web, parser, exports, security).execute(request, response, new SubmitCdsExportForm()))
+        assertThat(new SubmitCdsExportController(web, parser, exports, security).execute(request, response, Forms.of(SubmitCdsExportForm.class, Map.of())))
                 .isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
@@ -342,10 +343,8 @@ class CdsExportWebActionsUnitTest {
                     .when(download)
                     .close();
         var action = new CdsExportDownloadController(web, exports, artifacts, security);
-        CdsExportDownloadForm actionForm = new CdsExportDownloadForm();
-        actionForm.setRunId(job().id());
-        actionForm.setArtifact("package");
-        assertThat(action.execute(request, response, actionForm)).isEqualTo(PageSupport.NONE);
+        String runId = job().id();
+        assertThat(action.execute(request, response, runId, "package")).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3);
         verify(download).close();
         if (phase.equals("write"))
@@ -358,7 +357,7 @@ class CdsExportWebActionsUnitTest {
         var job = job();
         var action = submission();
         when(exports.submit(any(), any())).thenReturn(job);
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, Forms.of(SubmitCdsExportForm.class, form))).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(response.getHeader(CdsExportWebService.API_HEADER)).isEqualTo("1");
         assertThat(response.getContentAsString())
@@ -437,7 +436,7 @@ class CdsExportWebActionsUnitTest {
         request.setMethod("POST");
         request.addParameter("patientNos", "27", "28");
         var action = submission();
-        action.execute(request, response, form);
+        action.execute(request, response, Forms.of(SubmitCdsExportForm.class, form));
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
     }
@@ -457,13 +456,13 @@ class CdsExportWebActionsUnitTest {
         assertThat(patients.length()).isGreaterThan(120_000);
         request.addParameter("patientNos", patients);
         var action = submission();
-        form.setPatientNos(patients);
+        form.put("patientNos", patients);
         var submitted =
                 org.mockito.ArgumentCaptor.forClass(
                         io.github.carlos_emr.carlos.demographic.cdsexport.command.CdsExportCommand
                                 .class);
         when(exports.submit(any(), submitted.capture())).thenReturn(job());
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, Forms.of(SubmitCdsExportForm.class, form))).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(202);
         assertThat(submitted.getValue().patientNos()).containsExactlyElementsOf(listed);
     }
@@ -473,7 +472,7 @@ class CdsExportWebActionsUnitTest {
         request.setMethod("POST");
         request.addParameter("patientLimit", "1");
         var action = submission();
-        action.execute(request, response, form);
+        action.execute(request, response, Forms.of(SubmitCdsExportForm.class, form));
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
     }
@@ -482,7 +481,7 @@ class CdsExportWebActionsUnitTest {
     void shouldRequireExplicitApiVersion_beforeSubmitting() throws Exception {
         request.setMethod("POST");
         request.removeParameter("apiVersion");
-        submission().execute(request, response, form);
+        submission().execute(request, response, Forms.of(SubmitCdsExportForm.class, form));
         assertThat(response.getStatus()).isEqualTo(409);
         verifyNoInteractions(exports);
     }
@@ -492,7 +491,7 @@ class CdsExportWebActionsUnitTest {
         request.setMethod("POST");
         when(exports.submit(any(), any()))
                 .thenThrow(new SecurityException("Patient 27 at /private/clinical-store"));
-        submission().execute(request, response, form);
+        submission().execute(request, response, Forms.of(SubmitCdsExportForm.class, form));
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString())
                 .contains("CDS_EXPORT_ACCESS_DENIED")
@@ -676,10 +675,10 @@ class CdsExportWebActionsUnitTest {
                 mock(
                         io.github.carlos_emr.carlos.demographic.cdsexport.service
                                 .CdsExportArtifactService.class);
-        new CdsExportDownloadController(web, exports, artifacts, security).execute(request, response, new CdsExportDownloadForm());
+        new CdsExportDownloadController(web, exports, artifacts, security).execute(request, response, null, null);
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
-        new CdsExportReportController(web, exports, security).execute(request, response, new CdsExportReportForm());
+        new CdsExportReportController(web, exports, security).execute(request, response, null);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(exports, access, artifacts);
     }
@@ -711,10 +710,7 @@ class CdsExportWebActionsUnitTest {
                 .when(download)
                 .writeTo(any());
         var action = new CdsExportDownloadController(web, exports, artifacts, security);
-        CdsExportDownloadForm actionForm = new CdsExportDownloadForm();
-        actionForm.setRunId(id);
-        actionForm.setArtifact("package");
-        action.execute(request, response, actionForm);
+        action.execute(request, response, id, "package");
         assertThat(response.getContentAsByteArray()).containsExactly(1, 2, 3);
         assertThat(response.getContentType()).isEqualTo("application/pkcs7-mime");
         assertThat(response.getHeader("Content-Disposition"))
@@ -740,10 +736,7 @@ class CdsExportWebActionsUnitTest {
                                 io.github.carlos_emr.carlos.demographic.cdsexport.support
                                         .CdsExportArtifactUnavailableException.Kind.PACKAGE));
         var action = new CdsExportDownloadController(web, exports, artifacts, security);
-        CdsExportDownloadForm actionForm = new CdsExportDownloadForm();
-        actionForm.setRunId(id);
-        actionForm.setArtifact("package");
-        action.execute(request, response, actionForm);
+        action.execute(request, response, id, "package");
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsString()).contains("CDS_EXPORT_ARTIFACT_UNAVAILABLE");
@@ -814,15 +807,15 @@ class CdsExportWebActionsUnitTest {
     private SubmitCdsExportController submission() {
         var action =
                 new SubmitCdsExportController(web, new CdsExportWebCommandParser(), exports, security);
-        form = new SubmitCdsExportForm();
-        form.setSubmissionKey("submission");
-        form.setProviderNo("999998");
-        form.setProfile("omd-5.2");
-        form.setSelection("SELECTED_PATIENTS");
-        form.setPatientNos("27");
-        form.setCategories("Demographics");
-        form.setRecipientId("recipient");
-        form.setAuditPlanId("audit");
+        form = new HashMap<>();
+        form.put("submissionKey", "submission");
+        form.put("providerNo", "999998");
+        form.put("profile", "omd-5.2");
+        form.put("selection", "SELECTED_PATIENTS");
+        form.put("patientNos", "27");
+        form.put("categories", "Demographics");
+        form.put("recipientId", "recipient");
+        form.put("auditPlanId", "audit");
         return action;
     }
 

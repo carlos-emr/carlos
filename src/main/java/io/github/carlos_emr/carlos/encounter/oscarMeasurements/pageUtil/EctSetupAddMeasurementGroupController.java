@@ -46,9 +46,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Renders the type-selection page of Add Measurement Group for a name the Define step
@@ -66,14 +66,15 @@ public class EctSetupAddMeasurementGroupController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupAddMeasurementGroup",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementGroup.jsp")
-    public String execute(HttpServletRequest request, @ModelAttribute EctSetupAddMeasurementGroupForm form) throws ServletException, IOException {
+    public String execute(HttpServletRequest request, @RequestParam(required = false) String groupName,
+            @RequestParam(required = false) String styleSheet) throws ServletException, IOException {
         if (securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null) || securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.measurements", "w", null)) {
             // CWE-501: validate groupName BEFORE any DAO use or session storage
-            if (form.getGroupName() != null && (form.getGroupName().length() > 100 || !form.getGroupName().matches("[^\\p{Cntrl}]+"))) {
+            if (groupName != null && (groupName.length() > 100 || !groupName.matches("[^\\p{Cntrl}]+"))) {
                 throw new SecurityException("Invalid measurement group name");
             }
 
-            MiscUtils.getLogger().debug("The selected groupName is: {}", form.getGroupName());
+            MiscUtils.getLogger().debug("The selected groupName is: {}", groupName);
 
             // The group does not exist yet (it is created with its first types), so only the
             // full type list is needed.
@@ -82,9 +83,9 @@ public class EctSetupAddMeasurementGroupController extends PageSupport {
             HttpSession session = request.getSession();
             session.setAttribute("allTypeDisplayNames", allTypeDisplayName); // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
             // nosemgrep: tainted-session-from-http-request -- groupName validated via regex [^\\p{Cntrl}]+, length-capped to 100; admin-only action guarded by _admin/_admin.measurements write privilege
-            session.setAttribute("groupName", form.getGroupName());
+            session.setAttribute("groupName", groupName);
             // Posted back with the chosen types so the group is created with its style sheet.
-            request.setAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(form.getStyleSheet()));
+            request.setAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(styleSheet));
 
             return "continue";
 

@@ -75,7 +75,8 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private MockedStatic<LoggedInInfo> loggedIn;
     private EctSelectMeasurementGroupController action;
-    private final EctSelectMeasurementGroupForm form = new EctSelectMeasurementGroupForm();
+    private String forward;
+    private String selectedGroupName;
 
     @BeforeEach
     void setUp() {
@@ -95,8 +96,8 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
 
         action = newController(EctSelectMeasurementGroupController.class);
-        form.setSelectedGroupName(GROUP);
-        form.setForward("delete");
+        selectedGroupName = GROUP;
+        forward = "delete";
     }
 
     @AfterEach
@@ -109,7 +110,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheGroupDeletion_whenNotPosted(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(request, response, form)).isEqualTo(EctSelectMeasurementGroupController.NONE);
+        assertThat(action.execute(request, response, forward, selectedGroupName)).isEqualTo(EctSelectMeasurementGroupController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(styleDao, groupDao, security);
@@ -119,9 +120,9 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldStillOpenTheTypeEditor_whenRequestedByGet() throws Exception {
         request.setMethod("GET");
-        form.setForward("type");
+        forward = "type";
 
-        assertThat(action.execute(request, response, form)).isEqualTo("type");
+        assertThat(action.execute(request, response, forward, selectedGroupName)).isEqualTo("type");
         verifyNoInteractions(styleDao, groupDao);
         assertThat(request.getSession().getAttribute("groupName")).isEqualTo(GROUP);
     }
@@ -135,7 +136,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
         when(styleDao.findByGroupName(GROUP)).thenReturn(List.of(style));
         when(groupDao.findByName(GROUP)).thenReturn(List.of(member));
 
-        assertThat(action.execute(request, response, form)).isEqualTo("delete");
+        assertThat(action.execute(request, response, forward, selectedGroupName)).isEqualTo("delete");
         verify(styleDao).remove(7);
         verify(groupDao).remove(11);
     }
@@ -144,25 +145,25 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldDenyThePostedDeletion_withoutEitherAdministratorPrivilege() {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response, form)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response, forward, selectedGroupName)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(styleDao, groupDao);
     }
 
     @Test
     void shouldRejectUnauthorisedGroupSelection_beforeUpdatingSession() {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
-        form.setForward("type");
-        assertThatThrownBy(() -> action.execute(request, response, form)).isInstanceOf(SecurityException.class);
+        forward = "type";
+        assertThatThrownBy(() -> action.execute(request, response, forward, selectedGroupName)).isInstanceOf(SecurityException.class);
         assertThat(request.getSession().getAttribute("groupName")).isNull();
         verifyNoInteractions(groupDao, styleDao);
     }
 
     @Test
     void shouldRejectMalformedGroupNames_beforeUpdatingSession() {
-        form.setForward("type");
+        forward = "type";
         for (String value : List.of("    ", "Lab\nvalue", "<group>", "A".repeat(101))) {
-            form.setSelectedGroupName(value);
-            assertThatThrownBy(() -> action.execute(request, response, form)).isInstanceOf(SecurityException.class);
+            selectedGroupName = value;
+            assertThatThrownBy(() -> action.execute(request, response, forward, selectedGroupName)).isInstanceOf(SecurityException.class);
         }
         assertThat(request.getSession().getAttribute("groupName")).isNull();
     }

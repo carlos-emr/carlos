@@ -46,9 +46,9 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 
 
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public final class RxDeleteFavoriteController extends PageSupport {
@@ -62,17 +62,19 @@ public final class RxDeleteFavoriteController extends PageSupport {
     @RequestMapping(path = {"/carlosrx/deleteFavorite2", "/carlosrx/deleteFavorite"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/EditFavorites2.jsp")
-    public String deleteFavorite2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxDeleteFavoriteForm form)
+    public String deleteFavorite2(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String favoriteId)
             throws IOException, ServletException {
-        return execute(request, response, form);
+        return execute(request, response, favoriteId);
     }
 
     @RequestMapping(path = {"/rx/deleteFavorite2", "/rx/deleteFavorite"},
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/rx/EditFavorites2.jsp")
-    public String rxDeleteFavorite2(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxDeleteFavoriteForm form)
+    public String rxDeleteFavorite2(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String favoriteId)
             throws IOException, ServletException {
-        return execute(request, response, form);
+        return execute(request, response, favoriteId);
     }
 
     /**
@@ -82,7 +84,7 @@ public final class RxDeleteFavoriteController extends PageSupport {
      *
      * @return {@code success}, or {@code NONE} after an error response
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response, RxDeleteFavoriteForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response, String favoriteId)
             throws IOException, ServletException {
         if (RxFavoriteAccess.refuseUnlessPost(request, response)) {
             return NONE;
@@ -91,7 +93,7 @@ public final class RxDeleteFavoriteController extends PageSupport {
             throw new SecurityException("missing required sec object (_rx)");
         }
 
-        RxPrescriptionData.Favorite favorite = RxFavoriteAccess.loadOwned(request, response, form.getFavoriteId());
+        RxPrescriptionData.Favorite favorite = RxFavoriteAccess.loadOwned(request, response, favoriteId);
         if (favorite == null) {
             return NONE;
         }

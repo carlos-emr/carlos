@@ -44,9 +44,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @PageController
 public final class RptSelectCDMReportController extends PageSupport {
@@ -64,7 +64,7 @@ public final class RptSelectCDMReportController extends PageSupport {
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
     @Outcome(name = "freqencyOfReleventTests",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
-    public String execute(HttpServletRequest request, @ModelAttribute RptSelectCDMReportForm form)
+    public String execute(HttpServletRequest request, @RequestParam(required = false) String forward)
             throws Exception {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
@@ -89,7 +89,7 @@ public final class RptSelectCDMReportController extends PageSupport {
             session.setAttribute(mInstrcName, mInstrcs); // nosemgrep: tainted-session-from-http-request -- DAO-sourced measuring instruction bean from RptMeasurementTypesBeanHandler
 
         }
-        MiscUtils.getLogger().debug("the value of forward is :" + form.getForward());
+        MiscUtils.getLogger().debug("the value of forward is :" + forward);
         GregorianCalendar now = new GregorianCalendar();
         int curYear = now.get(Calendar.YEAR);
         int curMonth = (now.get(Calendar.MONTH) + 1);
@@ -106,14 +106,14 @@ public final class RptSelectCDMReportController extends PageSupport {
         CdmReportContexts.issue(request, Map.of(CdmReportContexts.MEASUREMENT_TYPES, hd, CdmReportContexts.GROUP, CDMgroup == null ? "" : CDMgroup,
                 CdmReportContexts.TODAY, today, CdmReportContexts.LAST_YEAR, lastYear));
 
-        if (form.getForward() != null) {
-            if (form.getForward().compareTo("patientWhoMetGuideline") == 0) {
+        if (forward != null) {
+            if (forward.compareTo("patientWhoMetGuideline") == 0) {
                 return "patientWhoMetGuideline";
-            } else if (form.getForward().compareTo("patientInAbnormalRange") == 0) {
+            } else if (forward.compareTo("patientInAbnormalRange") == 0) {
                 return "patientInAbnormalRange";
-            } else if (form.getForward().compareTo("freqencyOfReleventTests") == 0) {
+            } else if (forward.compareTo("freqencyOfReleventTests") == 0) {
                 return "freqencyOfReleventTests";
-            } else if (form.getForward().compareTo("medicationsPrescribed") == 0) {
+            } else if (forward.compareTo("medicationsPrescribed") == 0) {
                 return "medicationsPrescribed";
             }
         }

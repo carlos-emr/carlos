@@ -633,8 +633,8 @@ public class BillingReProcessBillController extends PageSupport {
     }
 
     /**
-     * The adjust bill page's fields, as Struts bound them to this action's own setters. That page
-     * posts plain names ({@code billingmasterNo}, {@code providerNo}, {@code messageNotes}, ...);
+     * The adjust bill page's fields in the shape the save takes. That page posts plain names
+     * ({@code billingmasterNo}, {@code providerNo}, {@code messageNotes}, ...);
      * nothing posts {@code form.*}. The page's hidden {@code demoNo} and {@code billNumber} are
      * left out on purpose: the save takes both from the stored bill ({@link #storedBill}).
      */

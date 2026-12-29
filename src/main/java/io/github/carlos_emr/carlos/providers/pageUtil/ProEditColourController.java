@@ -46,9 +46,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import java.util.regex.Pattern;
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Struts 2 action for updating a healthcare provider's display colour preference.
@@ -57,9 +57,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
  * for better visual identification in multi-provider schedules and appointment views.
  * The colour preference is stored in the provider's profile and used throughout
  * the application for consistent visual representation.
- * <p>
- * The colour property is automatically populated by Struts 2 property injection
- * from the form submission.
  * <p>
  * A GET or HEAD without a {@code colour} renders the picker; only a POST saves. CSRFGuard does not
  * check GET, so a GET or HEAD that carries {@code colour} is refused with 405 before anything is
@@ -90,15 +87,8 @@ public class ProEditColourController extends PageSupport {
      * <li>Sets status attribute to "complete" on success</li>
      * <li>Returns success or error result based on update outcome</li>
      * </ul>
-     * <p>
-     * The colour property is populated automatically by Struts 2 from the
-     * form submission before this method is called.
      *
-     * Expected request parameters (via Struts 2 property injection):
-     * <ul>
-     * <li>colour - String hexadecimal colour code (e.g., "#FF5733")</li>
-     * </ul>
-     *
+     * @param colour colour of the provider in the schedule, as a hexadecimal code such as "#FF5733"
      * @return String "success" if colour updated successfully, "error" if update failed,
      *         or "eject" if no provider is logged in
      * @throws Exception if colour update encounters an error
@@ -110,7 +100,8 @@ public class ProEditColourController extends PageSupport {
     @Outcome(name = "eject", view = "/WEB-INF/jsp/login/index.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE",
             justification = "case-insensitive comparison of the literal HTTP method name, not user-identity folding")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProEditColourForm form)
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String colour)
             throws Exception {
         // Refuse a save sent by GET or HEAD before any lookup or write; a bare GET or HEAD is the picker view.
         String method = request.getMethod();
@@ -141,7 +132,7 @@ public class ProEditColourController extends PageSupport {
         }
 
         ProviderColourUpdater colourUpdater = new ProviderColourUpdater(providerNo);
-        if (form.getColour() != null && COLOUR.matcher(form.getColour()).matches() && colourUpdater.setColour(form.getColour())) {
+        if (colour != null && COLOUR.matcher(colour).matches() && colourUpdater.setColour(colour)) {
             request.setAttribute("status", new String("complete"));
             forward = SUCCESS;
         } else {

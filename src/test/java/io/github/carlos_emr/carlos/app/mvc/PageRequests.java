@@ -4,6 +4,9 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
+import io.github.carlos_emr.carlos.app.mvc.form.FormDataBinderFactory;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
+
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -11,6 +14,7 @@ import java.lang.reflect.Parameter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.ServletContext;
@@ -19,15 +23,19 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.MessageSource;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.method.annotation.ModelFactory;
+import org.springframework.web.method.annotation.RequestParamMethodArgumentResolver;
 
 /**
  * What a test of a page controller needs that calls it without the servlet: the arguments a handler takes besides
@@ -97,7 +105,7 @@ public final class PageRequests {
      *
      * @param handler the name of the method, usually {@code execute}
      * @param more    messages, a form and the like that the test fills or reads; the handler gets an empty one of
-     *                its own for what is not here
+     *                its own for what is not here, and single values from the parameters of the request
      * @return the outcome
      */
     public static String call(Object controller, String handler, HttpServletRequest request,
@@ -111,6 +119,7 @@ public final class PageRequests {
             Class<?> type = taken.getType();
             arguments[i] = type == HttpServletRequest.class ? request : type == HttpServletResponse.class ? response
                     : type == Model.class ? model
+                    : taken.isAnnotationPresent(RequestParam.class) ? value(request, method, i)
                     : Arrays.stream(more).filter(type::isInstance).findFirst().orElseGet(() -> empty(taken));
             if (arguments[i] instanceof PageMessages messages) {
                 messages.publish(model);
@@ -133,6 +142,14 @@ public final class PageRequests {
         return outcome;
     }
 
+    /** A single value, read from the parameters of the request as the page servlet does it. */
+    public static Object value(HttpServletRequest request, Method method, int i) throws Exception {
+        MethodParameter taken = new MethodParameter(method, i);
+        taken.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+        return new RequestParamMethodArgumentResolver(null, false).resolveArgument(taken, null,
+                new ServletWebRequest(request), new FormDataBinderFactory(List.of()));
+    }
+
     private static Object empty(Parameter taken) {
         Class<?> type = taken.getType();
         if (type == PageMessages.class) {
@@ -142,7 +159,7 @@ public final class PageRequests {
             return noProblems();
         }
         if (taken.isAnnotationPresent(ModelAttribute.class) || isForm(type)) {
-            return BeanUtils.instantiateClass(type);
+            return type.isRecord() ? Forms.of(type.asSubclass(Record.class), Map.of()) : BeanUtils.instantiateClass(type);
         }
         throw new IllegalArgumentException("The test has to give the " + type.getSimpleName());
     }

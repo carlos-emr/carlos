@@ -74,8 +74,8 @@ public class ProgramReportController extends PageSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         LocalDate today = LocalDate.now();
-        LocalDate parsedStart = parseDateOrDefault(form.getStartDate(), today.minusDays(DEFAULT_RANGE_DAYS));
-        LocalDate parsedEnd = parseDateOrDefault(form.getEndDate(), today);
+        LocalDate parsedStart = parseDateOrDefault(form.startDate(), today.minusDays(DEFAULT_RANGE_DAYS));
+        LocalDate parsedEnd = parseDateOrDefault(form.endDate(), today);
         if (parsedEnd.isBefore(parsedStart)) {
             LocalDate swap = parsedStart;
             parsedStart = parsedEnd;
@@ -87,9 +87,9 @@ public class ProgramReportController extends PageSupport {
         Date endTs = Date.from(parsedEnd.atTime(LocalTime.MAX).atZone(zone).toInstant());
 
         List<ProgramReportRowDto> reportRows =
-                referralManager.buildReport(loggedInInfo, startTs, endTs, form.getProgramId());
+                referralManager.buildReport(loggedInInfo, startTs, endTs, form.programId());
 
-        String rawMethod = form.getMethod() != null ? form.getMethod() : request.getParameter("method");
+        String rawMethod = form.method() != null ? form.method() : request.getParameter("method");
         String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
         if ("exportcsv".equals(action)) {
             response.setCharacterEncoding("UTF-8");
@@ -105,7 +105,7 @@ public class ProgramReportController extends PageSupport {
 
         request.setAttribute("startDate", parsedStart.toString());
         request.setAttribute("endDate", parsedEnd.toString());
-        request.setAttribute("selectedProgramId", form.getProgramId());
+        request.setAttribute("selectedProgramId", form.programId());
         request.setAttribute("accessiblePrograms", referralManager.getAccessibleProgramsForReport(loggedInInfo));
         request.setAttribute("reportRows", reportRows);
         return "report";

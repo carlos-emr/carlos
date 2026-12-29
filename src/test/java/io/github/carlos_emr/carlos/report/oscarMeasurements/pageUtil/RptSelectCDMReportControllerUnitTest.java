@@ -125,10 +125,8 @@ class RptSelectCDMReportControllerUnitTest extends CarlosUnitTestBase {
     void shouldBuildRows_fromPostedMappedGroupParameter() throws Exception {
         when(request.getParameter("value(CDMgroup)")).thenReturn(GROUP);
         RptSelectCDMReportController action = newController(RptSelectCDMReportController.class);
-        RptSelectCDMReportForm form = new RptSelectCDMReportForm();
-        form.setForward("patientWhoMetGuideline");
 
-        String result = action.execute(request, form);
+        String result = action.execute(request, "patientWhoMetGuideline");
 
         assertThat(result).isEqualTo("patientWhoMetGuideline");
         verify(groupDao).findByName(GROUP);

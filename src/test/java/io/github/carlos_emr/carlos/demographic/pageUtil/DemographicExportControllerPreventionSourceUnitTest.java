@@ -47,6 +47,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
@@ -81,7 +82,7 @@ class DemographicExportControllerPreventionSourceUnitTest extends DemographicExp
             for (String id : List.of("21", "22", "23")) {
                 data.when(() -> PreventionData.getPreventionById(id)).thenReturn(Map.of("name", "Vaccine " + id));
             }
-            assertThat(action.execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages())).isEqualTo(PageSupport.NONE);
         }
         var archive = streamedArchive();
         String xml = new String(archive.get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
@@ -131,7 +132,7 @@ class DemographicExportControllerPreventionSourceUnitTest extends DemographicExp
                         "Td".equals(type) ? Map.of("name", "FAKE product") : Map.of("din", "00" + id));
             }
             data.when(() -> PreventionData.getPreventionData(any(), eq(101))).thenReturn(rows);
-            assertThat(action.execute(request, response, form, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages())).isEqualTo(PageSupport.NONE);
         }
         String xml = new String(streamedArchive().get(patientXml(101, "FAKE-Ann")), StandardCharsets.UTF_8);
         var entries = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type, xml)
@@ -160,7 +161,7 @@ class DemographicExportControllerPreventionSourceUnitTest extends DemographicExp
         when(preventionDao.findNotDeletedByDemographicId(102))
                 .thenThrow(new DataAccessResourceFailureException("synthetic source failure"));
 
-        String result = action.execute(request, response, form, PageRequests.messages());
+        String result = action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(response).setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
@@ -188,7 +189,7 @@ class DemographicExportControllerPreventionSourceUnitTest extends DemographicExp
         // Raised after the prevention read, by the loop's own lookup of the chart's HRM reports.
         when(hrmDocumentToDemographicDao.findByDemographicNo("101")).thenThrow(other);
 
-        assertThatThrownBy(() -> action.execute(request, response, form, PageRequests.messages())).isSameAs(other);
+        assertThatThrownBy(() -> action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages())).isSameAs(other);
 
         verify(response, never()).setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         assertThat(nothingStreamed()).isTrue();
@@ -205,7 +206,7 @@ class DemographicExportControllerPreventionSourceUnitTest extends DemographicExp
         PreventionDatePrecisionException review = new PreventionDatePrecisionException();
         when(preventionDao.findNotDeletedByDemographicId(101)).thenThrow(review);
 
-        assertThatThrownBy(() -> action.execute(request, response, form, PageRequests.messages())).isSameAs(review);
+        assertThatThrownBy(() -> action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages())).isSameAs(review);
 
         verify(response, never()).setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         assertThat(nothingStreamed()).isTrue();

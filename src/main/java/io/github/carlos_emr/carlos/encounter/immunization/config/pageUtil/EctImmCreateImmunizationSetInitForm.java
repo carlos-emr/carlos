@@ -39,7 +39,6 @@ public class EctImmCreateImmunizationSetInitForm {
     private String numRows;
     private String numCols;
 
-    // Getters and Setters
     public String getSetName() {
         return setName;
     }

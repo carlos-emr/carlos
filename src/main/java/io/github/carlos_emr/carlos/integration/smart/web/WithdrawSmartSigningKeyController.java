@@ -18,9 +18,9 @@ import java.io.IOException;
 import java.util.Objects;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * {@code POST /admin/smart/withdrawKey}: ends the trust in one signing key of this server at once
@@ -44,7 +44,8 @@ public class WithdrawSmartSigningKeyController extends PageSupport {
     }
 
     @RequestMapping(path = "/admin/smart/withdrawKey", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute WithdrawSmartSigningKeyForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String kid) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)) {
@@ -56,7 +57,7 @@ public class WithdrawSmartSigningKeyController extends PageSupport {
             return NONE;
         }
 
-        adminService.getObject().withdrawSigningKey(loggedInInfo, form.getKid());
+        adminService.getObject().withdrawSigningKey(loggedInInfo, kid);
 
         redirectToClients(request, response);
         return NONE;

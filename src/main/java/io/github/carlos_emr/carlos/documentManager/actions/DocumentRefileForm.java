@@ -26,46 +26,6 @@ package io.github.carlos_emr.carlos.documentManager.actions;
  *
  * @since 2026-12-29
  */
-public class DocumentRefileForm {
-
-    private String refileDocumentNo;
-    private String queueId;
-    private String demographicID;
-    private String function;
-    private String doctype;
-    private String functionid;
-    private String categorykey;
-    private String viewstatus;
-
-    public String getRefileDocumentNo() { return refileDocumentNo; }
-
-    public void setRefileDocumentNo(String v) { this.refileDocumentNo = v; }
-
-    public String getQueueId() { return queueId; }
-
-    public void setQueueId(String v) { this.queueId = v; }
-
-    public String getDemographicID() { return demographicID; }
-
-    public void setDemographicID(String v) { this.demographicID = v; }
-
-    public String getFunction() { return function; }
-
-    public void setFunction(String v) { this.function = v; }
-
-    public String getDoctype() { return doctype; }
-
-    public void setDoctype(String v) { this.doctype = v; }
-
-    public String getFunctionid() { return functionid; }
-
-    public void setFunctionid(String v) { this.functionid = v; }
-
-    public String getCategorykey() { return categorykey; }
-
-    public void setCategorykey(String v) { this.categorykey = v; }
-
-    public String getViewstatus() { return viewstatus; }
-
-    public void setViewstatus(String v) { this.viewstatus = v; }
+public record DocumentRefileForm(String refileDocumentNo, String queueId, String demographicID, String function,
+        String doctype, String functionid, String categorykey, String viewstatus) {
 }

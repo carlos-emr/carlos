@@ -55,9 +55,9 @@ import io.github.carlos_emr.carlos.messenger.util.MsgStringQuote;
 
 
 
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Struts2 action for adding a new measuring instruction to an existing measurement type.
@@ -81,7 +81,9 @@ public class EctAddMeasuringInstructionController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute EctAddMeasuringInstructionForm form,
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @RequestParam(required = false) String typeDisplayName,
+            @RequestParam(required = false) String measuringInstrc, @RequestParam(required = false) String validation,
             PageMessages pageMessages)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
@@ -95,10 +97,6 @@ public class EctAddMeasuringInstructionController extends PageSupport {
             MsgStringQuote str = new MsgStringQuote();
             String requestId = "";
             List messages = new LinkedList();
-
-            String typeDisplayName = form.getTypeDisplayName();
-            String measuringInstrc = form.getMeasuringInstrc();
-            String validation = form.getValidation();
 
             if (typeDisplayName == null || typeDisplayName.isEmpty() || measuringInstrc == null || measuringInstrc.isEmpty()) {
                 pageMessages.addError("errors.invalid", "Display name and measuring instruction are required");

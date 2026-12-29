@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -101,10 +102,10 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
         @DisplayName("should reject the retired E2E template with a validation error")
         void shouldRejectExport_whenTemplateIsE2E() throws Exception {
             when(request.getMethod()).thenReturn("POST");
-            form.setDemographicNo("123");
-            form.setTemplate(String.valueOf(DemographicExportController.E2E));
+            form.put("demographicNo", "123");
+            form.put("template", String.valueOf(DemographicExportController.E2E));
 
-            String result = action.execute(request, response, form, PageRequests.messages());
+            String result = action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages());
 
             // NONE, not "fail": a "fail" result forwards the export page into a 400 response, and
             // ResponseSanitizationFilter cannot replay a captured 4xx body of that size, which
@@ -122,10 +123,10 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
         @DisplayName("should reject a template value that is not an integer")
         void shouldRejectExport_whenTemplateIsNotNumeric() throws Exception {
             when(request.getMethod()).thenReturn("POST");
-            form.setDemographicNo("123");
-            form.setTemplate("not-a-template");
+            form.put("demographicNo", "123");
+            form.put("template", "not-a-template");
 
-            String result = action.execute(request, response, form, PageRequests.messages());
+            String result = action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -146,10 +147,10 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
         void shouldRejectExport_whenTemplateIsNotSupported(int template) throws Exception {
             assertThat(DemographicExportController.SUPPORTED_TEMPLATES).doesNotContain(template);
             when(request.getMethod()).thenReturn("POST");
-            form.setDemographicNo("123");
-            form.setTemplate(String.valueOf(template));
+            form.put("demographicNo", "123");
+            form.put("template", String.valueOf(template));
 
-            String result = action.execute(request, response, form, PageRequests.messages());
+            String result = action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -160,10 +161,10 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
         @DisplayName("should still audit the attempt when the template is rejected")
         void shouldAuditExportAttempt_whenTemplateIsRejected() throws Exception {
             when(request.getMethod()).thenReturn("POST");
-            form.setDemographicNo("123");
-            form.setTemplate(String.valueOf(DemographicExportController.E2E));
+            form.put("demographicNo", "123");
+            form.put("template", String.valueOf(DemographicExportController.E2E));
 
-            action.execute(request, response, form, PageRequests.messages());
+            action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages());
 
             ArgumentCaptor<OscarLog> auditLogCaptor = ArgumentCaptor.forClass(OscarLog.class);
             logActionMock.verify(() -> LogAction.addLogSynchronous(auditLogCaptor.capture()));

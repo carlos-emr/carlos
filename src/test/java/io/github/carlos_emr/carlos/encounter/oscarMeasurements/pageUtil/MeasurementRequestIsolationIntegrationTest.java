@@ -423,10 +423,9 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
 
     private String delete(Demographic patient, MockHttpServletResponse response, Integer... ids) throws Exception {
         EctDeleteDataController action = newController(EctDeleteDataController.class);
-        EctDeleteDataForm form = new EctDeleteDataForm();
-        form.setType(common.getType());
-        form.setDeleteCheckbox(java.util.Arrays.stream(ids).map(String::valueOf).toArray(String[]::new));
-        return action.execute(request(patient), response, form);
+        String requestedType = common.getType();
+        String[] deleteCheckbox = java.util.Arrays.stream(ids).map(String::valueOf).toArray(String[]::new);
+        return action.execute(request(patient), response, deleteCheckbox, requestedType);
     }
 
     /** The Delete AddMeasurementData.jsp sends for a saved reading: the patient and the reading, nothing else. */
@@ -436,9 +435,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         request.setContextPath("/carlos");
         request.setParameter("demographicNo", patient.getDemographicNo().toString());
         EctDeleteDataController action = newController(EctDeleteDataController.class);
-        EctDeleteDataForm form = new EctDeleteDataForm();
-        form.setDeleteCheckbox(new String[] {String.valueOf(id)});
-        return action.execute(request, response, form);
+        return action.execute(request, response, new String[] {String.valueOf(id)}, null);
     }
 
     private List<MeasurementsDeleted> tombstones() {

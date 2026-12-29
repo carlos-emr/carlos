@@ -37,51 +37,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
  *
  * @since 2026-12-29
  */
-public class EctAddMeasurementTypeForm {
-
-    private String type;
-    private String typeDesc;
-    private String typeDisplayName;
-    private String measuringInstrc;
-    private String validation;
-
-    public String getType() {
-        return this.type;
-    }
-
-    public void setType(String type) {
-        this.type = type;
-    }
-
-    public String getTypeDesc() {
-        return this.typeDesc;
-    }
-
-    public void setTypeDesc(String typeDesc) {
-        this.typeDesc = typeDesc;
-    }
-
-    public String getTypeDisplayName() {
-        return this.typeDisplayName;
-    }
-
-    public void setTypeDisplayName(String typeDisplayName) {
-        this.typeDisplayName = typeDisplayName;
-    }
-
-    public String getMeasuringInstrc() {
-        return this.measuringInstrc;
-    }
-
-    public void setMeasuringInstrc(String measuringInstrc) {
-        this.measuringInstrc = measuringInstrc;
-    }
-
-    public String getValidation() {
-        return this.validation;
-    }
-
-    public void setValidation(String validation) {
-        this.validation = validation;
-    }
+public record EctAddMeasurementTypeForm(String type, String typeDesc, String typeDisplayName, String measuringInstrc,
+        String validation) {
 }

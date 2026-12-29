@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
@@ -31,6 +32,9 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Favorite failures must not be reported as successful prescription staging or editing.
@@ -76,13 +80,13 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "u", null)).thenReturn(false);
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
-            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
-            form.setFavoriteId("42");
-            form.setRepeat("0");
+            Map<String, Object> form = new HashMap<>();
+            form.put("favoriteId", "42");
+            form.put("repeat", "0");
 
             assertThatThrownBy(() -> {
                 if (ajax) action.ajaxEditFavorite(request, response);
-                else action.execute(request, response, form);
+                else action.execute(request, response, Forms.of(RxUpdateFavoriteForm.class, form));
             }).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_rx)");
             assertThat(data.constructed()).isEmpty();
             verify(bean, org.mockito.Mockito.never()).addStashItem(any(), any());
@@ -91,10 +95,8 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
 
     private String useFavorite(boolean ajax, String id) throws Exception {
         RxUseFavoriteController action = newController(RxUseFavoriteController.class);
-        RxUseFavoriteForm form = new RxUseFavoriteForm();
-        form.setFavoriteId(id);
         request.setParameter("favoriteId", id);
-        return ajax ? action.useFav2(request, response) : action.execute(request, response, form);
+        return ajax ? action.useFav2(request, response) : action.execute(request, response, id);
     }
 
     @ParameterizedTest
@@ -209,10 +211,10 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     void shouldReturnNotFoundBeforeEditing_whenFavoriteWasDeleted(boolean ajax) throws Exception {
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
-            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
-            form.setFavoriteId("42");
-            form.setRepeat("0");
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+            Map<String, Object> form = new HashMap<>();
+            form.put("favoriteId", "42");
+            form.put("repeat", "0");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, Forms.of(RxUpdateFavoriteForm.class, form))).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(404);
             verify(data.constructed().getFirst()).getFavorite(42);
             verifyNoMoreInteractions(data.constructed().getFirst());
@@ -225,9 +227,9 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setParameter("favoriteId", "bad");
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
-            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
-            form.setFavoriteId("bad");
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+            Map<String, Object> form = new HashMap<>();
+            form.put("favoriteId", "bad");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, Forms.of(RxUpdateFavoriteForm.class, form))).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(data.constructed()).isEmpty();
         }
@@ -261,7 +263,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         try (var data = mockConstruction(RxPrescriptionData.class)) {
             var action = newController(RxUpdateFavoriteController.class);
-            assertThat(action.execute(request, response, new RxUpdateFavoriteForm())).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, Forms.of(RxUpdateFavoriteForm.class, Map.of()))).isEqualTo(PageSupport.NONE);
             response.setCommitted(false);
             response.reset();
             assertThat(action.ajaxEditFavorite(request, response)).isEqualTo(PageSupport.NONE);
@@ -292,10 +294,10 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
             var action = newController(RxUpdateFavoriteController.class);
-            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
-            form.setFavoriteId("42");
-            form.setRepeat("0");
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo("none");
+            Map<String, Object> form = new HashMap<>();
+            form.put("favoriteId", "42");
+            form.put("repeat", "0");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, Forms.of(RxUpdateFavoriteForm.class, form))).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(403);
             verify(favorite).getProviderNo();
             verifyNoMoreInteractions(favorite);
@@ -317,13 +319,13 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
             var action = newController(RxUpdateFavoriteController.class);
-            RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
-            form.setFavoriteId("42");
-            form.setQuantity("2 bottles");
-            form.setRepeat("0");
-            form.setTakeMin("1");
-            form.setTakeMax("1");
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo(ajax ? "none" : "success");
+            Map<String, Object> form = new HashMap<>();
+            form.put("favoriteId", "42");
+            form.put("quantity", "2 bottles");
+            form.put("repeat", "0");
+            form.put("takeMin", "1");
+            form.put("takeMax", "1");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, Forms.of(RxUpdateFavoriteForm.class, form))).isEqualTo(ajax ? "none" : "success");
             assertThat(response.getStatus()).isEqualTo(ajax ? 204 : 200);
             var writes = org.mockito.Mockito.inOrder(favorite);
             writes.verify(favorite).setQuantity("2");
@@ -365,30 +367,30 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doReturn("999998").when(favorite).getProviderNo();
         favorite.setFavoriteName("Original title");
         var action = newController(RxUpdateFavoriteController.class);
-        RxUpdateFavoriteForm form = new RxUpdateFavoriteForm();
-        form.setFavoriteId("42");
-        form.setRepeat("0");
-        form.setTakeMin("1");
-        form.setTakeMax("1");
-        form.setDuration("7");
+        Map<String, Object> form = new HashMap<>();
+        form.put("favoriteId", "42");
+        form.put("repeat", "0");
+        form.put("takeMin", "1");
+        form.put("takeMax", "1");
+        form.put("duration", "7");
         request.setParameter("repeat", "0");
         request.setParameter("takeMin", "1");
         request.setParameter("takeMax", "1");
         request.setParameter("duration", "7");
         if ("name".equals(field)) {
-            form.setFavoriteName(" ");
+            form.put("favoriteName", " ");
             request.setParameter("favoriteName", " ");
         } else if ("frequency".equals(field)) {
             String tooLong = "x".repeat(121);
-            form.setFrequencyCode(tooLong);
+            form.put("frequencyCode", tooLong);
             request.setParameter("frequencyCode", tooLong);
         } else {
-            form.setDurationUnit("DD");
+            form.put("durationUnit", "DD");
             request.setParameter("durationUnit", "DD");
         }
         try (var data = mockConstruction(RxPrescriptionData.class, (mock, context) ->
                 when(mock.getFavorite(42)).thenReturn(favorite))) {
-            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, form)).isEqualTo("none");
+            assertThat(ajax ? action.ajaxEditFavorite(request, response) : action.execute(request, response, Forms.of(RxUpdateFavoriteForm.class, form))).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
             verify(favorite, org.mockito.Mockito.never()).Save();
         }

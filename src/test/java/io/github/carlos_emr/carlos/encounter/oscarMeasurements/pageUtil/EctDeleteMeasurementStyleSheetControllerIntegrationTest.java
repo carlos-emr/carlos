@@ -126,9 +126,7 @@ class EctDeleteMeasurementStyleSheetControllerIntegrationTest extends CarlosTest
             spring.when(() -> SpringUtils.getBean(MeasurementCSSLocationDao.class)).thenReturn(locations);
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             EctDeleteMeasurementStyleSheetController action = newController(EctDeleteMeasurementStyleSheetController.class);
-            EctDeleteMeasurementStyleSheetForm form = new EctDeleteMeasurementStyleSheetForm();
-            form.setDeleteCheckbox(new String[]{String.valueOf(cssId)});
-            return action.execute(request, response, form, PageRequests.messages());
+            return action.execute(request, response, new String[]{String.valueOf(cssId)}, PageRequests.messages());
         }
     }
 }

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.phone.writers;
 
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.BillingreferralDao;
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController;
@@ -13,6 +14,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.Mockito.*;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+
+import java.util.HashMap;
+import java.util.Map;
 
 @Tag("unit")
 class AddReferralDocControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
@@ -27,9 +31,9 @@ class AddReferralDocControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase
         when(dao.getById(37)).thenReturn(row);
         doAnswer(this::written).when(dao).updateBillingreferral(any());
         var action = newController(AddReferralDocController.class);
-        AddReferralDocForm form = new AddReferralDocForm();
-        form.setReferral_no("7400"); form.setPhone(typed); request.setParameter("id", "37");
+        Map<String, Object> form = new HashMap<>();
+        form.put("referral_no", "7400"); form.put("phone", typed); request.setParameter("id", "37");
         request.setParameter(input(), typed);
-        return action.execute(request, response, form);
+        return action.execute(request, response, Forms.of(AddReferralDocForm.class, form));
     }
 }

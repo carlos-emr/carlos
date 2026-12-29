@@ -34,13 +34,10 @@ import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWor
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralPartnerCredentialService;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageForm;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettingsController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService;
@@ -360,17 +357,12 @@ class EReferralSettingsUnitTest {
 
         var send = newController(SendEReferralMessageController.class,
                 security, availability, configDao, requestDao, communicationDao, messageLogDao, clock, transactions);
-        SendEReferralMessageForm form = new SendEReferralMessageForm();
-        form.setServiceRequestId("fake-sr");
-        form.setMessageText("FAKE message");
-        run(send, form, "POST", "/ereferral/sendMessage");
+        run(send, null, "POST", "/ereferral/sendMessage", "serviceRequestId", "fake-sr", "messageText", "FAKE message");
         assertThat(rows).hasSize(queued).allMatch(EReferralSettingsUnitTest::isQueued);
 
         var convert = new ConvertEConsultToReferralController(security, availability, providerOf(requestDao),
                 providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, auditService, clock)), registered(CaseManagementManager.class));
-        ConvertEConsultToReferralForm convertForm = new ConvertEConsultToReferralForm();
-        convertForm.setServiceRequestId("fake-sr");
-        run(convert, convertForm, "POST", "/ereferral/convertToReferral");
+        run(convert, null, "POST", "/ereferral/convertToReferral", "serviceRequestId", "fake-sr");
         assertThat(rows).hasSize(queued + 1);
         EReferralMessageLog conversion = rows.getLast();
         assertThat(conversion.getMessageHeaderId()).startsWith("mh-conv-");
@@ -465,10 +457,8 @@ class EReferralSettingsUnitTest {
         when(security.hasPrivilege(any(), eq("_admin.ereferral"), any(), isNull())).thenReturn(true);
         var requeue = new RequeueEReferralMessageController(security, availability,
                 providerOf(new EReferralRetryWorkerService(availability, configDao, messageLogDao, auditService, clock)));
-        RequeueEReferralMessageForm form = new RequeueEReferralMessageForm();
-        form.setMessageLogId(5L);
 
-        run(requeue, form, "POST", "/admin/ereferral/requeueMessage");
+        run(requeue, null, "POST", "/admin/ereferral/requeueMessage", "messageLogId", "5");
 
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).isEqualTo("/admin/ereferral/viewSettings?requeued=0");
@@ -624,8 +614,8 @@ class EReferralSettingsUnitTest {
     private String run(PageSupport action, Object form, String method, String path, String... parameter)
             throws Exception {
         request = new MockHttpServletRequest(method, path);
-        if (parameter.length == 2) {
-            request.setParameter(parameter[0], parameter[1]);
+        for (int i = 0; i < parameter.length; i += 2) {
+            request.setParameter(parameter[i], parameter[i + 1]);
         }
         response = new MockHttpServletResponse();
         LoggedInInfo administrator = new LoggedInInfo();

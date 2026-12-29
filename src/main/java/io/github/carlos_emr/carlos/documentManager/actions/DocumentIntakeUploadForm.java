@@ -26,92 +26,14 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 /**
  * The fields of a request to {@link DocumentIntakeUploadController}.
  *
+ * @param method name of the upload operation
+ * @param destination where the document goes
+ * @param queue number of the queue
+ * @param destFolder folder of the incoming documents
+ * @param provider number of the provider the document is routed to
+ * @param source label of the source of the upload
  * @since 2026-12-29
  */
-public class DocumentIntakeUploadForm {
-
-    private String method;
-    private String destination;
-    private String queue;
-    private String destFolder;
-    private String provider;
-    private String source;
-
-    /**
-     * Binds the requested upload operation method name.
-     *
-     * @param method operation identifier
-     */
-    public void setMethod(String method) {
-        this.method = method;
-    }
-
-    /**
-     * Binds the target upload destination.
-     *
-     * @param destination destination identifier
-     */
-    public void setDestination(String destination) {
-        this.destination = destination;
-    }
-
-    /**
-     * Binds the target queue identifier.
-     *
-     * @param queue queue identifier string
-     */
-    public void setQueue(String queue) {
-        this.queue = queue;
-    }
-
-    /**
-     * Binds the incoming document subfolder name.
-     *
-     * @param destFolder folder name
-     */
-    public void setDestFolder(String destFolder) {
-        this.destFolder = destFolder;
-    }
-
-    /**
-     * Binds the target provider number for standard upload routing.
-     *
-     * @param provider provider number
-     */
-    public void setProvider(String provider) {
-        this.provider = provider;
-    }
-
-    /**
-     * Binds optional upload source metadata.
-     *
-     * @param source upload source label
-     */
-    public void setSource(String source) {
-        this.source = source;
-    }
-
-    public String getDestFolder() {
-        return destFolder;
-    }
-
-    public String getDestination() {
-        return destination;
-    }
-
-    public String getMethod() {
-        return method;
-    }
-
-    public String getProvider() {
-        return provider;
-    }
-
-    public String getQueue() {
-        return queue;
-    }
-
-    public String getSource() {
-        return source;
-    }
+public record DocumentIntakeUploadForm(String method, String destination, String queue, String destFolder,
+        String provider, String source) {
 }

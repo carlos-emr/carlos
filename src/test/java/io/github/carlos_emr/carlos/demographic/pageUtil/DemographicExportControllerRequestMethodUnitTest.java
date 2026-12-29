@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -56,7 +57,7 @@ class DemographicExportControllerRequestMethodUnitTest extends DemographicExport
     void shouldReturnSuccess_whenRequestMethodIsGet() throws Exception {
         when(request.getMethod()).thenReturn("GET");
 
-        String result = action.execute(request, response, form, PageRequests.messages());
+        String result = action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull());
@@ -68,10 +69,10 @@ class DemographicExportControllerRequestMethodUnitTest extends DemographicExport
     @DisplayName("should audit unsupported template for POST requests")
     void shouldAuditExportAttempt_whenPostingUnsupportedTemplate() throws Exception {
         when(request.getMethod()).thenReturn("POST");
-        form.setDemographicNo("123");
-        form.setTemplate(String.valueOf(DemographicExportController.E2E));
+        form.put("demographicNo", "123");
+        form.put("template", String.valueOf(DemographicExportController.E2E));
 
-        String result = action.execute(request, response, form, PageRequests.messages());
+        String result = action.execute(request, response, Forms.of(DemographicExportForm.class, form), PageRequests.messages());
 
         assertThat(result).isNotEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<OscarLog> auditLogCaptor = ArgumentCaptor.forClass(OscarLog.class);

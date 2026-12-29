@@ -4,11 +4,14 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
@@ -52,17 +55,17 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
             MeasurementTypes measurementTypes = mock(MeasurementTypes.class);
             types.when(MeasurementTypes::getInstance).thenReturn(measurementTypes);
             var action = newController(EctAddMeasurementTypeController.class);
-            EctAddMeasurementTypeForm form = new EctAddMeasurementTypeForm();
-            form.setType("id");
-            form.setTypeDesc("Test");
-            form.setTypeDisplayName("Test");
-            form.setMeasuringInstrc("Test");
-            form.setValidation("1");
+            Map<String, Object> form = new HashMap<>();
+            form.put("type", "id");
+            form.put("typeDesc", "Test");
+            form.put("typeDisplayName", "Test");
+            form.put("measuringInstrc", "Test");
+            form.put("validation", "1");
             if (duplicate) {
-                assertThat(action.execute(request, new MockHttpServletResponse(), form, PageRequests.messages())).isEqualTo("failure");
+                assertThat(action.execute(request, new MockHttpServletResponse(), Forms.of(EctAddMeasurementTypeForm.class, form), PageRequests.messages())).isEqualTo("failure");
                 verify(dao, never()).persist(any());
             } else {
-                assertThat(action.execute(request, new MockHttpServletResponse(), form, PageRequests.messages())).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
+                assertThat(action.execute(request, new MockHttpServletResponse(), Forms.of(EctAddMeasurementTypeForm.class, form), PageRequests.messages())).isEqualTo(EctAddMeasurementTypeController.SUCCESS);
                 assertThat(request.getAttribute("messages"))
                         .isEqualTo(List.of("Measurement type has been added successfully!"));
                 verify(dao).persist(argThat(row -> row instanceof MeasurementType type && "ID".equals(type.getType())));
@@ -89,15 +92,15 @@ class EctAddMeasurementTypeControllerUnitTest extends CarlosUnitTestBase {
         try (var sessions = mockStatic(LoggedInInfo.class)) {
             sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             var action = newController(EctAddMeasurementTypeController.class);
-            EctAddMeasurementTypeForm form = new EctAddMeasurementTypeForm();
+            Map<String, Object> form = new HashMap<>();
             PageMessages messages = PageRequests.messageKeys();
-            form.setType(code);
-            form.setTypeDesc("Description!");
-            form.setTypeDisplayName("Display name!");
-            form.setMeasuringInstrc("Instruction!");
-            form.setValidation("1");
+            form.put("type", code);
+            form.put("typeDesc", "Description!");
+            form.put("typeDisplayName", "Display name!");
+            form.put("measuringInstrc", "Instruction!");
+            form.put("validation", "1");
 
-            assertThat(action.execute(request, new MockHttpServletResponse(), form, messages)).isEqualTo("failure");
+            assertThat(action.execute(request, new MockHttpServletResponse(), Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo("failure");
 
             assertThat(messages.errors()).contains(
                     "errors.invalid:" + codeField,

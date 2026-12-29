@@ -23,7 +23,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
-import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultForm;
 import io.github.carlos_emr.carlos.integration.cms.dto.CmsEndpoint;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsEndpointResolver;
 import io.github.carlos_emr.carlos.integration.cms.service.CmsUserContextLoader;
@@ -327,9 +326,7 @@ class ContextualLaunchPatientContextUnitTest {
         when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         EConsultController action = new EConsultController(securityInfoManager, new SmartFeatureAvailability(() -> "ON"),
                 providerOf(launchService), programs, demographicDao);
-        EConsultForm form = new EConsultForm();
-        form.setDemographicNo(String.valueOf(demographicNo));
-        action.execute(request, response, form);
+        action.execute(request, response, String.valueOf(demographicNo), null, null);
         return response;
     }
 

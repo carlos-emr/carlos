@@ -102,12 +102,13 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
                 .map(method -> Arguments.of(type, method)));
     }
 
-    /** The form of the controller that {@link #configuredWrite} made last. */
+    /** The form of the controller that {@link #configuredWrite} made last; null when it takes single values. */
     private Object form;
 
     private PageSupport configuredWrite(Class<? extends PageSupport> type) throws Exception {
         PageSupport action = newController(type);
-        form = BeanUtils.instantiateClass(FormFields.formOf(type));
+        Class<?> formType = FormFields.formOf(type);
+        form = formType == null ? null : BeanUtils.instantiateClass(formType);
         // Deliberately unusable identifiers distinguish early guards from parse/DAO failures.
         if (form instanceof EctConDeleteServicesForm a) a.setService(new String[]{"not-an-id"});
         if (form instanceof EctConDisplayServiceForm a) a.setServiceId("not-an-id");
@@ -305,9 +306,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     @Test
     void adminPostEnablesRequestResponseAndReferringDoctor() throws Exception {
         EctConEnableReqRespController action = newController(EctConEnableReqRespController.class);
-        EctConEnableReqRespForm form = new EctConEnableReqRespForm();
-        form.setConsultRequestEnabled(true); form.setConsultResponseEnabled(true);
-        assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, true, true)).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Property> flags = ArgumentCaptor.forClass(Property.class);
         verify(properties, times(2)).merge(flags.capture());
         assertThat(flags.getAllValues()).allSatisfy(flag -> assertThat(flag.getValue()).isEqualTo("Y"));

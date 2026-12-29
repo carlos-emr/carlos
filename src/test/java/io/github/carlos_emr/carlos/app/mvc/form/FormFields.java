@@ -16,14 +16,17 @@ import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.core.ResolvableType;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.ServletRequestDataBinder;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.request.ServletWebRequest;
 
 /**
- * What a request can fill in, for tests: the fields of a page controller and the form objects of its handlers.
+ * What a request can fill in, for tests: the fields of a page controller, and the form objects and single values of its
+ * handlers.
  *
  * @since 2026-12-29
  */
@@ -38,24 +41,49 @@ public final class FormFields {
         FormShape.of(controller).names().forEach((name, type) -> fields.put(StringUtils.uncapitalize(name), type));
         for (Method handler : controller.getMethods()) {
             for (Parameter taken : handler.getParameters()) {
+                RequestParam single = taken.getAnnotation(RequestParam.class);
                 if (taken.isAnnotationPresent(ModelAttribute.class)) {
                     FormClass.fields(taken.getType())
                             .forEach((name, type) -> fields.put(StringUtils.uncapitalize(name), type));
+                } else if (single != null) {
+                    fields.put(StringUtils.uncapitalize(single.name().isEmpty() ? taken.getName() : single.name()),
+                            taken.getType());
                 }
             }
         }
         return fields;
     }
 
-    /** The form class of a page controller. */
+    /** The form class of a page controller, or null when its handlers take single values only. */
     public static Class<?> formOf(Class<?> controller) {
         Set<Class<?>> forms = Arrays.stream(controller.getMethods()).flatMap(handler -> Arrays.stream(handler.getParameters()))
                 .filter(taken -> taken.isAnnotationPresent(ModelAttribute.class)).map(Parameter::getType)
                 .collect(Collectors.toSet());
-        if (forms.size() != 1) {
+        if (forms.size() > 1) {
             throw new AssertionError(controller.getName() + " has the forms " + forms);
         }
-        return forms.iterator().next();
+        return forms.isEmpty() ? null : forms.iterator().next();
+    }
+
+    /**
+     * Makes a form as the page servlet does it, from a request that has nothing unreadable.
+     */
+    public static <T> T read(Class<T> form, HttpServletRequest request, Locale language) {
+        Locale before = LocaleContextHolder.getLocale();
+        LocaleContextHolder.setLocale(language);
+        try {
+            ServletWebRequest web = new ServletWebRequest(request);
+            ServletRequestDataBinder binder = (ServletRequestDataBinder) new FormDataBinderFactory(List.of())
+                    .createBinder(web, null, "form", ResolvableType.forClass(form));
+            binder.construct(request);
+            binder.bind(request);
+            binder.closeNoCatch();
+            return form.cast(binder.getTarget());
+        } catch (Exception impossible) {
+            throw new AssertionError(impossible);
+        } finally {
+            LocaleContextHolder.setLocale(before);
+        }
     }
 
     /**

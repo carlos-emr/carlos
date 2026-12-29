@@ -121,6 +121,13 @@ class FormBindingUnitTest {
                            @RequestParam(name = "size", defaultValue = "20") Integer size, HttpServletResponse response) {
             seen = id + " " + name + " " + size;
         }
+
+        @PostMapping("/optional")
+        public void optional(@RequestParam(required = false) String name, @RequestParam(required = false) Long number,
+                             @RequestParam(defaultValue = "false") boolean active,
+                             @RequestParam(required = false) String[] codes, HttpServletResponse response) {
+            seen = name + " " + number + " " + active + " " + Arrays.toString(codes);
+        }
     }
 
     @BeforeEach
@@ -252,6 +259,31 @@ class FormBindingUnitTest {
 
         assertThat(post("/single", "id", "5").getStatus()).isEqualTo(200);
         assertThat(seen).isEqualTo("5 null 20");
+    }
+
+    @Test
+    @DisplayName("should have nothing for an optional argument that was not sent, and for a number without digits")
+    void shouldLeaveArgumentEmpty_whenNothingWasSent() throws Exception {
+        post("/optional");
+        assertThat(seen).isEqualTo("null null false null");
+
+        post("/optional", "name", "", "number", "", "active", "", "codes", "");
+        assertThat(seen).isEqualTo(" null false []");
+    }
+
+    @Test
+    @DisplayName("should give an optional argument the first text, and a list all of them")
+    void shouldFillOptionalArgument_fromRepeatedField() throws Exception {
+        post("/optional", "name", "a", "name", "b", "number", "1,200", "number", "x", "active", "true", "active", "false",
+                "codes", "a,b", "codes", "c");
+        assertThat(seen).isEqualTo("a 1200 true [a,b, c]");
+    }
+
+    @Test
+    @DisplayName("should refuse an optional argument that it cannot read")
+    void shouldRefuse_unreadableOptionalArgument() throws Exception {
+        assertThat(post("/optional", "number", "12abc").getStatus()).isEqualTo(400);
+        assertThat(seen).isNull();
     }
 
     @ParameterizedTest
