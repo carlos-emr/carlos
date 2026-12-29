@@ -3025,6 +3025,12 @@ its PDF title and its Notes add the stored save time, "Revision n of m, saved <t
 (`formEdited`, `timeStamp` or `save_date` as stored, a local wall-clock value), so revisions of
 one form can be told apart. A revision whose save time is absent or zero is labelled without it.
 
+**Retirement checks.** The [Ontario and BC comparison](cds-chart-comparison.md) records
+field and attachment differences for the same synthetic clinical records. Keep the legacy
+chart and 2009 XML routes available. A package can declare every XML destination and still
+lack required clinical data for an individual record. The [outside format rules](native-forms/spec/README.md)
+describe reconciliation, including contradictory marks and ambiguous units.
+
 **Printed forms beside data summaries.** A `CdsExportDataSummaryOccurrenceService.Printer` adds the
 record as CARLOS EMR prints it as a second Reports entry, after the record's data summary, which
 stays the lossless accounting. Two printers are registered (web context by component scan, CLI in

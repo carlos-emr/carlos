@@ -62,6 +62,27 @@ requirements and use secure storage and transfer. Check `result.txt` for the num
 and incomplete charts. Files ending in `-omitted.txt` list identifiers of answers an XML format
 cannot carry. This selection uses authorized saved records and does not submit a chart job.
 
+A generated XML file can still be incomplete for its recipient. An unclear measurement, a
+contradictory choice or an ambiguous list can leave required elements absent. Check the
+omissions and compare them with the complete record. Use only packages released for your
+clinic and validated with your recipient. Keep the legacy 2009 export available while the
+[synthetic XML review](https://github.com/carlos-emr/carlos-forms-rourke/pull/3) is open.
+See the [Ontario and BC comparison](cds-chart-comparison.md) before changing chart workflows.
+
+### Check chart access before retiring a legacy route
+
+The chart button opens CDS only when it is enabled and the operator has demographic
+read plus either administrator write or CDS export write. Otherwise the existing
+`_demographicExport` button check still applies. The legacy page also checks write
+access to `_demographic` and `_demographicExport`. A link alone does not confer access.
+
+Before retiring the old menu, compare each site's legacy operator roles with those
+holding `_cds_export` write. Verify chart and patient-set selection for each role,
+including a denied patient and a form with a narrower read right. Review differences
+with the clinic administrator. A legacy single-patient permission cannot establish
+permission to disclose a roster. Keep the existing routes until the agreed rights,
+chart comparisons and XML release requirements are met.
+
 ## Prepare a deployment with file policies
 
 1. Install the matching application and CLI candidate, apply the normal forward
