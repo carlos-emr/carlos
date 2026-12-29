@@ -507,6 +507,16 @@ class QueryByExampleSqlValidatorUnitTest {
                 .isEqualTo(sql);
     }
 
+    @Test
+    @DisplayName("does not take a WITH name for the table of that name, whose columns CARLOS knows")
+    void shouldLeaveTheStar_whenACommonTableExpressionIsNamedLikeAKnownTable() throws Exception {
+        String sql = "WITH rbt_groups AS (SELECT 1 AS demographic_no) "
+                + "SELECT * FROM rbt_groups JOIN demographic USING (demographic_no)";
+        var connection = importedDatabase(Map.of("demographic", PATIENT));
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties).forReport(connection).sql())
+                .isEqualTo(sql);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "SELECT n.note_id FROM casemgmt_note n JOIN (SELECT '1234' AS password) x USING (password)",
