@@ -1,0 +1,201 @@
+#!/usr/bin/python3 -I
+# Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# CARLOS EMR Project
+# https://github.com/carlos-emr/carlos
+"""Provision the installed CDS paths while the caller holds the package provisioning lock."""
+import os
+import pwd
+import re
+import stat
+import sys
+import tempfile
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+CONFIG = Path("/etc/carlos-emr")
+STATE = Path("/var/lib/carlos-emr/cds-export")
+PREFIX = "cds.export."
+
+
+def settings(text):
+    """Never append an overriding definition when the existing syntax is ambiguous."""
+    values = {}
+    pending = ""
+    for line in text.splitlines():
+        line = pending + line.lstrip()
+        if not line or line.startswith(("#", "!")):
+            continue
+        if (len(line) - len(line.rstrip("\\"))) % 2:
+            pending = line[:-1]
+            continue
+        pending = ""
+        key, _, value = re.match(r"([^=:\s]+)(\s*[:=]?\s*)(.*)$", line).groups()
+        if "\\" in key:
+            raise ValueError("escaped key")
+        if key.startswith((PREFIX, "cds.import.")) or key == "CARLOS_TZ":
+            values[key] = value.strip()
+    if pending:
+        raise ValueError("unfinished property")
+    return values
+
+
+def safe_path(path):
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("invalid path")
+    for parent in reversed(path.parents):
+        info = parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError("untrusted parent")
+
+
+def directory(path, owner, group, mode, create):
+    safe_path(path)
+    if create and not path.is_symlink() and not path.exists():
+        path.mkdir(mode=0o700)
+        os.chown(path, owner, group)
+        path.chmod(mode)
+    info = path.lstat()
+    return (stat.S_ISDIR(info.st_mode) and info.st_uid == owner and info.st_gid == group
+            and stat.S_IMODE(info.st_mode) == mode)
+
+
+def secret(path, group, create):
+    safe_path(path)
+    if create and not path.exists() and not path.is_symlink():
+        # Link a complete key without ever replacing another installer or a restored key.
+        with tempfile.NamedTemporaryFile(dir=path.parent) as temporary:
+            temporary.write(os.urandom(32))
+            temporary.flush()
+            os.fchown(temporary.fileno(), 0, group)
+            os.fchmod(temporary.fileno(), 0o640)
+            os.fsync(temporary.fileno())
+            os.link(temporary.name, path)
+    info = path.lstat()
+    return (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size == 32
+            and info.st_uid == 0 and info.st_gid == group and stat.S_IMODE(info.st_mode) in (0o640, 0o440))
+
+
+def configure(repair):
+    service = pwd.getpwnam("carlos")
+    uid, gid = service.pw_uid, service.pw_gid
+    props = CONFIG / "carlos.properties"
+    safe_path(props)
+    info = props.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        raise ValueError("untrusted properties")
+    content = props.read_bytes()
+    values = settings(content.decode("latin1"))
+    zone = values.get(PREFIX + "clinicalZone") or values.get("cds.import.clinicalZone")
+    if not zone:
+        zone = settings((CONFIG / "carlos-emr.env").read_text(encoding="latin1")).get("CARLOS_TZ", "").strip("'\"")
+    ZoneInfo(zone)
+    keys = CONFIG / "cds-export-keys"
+    policy = CONFIG / "cds-export-policy"
+    defaults = {PREFIX + "clinicalZone": zone, PREFIX + "store.active": "local",
+                PREFIX + "store.local.root": str(STATE / "store"),
+                PREFIX + "selectionRoot": str(STATE / "selection"),
+                PREFIX + "policyRoot": str(policy), PREFIX + "masterKeyRoot": str(keys),
+                PREFIX + "masterKey.active": "local", "cds.import.stagingRoot": str(STATE / "import"),
+                "cds.import.clinicalZone": zone}
+    if values.get(PREFIX + "store.active", "local") != "local":
+        del defaults[PREFIX + "store.local.root"]
+    # Never enable browser policy management on a site configured for file-based policy.
+    managed = PREFIX + "settingsRoot" in values or not any(k.startswith(PREFIX) for k in values)
+    if managed:
+        defaults[PREFIX + "settingsRoot"] = str(STATE / "settings")
+    missing = {key: value for key, value in defaults.items() if key not in values}
+    config = defaults | values
+    if config["cds.import.clinicalZone"] != config[PREFIX + "clinicalZone"]:
+        print("CDS_SETUP_ZONE_MISMATCH")
+        return 2
+    if not repair:
+        for key in missing:
+            print("CDS_SETUP_MISSING", key)
+    problems = []
+    if not directory(STATE, 0, gid, 0o750, repair):
+        problems.append("CDS_SETUP_STATE")
+    if managed:
+        try:
+            path = Path(config[PREFIX + "settingsRoot"])
+            if not directory(path, uid, gid, 0o700, repair and path == STATE / "settings"):
+                problems.append("CDS_SETUP_DIRECTORY cds.export.settingsRoot")
+        except (OSError, ValueError):
+            problems.append("CDS_SETUP_DIRECTORY cds.export.settingsRoot")
+    store = config[PREFIX + "store.active"]
+    for key, default in [(PREFIX + "store." + store + ".root", STATE / "store"),
+                         (PREFIX + "selectionRoot", STATE / "selection"), ("cds.import.stagingRoot", STATE / "import")]:
+        path = Path(config.get(key, ""))
+        try:
+            if not directory(path, uid, gid, 0o700, repair and path == default):
+                problems.append("CDS_SETUP_DIRECTORY " + key)
+        except (OSError, ValueError):
+            problems.append("CDS_SETUP_DIRECTORY " + key)
+    for key, default in [(PREFIX + "policyRoot", policy), (PREFIX + "masterKeyRoot", keys)]:
+        path = Path(config[key])
+        try:
+            if path == default:
+                if not directory(path, 0, gid, 0o750, repair):
+                    problems.append("CDS_SETUP_DIRECTORY " + key)
+            else:
+                safe_path(path)
+                info = path.lstat()
+                if not stat.S_ISDIR(info.st_mode) or info.st_uid or info.st_mode & 0o022:
+                    problems.append("CDS_SETUP_DIRECTORY " + key)
+        except (OSError, ValueError):
+            problems.append("CDS_SETUP_DIRECTORY " + key)
+    active = config[PREFIX + "masterKey.active"]
+    if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", active):
+        raise ValueError("invalid key id")
+    root = Path(config[PREFIX + "masterKeyRoot"])
+    try:
+        fresh = (PREFIX + "masterKey.active" in missing and PREFIX + "masterKeyRoot" in missing
+                 and PREFIX + "store.active" in missing and not any((STATE / "store").iterdir()))
+        if managed and not secret(root / "delivery.hmac", gid, repair and fresh and not problems and root == keys):
+            problems.append("CDS_SETUP_RESTORE_DELIVERY_KEY")
+        if not secret(root / (active + ".key"), gid, repair and fresh and not problems and root == keys):
+            problems.append("CDS_SETUP_RESTORE_KEY")
+    except (OSError, ValueError):
+        problems.append("CDS_SETUP_RESTORE_KEY")
+    if problems:
+        for problem in problems:
+            print(problem)
+        return 2
+    if repair and missing:
+        # Preserve existing bytes and the file's inode, owner and mode.
+        suffix = "\n" + "".join(f"{key}={value}\n" for key, value in missing.items())
+        with props.open("ab") as stream:
+            stream.write(suffix.encode("ascii"))
+            stream.flush()
+            os.fsync(stream.fileno())
+    if missing and not repair:
+        return 2
+    print("CDS_SETUP_READY")
+    return 0
+
+
+def main():
+    if os.geteuid() or sys.argv[1:] not in (["setup-status"], ["repair-setup"]):
+        return 1
+    try:
+        return configure(sys.argv[1] == "repair-setup")
+    except (OSError, ValueError, KeyError, ZoneInfoNotFoundError, AttributeError):
+        print("CDS_SETUP_CHECK_CONFIGURATION")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
