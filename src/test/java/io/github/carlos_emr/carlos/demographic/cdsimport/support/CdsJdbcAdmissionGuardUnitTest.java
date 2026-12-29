@@ -664,9 +664,9 @@ class CdsJdbcAdmissionGuardUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT map.message_No FROM messagelisttbl map WHERE map.provider_No = ?",
             "INSERT INTO oceansetting (id, settings) VALUES (?, ?) ON DUPLICATE KEY UPDATE settings = VALUES(settings)",
             "SELECT MAX(id) FROM casemgmt_note WHERE demographic_no = ? GROUP BY uuid",
-            "SELECT map.message_No FROM messagelisttbl map WHERE map.provider_No = ?",
             "SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count FROM patientLabRouting info"
     })
     void shouldAdmitCarlosStatements_forNamesJSqlParserReserves(String sql) {
