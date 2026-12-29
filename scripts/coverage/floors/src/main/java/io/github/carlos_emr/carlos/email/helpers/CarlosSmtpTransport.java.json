@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/helpers/CarlosSmtpTransport.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 89.14728682170542,
+    "branches": 67.10526315789474,
+    "instructions": 88.67684478371501,
+    "executableLines": 129,
+    "sourceBlob": "af4fd7819b23fa8150284cc4461c1dea81f30ddb"
+  },
+  "evidenceSha256": "2f1bdfe6cf7223f1cedc334181d72c0b218adc3f91ed4cd358e01410350398f3"
+}
