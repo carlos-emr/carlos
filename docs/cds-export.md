@@ -3579,6 +3579,34 @@ is invented or altered. The ReadMe lists that folder as "No primary physician re
 attachment-reference closure, supporting-file content, disclosure authority or READY.
 There is deliberately no ledger API that can publish this intermediate byte proof.
 
+## Installer-managed delivery
+
+On a new Debian configuration the installer sets `cds.export.settingsRoot`. Only this explicit
+mode permits browser policy management. A deployment with file policies retains its existing
+authority and certificate pins. The service-owned directory is mode 0700. The administrator
+page replaces one mode-0600 policy atomically and does not accept paths. Enablement defaults
+off. The command line and browser read the same policy. The managed audit ID is `clinic` and
+the recipient IDs are `clinic-password`, `clinic-certificate` and
+`clinic-unprotected-acknowledged`. The last ID explicitly accepts external protection and
+requires the administrator’s opt-in. HTTP additionally requires a positive acknowledgement.
+
+The accepted job binds the clinic policy, delivery choice and key or certificate fingerprint.
+Recheck before publication and download. Staging remains encrypted for every delivery.
+Certificate delivery uses the existing CMS format. Password mode streams the validated ZIP as
+a single AES-256 entry in an outer ZIP. A separate root-owned 32-byte key supplies the
+per-run, per-attempt password through HMAC-SHA256. No password enters a job, URL, log or status
+response. An authorized password request uses the download lease, checks the cohort and
+commits `DELIVERY_PASSWORD_ACCESSED` before returning the password with caching disabled.
+Unprotected delivery streams the validated ZIP without a wrapper and records
+`UNPROTECTED_DELIVERY_ACKNOWLEDGED` at acceptance.
+
+The OntarioMD 5.2 final migration requirements v1.1, DP01.08 and DP01.09, pages 9–10,
+require safeguards for all transferred personal health information at rest and in transit,
+access to the appropriate tools and keys, and instructions for generation, compression,
+encryption and transfer. See the [operator steps](cds-export-operator-guide.md#start-on-a-new-debian-installation)
+and [reviewed source](cds-export-spec-review.json). When using external protection, the clinic
+must secure every component throughout the transfer.
+
 ## Installed integration evidence
 
 The current capture implementation passed 2,214 Java checks without failures, errors or skips:

@@ -9,7 +9,48 @@ Read the [implementation contract](cds-export.md), [standards review](cds-export
 and [release process](release-process.md) before enabling a deployment. Passing
 XML validation does not establish clinical completeness or OntarioMD certification.
 
-## Prepare the deployment
+## Start on a new Debian installation
+
+The package sets up private storage under `/var/lib/carlos-emr/cds-export`, creates independent
+staging and delivery keys under `/etc/carlos-emr/cds-export-keys` and uses the clinic time zone.
+Back up the keys and configuration with the data. A lost key must be restored from backup.
+
+1. Sign in with administrator write access and demographic read access. Open **CDS Export**
+   and **Chart export settings**. Sites with existing file policies continue using the registered
+   recipient and audit IDs and do not have a browser settings page.
+2. Supply the stable sender ID, clinic name, contact, recipient and agreed instructions for audit
+   access. Verify any public recipient certificate with the recipient independently. Paste only a
+   public X.509 certificate. Enable chart exports and save. Changing the policy invalidates delivery
+   of jobs bound to the previous policy.
+3. In the chart, choose **Export** and check the prefilled number. Alternatively choose a named
+   patient set, a roster or patient numbers. Set membership is resolved at submission. Each
+   patient still requires access. Keep Reports selected for encounter forms.
+4. Keep password protection unless another approved delivery method applies. Submit the job and
+   check its status. Download the package after processing. For a password ZIP, use **Show ZIP
+   password** separately. This repeats the authorization check and records password access. Send
+   the password over a different secure channel. Use an AES-compatible archive reader such as
+   7-Zip to extract the inner `cds-export.zip` on private encrypted storage. Extract that ZIP to
+   read the transfer files. The certificate option uses the CMS instructions below.
+5. An administrator may permit unencrypted delivery. The operator must explicitly acknowledge the
+   warning for each submission. Protect the ZIP in storage and during transfer, including all
+   extracted files, audit material, ReadMe and event log. An unprotected ZIP supplies no transport
+   or storage protection on its own.
+
+On the paired CLI, `sudo carlos-ctl cds-export setup-status` checks the installation and
+`sudo carlos-ctl cds-export repair-setup` provisions missing defaults. Repair leaves configured
+paths, properties and keys intact. Resolve setup warnings before enabling admission. Restart the
+application after editing its property files.
+
+### Export a form separately
+
+Use **Export forms** on the CDS page. Select one installed form and format, then one patient
+number or one patient set. PDF takes the current record, FHIR R4 includes all versions, and outside
+XML follows the package. This standalone ZIP is unencrypted. Acknowledge the protection
+requirements and use secure storage and transfer. Check `result.txt` for the number of records
+and incomplete charts. Files ending in `-omitted.txt` list identifiers of answers an XML format
+cannot carry. This selection uses authorized saved records and does not submit a chart job.
+
+## Prepare a deployment with file policies
 
 1. Install the matching application and CLI candidate, apply the normal forward
    Flyway migrations, and retain database, document and durable CDS storage backups
@@ -112,7 +153,7 @@ and patients with no primary physician are in the `Unassigned` folder; neither h
 ## Submit and recover a browser job
 
 Open the normal authenticated CDS Export page. Choose the authorizing provider,
-optional facility, either the primary-provider/MRP roster or explicit patient
+optional facility, a patient set, the primary-provider/MRP roster or explicit patient
 numbers, the clinical categories, registered recipient and approved audit
 arrangement. Demographics are always selected. Roster selection includes every
 patient status; it is independent of enrolment.
