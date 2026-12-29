@@ -87,6 +87,15 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 @DisplayName("HRM routing service and display name resolver unit tests")
 class HrmRoutingAndDisplayUnitTest {
 
+    @ParameterizedTest
+    @ValueSource(strings = {"invalid", " 42a ", "2147483648"})
+    void shouldReturnNoReportsWithoutQueryingTheInbox_whenPatientNumberIsInvalid(String patientNumber) {
+        HRMResultsData inbox = new HRMResultsData();
+        assertThat(inbox.populateHRMdocumentsResultsData(mock(LoggedInInfo.class), "999998",
+                null, null, null, patientNumber, "N", null, null, true, 0, 20)).isEmpty();
+        assertThat(inbox.isPageOccupied()).isFalse();
+    }
+
     @Test
     void shouldUseReadCommittedLockPreserveEightDigitCnoAndClearUnclaimedPlaceholder_whenDelivering() {
         HRMDocumentDao docDao = mock(HRMDocumentDao.class);

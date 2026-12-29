@@ -83,7 +83,7 @@ public class DefaultGenericHandler implements MessageHandler {
     private static final Pattern SENT_TIME = Pattern.compile(
             "(?!0000)(?:(?<time>\\d{8}(?:(?:[01]\\d|2[0-4])\\d{0,4})?)(?:\\.\\d{1,4})?"
             + "|(?<partOfDate>\\d{4}(?:0[1-9]|1[0-2])?)"
-            + "|(?<yearOnly>\\d{4})00)(?:[-+]\\d{4})?");
+            + "|(?<yearOnly>\\d{4})00)(?<offset>[-+]\\d{4})?");
 
     /** An 8-digit calendar date optionally followed only by a valid HL7 TS time/fraction/offset tail. */
     private static final Pattern BIRTH_DATE_TS = Pattern.compile(
@@ -180,8 +180,8 @@ public class DefaultGenericHandler implements MessageHandler {
     }
 
     /**
-     * Shows an HL7 time as precisely as it was sent, {@code YYYY[MM[DD[HH[MM[SS]]]]]}, on the clock of the
-     * laboratory that wrote it: an offset and a fraction of a second are left out.
+     * Shows an HL7 time at the supplied precision, up to whole seconds. Convert an explicit offset
+     * to server time only when a time of day was sent. A calendar date stays the day the lab wrote.
      *
      * @return String formatted time, empty when nothing was sent or the text is not a valid calendar HL7 time
      */
@@ -200,6 +200,10 @@ public class DefaultGenericHandler implements MessageHandler {
         // Every part after the year has two digits, and one separator in front of it when it is shown.
         int known = digits.length() / 2 * 2;
         String truncated = digits.substring(0, known);
+        String offset = sent.group("offset");
+        if (known > 8 && offset != null) {
+            return ObservationTime.display(truncated + offset);
+        }
         try {
             // Some systems write the midnight that ends a day as 24:00 of that day.
             boolean endOfDay = truncated.matches("\\d{8}24(?:00){0,2}");

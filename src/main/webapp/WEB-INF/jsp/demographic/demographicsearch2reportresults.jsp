@@ -96,7 +96,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
-<jsp:useBean id="providerBean" class="java.util.Properties" scope="session"/>
+<%@ page import="io.github.carlos_emr.carlos.providers.ProviderNameResolver" %>
 
 <%
     List<Demographic> demoList = null;
@@ -210,6 +210,7 @@
                     out.println("failed!!!");
                 } else {
 
+                    ProviderNameResolver providerNames = ProviderNameResolver.forPage(request);
                     for (Demographic demo : demoList) {
 
                         toggleLine = !toggleLine;
@@ -247,7 +248,7 @@
                 </td>
                 <td><carlos:encode value='<%= demo.getFormattedDob() == null ? "" : demo.getFormattedDob() %>' context="html"/>
                 </td>
-                <td><carlos:encode value='<%= demo.getProviderNo() == null ? "" : providerBean.getProperty(demo.getProviderNo(), "") %>' context="html"/>
+                <td><carlos:encode value='<%= providerNames.label(demo.getProviderNo()) %>' context="html"/>
                 </td>
             </tr>
             <%

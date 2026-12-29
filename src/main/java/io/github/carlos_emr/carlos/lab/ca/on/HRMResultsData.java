@@ -183,11 +183,20 @@ public class HRMResultsData {
         int viewedFilter = 2;
         int signedOffFilter = normalizeSignedOffFilter(status);
 
-        List<Integer> demographicNumbers = parseDemographicFilter(demographicNumber);
+        // An empty list means all patients to findForInbox. Never widen a malformed filter.
+        List<Integer> demographicNumbers = Collections.emptyList();
+        if (demographicNumber != null && !demographicNumber.isBlank()) {
+            try {
+                demographicNumbers = List.of(Integer.valueOf(demographicNumber.trim()));
+            } catch (NumberFormatException e) {
+                pageOccupied = false;
+                return Collections.emptyList();
+            }
+        }
         PatientSearch patientSearch = PatientSearch.of(firstName, lastName, hin);
 
         DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-        if (demographicNumber == null && patientSearch != null) {
+        if (demographicNumbers.isEmpty() && patientSearch != null) {
             demographicManager.checkPrivilege(loggedInInfo, SecurityInfoManager.READ);
         }
 
@@ -578,17 +587,6 @@ public class HRMResultsData {
             return 1;
         }
         return 2;
-    }
-
-    private static List<Integer> parseDemographicFilter(String demographicNumber) {
-        if (demographicNumber == null || demographicNumber.isBlank()) {
-            return Collections.emptyList();
-        }
-        try {
-            return List.of(Integer.valueOf(demographicNumber.trim()));
-        } catch (NumberFormatException e) {
-            return Collections.emptyList();
-        }
     }
 
     private static String normalizeStatus(String reportStatus, String docStatus) {

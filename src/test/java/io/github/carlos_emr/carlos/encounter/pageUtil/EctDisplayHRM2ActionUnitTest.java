@@ -76,7 +76,6 @@ class EctDisplayHRM2ActionUnitTest {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(security.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
         request.getSession().setAttribute("user", "999998");
         request.setContextPath("/carlos");
         EctSessionBean chart = new EctSessionBean();
@@ -100,6 +99,8 @@ class EctDisplayHRM2ActionUnitTest {
                     .thenReturn(readLog);
             hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, "1")).thenReturn(reports);
             EctDisplayHRM2Action action = spy(new EctDisplayHRM2Action());
+            // The module was authorized before the session expired.
+            doReturn(loggedInInfo).when(action).getLoggedInInfo(request);
             doReturn("Hospital Reports").when(action).getText(anyString());
             NavBarDisplayDAO section = new NavBarDisplayDAO();
 
