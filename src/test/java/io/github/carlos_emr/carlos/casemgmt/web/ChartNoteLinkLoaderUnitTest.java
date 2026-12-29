@@ -127,6 +127,21 @@ class ChartNoteLinkLoaderUnitTest {
     }
 
     @Test
+    void shouldKeepDocumentClassification_withoutLinkingToAnAbsentTarget() {
+        var document = local(1L);
+        var email = local(2L);
+        when(links.getLastLinksByNote(List.of(1L, 2L))).thenReturn(Map.of(
+                1L, new CaseManagementNoteLink(CaseManagementNoteLink.DOCUMENT, 5L, 1L),
+                2L, new CaseManagementNoteLink(CaseManagementNoteLink.EMAIL, 5L, 2L)));
+        when(documents.findExistingDocumentNos(Set.of(5))).thenReturn(Set.of());
+        when(emails.findReadableEmailLogIds(login, Set.of(5))).thenReturn(Set.of(5));
+
+        assertThat(loader.load(login, List.of(document, email))).containsOnlyKeys(email);
+        assertThat(document.isDocument()).isTrue();
+        assertThat(document.isTypedEncounterNote()).isFalse();
+    }
+
+    @Test
     void shouldPropagateReadFailure_insteadOfRenderingAnIncompletePage() {
         var note = local(1L);
         when(links.getLastLinksByNote(List.of(1L))).thenReturn(Map.of(
