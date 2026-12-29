@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f7db6bd34c7e70e879d75b8a8becd8dd5243bdd6",
+  "comparisonSha256": "83a039364c0cfc4d36e33fed72caacf2dc0289c8a46435a3adb9409bf99aa1ab",
+  "baselineCommit": "1f2b7fe9de2ba575ce1baa992d958e8e0bcdfa5f",
+  "baselineSourceTree": "f7db6bd34c7e70e879d75b8a8becd8dd5243bdd6",
+  "baselineTestSourceTree": "306c784fcad2c06862cdd7e854412f2a7e3d7951",
+  "baselineReportSha256": "99117d46e467e78fe6c7e570e61f7954b5b199c1bac610616565398c807cfcc5",
+  "baselineTestReportsSha256": "e2f605aeb5a159654ea16530c15251a86340c3ca19f7f3cb94069d3859fa2895",
+  "baselineTestCounts": {
+    "tests": 225,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "baselineLane": "PR #7750 focused JDK 25 H2 and unit tests for HL7 lookup, routing, matching, filing and inbox batching. JaCoCo changed lines against the release coverage base. Higher existing floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 3,
+      "sourceBlob": "5b11d2bc2092800a59ab96152db6a716c4714360"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java": {
+      "lines": 76.37362637362638,
+      "instructions": 73.39955849889624,
+      "branches": 65.47619047619048,
+      "executableLines": 182,
+      "sourceBlob": "2e004d24e93296241e4a733d56a524962c7e3093"
+    }
+  }
+}
