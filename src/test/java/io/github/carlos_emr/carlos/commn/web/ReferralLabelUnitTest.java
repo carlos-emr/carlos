@@ -202,6 +202,38 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(action, never()).loadTemplate();
     }
+
+    @Test
+    void shouldRefuseTheWholeBatch_whenTheSelectionHoldsSomethingElse() throws Exception {
+        PrintReferralLabel2Action action = action();
+        ProfessionalSpecialist specialist = mock(ProfessionalSpecialist.class);
+        when(specialist.getId()).thenReturn(1);
+        List<Object> selected = new ArrayList<>(List.of(specialist, "not a referral"));
+        mockRequest.getSession().setAttribute("billingReferralAdminCheckList", selected);
+        mockRequest.setParameter("useCheckList", "true");
+        mockRequest.setParameter("revision", "0");
+        action.execute();
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        verify(action, never()).loadTemplate();
+        assertThat(mockRequest.getSession().getAttribute("billingReferralAdminCheckList")).isSameAs(selected);
+    }
+
+    @Test
+    void shouldAnswerThatAReferralIsGone_whenItsLabelHasNoPage() throws Exception {
+        PrintReferralLabel2Action action = action();
+        mockRequest.setParameter("ids", "1");
+        try (var jdbc = mockStatic(LegacyJdbcQuery.class);
+             var fill = mockStatic(JasperFillManager.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(anyLong())).thenReturn(mock(java.sql.Connection.class));
+            fill.when(() -> JasperFillManager.fillReport(any(JasperReport.class), any(), any(java.sql.Connection.class)))
+                    .thenReturn(new JasperPrint());
+            assertThat(action.execute()).isEqualTo("none");
+        }
+        assertThat(mockResponse.getStatus()).isEqualTo(404);
+        assertThat(mockResponse.getErrorMessage()).isEqualTo("A selected referral no longer exists.");
+        assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+    }
+
     @Test
     void shouldRejectRequest_whenDemographicPrivilegeIsMissing() throws Exception {
         PrintReferralLabel2Action action = action();
