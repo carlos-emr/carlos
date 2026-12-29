@@ -8,6 +8,7 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -63,6 +64,9 @@ final class SmtpSocketFactory extends DefaultSocketFactory {
                     }, timeout, TimeUnit.MILLISECONDS);
                     try {
                         out.write(bytes, offset, length);
+                        if (!pending.compareAndSet(true, false)) {
+                            throw new SocketTimeoutException("SMTP write deadline expired");
+                        }
                     } finally {
                         pending.set(false);
                         deadline.cancel(false);

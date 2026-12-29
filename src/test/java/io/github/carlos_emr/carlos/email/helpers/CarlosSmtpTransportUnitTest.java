@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -61,12 +62,17 @@ import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdCleanupScheduler;
 import io.github.carlos_emr.carlos.utility.EmailSendingException.Reason;
+import io.github.carlos_emr.carlos.service.AsyncMailSender;
+import net.bull.javamelody.internal.common.Mailer;
 
 /** Synthetic loopback peer with disposable identities. Never use a configured relay. */
 @Tag("unit")
@@ -180,6 +186,30 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
+    void shouldUseSameProvider_forAsyncAndMonitoringMail() throws Exception {
+        try (Peer peer = new Peer(false, null)) {
+            JavaMailSenderImpl sender = peer.sender();
+            sender.setPassword(null);
+            sender.setUsername(null);
+            sender.getJavaMailProperties().setProperty("mail.smtp.auth", "false");
+            sender.getJavaMailProperties().setProperty("mail.smtp.host", HOST);
+            sender.getJavaMailProperties().setProperty("mail.smtp.port", String.valueOf(sender.getPort()));
+            var async = new AsyncMailSender();
+            ReflectionTestUtils.setField(async, "mailSender", sender);
+            async.setTaskExecutor(new SyncTaskExecutor());
+            var message = new SimpleMailMessage();
+            message.setTo(RECIPIENT);
+            message.setText("notice");
+            async.send(message);
+            var monitor = new Mailer("synthetic");
+            ReflectionTestUtils.invokeMethod(monitor, "setSession", sender.getSession());
+            monitor.send(RECIPIENT, "monitoring", "notice", List.of(), false);
+            assertThat(peer.messages.get()).isEqualTo(2);
+        }
+    }
+
+    @Test
     void oneIdUsesDefaultEnvelopeAndRequiresConfiguredHost() throws Exception {
         assertThat(OneIdCleanupScheduler.adaptJavaMailSender(new JavaMailSenderImpl())).isNull();
         try (Peer peer = new Peer(false, trusted)) {
@@ -262,6 +292,7 @@ class CarlosSmtpTransportUnitTest {
                 public void writeTo(OutputStream out, String[] ignored) throws IOException {
                     out.write("truncated".getBytes(StandardCharsets.US_ASCII));
                     out.flush();
+                    out.close();
                     throw new IOException(RECIPIENT);
                 }
             };
@@ -274,6 +305,25 @@ class CarlosSmtpTransportUnitTest {
             assertThat(peer.commands).contains("DATA").doesNotContain("QUIT");
             assertThat(peer.messages.get()).isZero();
         }
+    }
+
+    @Test
+    void cancelsCompletedWritesAndStopsTimerOnDisconnect() throws Exception {
+        ScheduledThreadPoolExecutor timer;
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName(HOST));
+             Socket socket = new SmtpSocketFactory(1000).createSocket()) {
+            socket.connect(server.getLocalSocketAddress());
+            timer = (ScheduledThreadPoolExecutor) ReflectionTestUtils.getField(socket, "timer");
+            try (Socket reader = server.accept()) {
+                reader.setSoTimeout(2000);
+                OutputStream out = socket.getOutputStream();
+                out.write(42);
+                assertThat(reader.getInputStream().read()).isEqualTo(42);
+                assertThat(timer.getQueue()).isEmpty();
+                assertThat(timer.isShutdown()).isFalse();
+            }
+        }
+        assertThat(timer.awaitTermination(2, TimeUnit.SECONDS)).isTrue();
     }
 
     @ParameterizedTest

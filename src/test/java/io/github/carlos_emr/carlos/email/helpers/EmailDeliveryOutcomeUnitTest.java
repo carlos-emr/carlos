@@ -165,6 +165,15 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"221 closing", "250invalid", "250-queued\r\n550 failed", "invalid"})
+    void shouldAskToCheckFirst_whenFinalReplyIsNotAcceptance(String reply) throws Exception {
+        try (var server = FakeService.smtp("250 OK", reply)) {
+            assertAsksToCheckFirst(sendBySmtp(server.port()));
+            assertThat(server.messages()).isOne();
+        }
+    }
+
     @ParameterizedTest(name = "recipient: {0}; message: {1}")
     @CsvSource({
             "550 5.1.1 <" + PATIENT + ">: " + SERVER_WORDS + ", 250 queued, 550",

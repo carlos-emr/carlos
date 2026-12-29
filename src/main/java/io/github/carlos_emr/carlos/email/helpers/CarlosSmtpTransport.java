@@ -23,6 +23,7 @@ import jakarta.mail.URLName;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 
+import org.apache.commons.io.output.CloseShieldOutputStream;
 import org.apache.commons.io.output.WriterOutputStream;
 import org.apache.commons.net.smtp.AuthenticatingSMTPClient;
 import org.apache.commons.net.smtp.AuthenticatingSMTPClient.AUTH_METHOD;
@@ -77,7 +78,7 @@ public final class CarlosSmtpTransport extends Transport {
             return false;
         }
 
-        client = new AuthenticatingSMTPClient(implicit, null);
+        client = new AuthenticatingSMTPClient("TLS", implicit, StandardCharsets.ISO_8859_1.name());
         boolean ready = false;
         try {
             client.setSocketFactory(new SmtpSocketFactory(positive("writetimeout", 30_000)));
@@ -85,6 +86,7 @@ public final class CarlosSmtpTransport extends Transport {
             client.setDefaultTimeout(positive("timeout", 30_000));
             client.setEndpointCheckingEnabled(true);
             client.setEnabledProtocols(new String[]{"TLSv1.3", "TLSv1.2"});
+            // AUTH credentials are encoded separately from the byte-preserving MIME writer.
             client.setCharset(StandardCharsets.UTF_8);
             client.connect(host == null ? "localhost" : host, port < 0 ? positive("port", implicit ? 465 : 25) : port);
             if (client.getReplyCode() != 220) {
@@ -143,40 +145,45 @@ public final class CarlosSmtpTransport extends Transport {
             throw new IllegalStateException("SMTP is not connected");
         }
         boolean accepted = false;
-        Reason onFailure = Reason.OTHER;
+        Reason interrupted = Reason.OTHER;
         try {
             if (!(message instanceof MimeMessage mime) || addresses == null || addresses.length == 0) {
                 throw new Failure(Reason.OTHER, 0);
             }
             if (!client.setSender(sender(mime))) {
-                throw refusal();
+                throw replyFailure(Reason.OTHER);
             }
             for (Address address : addresses) {
                 if (!client.addRecipient(mailbox(address))) {
-                    throw refusal();
+                    throw replyFailure(Reason.OTHER);
                 }
             }
             Writer data = client.sendMessageData();
             if (data == null || client.getReplyCode() != 354) {
-                throw refusal();
+                throw replyFailure(Reason.OTHER);
             }
             // Commons Net writes ISO-8859-1. Map each MIME octet to the same code point.
             // Never close the DATA writer on a serialization failure: close emits the dot.
             var output = WriterOutputStream.builder().setWriter(data).setCharset(StandardCharsets.ISO_8859_1).get();
-            mime.writeTo(output, new String[]{"Bcc", "Content-Length"});
+            mime.writeTo(CloseShieldOutputStream.wrap(output), new String[]{"Bcc", "Content-Length"});
             output.flush();
-            onFailure = Reason.UNCONFIRMED;
+            interrupted = Reason.UNCONFIRMED;
             data.close();
             if (!client.completePendingCommand()) {
-                throw onFailure(onFailure);
+                throw replyFailure(interrupted);
+            }
+            // Commons Net treats any 2xx prefix as success, even a closing greeting
+            // or malformed text. RFC 5321 section 4.3.2 specifies 250 after DATA.
+            if (client.getReplyCode() != 250 || !validReply()) {
+                throw new Failure(Reason.UNCONFIRMED, 0);
             }
             accepted = true;
         } catch (Failure failure) {
             throw failure;
         } catch (SMTPConnectionClosedException closed) {
-            throw client.getReplyCode() == 421 ? refusal() : new Failure(onFailure, 0);
+            throw client.getReplyCode() == 421 ? replyFailure(interrupted) : new Failure(interrupted, 0);
         } catch (IOException | MessagingException | RuntimeException failure) {
-            throw new Failure(onFailure, 0);
+            throw new Failure(interrupted, 0);
         } finally {
             if (!accepted) {
                 disconnect();
@@ -205,13 +212,21 @@ public final class CarlosSmtpTransport extends Transport {
         return value;
     }
 
-    private Failure refusal() {
-        return onFailure(Reason.OTHER);
+    private boolean validReply() {
+        String code = Integer.toString(client.getReplyCode());
+        String[] lines = client.getReplyStrings();
+        for (int i = 0; i < lines.length; i++) {
+            String separator = i == lines.length - 1 ? " " : "-";
+            if (!lines[i].startsWith(code + separator) && !(i == lines.length - 1 && lines[i].equals(code))) {
+                return false;
+            }
+        }
+        return lines.length != 0;
     }
 
-    private Failure onFailure(Reason fallback) {
+    private Failure replyFailure(Reason fallback) {
         int code = client.getReplyCode();
-        return code >= 400 && code <= 599 ? new Failure(Reason.REFUSED, code) : new Failure(fallback, 0);
+        return code >= 400 && code <= 599 && validReply() ? new Failure(Reason.REFUSED, code) : new Failure(fallback, 0);
     }
 
     private void disconnect() {
