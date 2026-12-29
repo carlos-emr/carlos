@@ -16,6 +16,9 @@ The [19.5040 WAR](https://api.bitbucket.org/2.0/repositories/oscaremr/oscar/down
 
 ## Repeat the browser and database checks
 
+For this historical replay, use [`OLIS.sql` from OSCAR 19](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/release/OLIS.sql).
+Check its SHA-256 against the [replay receipt](evidence/oscar-19-replay.json) before loading it into the isolated OSCAR database.
+
 1. Use a separate, isolated MariaDB 10.6.28 database for each profile. Load the listed provincial base, `OLIS.sql`, the specified `patch.sql` and `demo.sql` in that order. Use UTF-8 and the strict SQL modes recorded in the receipt. Create a synthetic patient and provider, a study association for the rehabilitation forms and the referral fixtures needed for Letterhead. Seed a single older Risk Assessment with a different historical date of birth and sex on each Ontario run. Keep transfer fixtures and historical-table installations separate.
 2. Launch the original application on Tomcat 9 with Java 11. Use an isolated Chromium context, Canadian English and the provincial time zone. Sign in normally. Open each native route with the synthetic patient and provider. Exercise the field named in the receipt. Fill required numeric inputs and the specialist's address, phone and fax. Letterhead needs a linked referring physician and a selectable referral. Check for JavaScript errors and failed HTTP requests.
 3. Record the source IDs before saving. Click Save and inspect the database after the response. Require exactly one new row for an append. Compare the selected SQL column and reopen the new ID in the browser. Check read-only text for BPMH. The field probes trim surrounding whitespace, so inspect exact strings separately. A missing HTTP observation is recorded as `null` even when SQL and a later read confirm the write.
