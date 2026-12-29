@@ -379,8 +379,8 @@ async function main() {
     });
     context.on('page', (page) => page.on('response', record));
 
+    // The listener above covers this page too. A second one would count its request twice.
     const formPage = await context.newPage();
-    formPage.on('response', record);
     await formPage.goto(new URL(menuUrl, config.baseUrl).toString(), { waitUntil: 'domcontentloaded', timeout }); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- the URL comes from the application's own rendered Forms menu, resolved against the validated base URL
     await formPage.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
 
