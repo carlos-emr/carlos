@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCorrectionRev
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionLineCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionValidationCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionReviewPreparationService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewDraft;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCorrectionReviewViewModel;
@@ -53,13 +54,16 @@ public class BillingCorrectionValid2Action extends ActionSupport {
     private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionReviewPreparationService preparationService;
     private final BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler;
+    private final BillingCorrectionSubmissionService submissionService;
 
     public BillingCorrectionValid2Action(SecurityInfoManager securityInfoManager,
                                          BillingCorrectionReviewPreparationService preparationService,
-                                         BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler) {
+                                         BillingCorrectionReviewViewModelAssembler reviewViewModelAssembler,
+                                         BillingCorrectionSubmissionService submissionService) {
         this.securityInfoManager = securityInfoManager;
         this.preparationService = preparationService;
         this.reviewViewModelAssembler = reviewViewModelAssembler;
+        this.submissionService = submissionService;
     }
 
     @Override
@@ -79,6 +83,10 @@ public class BillingCorrectionValid2Action extends ActionSupport {
         try {
             BillingCorrectionReviewDraft draft = preparationService.prepareReviewDraft(toCommand(request));
             BillingCorrectionReviewViewModel model = reviewViewModelAssembler.assemble(draft);
+            // The legacy flow starts at review. Never refresh a version carried by a re-review.
+            String version = request.getParameter("correctionVersion");
+            request.setAttribute("correctionVersion", version == null
+                    ? submissionService.versionForReview(draft.billingNo()) : version);
             request.setAttribute("reviewModel", model);
             return REVIEW;
         } catch (BillingValidationException e) {

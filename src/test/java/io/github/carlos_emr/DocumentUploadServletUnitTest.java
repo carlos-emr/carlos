@@ -6,11 +6,15 @@
  */
 package io.github.carlos_emr;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnRaService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaImportService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.RaAlreadyImportedException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
+import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 
@@ -44,6 +48,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -361,6 +366,77 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldDiscardOnlyNewCopies_whenRenamedUploadIsRefused() throws Exception {
+        Path documents = Files.createDirectory(tempDir.resolve("documents"));
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Files.writeString(documents.resolve("PA0001.001"), "original");
+        Files.writeString(documents.resolve("PA0002.001"), "different");
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file1", "PA0003.001", "original".getBytes(StandardCharsets.UTF_8)));
+        request.addPart(new MockPart("file2", "PA0002.001", "original".getBytes(StandardCharsets.UTF_8)));
+
+        uploadAndRefuseDuplicate(request, documents, "PA0002.001-2");
+
+        assertThat(documents.resolve("PA0002.001-2")).doesNotExist();
+        assertThat(inbox.resolve("PA0002.001-2")).doesNotExist();
+        assertThat(documents.resolve("PA0001.001")).hasContent("original");
+        assertThat(documents.resolve("PA0002.001")).hasContent("different");
+        assertThat(documents.resolve("PA0003.001")).hasContent("original");
+        assertThat(inbox.resolve("PA0003.001")).hasContent("original");
+    }
+
+    @Test
+    void shouldKeepNamedSource_whenImportFromInboxIsRefused() throws Exception {
+        Path documents = Files.createDirectory(tempDir.resolve("documents"));
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Files.writeString(documents.resolve("PA0001.001"), "original");
+        Files.writeString(inbox.resolve("PA0002.001"), "original");
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addParameter("filename", "PA0002.001");
+
+        uploadAndRefuseDuplicate(request, documents, "PA0002.001");
+
+        assertThat(documents.resolve("PA0002.001")).doesNotExist();
+        assertThat(inbox.resolve("PA0002.001")).hasContent("original");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"original", "different"})
+    void shouldKeepExistingFiles_whenDuplicateUploadReusesAName(String inboxContents) throws Exception {
+        Path documents = Files.createDirectory(tempDir.resolve("documents"));
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Files.writeString(documents.resolve("PA0001.001"), "original");
+        Files.writeString(documents.resolve("PA0002.001"), "original");
+        Files.writeString(inbox.resolve("PA0002.001"), inboxContents);
+        MockHttpServletRequest request = authorizedUploadRequest();
+        request.addPart(new MockPart("file", "PA0002.001", "original".getBytes(StandardCharsets.UTF_8)));
+
+        uploadAndRefuseDuplicate(request, documents, "PA0002.001");
+
+        assertThat(documents.resolve("PA0002.001")).hasContent("original");
+        assertThat(inbox.resolve("PA0002.001")).hasContent(inboxContents);
+    }
+
+    private void uploadAndRefuseDuplicate(MockHttpServletRequest request, Path documents, String filename)
+            throws Exception {
+        BillingOnRaService importer = mock(BillingOnRaService.class);
+        when(importer.importRAFile(documents.resolve(filename).toString()))
+                .thenThrow(new RaAlreadyImportedException("PA0001.001", "20261115", "123.45"));
+        MockServletContext context = spy(new MockServletContext());
+        RequestDispatcher dispatcher = mock(RequestDispatcher.class);
+        when(context.getRequestDispatcher("/WEB-INF/jsp/billing/ra-upload.jsp")).thenReturn(dispatcher);
+        doAnswer(call -> {
+            assertThat(documents.resolve(filename)).hasContent("original");
+            assertThat(new OnRaImportService(importer).importDocumentBeanFileOutcome(request))
+                    .isEqualTo(OnRaImportService.ImportOutcome.ALREADY_IMPORTED);
+            return null;
+        }).when(dispatcher).forward(eq(request), any());
+
+        serviceWithDirectories(request, documents, true, tempDir.resolve("inbox").toString(), context);
+        assertThat(request.getAttribute("raAlreadyImportedFile")).isEqualTo("PA0001.001");
+    }
+
+    @Test
     @DisplayName("should copy the stored upload to the inbox under its stored name when file management is on")
     void shouldCopyStoredUploadToInbox_whenFileManagementIsOn() throws Exception {
         Path documentDir = Files.createDirectories(tempDir.resolve("documents"));
@@ -582,6 +658,12 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
     /** As above, with {@code ONEDT_INBOX} set to {@code inbox}, or not set when it is null. */
     private MockHttpServletResponse serviceWithDirectories(MockHttpServletRequest request, Path documentDir,
                                                            boolean mohFileManagement, String inbox) throws Exception {
+        return serviceWithDirectories(request, documentDir, mohFileManagement, inbox, new MockServletContext());
+    }
+
+    private MockHttpServletResponse serviceWithDirectories(MockHttpServletRequest request, Path documentDir,
+                                                           boolean mohFileManagement, String inbox,
+                                                           MockServletContext context) throws Exception {
         String[] keys = {"RA_FORWORD", "DOCUMENT_DIR", "ONEDT_INBOX", "ONEDT_ARCHIVE", "moh_file_management_enabled"};
         String[] previous = new String[keys.length];
         for (int i = 0; i < keys.length; i++) {
@@ -589,7 +671,7 @@ class DocumentUploadServletUnitTest extends CarlosUnitTestBase {
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
         DocumentUploadServlet servlet = new DocumentUploadServlet();
-        servlet.init(new MockServletConfig(new MockServletContext()));
+        servlet.init(new MockServletConfig(context));
         try {
             CarlosProperties.getInstance().setProperty("RA_FORWORD", "/WEB-INF/jsp/billing/ra-upload.jsp");
             CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());

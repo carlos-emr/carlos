@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "3d6fafd2488ef09e070a7a73cb0d54ea55eba35cc239be279d376793e343c328",
+ "migration_sha256": "0ad60a101041d4b1d7f2f758c9b9f7d2c86b89af433f9f8f0324a2a8b6cfd6e8",
  "province": "on",
  "schema": {
   "checks": [
@@ -11591,6 +11591,18 @@
     "utf8mb4_general_ci",
     null,
     12
+   ],
+   [
+    "billing_on_item",
+    "status_before_bill_delete",
+    "char(1)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    14
    ],
    [
     "billing_on_item",

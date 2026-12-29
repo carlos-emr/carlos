@@ -1188,27 +1188,26 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldLeaveTheLinesActiveAndKeepTheTotal_whenTheBillIsDeletedAndSavedAgain() {
+    void shouldHideTheLinesAndKeepTheTotal_whenTheBillIsDeletedAndSavedAgain() {
         persistedHeader.setTotal(new BigDecimal("30.00"));
         BillingONItem line = persistItem("A007A", "1", "30.00", "O");
         prepareCorrection("HCP");
         request.setParameter("status", "D");
+        request.setParameter("itemStatus0", "S");
         request.setParameter("xml_diagnostic_detail", "250");
         renderRow(0, "A007A", "1", "30.00");
 
         service.updateInvoice(loggedInInfo, request);
         BillingONCHeader1 deleted = reloadWithItems();
 
-        // A6-2: the header total is kept, and the lines are left as they are, so the bill can be
-        // un-deleted with them.
         assertThat(deleted.getStatus()).isEqualTo("D");
         assertThat(deleted.getTotal()).isEqualByComparingTo("30.00");
         assertThat(itemWithId(deleted, line.getId())).satisfies(item -> {
-            assertThat(item.isActive()).isTrue();
+            assertThat(item.isDeleted()).isTrue();
             assertThat(item.getFee()).isEqualTo("30.00");
         });
 
-        // A second save of the deleted bill (the page shows its active lines) keeps its total.
+        // A second save of the deleted bill (the page shows its recoverable lines) keeps its total.
         request.setParameter("comment", "second save");
         request.setParameter("correctionVersion", currentVersion());
         service.updateInvoice(loggedInInfo, request);
@@ -1218,19 +1217,23 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         assertThat(savedAgain.getComment()).isEqualTo("second save");
         assertThat(savedAgain.getTotal()).isEqualByComparingTo("30.00");
         assertThat(savedAgain.getBillingItems()).singleElement()
-                .satisfies(item -> assertThat(item.isActive()).isTrue());
+                .satisfies(item -> assertThat(item.isDeleted()).isTrue());
     }
 
     @Test
     void shouldRestoreTheLinesAndTotal_whenADeletedBillIsUndeleted() {
         persistedHeader.setTotal(new BigDecimal("30.00"));
         BillingONItem line = persistItem("A007A", "1", "30.00", "O");
+        BillingONItem removed = persistItem("A007A", "1", "30.00", "D");
         prepareCorrection("HCP");
         request.setParameter("status", "D");
+        request.setParameter("itemStatus0", "S");
         request.setParameter("xml_diagnostic_detail", "250");
         renderRow(0, "A007A", "1", "30.00");
         service.updateInvoice(loggedInInfo, request);
-        reloadWithItems();
+        BillingONCHeader1 deleted = reloadWithItems();
+        assertThat(deleted.correctionItems()).singleElement()
+                .satisfies(item -> assertThat(item.correctionStatus()).isEqualTo("S"));
 
         // Un-delete (D back to O), posting the rows the page shows.
         request.setParameter("status", "O");
@@ -1240,9 +1243,10 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
 
         assertThat(restored.getStatus()).isEqualTo("O");
         assertThat(restored.getTotal()).isEqualByComparingTo("30.00");
-        assertThat(restored.getBillingItems()).singleElement().satisfies(item -> {
+        assertThat(itemWithId(restored, removed.getId()).isDeleted()).isTrue();
+        assertThat(itemWithId(restored, line.getId())).satisfies(item -> {
             assertThat(item.getId()).isEqualTo(line.getId());
-            assertThat(item.getStatus()).isEqualTo("O");
+            assertThat(item.getStatus()).isEqualTo("S");
             assertThat(item.getServiceCount()).isEqualTo("1");
             assertThat(item.getFee()).isEqualTo("30.00");
         });

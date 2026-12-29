@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.DocumentBean;
+import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
@@ -106,9 +107,9 @@ public class OnRaImportService {
             return ImportOutcome.EMPTY_FILENAME;
         }
 
+        String documentDir = CarlosProperties.getInstance()
+                .getProperty("DOCUMENT_DIR", "").trim();
         try {
-            String documentDir = CarlosProperties.getInstance()
-                    .getProperty("DOCUMENT_DIR", "").trim();
             if (documentDir.isEmpty()) {
                 MiscUtils.getLogger().warn("Skipping RA import because DOCUMENT_DIR is not configured");
                 return ImportOutcome.DOCUMENT_DIR_MISSING;
@@ -134,6 +135,9 @@ public class OnRaImportService {
                         "RA file {} was held for review: a similar legacy remittance advice was imported from {}",
                         LogSafe.sanitize(filename), LogSafe.sanitize(e.getStoredFilename()));
                 return ImportOutcome.POSSIBLE_DUPLICATE;
+            }
+            if (request.getAttribute(MohFileStore.RaUpload.class.getName()) instanceof MohFileStore.RaUpload upload) {
+                upload.discardDuplicate(new File(documentDir), filename, e.getStoredFilename());
             }
             MiscUtils.getLogger().info(
                     "RA file {} was not imported: the same remittance advice was already imported from {}",
