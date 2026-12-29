@@ -201,8 +201,9 @@ records it for the screenshots in `docs/images/schedule-workspace/` and for the
 plan in `docs/superpowers/plans/`.
 
 Code samples keep the licence of the code they come from. Older documents keep
-their original terms, and material from other organizations, such as the Ministry
-of Health manuals in `docs/billing/`, stays under its owner's terms.
+their original terms. Material from other organizations, including the Ministry
+of Health publications linked from `docs/billing/README.md`, remains subject to
+the owner's terms.
 
 ## Trademark Notice
 
