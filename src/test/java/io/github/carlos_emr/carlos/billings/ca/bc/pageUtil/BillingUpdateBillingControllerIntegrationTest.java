@@ -49,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @DisplayName("BC receipt update (database)")
 @ContextConfiguration(inheritLocations = false, locations = "classpath:test-bc-billing-context.xml")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class BillingUpdateBilling2ActionIntegrationTest extends CarlosTestBase {
+class BillingUpdateBillingControllerIntegrationTest extends CarlosTestBase {
 
     private static final int PATIENT = 985571;
     private static final int OTHER_PATIENT = 985572;

@@ -49,7 +49,7 @@ jobs:
         run: |
           python3 scripts/verify-cds-export-source-catalogue.py
           docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -DskipTests test-compile
-      - name: Verify canonical web DAO and Struts action wiring
+      - name: Verify canonical web DAO and page controller wiring
         if: matrix.shard == 'export'
         run: docker exec carlos-tomcat-dev /workspace/.github/actions/dev-container/bin/mvn -B -Dtest=CdsExportLegacyDaoWiringUnitTest,CdsTransferConstructorInjectionUnitTest,CdsTransferInjectionRegressionTest surefire:test
       - name: Prepare harness workspace ownership

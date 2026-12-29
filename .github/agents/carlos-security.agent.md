@@ -23,7 +23,7 @@ tools: ["*"]
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 **Tech Stack** (April 2026):
-- Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3
+- Java 25, Spring 7.0.11 (web pages: Spring MVC), Hibernate 7.2.7, Maven 3
 - Tomcat 11.0, MariaDB/MySQL, Spring Security 7.0.4
 - OWASP CSRFGuard 4.5, OWASP Encoder 1.4.0 (Jakarta edition)
 - Apache CXF 4.1.5, HAPI FHIR 8.12.1, Drools 10.1.0
@@ -67,7 +67,7 @@ The project uses two OWASP Encoder libraries:
 ### When to Use Which
 - **JSP with JSTL/EL** (preferred): `${e:forHtml(value)}` -- clean, no scriptlet needed
 - **JSP with scriptlets**: `<%= Encode.forHtml(value) %>` -- when already in scriptlet context
-- **Java code** (Actions, Managers): `Encode.forHtml(value)` -- direct static method call
+- **Java code** (Controllers, Services, Managers): `Encode.forHtml(value)` -- direct static method call
 
 ### `${e:forHtml()}` Replaces `<c:out>` and `fn:escapeXml()`
 - `<c:out>` and `fn:escapeXml()` only do basic XML entity escaping (`<>&"'`)
@@ -78,36 +78,48 @@ The project uses two OWASP Encoder libraries:
 
 ## SecurityInfoManager -- Authorization (MANDATORY)
 
-**Every action MUST include a security check as the FIRST operation:**
+### Every handler declares who may use it
+
+Web pages are Spring MVC controllers (guide: `docs/web-pages.md`). Every handler has exactly ONE of these marks, its own or that of its class. CARLOS checks it before the handler gets a form or a file, and does not start if a handler has none:
+
+| Mark | Who reaches the handler |
+|------|-------------------------|
+| `@RequiresPrivilege("_objectname")` | A user with the right to read `_objectname`. `level = SecurityInfoManager.WRITE` asks for the right to write |
+| `@RequiresSignIn("why that is enough, or which right the handler checks")` | Every signed-in user |
+| `@PublicPage` | Everybody. The address must also be on the list of `LoginFilter` |
+
+A user without the right gets the 403 page, and the log says `missing required sec object (_objectname)`.
+
+### Checks that the handler makes itself
+
+A right for ONE patient, a right that depends on the request, and a second right that is needed as well. This check is the FIRST operation of the handler:
 
 ```java
-public class Example2Action extends ActionSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-
-    public String execute() {
-        // MANDATORY -- must be FIRST
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_objectname", "r", null)) {
-            throw new SecurityException("missing required security object: _objectname");
-        }
-
-        // Audit logging for PHI access
-        LogAction.addLogSynchronous(
-            loggedInInfo.getLoggedInProviderNo(),
-            LogConst.ACTION_READ,
-            LogConst.CON_DEMOGRAPHIC,
-            demographicNo,
-            request.getRemoteAddr(),
-            "Accessed patient record"
-        );
-
-        // Business logic
-        return "success";
+@GetMapping("/example/PatientSummary")
+@RequiresSignIn("checks _demographic for the patient")
+public String show(@RequestParam("demographicNo") String demographicNo, LoggedInInfo loggedInInfo, Model model) {
+    // MANDATORY -- must be FIRST
+    if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", SecurityInfoManager.READ, demographicNo)) {
+        throw new SecurityException("missing required sec object (_demographic)");
     }
+
+    // Audit logging for PHI access
+    LogAction.addLogSynchronous(loggedInInfo, LogConst.READ, LogConst.CON_DEMOGRAPHIC, demographicNo, demographicNo,
+        "Accessed patient record");
+
+    // Business logic
+    model.addAttribute("summary", summaries.forPatient(demographicNo));
+    return "example/patientSummary";
 }
 ```
 
-**Permission types**: `"r"` (read), `"w"` (write), `"d"` (delete)
+Do not declare `@RequiresPrivilege` for a right that is only checked for a patient: it asks without a patient, and would refuse a user who has the right for this patient alone. Do not leave the check out either: `@RequiresSignIn` lets every signed-in user in.
+
+**Permission types**: `SecurityInfoManager.READ` (`"r"`), `WRITE` (`"w"`), `UPDATE` (`"u"`), `DELETE` (`"d"`)
+
+### A write never answers GET
+
+`@PostMapping` for everything that changes something. The servlet answers every other method with 405 before it looks at the right, so a GET neither writes nor tells whether the user has the right. Each operation has its own address with its own right; no parameter chooses between a list and a delete.
 
 ---
 
@@ -122,7 +134,7 @@ File safeFile = PathValidationUtils.validatePath(userFilename, allowedDir);
 // Validate existing file paths
 PathValidationUtils.validateExistingPath(file, allowedDir);
 
-// Validate uploaded files from Struts2/Tomcat
+// Validate uploaded files
 PathValidationUtils.validateUpload(uploadedFile);
 
 // Complete upload validation (source + destination)
@@ -157,7 +169,7 @@ CSRF tokens are **automatically injected** by `csrfguard.js`. No manual token ha
 
 ```jsp
 <%-- CSRF token is auto-injected -- no hidden input required --%>
-<form action="action.do" method="post">
+<form action="${pageContext.request.contextPath}/example/ExamplesSave" method="post">
     <!-- form fields -- CSRF-TOKEN added automatically by JavaScript -->
 </form>
 ```
@@ -226,7 +238,7 @@ File file = new File("/base/" + userPath);
 logger.info("User SIN: " + socialInsuranceNumber);
 
 // NEVER: Skipping security checks
-// if (isDevelopment) return "success";
+// if (isDevelopment) return "example/patientSummary";
 
 // NEVER: Catching and ignoring security exceptions
 try { securityCheck(); } catch (SecurityException e) { /* Ignored */ }
@@ -247,7 +259,7 @@ Before submitting ANY code:
 - [ ] All user inputs encoded with context-appropriate OWASP Encoder
 - [ ] All database queries use parameterized statements
 - [ ] File operations use PathValidationUtils
-- [ ] SecurityInfoManager.hasPrivilege() check present and correct
+- [ ] Every handler declares the correct right, and SecurityInfoManager.hasPrivilege() checks a right for one patient
 - [ ] PHI access logged for audit trail
 - [ ] No sensitive data in logs or error messages
 - [ ] CSRF protection verified (csrfguard.js script tag present)
@@ -261,6 +273,7 @@ Before submitting ANY code:
 
 ```text
 SecurityInfoManager.java          -- Core authorization patterns
+RequiresPrivilege.java, RequiresSignIn.java, PublicPage.java -- Who may use a page
 LoggedInInfo.java                 -- Session management
 PathValidationUtils.java          -- File path security
 CarlosCsrfGuardFilter.java        -- CSRF token validation
@@ -278,7 +291,7 @@ docs/path-validation-utils.md     -- PathValidationUtils documentation
 
 **Always do:**
 - Apply OWASP encoding to every user input output
-- Include SecurityInfoManager privilege checks in every action
+- Declare a right on every handler, and check a right for one patient in the handler with SecurityInfoManager
 - Use PathValidationUtils for all file operations
 - Audit log all PHI access
 - Use parameterized queries exclusively

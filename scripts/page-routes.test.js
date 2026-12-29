@@ -8,9 +8,9 @@ const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 const { FEWEST_ROUTES, pageRoute, pageRoutes } = require('./lib/page-routes');
 
-const NAMES_CHECKED_BY_CI = {
-  routes: path.join(__dirname, 'validate_struts_actions.sh'),
-  struts: path.join(__dirname, 'lint', 'check-struts-dtd.sh'),
+const CHECKED_BY_CI = {
+  routes: ['python3', path.join(__dirname, 'validate_page_routes.py')],
+  struts: ['bash', path.join(__dirname, 'lint', 'check-no-struts.sh')],
 };
 
 function tree(t, files) {
@@ -23,8 +23,8 @@ function tree(t, files) {
   return root;
 }
 
-function run(script, ...args) {
-  const result = spawnSync('bash', [script, ...args], { encoding: 'utf8' });
+function run([program, script], ...args) {
+  const result = spawnSync(program, [script, ...args], { encoding: 'utf8' });
   assert.ifError(result.error);
   return result;
 }
@@ -47,7 +47,7 @@ test('a table that was cut off is refused, not read as fewer addresses', () => {
 });
 
 test('the check that CI runs accepts the routes of this checkout', () => {
-  const result = run(NAMES_CHECKED_BY_CI.routes);
+  const result = run(CHECKED_BY_CI.routes);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, new RegExp(`Page addresses checked: ${pageRoutes().length}, mistakes: 0`));
 });
@@ -70,7 +70,7 @@ for (const [mistake, row, expected] of [
     const root = tree(t, { ...SHOW, 'routes.tsv': `${row}\n` });
     const args = ['--table', path.join(root, 'routes.tsv'), '--java-source', path.join(root, 'java'),
       '--web-source', path.join(root, 'web'), '--fewest', '1'];
-    const result = run(NAMES_CHECKED_BY_CI.routes, ...args);
+    const result = run(CHECKED_BY_CI.routes, ...args);
     assert.equal(result.status, expected ? 1 : 0, result.stdout + result.stderr);
     if (expected) assert.match(result.stderr, expected);
   });
@@ -78,11 +78,11 @@ for (const [mistake, row, expected] of [
 
 test('the check of the table refuses a table with too few addresses and one it cannot find', (t) => {
   const root = tree(t, { ...SHOW, 'routes.tsv': '/show\tGET\ta.Show#show\t-\t-\n' });
-  const few = run(NAMES_CHECKED_BY_CI.routes, '--table', path.join(root, 'routes.tsv'),
+  const few = run(CHECKED_BY_CI.routes, '--table', path.join(root, 'routes.tsv'),
     '--java-source', path.join(root, 'java'), '--web-source', path.join(root, 'web'));
   assert.equal(few.status, 1);
   assert.match(few.stderr, /holds only 1 addresses/);
-  assert.equal(run(NAMES_CHECKED_BY_CI.routes, '--table', path.join(root, 'gone.tsv')).status, 1);
+  assert.equal(run(CHECKED_BY_CI.routes, '--table', path.join(root, 'gone.tsv')).status, 1);
 });
 
 const CHECKOUT = { 'pom.xml': '<project/>', 'src/main/java/a/Show.java': 'class Show {}' };
@@ -96,15 +96,15 @@ for (const [what, files] of [
   ['its library', { 'pom.xml': '<project>\n<groupId>org.apache.struts</groupId>\n</project>' }],
 ]) {
   test(`the check that CI runs refuses Struts by ${what}`, (t) => {
-    const result = run(NAMES_CHECKED_BY_CI.struts, tree(t, { ...CHECKOUT, ...files }));
+    const result = run(CHECKED_BY_CI.struts, tree(t, { ...CHECKOUT, ...files }));
     assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.match(result.stdout, /FAIL: .*Struts/);
   });
 }
 
 test('the check for Struts passes without it and refuses to check nothing', (t) => {
-  assert.equal(run(NAMES_CHECKED_BY_CI.struts).status, 0);
+  assert.equal(run(CHECKED_BY_CI.struts).status, 0);
   const notice = { 'src/main/java/a/B.java': '/* Derived from org.apache.struts.util.LabelValueBean. */ class B {}' };
-  assert.equal(run(NAMES_CHECKED_BY_CI.struts, tree(t, { ...CHECKOUT, ...notice })).status, 0);
-  assert.equal(run(NAMES_CHECKED_BY_CI.struts, tree(t, { 'README.md': '' })).status, 2);
+  assert.equal(run(CHECKED_BY_CI.struts, tree(t, { ...CHECKOUT, ...notice })).status, 0);
+  assert.equal(run(CHECKED_BY_CI.struts, tree(t, { 'README.md': '' })).status, 2);
 });

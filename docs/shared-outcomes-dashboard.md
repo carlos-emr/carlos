@@ -86,7 +86,7 @@ The launcher accepts `message` events from its dashboard popup at the configured
   token-less POST refusal and the absence of the former `/OutcomesDashboard` URL.
   Set `SHARED_OUTCOMES_TLS_CERT` and `SHARED_OUTCOMES_TLS_KEY` to PEM files for the listener.
   The certificate must cover the loopback IP and be trusted by the application's JVM.
-* `bash scripts/validate_struts_actions.sh` after any change of a page address.
+* `python3 scripts/validate_page_routes.py` after any change of a page address.
 
 ## Disposition of #5335
 

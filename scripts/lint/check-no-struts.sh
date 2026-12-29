@@ -4,7 +4,6 @@
 #
 # CARLOS answers every page through Spring MVC (docs/web-pages.md). A file that brings Struts back could compile
 # on a developer's machine and then do nothing, or answer addresses past the checks of the page servlet.
-# The file keeps its old name because the CI workflow calls it.
 set -euo pipefail
 cd "${1:-$(dirname "$0")/../..}"
 

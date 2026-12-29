@@ -30,7 +30,7 @@ import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 @Tag("integration")
 @Tag("clinical")
 @Transactional
-class CodeSearchService2ActionIntegrationTest extends CarlosWebTestBase {
+class CodeSearchServiceControllerIntegrationTest extends CarlosWebTestBase {
 
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;

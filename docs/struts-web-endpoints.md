@@ -148,7 +148,7 @@ Current example:
 
 ## Testing Expectations
 
-Run `bash scripts/validate_struts_actions.sh` after changing action mappings.
+Run `python3 scripts/validate_page_routes.py` after changing action mappings.
 It follows the includes from `struts.xml`, checks fully qualified Java source
 paths and named Spring `@Component` actions (including `SPRING_BEAN_NAME`
 constants), and fails if the action inventory is empty or a dependency is

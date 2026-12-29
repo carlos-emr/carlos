@@ -1,6 +1,6 @@
 ---
 name: "CARLOS Backend"
-description: "Java backend development expert for CARLOS EMR. Handles Spring 7/Struts 7.1.1/Hibernate 7 development, 2Action migration patterns, SpringUtils.getBean() integration, DAO/Manager/Action layered architecture, Drools decision support, REST/SOAP web services, fax provider transport, and healthcare module development."
+description: "Java backend development expert for CARLOS EMR. Handles Spring 7/Spring MVC/Hibernate 7 development, page controllers with declared rights, constructor injection, DAO/Service/Controller layered architecture, Drools decision support, REST/SOAP web services, fax provider transport, and healthcare module development."
 model: "Claude Opus 4.6"
 tools: ["*"]
 ---
@@ -23,7 +23,7 @@ tools: ["*"]
 **Regulatory**: HIPAA/PIPEDA compliance REQUIRED - PHI protection is CRITICAL
 
 **Tech Stack** (April 2026):
-- Java 25, Spring 7.0.6, Struts 7.1.1, Hibernate 7.2.7, Maven 3
+- Java 25, Spring 7.0.11 (web pages: Spring MVC), Hibernate 7.2.7, Maven 3
 - Tomcat 11.0, MariaDB/MySQL, Spring Security 7.0.4
 - OWASP CSRFGuard 4.5, OWASP Encoder 1.4.0 (Jakarta edition)
 - Apache CXF 4.1.5, HAPI FHIR 8.12.1, Drools 10.1.0
@@ -45,108 +45,77 @@ tools: ["*"]
 
 ---
 
-## Struts2 Migration Pattern ("2Action") -- CRITICAL
+## Web Pages (Spring MVC) -- CRITICAL
 
-All new Struts2 actions use `*2Action.java` naming. This is an incremental migration from Struts 1.x to 2.x.
+**Read `docs/web-pages.md` before you add or change a page.** It has a complete example, every argument and answer of a handler, and the tests. Spring MVC replaced Struts; `docs/spring-mvc-migration.md` says what became of each part.
 
-### Complete 2Action Template
+### Complete Controller Template
 
 ```java
-package io.github.carlos_emr.carlos.module.web;
+package io.github.carlos_emr.carlos.example.web;
 
-import org.apache.struts2.ServletActionContext;
-import org.apache.struts2.ActionSupport;
-import org.owasp.encoder.Encode;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
 
-public class Feature2Action extends ActionSupport {
-    private static final long serialVersionUID = 1L;
+@Controller
+public class ExampleController {
+    private final ExampleService examples;                    // collaborators only, all of them final
 
-    HttpServletRequest request = ServletActionContext.getRequest();
-    HttpServletResponse response = ServletActionContext.getResponse();
+    public ExampleController(ExampleService examples) {
+        this.examples = examples;
+    }
 
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-    private SomeManager someManager = SpringUtils.getBean(SomeManager.class);
+    @GetMapping("/example/Examples")
+    @RequiresPrivilege("_object")                             // MANDATORY: who may use it
+    public String show(Model model) {
+        model.addAttribute("examples", examples.all());
+        return "example/examples";                            // /WEB-INF/jsp/example/examples.jsp
+    }
 
-    public String execute() {
-        // 1. MANDATORY Security Check -- ALWAYS FIRST
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_object", "r", null)) {
-            throw new SecurityException("missing required security object");
-        }
-
-        // 2. Business logic
-        // ...
-
-        return "success";
+    @PostMapping("/example/ExamplesSave")                     // a write never answers GET
+    @RequiresPrivilege(value = "_object", level = SecurityInfoManager.WRITE)
+    public String save(@ModelAttribute ExampleForm form, LoggedInInfo user) {
+        examples.save(user, form);
+        return "redirect:/example/Examples";
     }
 }
 ```
 
-### Struts 7.1.1 Notes
-- All *2Action files use `org.apache.struts2.ActionSupport` (Struts 7 package)
-- Migrated from `com.opensymphony.xwork2.*` to `org.apache.struts2.*` (March 2026)
-- Requires Caffeine 3.2.3 cache dependency for internal caching
-- Maintains `.do` extension for backward URL compatibility
+### Rules
 
-### 2Action Categories
+- **Rights**: every handler has exactly one mark, its own or that of its class: `@RequiresPrivilege`, `@RequiresSignIn("why that is enough, or which right the handler checks")` or `@PublicPage`, which must also be on the list of `LoginFilter`.
+- **A right for ONE patient** is checked in the handler with `SecurityInfoManager.hasPrivilege(user, "_object", "r", demographicNo)`, and the refusal is `new SecurityException("missing required sec object (_object)")`. The handler also checks a right that depends on the request, and a second right that is needed as well. Do not declare `@RequiresPrivilege` for a right that is only checked for a patient.
+- **State**: one object serves all requests. No field for anything that belongs to a request.
+- **Addresses**: each operation has its own address without extension, written whole on its handler. No parameter such as `method` or `action` chooses an operation.
+- **Input**: `@RequestParam`, or a class `XxxForm` with exactly the fields of the form. Never an entity.
+- **Answer**: the name of a page, `redirect:/...`, `forward:/...`, or `null` if the handler has written the answer. Never build a page name or a target from a value of the request.
+- **Work**: business rules and transactions belong in a service, not in the controller.
+- **Errors**: let an exception go. The user gets the 403 or 500 page with an incident number.
+- **Lists**: after a change of an address, an HTTP method or a handler, update the route table with `mvn test -Dtest=PageRouteTableUnitTest -Dcarlos.updateRouteSnapshot=true`, and go through "Other lists that name addresses" in the guide.
 
-**1. Simple Execute** -- Single `execute()` method
-- Examples: `AddTickler2Action`, `EditTickler2Action`
-- Returns: "success", "close", "error"
-
-**2. Method-Based** -- Routes via `method` parameter
-- Pattern: `String mtd = request.getParameter("method");`
-- Examples: `SystemMessage2Action` (view/edit methods)
-
-**3. Inheritance-Based** -- Extends `EctDisplayAction`
-- Examples: `EctDisplayMeasurements2Action`, `EctDisplayRx2Action`
-- Implements `getInfo()` for encounter display components
-
-### Struts Configuration (Modular)
-
-Struts config is split into 17 domain-specific files:
-```text
-struts.xml                  -- Parent: global constants + <include> directives
-struts-admin.xml            -- Admin actions
-struts-billing.xml          -- Billing actions
-struts-clinical.xml         -- Clinical actions
-struts-demographic.xml      -- Demographics
-struts-document.xml         -- Documents
-struts-eform.xml            -- E-forms
-struts-encounter.xml        -- Encounter
-struts-form.xml             -- Forms
-struts-integration.xml      -- Integrations
-struts-lab.xml              -- Lab results
-struts-login.xml            -- Authentication
-struts-messenger.xml        -- Messaging
-struts-pmmodule.xml         -- Program management
-struts-prescription.xml     -- Prescriptions
-struts-provider.xml         -- Provider management
-struts-report.xml           -- Reports
-struts-scheduling.xml       -- Scheduling
-```
-
-**New actions go in the appropriate domain-specific file, NOT struts.xml.**
-
-Each module file declares its own package:
-```xml
-<package name="billing" namespace="/" extends="struts-default">
-    <action name="billingAction" class="io.github.carlos_emr.carlos.billing.web.Billing2Action">
-        <result name="success">/billing/result.jsp</result>
-    </action>
-</package>
-```
+CARLOS checks the declarations when it starts. A mistake stops the start with the name of the method.
 
 ---
 
 ## Spring Integration Pattern
 
-**Dependency injection via `SpringUtils.getBean()`** -- this is a static accessor anti-pattern but is the established pattern throughout the codebase:
+**Dependency injection through the constructor**, with `private final` fields:
 
 ```java
-private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-private TicklerManager ticklerManager = SpringUtils.getBean(TicklerManager.class);
+private final TicklerManager ticklerManager;
+
+public ExampleService(TicklerManager ticklerManager) {
+    this.ticklerManager = ticklerManager;
+}
 ```
+
+`SpringUtils.getBean()` is a static accessor of older code. Do not add new `field = SpringUtils.getBean(...)` shims.
 
 ### Spring Configuration Architecture
 Multiple modular application contexts:
@@ -162,13 +131,13 @@ Multiple modular application contexts:
 ## Layered Architecture
 
 ```text
-Web Layer (2Actions)  -->  Service Layer (Managers)  -->  DAO Layer  -->  Model Layer
-     |                          |                          |               |
-  *2Action.java           *Manager.java              *Dao.java       *.java / .hbm.xml
+Web Layer (Controllers)  -->  Service Layer (Services, Managers)  -->  DAO Layer  -->  Model Layer
+         |                                    |                            |                |
+  *Controller.java              *Service.java / *Manager.java          *Dao.java    *.java / .hbm.xml
 ```
 
-- **Actions** handle HTTP, security checks, request/response
-- **Managers** contain business logic and workflow orchestration
+- **Controllers** declare the address and the right, read the request and choose the page
+- **Services** (older ones: Managers) contain business logic and workflow orchestration
 - **DAOs** handle database operations (extend `AbstractDao` or `HibernateDaoSupport`)
 - **Models** are domain entities (JPA annotations or HBM XML mappings)
 
@@ -271,18 +240,17 @@ Details: `docs/fax-provider-configuration-and-ux.md`
 ## Key Reference Files
 
 ```text
-# 2Action Examples
-AddTickler2Action.java            -- Simple execute pattern
-SystemMessage2Action.java         -- Method-based routing
-EctDisplayMeasurements2Action.java -- Inheritance-based pattern
-EctDisplayAction.java             -- Base class for encounter display
+# Web pages
+docs/web-pages.md                  -- Guide: controllers, forms, rights, messages, tests
+src/main/java/io/github/carlos_emr/carlos/app/mvc/ -- The page servlet and its checks
+EctDisplayController.java          -- Base class for the panels of the encounter window
 
 # Spring
-SpringUtils.java                  -- Static bean access pattern
+SpringUtils.java                   -- Static bean access of older code
 applicationContext.xml             -- Core Spring configuration
 
 # Configuration
-struts.xml + struts-*.xml          -- Modular Struts config (17 files)
+src/test/resources/mvc/page-routes.tsv -- Every address with its HTTP methods and its handler (generated)
 pom.xml                            -- 200+ healthcare Maven dependencies
 web.xml                            -- Security filter chain
 ```
@@ -292,20 +260,20 @@ web.xml                            -- Security filter chain
 ## Boundaries
 
 **Always do:**
-- Include SecurityInfoManager.hasPrivilege() in every 2Action
-- Use SpringUtils.getBean() for dependency injection
-- Add new Struts actions to the appropriate domain-specific struts-*.xml file
-- Follow the 2Action naming convention for new Struts2 actions
+- Declare who may use a page: one of the three marks on every handler
+- Check a right for one patient in the handler with `SecurityInfoManager.hasPrivilege()`
+- Inject collaborators through the constructor
+- Give every operation its own address, and use `@PostMapping` for everything that changes something
 - Use `io.github.carlos_emr.carlos.*` package namespace
 
 **Ask first:**
 - Creating new Spring application context files
 - Adding new Maven dependencies
-- Modifying core Struts configuration (struts.xml parent)
+- Changing the page servlet or its checks (`app/mvc`)
+- Making a page public (`@PublicPage` and the list of `LoginFilter`)
 - Changing the layered architecture patterns
 
 **Never do:**
 - Skip security privilege checks
 - Use old package namespace `org.oscarehr.*` for new code
-- Add actions directly to struts.xml (use domain-specific files)
-- Use `com.opensymphony.xwork2.*` imports (use `org.apache.struts2.*`)
+- Bring Struts back: configuration, classes, tags or libraries (`scripts/lint/check-no-struts.sh` refuses them)
