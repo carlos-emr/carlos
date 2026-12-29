@@ -955,11 +955,13 @@
 /mcedt/update	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.UpdateController#execute	right:_admin.billing:r uploads	cancel=forward:/mcedt/mcedt initial=view:/WEB-INF/jsp/mcedt/update.jsp input=view:/WEB-INF/jsp/mcedt/update.jsp success=forward:/mcedt/mcedt
 /mcedt/upload	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#upload	right:_admin.billing:r uploads	cancel=forward:/mcedt/kaimcedt failure=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload input=view:/WEB-INF/jsp/common/uploadRejected.jsp success=view:/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload
 /mcedt/uploads	GET,POST	io.github.carlos_emr.carlos.integration.mcedt.UploadController#execute	right:_admin.billing:r	addNew=view:/WEB-INF/jsp/mcedt/addUpload.jsp cancel=forward:/mcedt/mcedt done=forward:/mcedt/mcedt success=view:/WEB-INF/jsp/mcedt/uploads.jsp
-/messenger	GET,POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MsgMessengerAdminController#execute	right:_admin:r	success=view:/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp
-/messenger/AddGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MsgMessengerCreateGroupController#execute	right:_admin:w	success=view:/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp
+/messenger	GET	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#show	right:_admin:r	view:/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp
+/messenger/AddMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#addMember	right:_admin:w	-
 /messenger/AdjustAttachments	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAdjustAttachmentsController#execute	right:_msg:w	-
 /messenger/ClearMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgClearMessageController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
+/messenger/CreateGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#createGroup	right:_admin:w	-
 /messenger/CreateMessage	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessageController#execute	right:_msg:w	error=view:/WEB-INF/jsp/messenger/CreateMessage.jsp submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/messenger/SentMessage.jsp
+/messenger/DeleteGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#deleteGroup	right:_admin:w	-
 /messenger/DisplayDemographicMessages	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayDemographicMessagesController#execute	right:_msg:r	demoMsg=view:/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
 /messenger/DisplayMessages	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
 /messenger/Doc2PDF	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/selfCloseAndRefreshOpener.jsp
@@ -967,6 +969,9 @@
 /messenger/ImportDemographic	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.ImportDemographicController#execute	right:_msg:w	success=forward:/messenger/ViewMessage
 /messenger/PreviewPDF	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgPreviewPDFController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/generatePreviewPDF.jsp
 /messenger/ReDisplayMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessagesController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
+/messenger/RemoveGroupMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeGroupMember	right:_admin:w	-
+/messenger/RemoveMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeMember	right:_admin:w	-
+/messenger/RenameGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#renameGroup	right:_admin:w	redirect:/messenger
 /messenger/SendDemoMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgSendDemographicMessageController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/Transfer/PostItems	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferPostItemsController#execute	right:_msg:w	-
 /messenger/Transfer/SelectItems	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferSelectItemsController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp

@@ -152,8 +152,7 @@ io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledControlle
 io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController	kid:String	-
 io.github.carlos_emr.carlos.login.Login2Action	code:String confirmPassword:String mfaRegistrationFlow:boolean newPassword:String oldPassword:String password:String pin:String propname:String username:String	-
 io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController	ajaxcall:String comment:String labType:String multiID:String segmentID:Integer status:String	-
-io.github.carlos_emr.carlos.messenger.config.pageUtil.MsgMessengerAdminController	delete:String grpNo:String provider:String[] providers:String[] update:String	-
-io.github.carlos_emr.carlos.messenger.config.pageUtil.MsgMessengerCreateGroupController	groupName:String parentID:String type2:String	-
+io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController	group:int groupName:String member:String parentId:int	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController	attachmentKey:String demographic_no:String isPreview:boolean item:String[] previewItem:String	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessageController	attachmentKey:String demographic_no:String message:String provider:String[] subject:String	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayDemographicMessagesController	messageNo:String[]	-
