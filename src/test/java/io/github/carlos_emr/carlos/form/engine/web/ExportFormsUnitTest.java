@@ -235,6 +235,22 @@ class ExportFormsUnitTest {
                             new FormRefusal(FormRefusal.Code.REPORT, "unavailable")));
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"0000", "24", "10000"})
+    void shouldReportBothBirthFactsMissing_whenTheYearIsAPlaceholder(String year, @TempDir Path folder) throws Exception {
+        var active = trail(folder, true, "note");
+        var run = new History(active);
+        run.add(active, "fictional");
+        run.person.setFirstName("Synthetic");
+        run.person.setYearOfBirth(year);
+        run.person.setMonthOfBirth("2");
+        run.person.setDateOfBirth("7");
+        var files = run.download();
+        assertThat(files.get("record-1.xml")).contains("<who>Synthetic</who>").doesNotContain("<month>", "<day>");
+        assertThat(files.get("record-1-missing.txt")).isEqualTo("month\nday");
+        assertThat(files.get("result.txt")).isEqualTo("records=1\nincompleteCharts=1\n");
+    }
+
     @Test
     void shouldPreserveMonthPrecision_andRefuseAnInvalidDay(@TempDir Path folder) throws Exception {
         var active = trail(folder, true, "note");

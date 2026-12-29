@@ -263,7 +263,9 @@ public class ExportForms2Action extends ActionSupport {
         String day = includeDay ? person.getDateOfBirth() : null;
         if (year == null || month == null || includeDay && day == null) return null;
         try {
-            var date = java.time.YearMonth.of(Integer.parseInt(year), Integer.parseInt(month));
+            int birthYear = Integer.parseInt(year);
+            if (birthYear < 1000 || birthYear > 9999) return null;
+            var date = java.time.YearMonth.of(birthYear, Integer.parseInt(month));
             return includeDay ? date.atDay(Integer.parseInt(day)).toString() : date.toString();
         } catch (NumberFormatException | java.time.DateTimeException invalid) {
             throw new FormRefusal(FormRefusal.Code.REPORT, "The birth date cannot be represented.");

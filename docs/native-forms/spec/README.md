@@ -503,7 +503,8 @@ Validate synthetic output against that schema before releasing a package for cli
 The only patient facts are `name`, `birthDate`, `birthMonth` (YYYY-MM),
 `healthNumber`, `sex` and `postalPrefix` (first three characters). The standalone export reads
 these from the authorized chart at export time. An absent name or incomplete date supplies
-no value for that element. A known year and month can supply `birthMonth` without a day.
+no value for that element. Years outside 1000–9999 count as missing, as on the chart.
+A known year and month can supply `birthMonth` without a day.
 An invalid calendar date refuses the record. A patient field may declare a `codes` object
 mapping exact source strings to output codes. Unrecognized values refuse the record. No scripting, templates or external references
 are supported. The compiler rejects unknown questions, repeating answers, duplicate destinations
