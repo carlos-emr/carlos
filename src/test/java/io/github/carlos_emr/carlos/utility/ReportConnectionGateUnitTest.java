@@ -483,6 +483,15 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldNotBlameTheQueue_whenTheDeadlineHasAlreadyPassed() throws Exception {
+        var gate = gate(() -> mock(Connection.class));
+        // The report used up its own time before it asked for a session. The server was not busy.
+        assertThatThrownBy(() -> gate.open(System.nanoTime() - 1, false))
+                .isInstanceOf(SQLTimeoutException.class).hasNoCause();
+        assertThat(gate.metrics()).isEqualTo(new ReportConnectionGate.Metrics(0, 0, 0, 0, 0, 1, 0, 0));
+    }
+
+    @Test
     void shouldLetTheNextReportMoveUp_whenAWaiterIsInterrupted() throws Exception {
         var gate = gate(1, 2, () -> mock(Connection.class));
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
