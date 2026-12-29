@@ -32,17 +32,23 @@ project was licensed under "GPL v2" and `CONTRIBUTING.md` said "GPL-2.0", neithe
 ## What this does not cover
 
 This is a choice among versions of the GPL. It is not permission to move a file to the AGPL, which
-needs the agreement of everyone whose work is in it. These files hold work by people who have
-no such agreement on record:
+needs the agreement of everyone whose work is in it. The five inherited files below hold work by McMaster
+University, OSCARservice and later OSCAR contributors, who have no such agreement on record.
 
-| File | Whose work |
+Two of the 53 files were tests with work by outside authors who have none either. That work was
+deleted instead of being kept under separate terms:
+
+| File | What was deleted |
 |---|---|
-| `src/test/java/io/github/carlos_emr/carlos/provider/web/DisplayPersonalInfoAppointment2ActionUnitTest.java` | FancyF0x, the whole file (153 lines) |
-| `src/test/java/io/github/carlos_emr/carlos/login/OscarOAuthDataProviderUnitTest.java` | José Martínez Ríos (105 lines). The answer recorded in [`outside-authors-2026-12-24.md`](outside-authors-2026-12-24.md) is "no" |
-| The five inherited files below | McMaster University, OSCARservice and later OSCAR contributors |
+| `src/test/java/io/github/carlos_emr/carlos/provider/web/DisplayPersonalInfoAppointment2ActionUnitTest.java` | The whole file, written by FancyF0x (#2979). |
+| `src/test/java/io/github/carlos_emr/carlos/login/OscarOAuthDataProviderUnitTest.java` | The five tests by José Martínez Ríos (#5395) and their helper. The author's answer in [`outside-authors-2026-12-24.md`](outside-authors-2026-12-24.md) is "no". The other tests stay. |
 
-Lines were counted with `git blame -w` at `d4e6f6c45`. Work that somebody else moved or copied into a
-file shows under that person's name, so this table can miss an author.
+In the second file, `git blame` still names José Martínez Ríos for four import lines and two string constants
+that the other tests use. The `mintFixture` helper, added later by a maintainer, repeats 12 set-up lines of
+the deleted helper.
+
+Lines were traced with `git blame -w` at `d4e6f6c45`. Work that somebody else moved or copied into a
+file shows under that person's name, so this can miss an author.
 
 `src/main/webapp/GPL-pt_BR.txt` also mentions the GPL without a version. It is a translation of the licence
 text, not a notice, and was not changed.
@@ -111,7 +117,7 @@ kept: the markup that remains was the same in both old pages, so it does not sho
 - `src/test/java/io/github/carlos_emr/carlos/login/gate/ViewForcePasswordReset2ActionUnitTest.java`
 - `src/test/java/io/github/carlos_emr/carlos/managers/RBTGroupManagerUnitTest.java`
 - `src/test/java/io/github/carlos_emr/carlos/prescript/gate/ViewAddRxComment2ActionUnitTest.java`
-- `src/test/java/io/github/carlos_emr/carlos/provider/web/DisplayPersonalInfoAppointment2ActionUnitTest.java`
+- `src/test/java/io/github/carlos_emr/carlos/provider/web/DisplayPersonalInfoAppointment2ActionUnitTest.java` (since deleted, see above)
 - `src/test/java/io/github/carlos_emr/carlos/provider/web/DocumentDescriptionTemplate2ActionUnitTest.java`
 - `src/test/java/io/github/carlos_emr/carlos/providers/gate/ProviderLandingViewGateUnitTest.java`
 - `src/test/java/io/github/carlos_emr/carlos/utility/JsonUtilUnitTest.java`
