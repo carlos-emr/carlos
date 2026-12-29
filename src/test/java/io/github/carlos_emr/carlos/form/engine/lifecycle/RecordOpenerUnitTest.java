@@ -145,6 +145,17 @@ class RecordOpenerUnitTest {
         assertThat(site.save(edit(opened.token()).set("phone", "555-123-4567")).record().answers().values()).containsEntry("phone", Answer.of("555-123-4567"));
     }
 
+    /** A window that asked CARLOS for the address of the guideline of the package got an error in the log and no link. */
+    @Test
+    void shouldNotAskCarlos_forTheAddressOfAFileOfThePackage() throws FormRefusal {
+        site.install("""
+                {"id": "fake-guide", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}], "documents": ["assets/notes.pdf"],
+                 "behaviour": {"links": {"orders": {"to": "fakeOrders"}, "notes": {"to": "asset", "with": {"path": "assets/notes.pdf"}, "asset": "assets/notes.pdf"}}}}
+                """);
+
+        assertThat(site.open("fake-guide", "new").links()).containsOnlyKeys("orders");
+    }
+
     @Test
     void shouldStorePrefilledAnswers_whenTheirPageIsSaved() throws FormRefusal {
         OpenedForm opened = site.open(FORM, "new");

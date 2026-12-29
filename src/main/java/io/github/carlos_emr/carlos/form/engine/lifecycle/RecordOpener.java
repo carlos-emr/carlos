@@ -255,11 +255,9 @@ public class RecordOpener {
         var context = new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
         var links = new LinkedHashMap<String, String>();
         opening.plan().behaviour().links().forEach((name, link) -> {
+            // A file of the package has no address among the links of CARLOS. The page host gives it one.
+            if (link.asset() != null) return;
             var with = new HashMap<String, Object>();
-            if (link.asset() != null) {
-                with.put("manifest", opening.plan().manifest());
-                with.put("path", link.asset());
-            }
             try {
                 link.with().forEach((parameter, value) -> {
                     // A value that is missing stays in the list: the address must not lead to something more general.

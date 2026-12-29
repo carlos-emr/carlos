@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
@@ -292,6 +293,16 @@ class FormPageAssemblerUnitTest {
         JsonNode links = pages.data(opened(plan, null, "t", Map.of("site", url), null, "en"), "/carlos", "edit").get("links");
 
         assertThat(links.isEmpty()).isTrue();
+    }
+
+    @Test
+    void shouldGiveAFileOfThePackage_itsAddressInThisRelease() {
+        FormPlan guided = WebFixture.withLink(plan, "notes", new Behaviour.Link("asset", Map.of(), "assets/notes a&b.pdf", 0, 0));
+
+        JsonNode links = pages.data(opened(guided, null, "t", Map.of("site", "https://example.org/a"), null, "en"), "/carlos", "edit").get("links");
+
+        assertThat(links).isEqualTo(WebFixture.json("{'site':{'url':'https://example.org/a'},"
+                + "'notes':{'url':'/carlos/form/nativeAsset?manifest=" + plan.manifest() + "&path=assets%2Fnotes%20a%26b.pdf'}}"));
     }
 
     @Test
