@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6a322cd6d80ec53048104f5c577ef0f9896a937a",
+  "comparisonSha256": "dfce564b2578b135591b2f8f26572f416dac4114b8732c942f97a5c307acdd17",
+  "baselineCommit": "b5239324624a45574e3d4c2af620c704cf90958b",
+  "baselineSourceTree": "6a322cd6d80ec53048104f5c577ef0f9896a937a",
+  "baselineReportSha256": "551010ba86211e62729d8c1172b579375ef514f950b57458d8488793d754f68f",
+  "baselineLane": "Focused FeeCodeSuffixExceptionsUnitTest (58 passed), Javadoc citation only",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/FeeCodeSuffixExceptions.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.11764705882354,
+      "sourceBlob": "476c083cc9f68df293f9c76ad7150c325262e7a3"
+    }
+  }
+}
