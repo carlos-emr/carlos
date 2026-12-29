@@ -133,6 +133,18 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     }
 
     /**
+     * Reads the whole body now. Only that shows the size of a body whose length was not announced.
+     *
+     * @throws BodyTooLargeException if the body exceeds {@link #MAX_BODY_SIZE}
+     * @throws IOException if the body cannot be read
+     */
+    void readBody() throws IOException {
+        if (cachedBytes == null) {
+            cacheInputStream();
+        }
+    }
+
+    /**
      * Returns a new {@link ServletInputStream} over the cached request body, allowing
      * the body to be read multiple times.
      *
@@ -412,13 +424,23 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
         return multipartParams;
     }
 
+    /** The client sent more than {@link #MAX_BODY_SIZE}. */
+    static final class BodyTooLargeException extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        BodyTooLargeException(String message) {
+            super(message);
+        }
+    }
+
     private void cacheInputStream() throws IOException {
         ExposedByteArrayOutputStream buffer = new ExposedByteArrayOutputStream();
         try {
             ServletInputStream input = super.getInputStream();
             long copied = IOUtils.copyLarge(input, buffer, 0, MAX_BODY_SIZE);
             if (copied >= MAX_BODY_SIZE && input.read() != -1) {
-                throw new IOException("Request body exceeds maximum allowed size of "
+                throw new BodyTooLargeException("Request body exceeds maximum allowed size of "
                         + (MAX_BODY_SIZE / (1024 * 1024)) + " MB");
             }
             buffer.freeze();

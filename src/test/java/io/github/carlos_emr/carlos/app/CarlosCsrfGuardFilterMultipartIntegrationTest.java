@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
+import org.apache.commons.io.input.NullInputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.DelegatingServletInputStream;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -319,6 +321,34 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         assertThat(outcome.reached()).isFalse();
         assertThat(outcome.status()).isEqualTo(413);
         assertThat(request.bodyRead()).isFalse();
+    }
+
+    @Test
+    @DisplayName("should refuse a multipart POST that announces no length once it exceeds MAX_BODY_SIZE")
+    void shouldRefuseProtectedMultipartPost_whenBodyWithoutLengthExceedsMaxBodySize() throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        String token = issueToken(session);
+        RecordingRequest request = new RecordingRequest(UPLOAD_PATH) {
+            @Override
+            public long getContentLengthLong() {
+                return -1;
+            }
+
+            @Override
+            public ServletInputStream getInputStream() {
+                return new DelegatingServletInputStream(new NullInputStream(MultiReadHttpServletRequest.MAX_BODY_SIZE + 1L));
+            }
+        };
+        request.setServletPath(UPLOAD_PATH);
+        request.setContentType("multipart/form-data; boundary=" + BOUNDARY);
+        request.setSession(session);
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        request.addHeader("CSRF-TOKEN", token);
+
+        Outcome outcome = run(request);
+
+        assertThat(outcome.reached()).isFalse();
+        assertThat(outcome.status()).isEqualTo(413);
     }
 
     @Test
