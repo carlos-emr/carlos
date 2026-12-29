@@ -41,7 +41,7 @@ One run, normally started by cron or a systemd timer, performs:
      purge those older than the retention window.
 
 The upload uses the same CARLOS route the Mule bridge used for external lab
-senders (``/lab/newLabUpload``, handled by ``LabUploadController``). CARLOS
+senders (``/lab/newLabUpload``, handled by ``LabUpload2Action``). CARLOS
 checksums every upload and answers 409 for a file it has already imported,
 which is what makes the retry in step 1 safe.
 
@@ -117,7 +117,7 @@ SECURITY NOTES
     lifetime of one run, because Python's ssl module can only load a client
     certificate from a file. The file is 0600 and deleted in a ``finally``.
   - The CARLOS upload envelope (AES-128-ECB payload, RSA PKCS#1 v1.5 wrapped
-    key, MD5withRSA signature) is the legacy format ``LabUploadController``
+    key, MD5withRSA signature) is the legacy format ``LabUpload2Action``
     decrypts. It is dated; CARLOS tracks its replacement in issue #3413. It is
     kept in one class (``LabUploadEnvelope``) so it can be swapped later.
   - Lab result files are PHI. Directories are 0700, files 0600, nothing from a
@@ -231,9 +231,9 @@ EXIT_LOCKED = 3
 MAX_RESPONSE_BYTES = 256 * 1024 * 1024
 
 # The largest multipart request each EMR accepts; anything bigger is refused
-# before the upload action runs. CARLOS: MAX_BODY_BYTES in
-# MultipartParts.java (52428800). OSCAR 19: maxFileSize="100M" on the
-# Struts 1 controller in struts-config.xml.
+# before the upload action runs. CARLOS: struts.multipart.maxSize in
+# struts.xml (52428800). OSCAR 19: maxFileSize="100M" on the Struts 1
+# controller in struts-config.xml.
 MULTIPART_MAX_BYTES = {
     "carlos": 50 * 1024 * 1024,
     "oscar19": 100 * 1024 * 1024,
@@ -1984,9 +1984,9 @@ class Archive:
 
 
 class LabUploadEnvelope:
-    """Client half of the envelope ``LabUploadController`` (once ``LabUpload2Action``) opens.
+    """Client half of the envelope ``LabUpload2Action`` opens.
 
-    Server side (``LabUploadController.decryptMessage`` / ``validateSignature``):
+    Server side (``LabUpload2Action.decryptMessage`` / ``validateSignature``):
 
       key       = Base64( RSA/ECB/PKCS1Padding( server private key, AES key ) )
       payload   = Cipher "AES" with the AES key, which in Java means
@@ -2134,7 +2134,7 @@ class CarlosSession:
     The upload action, its parameters and its crypto are the same in both;
     only routing and the CSRF layer differ.
 
-      flavour = carlos  (Spring MVC, extensionless routes, CSRFGuard 4.5)
+      flavour = carlos  (Struts 7, extensionless routes, CSRFGuard 4.5)
         POST /login              username, password, pin, ajaxResponse=true
                                  -> 302 to /provider/providercontrol: a provider
                                  account is redirected before Login2Action's JSON
@@ -2218,7 +2218,7 @@ class CarlosSession:
                 # the session and redirects to index.jsp.
                 self.transport.request("GET", self._url("/logout.jsp"))
             else:
-                # LogoutController answers 405 to anything but POST (it has side
+                # Logout2Action answers 405 to anything but POST (it has side
                 # effects it must not run on a link pre-fetch). The route is
                 # CSRF-exempt, so no token is needed.
                 self.transport.request(
@@ -2415,9 +2415,9 @@ class CarlosSession:
         the action always answers 200 with an ``<outcome>`` document
         (``uploadComplete.jsp``, what the Mule bridge parsed), so only that
         document is a result: a bare status, 409 included, came from a proxy,
-        a filter or the page servlet, not from the action, and is retried rather
-        than believed. Anything else with HTTP 200, such as the HTML page CARLOS
-        draws when the multipart layer refuses the request, is not a
+        a filter or Struts, not from the action, and is retried rather than
+        believed. Anything else with HTTP 200, such as the HTML page Struts
+        renders when the multipart layer refuses the request, is not a
         success either; treating it as one would archive an unimported file.
         """
         if resp.status == 429:

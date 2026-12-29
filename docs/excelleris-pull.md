@@ -16,6 +16,10 @@ before it imports, so on OSCAR 19 a `409` is not proof of import; the tool takes
 only when `done/` holds an archive of the same bytes (its own record of an earlier import)
 and otherwise moves the file to `failed/` for a person to verify (see Operations).
 
+The same client works with both generations of CARLOS. Where its comments refer to
+`LabUpload2Action`, the Spring MVC handler is `LabUploadController`. The address,
+multipart fields, upload limit and acknowledgement rules are unchanged.
+
 Files:
 
 | File | Role |
