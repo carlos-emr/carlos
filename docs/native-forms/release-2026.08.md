@@ -122,7 +122,7 @@ The two print configuration files each map `ar2_9Test1a` to a single X at (109, 
 
 ##### Reproduce the PDF increment
 
-Run this with Python 3.12 and PyMuPDF 1.26.6 from the repository root. The template retains the complete original file as its first 452,859 bytes. The check reconstructs a temporary copy and verifies the output digest without modifying the checkout.
+Run this with Python 3.12 and PyMuPDF 1.26.6 from the root of a checkout that still has the template (it is now in `authoring/bc-newborn` of carlos-forms). The template retains the complete original file as its first 452,859 bytes. The check reconstructs a temporary copy and verifies the output digest without modifying the checkout.
 
 ```python
 from hashlib import sha256

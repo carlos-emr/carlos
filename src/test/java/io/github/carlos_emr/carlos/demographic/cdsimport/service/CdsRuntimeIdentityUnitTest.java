@@ -103,6 +103,7 @@ class CdsRuntimeIdentityUnitTest {
             strings = {
                 "com/google/common/base/Ascii.class",
                 "com/google/common/base/CharMatcher.class",
+                "net/sf/jsqlparser/parser/CCJSqlParserUtil.class",
                 "org/mariadb/jdbc/Driver.class"
             })
     @ResourceLock("java.util.TimeZone")

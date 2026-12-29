@@ -107,6 +107,9 @@ public class Tickler extends AbstractModel<Integer> {
                 ? recordedStatus : converter.convertToDatabaseColumn(status);
     }
 
+    // MariaDB sets this column to the current time in any UPDATE that does not name it, and a dynamic
+    // update names only what changed. So every UPDATE writes the recorded date back.
+    @Generated(event = EventType.UPDATE, sql = "creation_date")
     @Column(name = "creation_date")
     @Temporal(TemporalType.TIMESTAMP)
     private Date createDate = new Date();

@@ -11,10 +11,9 @@ is migrated and verified.
 
 ## Historical list reconciliation
 
-The historical list has 46 names. Three names are still present verbatim at the
-inventory baseline (Growth0_36, MentalHealth and Rourke); three Rourke names now
-use four-digit years. The other forty names have no current Java class or
-direct caller. Their absence is not evidence that an old deployment's stored
+The historical list has 46 names. Two names are still present verbatim
+(Growth0_36 and MentalHealth). The other names have no current Java class or
+direct caller; four of them belong to Rourke forms that moved to packages. Their absence is not evidence that an old deployment's stored
 clinical data can be deleted. No schema or published migration is changed here.
 
 | Historical class | Current disposition |
@@ -55,10 +54,10 @@ clinical data can be deleted. No schema or published migration is changed here.
 | `FrmPCRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
 | `FrmPRRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
 | `FrmRSRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
-| `FrmRourkeRecord` | Outstanding: [FrmRourkeRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmRourkeRecord.java) |
-| `FrmRourke09Record` | Current name: [FrmRourke2009Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2009Record.java); see current inventory |
-| `FrmRourke17Record` | Current name: [FrmRourke2017Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2017Record.java); see current inventory |
-| `FrmRourke20Record` | Current name: [FrmRourke2020Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2020Record.java); see current inventory |
+| `FrmRourkeRecord` | Removed with its form, which is now a package in [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke); the stored rows stay |
+| `FrmRourke09Record` | Removed with its form, which is now a package in [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke); the stored rows stay |
+| `FrmRourke17Record` | Removed with its form, which is now a package in [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke); the stored rows stay |
+| `FrmRourke20Record` | Removed with its form, which is now a package in [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke); the stored rows stay |
 | `FrmSPRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
 | `FrmSTRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
 | `FrmSOAPRecord` | Absent from current production sources and factory allowlist; no replacement claimed |
@@ -112,11 +111,6 @@ registrations remain another runtime caller.
 | [FrmMentalHealthForm42Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthForm42Record.java) | `demographic`, `formMentalHealthForm42`, `provider` | load/prefill, version save, provider lookup | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormMentalHealthForm42`); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formMentalHealthForm42](../src/main/webapp/WEB-INF/jsp/form/formMentalHealthForm42.jsp) |
 | [FrmMentalHealthRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmMentalHealthRecord.java) | `demographic`, `formMentalHealth`, `provider` | load/prefill, version save, provider lookup | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormMentalHealth`); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formmentalhealth](../src/main/webapp/WEB-INF/jsp/form/formmentalhealth.jsp), [formmhassessment](../src/main/webapp/WEB-INF/jsp/form/formmhassessment.jsp), [formmhoutcome](../src/main/webapp/WEB-INF/jsp/form/formmhoutcome.jsp), [formmhreferral](../src/main/webapp/WEB-INF/jsp/form/formmhreferral.jsp) |
 | [FrmRhImmuneGlobulinRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmRhImmuneGlobulinRecord.java) | `demographic`, `formRhImmuneGlobulin` | load/prefill, version save, print | JDBC/helper persistence; `Demographic`; existing DAOs: `DemographicDao`, `DemographicDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [FrmFormRHPrevention2Action](../src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmFormRHPrevention2Action.java), [addRhInjection](../src/main/webapp/WEB-INF/jsp/form/addRhInjection.jsp), [formRhImmuneGlobulin](../src/main/webapp/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp) |
-| [FrmRourke2006Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2006Record.java) | `demographic`, `formRourke2006` | load/prefill, version save, graph | JPA via RourkeGrowthDao for graphs. Legacy helper for load and save. `Demographic`; existing DAOs: `DemographicDao`, `DemographicDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formrourke2006](../src/main/webapp/WEB-INF/jsp/form/formrourke2006.jsp), [formrourke2006p1](../src/main/webapp/WEB-INF/jsp/form/formrourke2006p1.jsp), [formrourke2006p2](../src/main/webapp/WEB-INF/jsp/form/formrourke2006p2.jsp), [formrourke2006p3](../src/main/webapp/WEB-INF/jsp/form/formrourke2006p3.jsp), [formrourke2006p4](../src/main/webapp/WEB-INF/jsp/form/formrourke2006p4.jsp) |
-| [FrmRourke2009Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2009Record.java) | `demographic`, `formGrowth0_36`, `formRourke2009`, `measurements` | load/prefill, version save, graph | JPA via Rourke2009DAO, including projections of nullable historical flags. `Demographic`, `FormGrowth0To36`, `FormRourke2009`, `Measurement`; existing DAOs: `DemographicDao`, `DemographicDaoImpl`, `FormGrowth0To36Dao`, `MeasurementDao`, `MeasurementDaoImpl`, `Rourke2009DAO`; called DAOs: `MeasurementDao`, `Rourke2009DAO` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formRourke2020p2](../src/main/webapp/WEB-INF/jsp/form/formRourke2020p2.jsp), [formrourke2009complete](../src/main/webapp/WEB-INF/jsp/form/formrourke2009complete.jsp), [formrourke2009p1](../src/main/webapp/WEB-INF/jsp/form/formrourke2009p1.jsp), [formrourke2009p2](../src/main/webapp/WEB-INF/jsp/form/formrourke2009p2.jsp), [formrourke2009p3](../src/main/webapp/WEB-INF/jsp/form/formrourke2009p3.jsp), [formrourke2009p4](../src/main/webapp/WEB-INF/jsp/form/formrourke2009p4.jsp), [formrourke2017p2](../src/main/webapp/WEB-INF/jsp/form/formrourke2017p2.jsp) |
-| [FrmRourke2017Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2017Record.java) | `demographic`, `formGrowth0_36`, `formRourke2017`, `form_boolean_value`, `measurements` | load/prefill, version save, graph | Typed DAO path; legacy record orchestration remains; `Demographic`, `FormBooleanValue`, `FormGrowth0To36`, `FormRourke2017`, `Measurement`; existing DAOs: `DemographicDao`, `DemographicDaoImpl`, `FormBooleanValueDao`, `FormGrowth0To36Dao`, `MeasurementDao`, `MeasurementDaoImpl`, `Rourke2017Dao`; called DAOs: `MeasurementDao`, `Rourke2017Dao` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formrourke2017complete](../src/main/webapp/WEB-INF/jsp/form/formrourke2017complete.jsp), [formrourke2017p1](../src/main/webapp/WEB-INF/jsp/form/formrourke2017p1.jsp), [formrourke2017p2](../src/main/webapp/WEB-INF/jsp/form/formrourke2017p2.jsp), [formrourke2017p3](../src/main/webapp/WEB-INF/jsp/form/formrourke2017p3.jsp), [formrourke2017p4](../src/main/webapp/WEB-INF/jsp/form/formrourke2017p4.jsp) |
-| [FrmRourke2020Record](../src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2020Record.java) | `demographic`, `formGrowth0_36`, `formRourke2020`, `form_boolean_value`, `measurements` | load/prefill, version save, graph | Typed DAO path; legacy record orchestration remains; `Demographic`, `FormBooleanValue`, `FormGrowth0To36`, `FormRourke2020`, `Measurement`; existing DAOs: `DemographicDao`, `DemographicDaoImpl`, `FormBooleanValueDao`, `FormGrowth0To36Dao`, `MeasurementDao`, `MeasurementDaoImpl`, `Rourke2020Dao`; called DAOs: `MeasurementDao`, `Rourke2020Dao` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [formRourke2020p1](../src/main/webapp/WEB-INF/jsp/form/formRourke2020p1.jsp), [formRourke2020p2](../src/main/webapp/WEB-INF/jsp/form/formRourke2020p2.jsp), [formRourke2020p3](../src/main/webapp/WEB-INF/jsp/form/formRourke2020p3.jsp), [formRourke2020p4](../src/main/webapp/WEB-INF/jsp/form/formRourke2020p4.jsp), [formrourke2020complete](../src/main/webapp/WEB-INF/jsp/form/formrourke2020complete.jsp) |
-| [FrmRourkeRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmRourkeRecord.java) | `demographic`, `formRourke` | load/prefill, version save, graph | JPA via RourkeGrowthDao for graphs. Legacy helper for load and save. `Demographic`; existing DAOs: `DemographicDao`, `DemographicDaoImpl` | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [DataExportDao](../src/main/java/io/github/carlos_emr/carlos/commn/dao/DataExportDao.java), [formrourke](../src/main/webapp/WEB-INF/jsp/form/formrourke.jsp), [formrourke1](../src/main/webapp/WEB-INF/jsp/form/formrourke1.jsp), [formrourke2](../src/main/webapp/WEB-INF/jsp/form/formrourke2.jsp), [formrourke3](../src/main/webapp/WEB-INF/jsp/form/formrourke3.jsp), [formrourkep1](../src/main/webapp/WEB-INF/jsp/form/formrourkep1.jsp), [formrourkep2](../src/main/webapp/WEB-INF/jsp/form/formrourkep2.jsp), [formrourkep3](../src/main/webapp/WEB-INF/jsp/form/formrourkep3.jsp), [graphHeadCirc](../src/main/webapp/WEB-INF/jsp/form/graphHeadCirc.jsp), [graphLengthWeight](../src/main/webapp/WEB-INF/jsp/form/graphLengthWeight.jsp) |
 | [FrmchfRecord](../src/main/java/io/github/carlos_emr/carlos/form/FrmchfRecord.java) | `demographic`, `formchf` | load/prefill, version save, static sex verification helpers | Migrated JPA (`ClinicalForm` → `ClinicalFormService` → `ClinicalFormDao` / `FormChf`); zero JDBC | [FrmRecordFactory](../src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java), [FormViewRoutes](../src/main/java/io/github/carlos_emr/carlos/form/gate/FormViewRoutes.java), [formchf](../src/main/webapp/WEB-INF/jsp/form/formchf.jsp) |
 
 ## Shared persistence and transaction boundaries
@@ -141,9 +135,8 @@ registrations remain another runtime caller.
   `FormRourke2020` already map the form headers. Their transient boolean maps
   use `FormBooleanValueDao` / `FormBooleanValue` (`form_boolean_value`), including
   model callback writes. Reuse these mappings and verify the full DAO/callback
-  transaction when moving the legacy record orchestration; do not add duplicate
-  entities. Rourke 2009 has an existing `FormRourke2009` mapping while its record
-  retains JDBC paths.
+  transaction before a new writer uses them; do not add duplicate entities.
+  The record classes of these forms were removed when the forms became packages.
 - `FrmBCAR2020Record`, `BCAR2020FormSaveService`, `FormBCAR2020Dao`,
   `FormBCAR2020DataDao`, `FormBCAR2020TextDao`: existing JPA implementation and
   multi-table atomic save from #5605; retain its ownership/rollback coverage.
@@ -186,7 +179,7 @@ include both patient and record ID. Each save creates a generated-ID version;
 the source remains untouched, the actor supplies the provider, and the service
 checks form/patient access and source ownership before writing.
 
-The JSP, Rourke 2009/2017/2020 graphs and eForm growth overlay retain their
+The JSP and the eForm growth overlay retain their
 `FrmRecordFactory("Growth0_36")`/Properties contract through `Growth0To36Form`.
 `Growth0To36FormValues` preserves slash/ISO dates, nullable and empty strings,
 the legacy reader's display trimming without trimming stored text,
@@ -220,7 +213,7 @@ contact and appointment collaborators are test doubles) and verify the committed
 through an independent connection.
 CI's evidence verifier requires twenty cases in each MariaDB lane, including
 both archive-failure and both demographic-audit invocations by their Surefire identities.
-The existing synthetic Growth/Rourke browser suite covers the
+The form catalogue browser check covers the
 packaged save/load/graph/print callers.
 
 ## Rehabilitation-study questionnaire slice
@@ -425,9 +418,7 @@ and dead `FrmPolicyRecord` (`formNoShowPolicy`, zero UI/JSP/route/WAF callers) w
 2. **Tier 2B (Legacy BC perinatal & newborn):** `FrmBCARRecord`, `FrmBCAR2007Record`,
    `FrmBCAR2012Record`, `FrmBCBrithSumMoRecord`, `FrmBCBirthSumMo2008Record`,
    `FrmBCNewBornRecord`, `FrmBCNewBorn2008Record`.
-3. **Tier 2C (Rourke variants + schema-less records + shared helpers):** `FrmRourkeRecord`,
-   `FrmRourke2006Record`, `FrmRourke2009Record`, `FrmRourke2017Record`, `FrmRourke2020Record`,
-   schema-less `FrmInvoiceRecord` / `FrmCounsellorAssessmentRecord`, `FrmForm2Action` /
+3. **Tier 2C (schema-less records + shared helpers):** schema-less `FrmInvoiceRecord` / `FrmCounsellorAssessmentRecord`, `FrmForm2Action` /
    `FrmSetupForm2Action`, and `FrmData` / `EctFormData` / `FrmRecordHelp`, then prove zero
    production `LegacyJdbcQuery` callers in `form/`. Coordinate generic encounter/eForm/XML-import
    paths with #5547 and report progress to #2249.

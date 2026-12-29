@@ -1144,17 +1144,20 @@ all application instances and restart the service after changing limits.
 Clinical and form reports, printed labels, a clinic's own day sheet and the BC
 remittance files use database connections of their own, besides the web pool.
 db_report_max_active (default 4, from 1 to 64) is how many may run at once on
-each server. db_report_max_waiting (default 20, from 0 to 100) is how many more
-may wait in line. The next one is refused with a "server is busy" message, and
-the log records one warning with both numbers. The wait counts toward each
-report's own time limit. A number outside its range is ignored with a warning,
-and the default is used.
+each server. db_report_max_waiting (default 20, from 0 to 100) is how many new
+ones may wait in line. The next one, and one still in line after a minute, is
+answered with a request to try again. A report made of many queries keeps one
+connection and hands it over after a second when others are waiting. Once
+started, it can wait up to five minutes for its next turn, however long the
+line is. If users often see the message, or the log often says "all report
+sessions are in use", raise one of the settings. Any other value is ignored
+with a warning, and the default is used.
 
-On this server the web pool (32), these reports (4), the restricted reporting
-account (6) and DrugRef (32) can together use 74 of MariaDB's 100 connections.
-A second web server on the same database adds 36, also while two versions
-overlap during an upgrade. Raise max_connections or lower the pools first.
-Leave room for maintenance, backups and administration.
+With the packaged settings the web pool (32), these reports (4), the restricted
+reporting account (6) and DrugRef (32) can together use 74 of MariaDB's 100
+connections. A second web server on the same database adds 36, also while two
+versions overlap during an upgrade. Raise max_connections or lower the pools
+first. Leave room for maintenance, backups and administration.
 
 The package leaves pool definitions in the managed file and any legacy home
 override intact. A read-only file needs no write for these settings. Keep

@@ -8,7 +8,7 @@ const { markProblems, settleProblems, takeProblems } = require('./lib/form-probl
 const manifest = require('./playwright-suite.json');
 
 /*
- * The three table-driven form checks (form-catalog-smoke, form-rourke2020-growth and clinical-forms-save-reopen) and the
+ * The two table-driven form checks (form-catalog-smoke and clinical-forms-save-reopen) and the
  * consultation configuration sweep (get-reject-consult-config, a table of actions) run one script under several
  * manifest entries, and an entry names in an environment variable the (form, concern) pairs it asserts
  * (scripts/lib/form-claims.js). That arrangement is only honest if the entries together claim every pair exactly once:
@@ -246,15 +246,6 @@ const SUITES = [
     labelOf(suite, key, concern) { return suite.module.stepLabel(key, concern); },
     generatedOf(suite, key, concern) { return suite.module.generatedLabel(key, concern); },
     // What the pair declares about browser problems (a pattern, or ASSERTION_ONLY); the suites that pass it must declare one for every pin.
-    knownOf(suite, key, concern) { return suite.module.knownProblem(key, concern); },
-  },
-  {
-    label: 'form-rourke2020-growth',
-    script: 'scripts/form-rourke2020-growth-playwright-checks.js',
-    module: require('./form-rourke2020-growth-playwright-checks.js'),
-    variables: { only: 'ROURKE_GROWTH_ONLY', except: 'ROURKE_GROWTH_EXCEPT' },
-    labelOf(suite, key, concern) { return suite.module.stepLabel(key, concern); },
-    generatedOf(suite, key, concern) { return suite.module.generatedLabel(key, concern); },
     knownOf(suite, key, concern) { return suite.module.knownProblem(key, concern); },
   },
   {

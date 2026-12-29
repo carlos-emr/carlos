@@ -1,0 +1,22 @@
+TomEE :: Deps :: Taglibs Shade
+Copyright 1999-2026 The Apache Software Foundation
+
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+
+CARLOS JSTL subset 1.0.0
+Includes portions of the Eclipse Project for Jakarta Standard Tag Library
+(API 3.0.2 and GlassFish implementation 3.0.1) under the Apache License 2.0.
+Copyright (c) 1997-2018 Oracle and/or its affiliates. All rights reserved.
+Copyright (c) 1997-2020 Oracle and/or its affiliates. All rights reserved.
+Copyright (c) 2020 Payara Services Ltd.
+Copyright (c) 2021-2021 Contributors to the Eclipse Foundation
+Copyright (c) 2021-2022 Contributors to the Eclipse Foundation
+Copyright (c) 2022-2022 Contributors to the Eclipse Foundation
+Copyright 2004 The Apache Software Foundation
+
+Includes validators, utilities and descriptors from Apache TomEE 10.3.0.
+CARLOS Contributors, 2026: added Jakarta URI aliases for c, fmt and fn.
+Original descriptors preserved as *-old.tld. No Java sources modified.
+See META-INF/SHA256SUMS for the exact file selection.

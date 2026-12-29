@@ -35,7 +35,7 @@ class CarlosJdbcWarTest(unittest.TestCase):
             HIKARI: archive({'com/zaxxer/hikari/HikariDataSource.class': b'fixture'}),
         }
         for name in ('CarlosDataSource', 'CarlosConnectionFactory', 'CarlosDriverConnectionFactory',
-                     'CarlosConnectionCheckout', 'CarlosHikariPoolBridge', 'ReportConnectionGate',
+                     'CarlosConnectionCheckout', 'CarlosHikariPoolBridge', 'ReportConnectionGate', 'ReportRun',
                      'ReportCapacityException', 'ForwardingConnection', 'ForwardingStatement',
                      'ForwardingPreparedStatement', 'ForwardingCallableStatement',
                      'ForwardingDatabaseMetaData', 'ForwardingResultSet'):

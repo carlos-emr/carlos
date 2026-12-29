@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bbf0c5eda005bf06e94f32b0b6609f2fbe94d46d",
+  "comparisonSha256": "58cc00b0334b223fe62f9c16b701d1c7232ca4bab86393c555bb3b2cebe2263c",
+  "baselineCommit": "5b4abc492d7378db6ea844ae7a1ffdd632147aed",
+  "baselineSourceTree": "bbf0c5eda005bf06e94f32b0b6609f2fbe94d46d",
+  "baselineReportSha256": "b1856e167ed7aad68a4baefef376360a5910c49206e6f1c1ac647308d1528b76",
+  "baselineLane": "Focused SMTP, delivery outcome, settings, deadlines, subjects, SOAP, EBS and ONE ID tests on Debian 13, JDK 25, JaCoCo 0.8.16 (265 passed, 0 skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/email/helpers/CarlosSmtpTransport.java": {
+      "executableLines": 207,
+      "lines": 93.71980676328502,
+      "instructions": 93.12169312169313,
+      "branches": 78.94736842105263,
+      "sourceBlob": "56ed6e4f8a75cfd146b5b0028b1f5f2a9881c6f0"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "e5140a2ce83fd37cc71593cad392cf14955f46cc",
+  "comparisonSha256": "08699b1416aad3f2a4bc2de4dc182778f8c786cd29f45d5751ed8703ad589fa4",
+  "baselineCommit": "a65299a888427795747ec1e44a8062fecd9d94c2",
+  "baselineSourceTree": "e5140a2ce83fd37cc71593cad392cf14955f46cc",
+  "baselineReportSha256": "5ffce15005eeaf15ce095b30aa37f25a81862221a24e2a60bfd107255a9fbf59",
+  "baselineLane": "Issue #7629 focused Maven Surefire run with JSqlParser 5.4 and JDK 25.0.3. Recompiled parser consumers, changed Java sources and 12 selected test classes against release collaborators at 711fb5a1752. All 545 reporting, prevention, dashboard and CDS tests passed without skips. JaCoCo 0.8.16 report for the four changed sources. Existing higher floors retained.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 570,
+      "lines": 80.35087719298245,
+      "instructions": 77.82608695652173,
+      "branches": 60.94276094276094,
+      "sourceBlob": "81c5fbb8c14a47a3d35ce4840471907f8d0557c9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionReadSafetyService.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 90.0,
+      "sourceBlob": "3313fa85a5eb60a785acef530d99fe18f15132a7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/SqlTableReferences.java": {
+      "executableLines": 215,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.50561797752809,
+      "sourceBlob": "509cac76345180ba271c701598d0fb3f044bf559"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 285,
+      "lines": 93.33333333333333,
+      "instructions": 96.6938775510204,
+      "branches": 81.19266055045871,
+      "sourceBlob": "7bb7d32bea00c47005467cac7fbcb6effdc11bc5"
+    }
+  }
+}

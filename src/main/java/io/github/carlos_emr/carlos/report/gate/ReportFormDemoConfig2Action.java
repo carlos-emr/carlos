@@ -107,7 +107,7 @@ public final class ReportFormDemoConfig2Action extends ActionSupport {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report id");
                     return NONE;
                 }
-                RptTableFieldNameCaption fieldValidator = new RptTableFieldNameCaption();
+                RptTableFieldNameCaption fieldValidator = RptTableFieldNameCaption.forRequest(request);
                 String[] selected = submitAdd.equals(submit)
                         ? request.getParameterValues("selField")
                         : request.getParameterValues("selConfig");

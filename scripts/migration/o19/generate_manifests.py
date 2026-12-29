@@ -1133,7 +1133,11 @@ def _depths(text: str) -> List[int]:
 #: The pinned CLI also requires the original message-routing rule for
 #: dumps predating update-2019-03-28.sql and its two adaptive columns.
 #: Retire the pair with the companion change and populated upgrade proof.
+#: An imported note without an archived flag is not archived and has to say
+#: so: the chart boxes, the note search and the encounter counts ask for
+#: archived = false, which skips NULL.
 KEPT_PRIMITIVE_COLUMNS = {
+    "casemgmt_note": ("archived",),
     "preventions": ("never", "refused"),
     "messagelisttbl": ("destinationFacilityId", "sourceFacilityId"),
 }

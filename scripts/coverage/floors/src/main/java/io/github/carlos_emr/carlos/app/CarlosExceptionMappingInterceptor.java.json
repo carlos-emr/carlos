@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/app/CarlosExceptionMappingInterceptor.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 64,
+    "executableLines": 16,
     "lines": 100.0,
-    "instructions": 96.25,
-    "branches": 81.58,
-    "sourceBlob": "be98914670f7a8bbcf4c0873f7b01b45743d600f"
+    "instructions": 97.5609756097561,
+    "branches": 90.9090909090909,
+    "sourceBlob": "b53b8eacf1f564e7df4bba146d53c761cd4c2c28"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
 }

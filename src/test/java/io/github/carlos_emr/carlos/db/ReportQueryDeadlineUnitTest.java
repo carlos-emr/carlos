@@ -8,6 +8,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.SQLNonTransientConnectionException;
 import java.sql.SQLTimeoutException;
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -67,13 +68,45 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldGiveTheSessionBack_whenTheJobsTimeIsUpBeforeItStarts() throws Exception {
+        var connection = mock(Connection.class);
+        try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenReturn(connection);
+            assertThatThrownBy(() -> ReportSession.start(1, 0)).isInstanceOf(SQLTimeoutException.class);
+        }
+        verify(connection).close();
+    }
+
+    @Test
+    void shouldStartTheClock_afterABatchHasWaitedForItsTurn() throws Exception {
+        var turn = new java.util.concurrent.atomic.AtomicLong();
+        var end = new java.util.concurrent.atomic.AtomicLong();
+        try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(LegacyJdbcQuery::awaitReportTurn).thenAnswer(call -> {
+                Thread.sleep(5);
+                turn.set(System.nanoTime());
+                return null;
+            });
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenAnswer(call -> {
+                        end.set(call.getArgument(0));
+                        return mock(Connection.class);
+                    });
+            ReportSession.open(null).close();
+            jdbc.verify(LegacyJdbcQuery::awaitReportTurn);
+        }
+        assertThat(end.get() - turn.get()).isGreaterThanOrEqualTo(TimeUnit.SECONDS.toNanos(60));
+    }
+
+    @Test
     void shouldLetTheJobGoOn_afterTheTimeOfOneQueryHasPassed() throws Exception {
         // A day sheet runs a query for each patient. A template's limit is for one query, not for the page.
         var connection = mock(Connection.class);
         try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
                     .thenReturn(connection);
-            try (var session = ReportSession.open("1", 60)) {
+            try (var session = ReportSession.open("1")) {
                 verify(connection, org.mockito.Mockito.after(1500).never()).abort(any());
                 assertThat(session.connection()).isSameAs(connection);
             }
@@ -83,22 +116,26 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"'1',60,1", "' 15 ',30,15", ",30,30", ",60,60", "0,30,30", "-1,30,30",
-            ",120,60", "600,30,60", ",300,60"})
-    void shouldLimitTheWaitForASession_toOneQueryOrOneMinute(String templateSeconds, int defaultSeconds, int waitSeconds)
+    @org.junit.jupiter.params.provider.CsvSource({",300", "'',300", "' ',300", "' 15 ',300", "0,300", "-1,300", "600,600"})
+    void shouldGiveTheWholeJobFiveMinutes_unlessItsTemplateAllowsAQueryMore(String querySeconds, int jobSeconds)
             throws Exception {
-        var connection = mock(Connection.class);
-        var waitUntil = new java.util.concurrent.atomic.AtomicLong();
-        try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+        var waits = new ArrayList<Long>();
+        var ends = new ArrayList<Long>();
+        try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class);
+             var _ = org.mockito.Mockito.mockConstruction(ReportQueryDeadline.class,
+                     (deadline, created) -> ends.add((Long) created.arguments().get(1)))) {
             jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
                     .thenAnswer(call -> {
-                        waitUntil.set(call.getArgument(0));
-                        return connection;
+                        waits.add(call.getArgument(0));
+                        return mock(Connection.class);
                     });
             long before = System.nanoTime();
-            ReportSession.open(templateSeconds, defaultSeconds).close();
+            ReportSession.open(querySeconds).close();
             long after = System.nanoTime();
-            assertThat(waitUntil.get() - TimeUnit.SECONDS.toNanos(waitSeconds)).isBetween(before, after);
+            long minute = TimeUnit.MINUTES.toNanos(1);
+            long job = TimeUnit.SECONDS.toNanos(jobSeconds);
+            assertThat(waits).singleElement().satisfies(end -> assertThat(end).isBetween(before + minute, after + minute));
+            assertThat(ends).singleElement().satisfies(end -> assertThat(end).isBetween(before + job, after + job));
         }
     }
 

@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -120,7 +121,7 @@ class WorkFlowListJspIntegrationTest {
         assertThat(table.select("tbody td[data-sort-type=date]")).hasSize(6);
         assertThat(table.select("tbody td[data-sort-type=number]")).hasSize(2);
         assertThat(table.select("tbody td:last-child").eachAttr("data-sort-value")).containsExactly("1772323200000", "");
-        assertThat(table.select("tbody td:last-child")).extracting(cell -> cell.text()).containsExactly("2026-03-01", "");
+        assertThat(table.select("tbody td:last-child")).extracting(Element::text).containsExactly("2026-03-01", "");
         assertThat(render().text()).contains("None in List");
     }
 

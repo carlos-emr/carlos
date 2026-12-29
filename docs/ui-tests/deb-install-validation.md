@@ -881,13 +881,10 @@ handoff before the suite runs.
 #    done
 #    then chown carlos:carlos and chmod 0640 the pushed files.
 
-# b) Provider stamp for the consultation-signature checks and
-#    eform-rtl-signature-stamp-playwright-checks.js: any small PNG,
-#    named consult_sig_<providerNo>.png in the eForm image directory.
-#    (Any PNG will do, e.g.: convert -size 240x80 xc:white consult_sig_999998.png,
-#    or reuse a repo image such as release/4422-84v9-1.png renamed.)
-lxc file push consult_sig_999998.png \
-  carlos-test/var/lib/carlos-emr/CarlosDocument/carlos/eform/images/
+# b) Install the synthetic provider stamp for the consultation and letter
+#    editor checks. The stamp filename must include the test provider number.
+lxc file push scripts/fixtures/eform/consultation-stamp.png \
+  carlos-test/var/lib/carlos-emr/CarlosDocument/carlos/eform/images/consult_sig_999998.png
 lxc exec carlos-test -- bash -c \
   'chown carlos:carlos /var/lib/carlos-emr/CarlosDocument/carlos/eform/images/consult_sig_999998.png
    chmod 0640          /var/lib/carlos-emr/CarlosDocument/carlos/eform/images/consult_sig_999998.png'

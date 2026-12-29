@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.casemgmt.dao;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import java.util.List;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -90,6 +91,26 @@ class CaseManagementNoteLegacyFlagsIntegrationTest extends CaseManagementNoteDao
         assertThat((Object[]) entityManager.createNativeQuery(
                 "SELECT locked, appointmentNo FROM casemgmt_note WHERE note_id=:id")
                 .setParameter("id", id).getSingleResult()).containsExactly(null, appointment);
+    }
+
+    @Test
+    void shouldRecordBothFlags_whenRevisingALegacyNullNote() {
+        Long id = persistLegacy(null, null);
+        entityManager.createNativeQuery("UPDATE casemgmt_note SET locked=NULL WHERE note_id=:id")
+                .setParameter("id", id).executeUpdate();
+        entityManager.clear();
+        CaseManagementNote revision = caseManagementNoteDAO.getNote(id).copyForRevision();
+        revision.setNote("FAKE-5995 revised note");
+        caseManagementNoteDAO.saveNote(revision);
+        entityManager.clear();
+
+        // The old row is untouched. The new one answers the unlocked and the unarchived query.
+        assertRawFlags(id, null, null);
+        assertRawFlags(revision.getId(), false, null);
+        assertThat(caseManagementNoteDAO.getNotesByDemographicSince(PATIENT, new java.util.Date(0)))
+                .extracting(CaseManagementNote::getId).containsExactly(revision.getId());
+        assertThat(caseManagementNoteDAO.searchDemographicNotes(PATIENT, "%revised%"))
+                .extracting(CaseManagementNote::getId).containsExactly(revision.getId());
     }
 
     private Long persistLegacy(Boolean archived, Integer position) {

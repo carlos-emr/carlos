@@ -122,7 +122,6 @@ public final class FormViewRoutes {
                     "formlabreq",
                     "formlabreq07",
                     "formlabreq10",
-                    "formlabreqprint",
                     "formlatelifedisabilityvisualAid1",
                     "formlatelifedisabilityvisualAid2",
                     "formlatelifeFDIdisability",

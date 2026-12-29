@@ -6,8 +6,6 @@ package io.github.carlos_emr.carlos.form;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Map;
@@ -61,14 +59,12 @@ class LabCoverageUnitTest {
         assertThrows(LabCoverage.ConflictException.class,
                 () -> LabCoverage.validateSubmission("LabReq10", invalid));
 
-        var printed = new Properties();
-        printed.putAll(invalid);
-        assertThrows(LabCoverage.ConflictException.class,
-                () -> LabCoverage.validateSubmission("LabReq10", printed));
-        var printError = assertThrows(LabCoverage.ConflictException.class,
-                () -> LabCoverage.preparePrint("LabReq10", printed));
-        assertThat(printError.getMessage()).contains("Vitamin D", "payment");
-        assertThat(printed).containsEntry("vitd_insured", "2");
+        var candidate = new Properties();
+        candidate.putAll(invalid);
+        var error = assertThrows(LabCoverage.ConflictException.class,
+                () -> LabCoverage.validateSubmission("LabReq10", candidate));
+        assertThat(error.getMessage()).contains("Vitamin D", "payment");
+        assertThat(candidate).containsEntry("vitd_insured", "2");
     }
 
     @Test
@@ -77,22 +73,11 @@ class LabCoverageUnitTest {
                 Map.of("psa_insured", "on", "vitd_uninsured", "checked='checked'")));
         assertDoesNotThrow(() -> LabCoverage.validateSubmission("LabReq10",
                 Map.of("aci", "FAKE routine panel")));
+        assertThat(LabCoverage.flag(null)).isFalse();
+        assertDoesNotThrow(() -> LabCoverage.validateSubmission("LabReq10",
+                Map.of("psa_insured", "on", "psa_uninsured", "off")));
         var validProps = new Properties();
         validProps.setProperty("psa_insured", "on");
         assertDoesNotThrow(() -> LabCoverage.validateSubmission("LabReq07", validProps));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", "0", "off"})
-    void shouldLeaveUnselectedBoxesBlank_whenLegacyPdfTreatsAllNonEmptyValuesAsChecked(String unset) {
-        var projection = new Properties();
-        projection.setProperty("psa_insured", "checked='checked'");
-        projection.setProperty("psa_uninsured", unset);
-        projection.setProperty("vitd_insured", unset);
-        projection.setProperty("otherTest", "0");
-        LabCoverage.preparePrint("LabReq10", projection);
-        assertThat(projection).containsEntry("psa_insured", "checked='checked'")
-                .containsEntry("psa_uninsured", "").containsEntry("vitd_insured", "")
-                .containsEntry("otherTest", "0").doesNotContainKey("vitd_uninsured");
     }
 }

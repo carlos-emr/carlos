@@ -50,6 +50,24 @@ class SigParserUnitTest {
     private static final String EYE_DROPS = "OPHTHALMIC SOLUTION";
     private static final int LONGER_THAN_READ = 9_000;
 
+    @Test
+    void shouldReadDirectionsWithoutProductHints_whenProductIsNull() {
+        String directions = "Take 1 tablet daily for 7 days";
+        ParsedSig withoutProduct = SigParser.parse(directions, null);
+        assertThat(withoutProduct).isEqualTo(SigParser.parse(directions, ProductContext.EMPTY));
+        assertThat(withoutProduct.suggestedQuantity()).isEqualTo(7);
+    }
+
+    @Test
+    void shouldDeclineRefillConfirmation_whenProductIsNull() {
+        String directions = "Take 1 tablet daily for 90 days. Dispense 30 tablets with 2 refills.";
+        BigDecimal fill = BigDecimal.valueOf(30);
+        BigDecimal course = BigDecimal.valueOf(90);
+        assertThat(SigParser.confirmsRefillOrder(directions, null, fill, 2, course)).isFalse();
+        assertThat(SigParser.confirmsRefillOrder(directions, ProductContext.ofForm("TABLET"), fill, 2, course))
+                .isTrue();
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "Take 1 tablet with each meal on weekdays for 2 weeks   | TID 5 days weekly | 30",

@@ -16,7 +16,7 @@ This page records which APIs those are, why, and the checks that keep it so.
 | Expression Language 6.0 | `jakarta.el:jakarta.el-api` **6.0.1** | `provided` | Tomcat `lib/el-api.jar`, implemented by `lib/jasper-el.jar` |
 | Annotations 3.0 | `jakarta.annotation:jakarta.annotation-api` 3.0.0 | `provided` | Tomcat `lib/annotations-api.jar` |
 | Tomcat internals | `org.apache.tomcat:*` (for example `tomcat-coyote`) | `provided` | Tomcat `lib/` |
-| Standard Tag Library (JSTL) 3.0 | `jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api` 3.0.2 and `org.glassfish.web:jakarta.servlet.jsp.jstl` 3.0.1 | `compile` | **the WAR**: Tomcat ships no JSTL |
+| [JSTL subset](../third-party/jstl/README.md) | `io.github.carlos_emr:carlos-jstl` 1.0.0 | `compile` | **the WAR**: Tomcat ships no JSTL |
 
 1. A dependency that brings a container API must leave it `provided`. A direct `provided`
    declaration keeps that scope even when a library asks for the API at `compile` scope; this
@@ -46,8 +46,8 @@ Until #5416 the WAR shipped two such copies:
 
 - `jakarta.el-api-5.0.1.jar`, an Expression Language 5 API beside Tomcat 11's EL 6. It arrived
   at `compile` scope through `jakarta.servlet.jsp.jstl-api` 3.0.2 (then reached through
-  displaytag, which #5472 removed; the JSTL API is now a direct dependency), which declares
-  EL 5.0.0. The Glassfish JSTL implementation declares the same API `provided`.
+  displaytag, which #5472 removed). #7607 replaced the upstream API and implementation
+  with a single subset that has no transitive dependencies.
 - `jakarta.annotation-api-3.0.0.jar`, a direct `compile` dependency that duplicated Tomcat's
   `annotations-api.jar`.
 
@@ -102,7 +102,10 @@ a fallback.
   class path.
 - `scripts/check-war-container-apis.py` applies the same rules to the built WAR (or an exploded
   web application). `debian/rules` runs it on every package build, so a jar copied into the WAR
-  by any route is refused. Its cases are in `scripts/check-war-container-apis.test.js`.
+  by any route is checked. The pinned JSTL JAR must supply exactly one descriptor for each
+  of core, fmt and functions under both `jakarta.tags.` and `http://java.sun.com/jsp/jstl/`.
+  Competing mappings, shaded Xalan and BCEL fail the check. See the [update and rollback
+  instructions](../third-party/jstl/README.md) for custom SQL/XML pages. Its cases are in `scripts/check-war-container-apis.test.js`.
 - Both read `scripts/fixtures/tomcat-container-packages.json`. Change that file only alongside
   a change to Tomcat's class-loader filter.
 - `scripts/el-jstl-pages-playwright-checks.js` opens representative deployed pages (JSTL,

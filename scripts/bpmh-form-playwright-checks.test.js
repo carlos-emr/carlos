@@ -8,7 +8,8 @@ const vm = require('node:vm');
 const h = require('./lib/playwright-harness');
 const { medicationSnapshot } = require('./lib/medication-snapshot');
 const x = require('./lib/export-content-helpers');
-const { captureBpmhPrint, assertBpmhPdf, retainBpmhPdf } = require('./bpmh-form-playwright-checks');
+const { captureBpmhPrint } = require('./bpmh-form-playwright-checks');
+const { assertPageNotInstalled } = require('./lib/form-print-refusal');
 
 const endpoint = 'https://carlos.test/carlos/formBPMH';
 const patient = '123', saved = '37';
@@ -23,29 +24,14 @@ test('medication snapshots require a valid digest for every source row', () => {
   assert.throws(() => snapshot([['4', null]]), /missing its identity or digest/);
 });
 
-// A complete, generated PDF lets the controls exercise actual Poppler extraction without external fixtures.
-function pdf(lines = [note, instruction], { continuation = true, fontSize = 10, xPosition = 40 } = {}) {
-  const escaped = value => value.replace(/([\\()])/g, '\\$1');
-  const pageLines = [lines, ...(continuation ? [['BPMH medication instruction notes', ...lines]] : [])];
-  const objects = ['<< /Type /Catalog /Pages 2 0 R >>',
-    `<< /Type /Pages /Kids [${pageLines.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}] /Count ${pageLines.length} >>`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
-  for (const [i, content] of pageLines.entries()) {
-    const stream = `BT /F1 ${fontSize} Tf ${xPosition} 740 Td ${content.map(line => `(${escaped(line)}) Tj 0 -18 Td`).join('\n')} ET`;
-    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`,
-      `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`);
-  }
-  let text = '%PDF-1.4\n'; const offsets = [0];
-  for (const [i, object] of objects.entries()) { offsets.push(Buffer.byteLength(text)); text += `${i + 1} 0 obj\n${object}\nendobj\n`; }
-  const at = Buffer.byteLength(text);
-  text += `xref\n0 ${offsets.length}\n0000000000 65535 f \n${offsets.slice(1).map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}`;
-  return Buffer.from(`${text}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`);
-}
+/** The page on which CARLOS says that the printed page of the form is not installed. */
+const refusalPage = Buffer.from('<p>The page it prints on comes with the package. No PDF was made.</p>');
+const refusal = { status: 422, type: 'text/html;charset=UTF-8', bytes: refusalPage };
 
-function fixture({ bytes = pdf(), status = 200, type = 'application/pdf', fields, method = 'POST' } = {}) {
+function fixture({ bytes = refusalPage, status = 422, type = refusal.type, fields, method = 'POST' } = {}) {
   const state = { clicks: 0, fetches: 0, aborts: 0, disposals: 0, removed: false, fulfilled: [] };
   const frame = {};
-  const response = { status: () => status, headers: () => ({ 'content-type': type, 'content-disposition': 'inline; filename=history_bpmh_123_bpmh_template_marked.pdf' }),
+  const response = { status: () => status, headers: () => ({ 'content-type': type, [h.APPLICATION_HEADER]: 'none' }),
     body: async () => bytes, dispose: async () => { state.disposals++; } };
   const request = { url: () => endpoint, method: () => method, isNavigationRequest: () => true, frame: () => frame,
     postData: () => fields || new URLSearchParams({ method: 'print', 'form.demographicNo': patient, 'form.formId': saved }).toString() };
@@ -65,13 +51,13 @@ function fixture({ bytes = pdf(), status = 200, type = 'application/pdf', fields
 
 async function microtasks() { for (let i = 0; i < 20; i++) await Promise.resolve(); }
 
-test('native inline Print clicks once and fulfills the exact original response without a download or replay', async () => {
+test('native Print clicks once and shows the browser the page of the refusal without a replay', async () => {
   const f = fixture(), result = await captureBpmhPrint(f.page, { patient, saved });
   assert.equal(f.state.clicks, 1); assert.equal(f.state.fetches, 1); assert.equal(f.state.aborts, 0);
   assert.equal(f.state.disposals, 1); assert.equal(f.state.removed, true);
-  assert.equal(result.bytes, f.bytes); assert.equal(result.status, 200);
-  assert.equal(f.state.fulfilled[0].response, f.response); assert.equal(f.state.fulfilled[0].body, f.bytes);
-  assertBpmhPdf(result, { note, instruction });
+  assert.equal(result.body, f.bytes); assert.equal(result.status, 422);
+  // A 422 in the browser's log would count as a failed load; the caller has the real answer.
+  assert.deepEqual(f.state.fulfilled, [{ response: f.response, status: 200, body: f.bytes }]);
 });
 
 test('Print waits for the response body and browser fulfillment before disposing and returning', async () => {
@@ -164,89 +150,35 @@ test('a no-op native Print fails within its budget and removes its route', async
   assert.equal(f.state.fetches, 0); assert(f.state.removed);
 });
 
-for (const [label, change] of [['HTTP 500', { status: 500 }], ['login redirect', { status: 302 }],
-  ['HTML response', { type: 'text/html' }], ['lookalike MIME', { type: 'application/pdf-error' }]]) {
-  test(`${label} remains a failure even when it carries complete PDF bytes`, async () => {
-    const f = fixture(change), result = await captureBpmhPrint(f.page, { patient, saved });
-    assert.throws(() => assertBpmhPdf(result, { note, instruction }), /Print answered HTTP/);
-    assert.equal(result.status, change.status || 200); assert(f.state.removed);
-  });
-}
-
-test('HTML masquerading as PDF and a truncated PDF fail before content is trusted', () => {
-  for (const bytes of [Buffer.from('<html>login</html>'), pdf().subarray(0, pdf().length - 12)]) {
-    assert.throws(() => assertBpmhPdf({ status: 200, headers: { 'content-type': 'application/pdf' }, bytes }, { note, instruction }), /not a PDF|truncated/);
-  }
-});
-
-test('Poppler must extract every character of both saved fields, including their suffixes', () => {
-  for (const [lines, missing] of [[[note, instruction.slice(0, -5)], /drug instruction/], [[note.slice(0, -5), instruction], /saved note/],
-    [[note], /drug instruction/], [[instruction], /saved note/]]) {
-    assert.throws(() => assertBpmhPdf({ status: 200, headers: { 'content-type': 'application/pdf' }, bytes: pdf(lines) }, { note, instruction }), missing);
-  }
-  assertBpmhPdf({ status: 200, headers: { 'content-type': 'application/pdf; charset=binary' }, bytes: pdf([note.slice(0, 25), note.slice(25), instruction]) }, { note, instruction });
-});
-
-test('extractable text in the old fixed field is not proof of a readable continuation', () => {
-  const bytes = pdf([note, instruction], { continuation: false });
-  assert.throws(() => assertBpmhPdf({ status: 200, headers: { 'content-type': 'application/pdf' }, bytes }, { note, instruction }), /no readable instruction continuation/);
-});
-
-test('a complete instruction drawn in tiny continuation text remains a failure', () => {
-  const bytes = pdf([note, instruction], { fontSize: 6 });
-  assert.throws(() => assertBpmhPdf({ status: 200, headers: { 'content-type': 'application/pdf' }, bytes }, { note, instruction }), /smaller than readable/);
-});
-
-test('a continuation outside its visible margins is refused', () => {
-  const bytes = pdf([note, instruction], { xPosition: 34 });
-  assert.throws(() => assertBpmhPdf({ status: 200, headers: { 'content-type': 'application/pdf' }, bytes }, { note, instruction }), /outside its visible margins/);
-});
-
-test('actual Print step accepts a native inline response and checks both saved PDF fields', async () => {
-  const source = fs.readFileSync(process.env.BPMH_CHECK_SOURCE || path.join(__dirname, 'bpmh-form-playwright-checks.js'), 'utf8');
-  const start = source.indexOf("  await s.step('Print answers a PDF of the saved form', async () => {");
+function printStep() {
+  const source = fs.readFileSync(path.join(__dirname, 'bpmh-form-playwright-checks.js'), 'utf8');
+  const start = source.indexOf("  await s.step('Print says that the printed page is not installed', async () => {");
   const end = source.indexOf("\n  await s.step('GET and HEAD carrying the save", start);
   assert(start > 0 && end > start);
-  for (const bytes of [pdf(), pdf([note]), pdf([instruction])]) {
-    const f = fixture({ bytes }), cleanups = [];
-    const directory = x.scratchDir(); cleanups.push(() => fs.rmSync(directory, { recursive: true, force: true }));
-    const sandbox = { h, x, form: f.page, patient, saved, note, instruction, medicationText: [], captureBpmhPrint, assertBpmhPdf, retainBpmhPdf, require,
-      process: { env: {DOCUMENT_DIR: directory} }, console: { log() {} },
-      sql: { value: () => '1' }, s: { config: { screenshotDir: directory }, step: async (_, body) => body(), cleanup: cleanup => cleanups.push(cleanup) } };
-    try {
-      const work = vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, sandbox);
-      if (bytes.equals(pdf())) {
-        fs.writeFileSync(path.join(directory, 'history_bpmh_999_bpmh_template_marked.pdf'), '');
-        await work;
-        assert.equal(f.state.clicks, 1);
-        assert.equal(f.state.fetches, 1);
-        sandbox.process.env.DOCUMENT_DIR = path.join(directory, 'missing');
-        await assert.rejects(vm.runInNewContext('(async () => { ' + source.slice(start, end) + ' })()', sandbox), {code: 'ENOENT'});
-        sandbox.process.env.DOCUMENT_DIR = directory;
-        fs.writeFileSync(path.join(directory, 'history_bpmh_123_bpmh_template_marked.pdf'), '');
-        await assert.rejects(vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, sandbox), /left its stamped PDF/);
-      }
-      else {
-        await assert.rejects(work, /printed PDF lost/);
-        assert.deepEqual(fs.readFileSync(path.join(directory, 'bpmh-native-print.pdf')), bytes);
-        assert(fs.readdirSync(directory).some(name => name.endsWith('.png')));
-        assert(fs.existsSync(path.join(directory, 'bpmh-native-print.xml')));
-      }
-    } finally { for (const cleanup of cleanups.reverse()) cleanup(); }
-  }
+  return source.slice(start, end);
+}
+
+function runPrintStep(f, forms = '1') {
+  const sandbox = { h, form: f.page, patient, saved, captureBpmhPrint, assertPageNotInstalled,
+    sql: { value: () => forms }, s: { step: async (_, body) => body() } };
+  return vm.runInNewContext(`(async () => { ${printStep()} })()`, sandbox);
+}
+
+test('the Print step accepts the explanation of CARLOS and checks that nothing was stored', async () => {
+  const f = fixture();
+  await runPrintStep(f);
+  assert.equal(f.state.clicks, 1); assert.equal(f.state.fetches, 1); assert(f.state.removed);
+  await assert.rejects(runPrintStep(fixture(), '2'), /Print stored another form/);
 });
 
-test('artifact retention failure cannot replace the original missing-instruction failure', async () => {
-  const source = fs.readFileSync(path.join(__dirname, 'bpmh-form-playwright-checks.js'), 'utf8');
-  const start = source.indexOf("  await s.step('Print answers a PDF of the saved form', async () => {");
-  const end = source.indexOf("\n  await s.step('GET and HEAD carrying the save", start);
-  const f = fixture({ bytes: pdf([note]) }), artifactFailure = new Error('renderer failed');
-  const sandbox = { h, x, form: f.page, patient, saved, note, instruction, medicationText: [], captureBpmhPrint, assertBpmhPdf,
-    retainBpmhPdf: () => { throw artifactFailure; }, require, process: { env: {} },
-    sql: { value: () => '1' }, s: { config: { screenshotDir: '/tmp' }, step: async (_, body) => body() } };
-  const work = vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, sandbox);
-  await assert.rejects(work, error => error.errors?.[0].message.includes('saved drug instruction') && error.errors[1] === artifactFailure);
-});
+for (const [label, change] of [['HTTP 500', { status: 500 }], ['login redirect', { status: 302 }], ['a page without the reason', { bytes: Buffer.from('<p>Error</p>') }],
+  ['an empty PDF', { status: 200, type: 'application/pdf', bytes: Buffer.from('%PDF-1.4') }]]) {
+  test(`${label} is a failure of the Print step and reaches the browser unchanged`, async () => {
+    const f = fixture(change);
+    await assert.rejects(runPrintStep(f), /Print answered HTTP/);
+    assert.deepEqual(f.state.fulfilled, [{ response: f.response, body: f.bytes }]); assert(f.state.removed);
+  });
+}
 
 test('BPMH draft textareas preserve leading newlines when redisplayed', () => {
   const {parseFragment} = require('parse5');

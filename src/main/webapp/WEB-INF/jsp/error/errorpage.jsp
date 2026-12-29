@@ -38,8 +38,8 @@
     - LoginResourceBean.supportName: Support contact display name (optional)
     - LoginResourceBean.supportText: Support contact descriptive text or HTML (optional)
     - carlosReportLimitKey / carlosReportLimitValue / carlosReportLimitSetting: request attributes set by
-      ReportLimitNotice when a configured report was stopped by a limit, or when the server was too busy
-      to run a report (optional)
+      ReportLimitNotice when a configured report was stopped by a limit (optional)
+    - carlosReportBusy: request flag set by ReportBusyNotice when others were using every report session (optional)
     - carlosMessengerAttachmentUnavailable: request flag set by Messenger when a selection has gone stale (optional)
   @since 2026-03
 --%>
@@ -58,12 +58,12 @@
 <%-- Struts exception mappings dispatch this JSP as a normal result, leaving the
      response at 200 with no servlet error status. Preserve an
      existing HTTP error status, but normalize a successful response to 500.
-     A report that was refused can arrive here as the exception of a page or a servlet, so its reason is
-     published here too. A busy server is no fault: its status is 503, whatever the container had set. --%>
+     A report JSP that failed only because others were using every report session
+     is a 503, and ReportBusyNotice logs it as one warning. --%>
 <%
-    io.github.carlos_emr.carlos.report.data.ReportLimitNotice.publish(request, exception);
+    boolean _reportBusy = io.github.carlos_emr.carlos.report.data.ReportBusyNotice.publish(request, exception);
     int _responseStatus = response.getStatus();
-    if (io.github.carlos_emr.carlos.report.data.ReportLimitNotice.isBusy(request)) {
+    if (_reportBusy) {
         _responseStatus = HttpServletResponse.SC_SERVICE_UNAVAILABLE;
         response.setStatus(_responseStatus);
     } else if (_responseStatus < 400) {
@@ -76,7 +76,7 @@
      generic "CARLOS Error" page with nothing in catalina.out. The logic
      lives in ErrorPageLogger so it can be unit-tested without a JSP
      container; this scriptlet is a 1-line dispatcher. --%>
-<% io.github.carlos_emr.carlos.utility.ErrorPageLogger.logIfPresent(exception, request); %>
+<% if (!_reportBusy) io.github.carlos_emr.carlos.utility.ErrorPageLogger.logIfPresent(exception, request); %>
 <!-- only true can access exception object -->
 <%--
   DISPLAY_ERROR — developer mode block.
@@ -233,11 +233,14 @@
         </c:if>
 
         <%-- Published by ReportLimitNotice when a configured report was stopped by one of its
-             configured_report.* limits, a bundle message naming the limit and, while an administrator
-             can still raise it, its carlos.properties setting; or when the server was busy with other
-             reports, a message to try again in a minute. No exception text is rendered. --%>
+             configured_report.* limits: a bundle message naming the limit and, while an administrator
+             can still raise it, its carlos.properties setting. No exception text is rendered. --%>
         <c:if test="${not empty carlosReportLimitKey}">
             <p id="report-limit" class="alert alert-warning" role="alert"><fmt:message key="${carlosReportLimitKey}"><fmt:param value="${carlosReportLimitValue}"/></fmt:message><c:if test="${not empty carlosReportLimitSetting}"> <fmt:message key="report.limit.administratorCanRaise"><fmt:param value="${carlosReportLimitSetting}"/></fmt:message></c:if></p>
+        </c:if>
+        <%-- Published by ReportBusyNotice: nothing is wrong with the report, the user can try again. --%>
+        <c:if test="${_responseStatus eq 503 and requestScope.carlosReportBusy eq true}">
+            <p id="report-busy" class="alert alert-warning" role="alert"><fmt:message key="report.busy"/></p>
         </c:if>
         <c:if test="${_responseStatus eq 503 and requestScope.nativeFormArchiveTimeMismatch eq true}">
             <p id="native-form-time" class="alert alert-warning" role="alert"><fmt:message key="error.nativeForm.archiveTimeMismatch"/></p>

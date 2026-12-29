@@ -86,6 +86,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private static final StackTraceElement[] EMPTY_STACK_TRACE = new StackTraceElement[0];
     private static final String CLOSED_DATA_SOURCE_ERROR = "Data source is closed";
     private static final String SQL_STATE_CONNECTION_CLOSED = "08003";
+    private static final int DEFAULT_REPORT_MAX_ACTIVE = 4;
+    private static final int DEFAULT_REPORT_MAX_WAITING = 20;
 
     private final AtomicReference<io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState> cdsAdmissionState = new AtomicReference<>();
     private volatile boolean cdsMetadataGuardReady;
@@ -103,10 +105,6 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private final AtomicLong discardFailures = new AtomicLong();
     private final CompletableFuture<Void> shutdown = new CompletableFuture<>();
     private static final long SHUTDOWN_WAIT_SECONDS = 5;
-    private static final int DEFAULT_REPORT_MAX_ACTIVE = 4;
-    private static final int DEFAULT_REPORT_MAX_WAITING = 20;
-    // HikariCP lends a connection untested for the same time after its last use.
-    private static final java.time.Duration REPORT_SESSION_KEEP = java.time.Duration.ofMillis(500);
 
     // Driver & connection configuration (immutable once the backing pool is initialized)
     private Driver driver;
@@ -286,39 +284,47 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
 
     /**
      * Sets how many report sessions this node may open besides the clinical pool, before first use.
-     * A value outside 1 to 64 keeps the default of {@value #DEFAULT_REPORT_MAX_ACTIVE} and logs a warning.
      *
-     * @param limit int number of report sessions per node, 1 to 64 inclusive
+     * @param limit String the setting's own text, a number from 1 to 64. Blank keeps the default of
+     *        {@value #DEFAULT_REPORT_MAX_ACTIVE}, and so does any other text, with a warning
      * @throws IllegalStateException if the source is already initialized or closed
      */
-    public synchronized void setReportMaxActive(int limit) {
+    public synchronized void setReportMaxActive(String limit) {
         requireUninitialized("Report connection limit");
         reportMaxActive = reportLimit("db_report_max_active", limit, 1, 64, DEFAULT_REPORT_MAX_ACTIVE);
     }
 
     /**
-     * Sets how many reports may wait in line while every report session is in use, before first use.
-     * Each one holds a web request open, so the maximum stays well below Tomcat's 200 request threads.
-     * A value outside 0 to 100 keeps the default of {@value #DEFAULT_REPORT_MAX_WAITING} and logs a warning.
+     * Sets how many new reports may wait in line while every report session is in use, before first use.
+     * Each one keeps a web request open, so the maximum stays well below Tomcat's 200 request threads.
      *
-     * @param limit int number of waiting reports per node, 0 to 100 inclusive; 0 refuses instead of waiting
+     * @param limit String the setting's own text, a number from 0 to 100; 0 refuses instead of waiting. Blank
+     *        keeps the default of {@value #DEFAULT_REPORT_MAX_WAITING}, and so does any other text, with a warning
      * @throws IllegalStateException if the source is already initialized or closed
      */
-    public synchronized void setReportMaxWaiting(int limit) {
+    public synchronized void setReportMaxWaiting(String limit) {
         requireUninitialized("Report waiting limit");
         reportMaxWaiting = reportLimit("db_report_max_waiting", limit, 0, 100, DEFAULT_REPORT_MAX_WAITING);
     }
 
-    public synchronized int getReportMaxActive() {
+    // Not named as bean getters, because their setters take the setting's text.
+    public synchronized int reportMaxActive() {
         return reportMaxActive;
     }
 
-    public synchronized int getReportMaxWaiting() {
+    public synchronized int reportMaxWaiting() {
         return reportMaxWaiting;
     }
 
-    // A report limit out of range must not keep the clinic's whole server from starting.
-    private static int reportLimit(String setting, int value, int minimum, int maximum, int fallback) {
+    // A typing mistake in a report limit must not keep the clinic's whole server from starting.
+    private static int reportLimit(String setting, String text, int minimum, int maximum, int fallback) {
+        if (text == null || text.isBlank()) return fallback;
+        int value;
+        try {
+            value = Integer.parseInt(text.strip());
+        } catch (NumberFormatException _) {
+            value = minimum - 1;
+        }
         if (value >= minimum && value <= maximum) return value;
         logger.warn("Unsupported report limit. Set {} to a number from {} to {}. Using {}={}.",
                 setting, minimum, maximum, setting, fallback);
@@ -328,8 +334,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private synchronized ReportConnectionGate reports() throws SQLException {
         if (closed) throw new SQLException(CLOSED_DATA_SOURCE_ERROR);
         if (reports == null) {
-            reports = new ReportConnectionGate(reportMaxActive, reportMaxWaiting, REPORT_SESSION_KEEP,
-                    this::newReportSession, this::initializeReportSession, this::guardReportSession);
+            reports = new ReportConnectionGate(reportMaxActive, reportMaxWaiting,
+                    this::newReportSession, this::initializeReportSession);
         }
         return reports;
     }
@@ -340,61 +346,59 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
      * @return ReportConnectionGate.Metrics current queue and slot counts plus cumulative events
      */
     public synchronized ReportConnectionGate.Metrics getReportMetrics() {
-        return reports == null ? new ReportConnectionGate.Metrics(0, 0, 0, 0, 0, 0, 0, 0) : reports.metrics();
+        return reports == null ? new ReportConnectionGate.Metrics(0, 0, 0, 0, 0, 0) : reports.metrics();
     }
 
     /**
-     * Opens a new isolated, abortable session. A thread holding a clinical loan cannot join the queue.
+     * Opens an isolated, abortable session. A thread holding a clinical loan cannot join the queue.
+     * Inside a {@link ReportRun}, this lends the session that the report keeps between its queries.
      *
      * @param deadlineNanos long absolute deadline on the {@link System#nanoTime()} clock
      * @return Connection caller-owned session that must be closed, even after abort
-     * @throws ReportCapacityException when other reports use every session and fill the line
+     * @throws ReportCapacityException if the slots and the waiting queue are full
      * @throws SQLException on clinical lease conflict, shutdown, timeout or setup failure
      */
     public Connection openReportConnection(long deadlineNanos) throws SQLException {
-        return openReportSession(deadlineNanos, false);
+        return ReportRun.connect(this, deadlineNanos);
     }
 
     /**
-     * Opens an isolated session for one query, possibly the one that a similar query has just finished
-     * with. The caller prepares and reads a single SELECT that leaves nothing behind on the session,
-     * and aborts the session before closing it if anything went wrong.
+     * Waits until the current {@link ReportRun} has a session for its next query. Does nothing outside a run.
      *
-     * @param deadlineNanos long absolute deadline on the {@link System#nanoTime()} clock
-     * @return Connection caller-owned session that must be closed, even after abort
-     * @throws SQLException as {@link #openReportConnection(long)}
+     * @throws ReportCapacityException if this is a new report, and the slots and the waiting queue are full
+     * @throws SQLException on clinical lease conflict, shutdown or setup failure, or if no session comes free
+     *         in time
      */
-    public Connection openReportQueryConnection(long deadlineNanos) throws SQLException {
-        return openReportSession(deadlineNanos, true);
+    public void awaitReportTurn() throws SQLException {
+        ReportRun.awaitTurn(this);
     }
 
-    private Connection openReportSession(long deadlineNanos, boolean reusable) throws SQLException {
+    /** The report queue, for a thread that holds no clinical loan: one that does must not wait in it. */
+    ReportConnectionGate reportGate() throws SQLException {
         var owner = currentOwner();
         if (owner != null) {
             synchronized (owner.monitor) {
                 if (!owner.ownedConnections.isEmpty()) throw new SQLException("Clinical lease held during report");
             }
         }
-        return reports().open(deadlineNanos, reusable);
+        return reports();
     }
 
     private Connection newReportSession() throws SQLException {
         var factory = createConnectionFactory();
+        // A server that is slow to accept logins would otherwise lose its reports but keep its charts.
+        int limitMillis = Math.clamp(getMaxWaitMillis(), 1, Integer.MAX_VALUE);
         return factory instanceof CarlosDriverConnectionFactory driverFactory
-                ? driverFactory.createConnection(5000) : factory.createConnection();
+                ? driverFactory.createConnection(limitMillis) : factory.createConnection();
     }
 
-    private void initializeReportSession(Connection raw, java.util.function.BooleanSupplier cancelled)
+    private Connection initializeReportSession(Connection raw, java.util.function.BooleanSupplier cancelled)
             throws SQLException {
         CarlosHikariPoolBridge.initializeSession(raw, getConnectionInitSqls(), cancelled);
         if (cancelled.getAsBoolean()) throw new java.sql.SQLTimeoutException("Report setup cancelled");
         if (!raw.getAutoCommit()) raw.setAutoCommit(true);
         int isolation = getDefaultTransactionIsolation();
         if (isolation >= 0 && raw.getTransactionIsolation() != isolation) raw.setTransactionIsolation(isolation);
-    }
-
-    // Called for every loan, with the report queue locked. Take no other lock here.
-    private Connection guardReportSession(Connection raw) {
         var state = cdsAdmissionState.get();
         return state != null || cdsMetadataGuardReady
                 ? io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionGuard.wrap(raw, state)

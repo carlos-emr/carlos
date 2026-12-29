@@ -161,6 +161,7 @@ class TicklerPatientAccessMariaDbIntegrationTest {
     @Test void shouldRetainUpdateOnlyAuthority_withoutAddingReadPermission()throws Exception{
         seed(1,42);when(security.hasPrivilege(actor,"_tickler","r",(String)null)).thenReturn(false);
         assertThat(resource.completeTicklers(body("{\"ticklers\":[1]}"))).isNotNull();assertThat(status(1)).isEqualTo("C");
+        assertThat(jdbc.queryForObject("SELECT creation_date FROM tickler WHERE tickler_no=1",String.class)).startsWith("2001-09-09");
         verify(security,never()).hasPrivilege(actor,"_tickler","r",(String)null);
     }
     @Test void shouldRollbackEarlierNativeWrites_whenALaterMutationFails()throws Exception{

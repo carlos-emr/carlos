@@ -97,7 +97,7 @@ public final class ReportFormConfig2Action extends ActionSupport {
             if (submitAdd.equals(submit) || submitDelete.equals(submit)) {
                 String reportId = request.getParameter("id") != null ? request.getParameter("id") : "0";
                 String tableName = request.getParameter("tableName") != null ? request.getParameter("tableName") : "";
-                RptTableFieldNameCaption fieldValidator = new RptTableFieldNameCaption();
+                RptTableFieldNameCaption fieldValidator = RptTableFieldNameCaption.forRequest(request);
                 if (!fieldValidator.isAllowedTable(tableName)) {
                     response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid report table");
                     return NONE;

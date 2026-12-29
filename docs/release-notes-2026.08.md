@@ -1,5 +1,12 @@
 # CARLOS 2026.08 release notes
 
+## Beta 12
+
+CARLOS no longer requires ModSecurity 3.0.17. The usual three `.deb` files
+(`carlos-emr`, `carlos-emr-drugref`, `carlos-ctl`) install on Ubuntu 26.04 again.
+Beta 11 itself still needs the two `libmodsecurity` files from its release page.
+[Beta 11 upgrade command](install-deb.md#upgrades)
+
 ## Beta 11 for clinics moving from OSCAR 19
 
 - When editing a saved encounter note, CARLOS retrieves the complete text for that patient. A failed read leaves the current editor open. Cutting an appointment validates and keeps its patient and chart details before removing the source appointment.
@@ -14,6 +21,10 @@
 Review the [production integration settings](production-integration-overrides.md#before-upgrading-to-202608)
 for changes to DrugRef, MCEDT and HCV configuration, SOAP request limits and SMART client
 registration. Reload any [ONE ID login pages](oneid-identity-profile.md) left open during the upgrade.
+
+CARLOS no longer ships `release/ExcellerisDownload.sh`. If a scheduled job runs that
+file from a CARLOS checkout, [switch to direct Excelleris uploads](excelleris-pull.md#replacing-excellerisdownloadsh-with-excelleris_pullpy)
+before updating the checkout. The upgrade leaves separately installed copies in place.
 
 ## XML processing
 
@@ -122,6 +133,21 @@ one row of a custom prevention selection, so check compatibility before rollback
 - **Corrections from the review.** The rewritten parts were reviewed, and the
   faults found there are corrected. Some corrections need a step from you: see
   [After the corrections from the review](#after-the-corrections-from-the-review).
+- **Rourke Baby Record.** The Rourke is licensed work, so CARLOS no longer
+  contains its pages, growth charts or notes. Install the edition your clinic
+  uses from [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke)
+  with `carlos-ctl forms install` before you upgrade a clinic that records
+  Rourke visits. Ontario's Forms menu shows Rourke 2017 by default, and without
+  the package that entry explains that the form is not installed. Saved visits
+  stay in the database, and open and print once the package is installed.
+- **Printing native forms requires the installed form package.** Before upgrading,
+  [check each edition used for printing and historical reprints](README-form-resources.md#printing).
+  Install only editions approved for the intended clinical use. The public
+  [form definitions](https://github.com/carlos-emr/carlos-forms) currently are for review and testing with invented records.
+  Reopen the form from the chart to print it. CARLOS no longer uses clinic
+  PDFs or layouts in `pdfFORMDIR`. Where an original editor remains available, it
+  can still open and save records without a package. The old PDF print endpoint
+  returns HTTP 422 and produces no PDF. This change does not affect eForms or prescriptions.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 
@@ -999,9 +1025,11 @@ report again. Downloads are never cached by the browser.
 Clinical and form reports, printed labels, a clinic's own day sheet and the British
 Columbia remittance files now use database connections of their own. A long report can
 no longer take the connections that charts and schedules need. Each server runs four of
-these reports at a time and lets twenty more wait in line. The next one is refused
-with "The server is busy running other reports" and can be tried again a minute later.
-The wait counts toward a report's own time limit. Nothing is ever shown or downloaded in part.
+these reports at a time, and twenty more can wait in line. A clinical report made of many
+queries lets waiting reports take turns, so a label need not wait until it has finished.
+The next report in a full line, and one that is still waiting after a minute, is answered
+with "The server is busy with other reports" and can be tried again. Waiting never uses up
+a query's time limit, and nothing is ever shown or downloaded in part.
 
 | Setting in `carlos.properties` | Default | Range |
 |---|---|---|
@@ -1017,8 +1045,8 @@ limit on each of their queries. The whole printout now gets five minutes, or lon
 template allows one query more. A remittance CSV gets five minutes as well. A day sheet that
 fails shows an error page instead of a blank window.
 
-See [report sessions](architecture/persistence-boundaries.md) for the details, the log
-messages and advice on sizing.
+See [report sessions](architecture/persistence-boundaries.md) for the details and for advice
+on sizing.
 
 ### British Columbia billing
 
@@ -1507,8 +1535,8 @@ After the upgrade, every clinic:
 - **College Type.** Choose the College Type in each physician's provider record. Without it, letters no longer print
   "MD". See [Rich Text Letter](rich-text-letter-eform.md).
 - **eForms.** Generate forms made with "Strict User Signatures" again. For the Ontario lab requisition, reload
-  `release/ontarioLab.sql`. For the Rourke eForm, reload `release/RourkeEform.sql` once, including for clinics
-  that previously used the national loader.
+  `release/ontarioLab.sql`. For the Rourke eForm, reload `legacy-eforms/RourkeEform.sql` of
+  [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke) once, including for clinics that previously used the national loader.
 - **Automatic eForm follow-ups.** The visual editor now marks the attachments it creates for follow-up reminders.
   Earlier attachments do not distinguish automatic reminders from manual ones. The first resave of an older form may create
   another reminder for the same order. Check for an existing follow-up before acting on both.

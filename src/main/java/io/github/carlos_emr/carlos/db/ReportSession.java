@@ -5,40 +5,40 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.concurrent.TimeUnit;
 
+import io.github.carlos_emr.carlos.utility.ReportRun;
+
 /**
  * Owns one abortable JDBC session from admission through the last Jasper or CSV read.
  * Publish results only after the session closes successfully.
  *
  * <p>A printout can run several queries, and a template's time limit is for each of them. The job as a
- * whole has its own limit, {@link #MAX_SECONDS}, which includes the wait for a session.</p>
+ * whole has its own limit, which includes the wait in line.</p>
  *
  * @since 2026-12-28
  */
 public final class ReportSession implements AutoCloseable {
     /** The packaged proxy stops waiting for a response after 300 seconds, so a longer job is never delivered. */
-    public static final int MAX_SECONDS = 300;
-    /** A job still in line by then is told that the server is busy, well before the proxy gives up on it. */
-    private static final int MAX_WAIT_SECONDS = 60;
+    private static final int JOB_SECONDS = 300;
 
     private final Connection connection;
     private final ReportQueryDeadline deadline;
 
     /**
-     * Waits for a session, no longer than one query may run, and starts the job's own time limit
-     * before that wait. The caller applies the query limit to its statements.
+     * Waits in line for a session and limits the whole job to {@value #JOB_SECONDS} seconds. The caller
+     * applies the limit for one query to its statements. A {@link ReportRun}, such as a batch of labels,
+     * waits for its turn first.
      *
      * @param querySeconds String the seconds a template allows one query, with surrounding whitespace
-     *        allowed; null when it sets none. Zero or less turns off only the limit on the query. A
-     *        template that allows one query more than {@link #MAX_SECONDS} gets that long for the job
-     * @param defaultSeconds int positive seconds for one query when the template sets no limit
+     *        allowed. Null or blank means that it sets none, as in Jasper. A longer limit than the job's
+     *        extends the job to it
      * @return ReportSession caller-owned session for try-with-resources
      * @throws NumberFormatException if a supplied setting is not a decimal integer
      * @throws SQLException if admission, login, session setup or the deadline fails
      */
-    public static ReportSession open(String querySeconds, int defaultSeconds) throws SQLException {
-        int seconds = querySeconds == null ? defaultSeconds : Integer.parseInt(querySeconds.trim());
-        if (seconds <= 0) seconds = defaultSeconds;
-        return start(Math.min(seconds, MAX_WAIT_SECONDS), Math.max(seconds, MAX_SECONDS));
+    public static ReportSession open(String querySeconds) throws SQLException {
+        int seconds = querySeconds == null || querySeconds.isBlank() ? 0 : Integer.parseInt(querySeconds.trim());
+        LegacyJdbcQuery.awaitReportTurn();
+        return start(ReportRun.FIRST_WAIT_SECONDS, Math.max(seconds, JOB_SECONDS));
     }
 
     static ReportSession start(int waitSeconds, int jobSeconds) throws SQLException {

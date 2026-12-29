@@ -129,6 +129,8 @@ class JdbcDefaultsWiringUnitTest {
         assertThat(defaults.waitMillis()).isEqualTo(20_000L);
         assertThat(defaults.validate()).isFalse();
         assertThat(defaults.trace()).isFalse();
+        assertThat(defaults.reports()).isEqualTo(4);
+        assertThat(defaults.waitingReports()).isEqualTo(20);
         var optedIn = resolveConfig(null, null, Map.of(
                 "db_test_on_borrow", "true", "db_capture_acquisition_traces", "true"));
         assertThat(optedIn.validate()).isTrue();
@@ -146,6 +148,16 @@ class JdbcDefaultsWiringUnitTest {
         assertThat(config.waitMillis()).isEqualTo(millis);
     }
 
+    @ParameterizedTest
+    @CsvSource({"0,-1,4,20", "65,101,4,20", "'',' ',4,20", "four,many,4,20", "1,0,1,0", "64,100,64,100"})
+    void shouldStartWithTheDefaultReportLimits_whenAnOperatorLimitIsNotAllowed(String active, String waiting,
+            int reports, int waitingReports) throws Exception {
+        var config = resolveConfig(debianDefaults(), null, Map.of("db_report_max_active", active,
+                "db_report_max_waiting", waiting));
+        assertThat(config.reports()).isEqualTo(reports);
+        assertThat(config.waitingReports()).isEqualTo(waitingReports);
+    }
+
     private byte[] debianDefaults() throws Exception {
         return Files.readAllBytes(Path.of("debian/assets/jdbc-defaults.properties"));
     }
@@ -154,7 +166,8 @@ class JdbcDefaultsWiringUnitTest {
         return resolveConfig(defaults, classpathOverride, operator).url();
     }
 
-    private record PoolConfig(String url, int maxTotal, long waitMillis, boolean validate, boolean trace) {}
+    private record PoolConfig(String url, int maxTotal, long waitMillis, boolean validate, boolean trace,
+                              int reports, int waitingReports) {}
 
     private PoolConfig resolveConfig(byte[] defaults, String classpathOverride, Map<String, String> operator)
             throws Exception {
@@ -190,7 +203,8 @@ class JdbcDefaultsWiringUnitTest {
             CarlosDataSource source = context.getBean("dataSource", CarlosDataSource.class);
             assertThat(source.getNumActive()).isZero();
             return new PoolConfig(source.getUrl(), source.getMaxTotal(), source.getMaxWaitMillis(),
-                    source.isTestOnBorrow(), source.isCaptureAcquisitionTraces());
+                    source.isTestOnBorrow(), source.isCaptureAcquisitionTraces(),
+                    source.reportMaxActive(), source.reportMaxWaiting());
         }
     }
 

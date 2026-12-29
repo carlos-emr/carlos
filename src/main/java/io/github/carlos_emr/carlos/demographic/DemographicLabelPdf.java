@@ -16,7 +16,7 @@ import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 import io.github.carlos_emr.carlos.db.ReportSession;
-import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -43,8 +43,7 @@ final class DemographicLabelPdf {
             }
             JasperPrint print;
             failureContext = "opening label database connection";
-            try (var session = ReportSession.open(report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
-                    Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
+            try (var session = ReportSession.open(report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY))) {
                 failureContext = "filling label report";
                 print = JasperFillManager.fillReport(report, new HashMap<>(parameters), session.connection());
                 failureContext = "closing label database connection";
@@ -63,7 +62,7 @@ final class DemographicLabelPdf {
             response.getOutputStream().write(pdf);
             failureContext = "closing label template";
         } catch (JRException | SQLException | RuntimeException ex) {
-            if (ReportLimitNotice.answerBusy(request, response, ex)) return;
+            if (ReportBusyNotice.send(request, response, ex)) return;
             // Use a fixed diagnostic message plus cause types and code locations. Raw
             // Jasper/JDBC messages (including nested/suppressed ones) can contain PHI.
             // Do not attach the original throwable to the logging event.

@@ -55,7 +55,7 @@
     String reportName = (new RptReportItem()).getReportName(reportId);
 
 // get form parameters
-    RptTableFieldNameCaption tableObj = new RptTableFieldNameCaption();
+    RptTableFieldNameCaption tableObj = RptTableFieldNameCaption.forRequest(request);
 
     // Writes are handled exclusively in POST-only ReportFormCaption2Action (#6628).
 

@@ -40,10 +40,9 @@ import static org.mockito.Mockito.*;
 /**
  * Outcomes of the prevention-table classifier and the patient-scoped date guard built on it.
  *
- * <p>The influenza dashboard queries shipped before their version 12-25-2026 are legal MariaDB that
- * JSqlParser 5.3 cannot parse (issue #6344). MariaDB 11.8 resolves the {@code preventions} table in
- * both, so the classifier must as well; the dashboard itself never consults it, and a population
- * caller passes no patient.</p>
+ * <p>Clinics can still have influenza definitions imported before version 12-25-2026
+ * (issue #6344). Keep their nested date calls covered alongside queries that only the
+ * MariaDB table scan can classify.</p>
  */
 @Tag("unit")
 class PreventionReadSafetyServiceUnitTest {
@@ -52,13 +51,12 @@ class PreventionReadSafetyServiceUnitTest {
     private static final String DRILL_DOWN_QUERY = "drillDownQuery";
     private static final Integer PATIENT = 7;
 
-    /**
-     * A select list MariaDB accepts and JSqlParser 5.3 rejects: the upper bound of {@code BETWEEN} is a
-     * call with several arguments, one of them nesting another call, written as the influenza bonus
-     * template wrote it before its version 12-25-2026. A clinic keeps the copy it imported until it
-     * imports the template again. Put before a {@code FROM} clause, it leaves the definition to the
-     * table-reference scan alone.
-     */
+    // MariaDB 11.8 accepts infix MOD. JSqlParser 5.4 accepts MOD(...) but rejects this spelling.
+    private static final String SCAN_ONLY_SELECT = "SELECT COUNT(*) MOD 2 AS parity FROM ";
+    private static final String PATIENT_SCAN_ONLY_SQL = SCAN_ONLY_SELECT
+            + "preventions p WHERE p.demographic_no = ${demographic}";
+
+    /** The nested BETWEEN upper bound in the original influenza template. */
     private static final String LEGACY_SELECT = "SELECT NOW() BETWEEN NOW()"
             + " AND STR_TO_DATE(CONCAT('31,', '12,', (YEAR(NOW()) - 1)), '%d,%m,%Y') AS in_season FROM ";
 
@@ -84,14 +82,13 @@ class PreventionReadSafetyServiceUnitTest {
                 .containsExactlyInAnyOrder("demographic", "preventions", "billing_on_cheader1", "billing_on_item");
     }
 
-    @Test
-    void shouldClassifyWithScanAlone_whenParserRejectsLegacyShape() {
-        // If a JSqlParser upgrade accepts these, the legacy-shape cases below no longer isolate the scan:
-        // replace LEGACY_SELECT with a shape the new parser still rejects.
-        for (String sql : new String[] {LEGACY_SELECT + "preventions", PATIENT_LEGACY_SQL}) {
-            String inspection = sql.replaceAll("\\$\\{[^}]+}", "?");
-            assertThatThrownBy(() -> CCJSqlParserUtil.parse(inspection)).isInstanceOf(JSQLParserException.class);
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {SCAN_ONLY_SELECT + "preventions", PATIENT_SCAN_ONLY_SQL})
+    void shouldClassifyWithScanAlone_whenParserRejectsInfixMod(String sql) {
+        // Keep these fixtures independent of the parser even after a future upgrade.
+        String inspection = sql.replace("${demographic}", "?");
+        assertThatThrownBy(() -> CCJSqlParserUtil.parse(inspection)).isInstanceOf(JSQLParserException.class);
+        assertThat(PreventionReadSafetyService.readsPreventions(sql)).isTrue();
     }
 
     @Test
@@ -131,8 +128,9 @@ class PreventionReadSafetyServiceUnitTest {
             "(demographic d JOIN preventions p ON p.demographic_no = d.demographic_no)",
             "demographic d WHERE EXISTS (SELECT 1 FROM preventions p WHERE p.demographic_no = d.demographic_no)",
             "(SELECT demographic_no FROM `preventions`) recent"})
-    void shouldRecognizePreventionsReference_inShapeParserRejects(String fromClause) {
+    void shouldRecognizePreventionsReference_inLegacyAndScanOnlyQueries(String fromClause) {
         assertThat(PreventionReadSafetyService.readsPreventions(LEGACY_SELECT + fromClause)).isTrue();
+        assertThat(PreventionReadSafetyService.readsPreventions(SCAN_ONLY_SELECT + fromClause)).isTrue();
     }
 
     @ParameterizedTest
@@ -150,8 +148,9 @@ class PreventionReadSafetyServiceUnitTest {
             "demographic d # JOIN preventions p ON 1 = 1\n",
             "demographic d /* JOIN preventions p ON 1 = 1 */",
             "(SELECT 1 AS `join`, 2 AS preventions) d GROUP BY d.join, preventions"})
-    void shouldIgnoreLookalikeNames_inShapeParserRejects(String fromClause) {
+    void shouldIgnoreLookalikeNames_inLegacyAndScanOnlyQueries(String fromClause) {
         assertThat(PreventionReadSafetyService.readsPreventions(LEGACY_SELECT + fromClause)).isFalse();
+        assertThat(PreventionReadSafetyService.readsPreventions(SCAN_ONLY_SELECT + fromClause)).isFalse();
     }
 
     @Test
@@ -165,23 +164,25 @@ class PreventionReadSafetyServiceUnitTest {
         verifyNoInteractions(dao);
     }
 
-    @Test
-    void shouldAdmitPatientScopedLegacyDefinition_whenPatientDatesAreExact() {
+    @ParameterizedTest
+    @ValueSource(strings = {PATIENT_LEGACY_SQL, PATIENT_SCAN_ONLY_SQL})
+    void shouldAdmitPatientScopedDefinition_whenPatientDatesAreExact(String sql) {
         PreventionDao dao = mock(PreventionDao.class);
         when(dao.hasUncertainPreventionDates(PATIENT)).thenReturn(false);
         var safety = new PreventionReadSafetyService(dao);
-        assertThatCode(() -> safety.requireSafeSql(PATIENT_LEGACY_SQL, PATIENT)).doesNotThrowAnyException();
+        assertThatCode(() -> safety.requireSafeSql(sql, PATIENT)).doesNotThrowAnyException();
         verify(dao).hasUncertainPreventionDates(PATIENT);
         verifyNoMoreInteractions(dao);
     }
 
-    @Test
-    void shouldRefusePatientScopedLegacyDefinition_whenPatientDatesAreUncertain() {
+    @ParameterizedTest
+    @ValueSource(strings = {PATIENT_LEGACY_SQL, PATIENT_SCAN_ONLY_SQL})
+    void shouldRefusePatientScopedDefinition_whenPatientDatesAreUncertain(String sql) {
         // The DAO reports an imported YYYY / YYYY-MM or unknown date for this patient only.
         PreventionDao dao = mock(PreventionDao.class);
         when(dao.hasUncertainPreventionDates(PATIENT)).thenReturn(true);
         var safety = new PreventionReadSafetyService(dao);
-        assertThatThrownBy(() -> safety.requireSafeSql(PATIENT_LEGACY_SQL, PATIENT))
+        assertThatThrownBy(() -> safety.requireSafeSql(sql, PATIENT))
                 .isExactlyInstanceOf(PreventionDatePrecisionException.class);
         verify(dao).hasUncertainPreventionDates(PATIENT);
         verifyNoMoreInteractions(dao);
@@ -203,19 +204,20 @@ class PreventionReadSafetyServiceUnitTest {
     @Test
     void shouldLeaveUnparseableSqlUnguarded_whenItNamesNoPreventionsTable() {
         PreventionDao dao = mock(PreventionDao.class);
-        String sql = LEGACY_SELECT + "demographic d LEFT JOIN preventionsExt pe ON pe.prevention_id = d.demographic_no";
+        String sql = SCAN_ONLY_SELECT + "demographic d LEFT JOIN preventionsExt pe ON pe.prevention_id = d.demographic_no";
         var safety = new PreventionReadSafetyService(dao);
         assertThatCode(() -> safety.requireSafeSql(sql, PATIENT)).doesNotThrowAnyException();
         verifyNoInteractions(dao);
     }
 
-    @Test
-    void shouldPermitPopulationAggregation_withoutInspectingUnrelatedPatients() {
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "select max(p.prevention_date) from preventions p where p.prevention_date > '2019-05-01'",
+            SCAN_ONLY_SELECT + "preventions"})
+    void shouldPermitPopulationAggregation_withoutInspectingUnrelatedPatients(String sql) {
         PreventionDao dao = mock(PreventionDao.class);
         var safety = new PreventionReadSafetyService(dao);
-        assertThatCode(() -> safety.requireSafeSql(
-                "select max(p.prevention_date) from preventions p where p.prevention_date > '2019-05-01'", null))
-                .doesNotThrowAnyException();
+        assertThatCode(() -> safety.requireSafeSql(sql, null)).doesNotThrowAnyException();
         verifyNoInteractions(dao);
     }
 

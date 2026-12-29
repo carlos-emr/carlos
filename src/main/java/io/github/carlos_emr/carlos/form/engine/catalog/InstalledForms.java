@@ -62,6 +62,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 /**
@@ -70,6 +71,7 @@ import org.springframework.stereotype.Service;
  * new one cannot be read.
  */
 @Service
+@Profile("!cds-export-cli")
 public class InstalledForms implements FormCatalog {
     static final String ROOT_PROPERTY = "carlos.forms.root";
     private static final String DEFAULT_ROOT = "/var/lib/carlos-emr/native-forms";
@@ -81,6 +83,7 @@ public class InstalledForms implements FormCatalog {
 
     private final PackageCompiler compiler;
     private final SourceInventory sources;
+    private final boolean readOnly;
     private final Path root;
     private final Supplier<String> province;
     private final InstantSource time;
@@ -97,8 +100,24 @@ public class InstalledForms implements FormCatalog {
     }
 
     InstalledForms(PackageCompiler compiler, SourceInventory sources, Path root, Supplier<String> province, InstantSource time, Executor background) {
+        this(compiler, sources, root, province, time, background, false);
+    }
+
+    /** A foreground reader checks the inventory already installed by the site. It must never register or claim a relation. */
+    public static InstalledForms readOnly(PackageCompiler compiler, SourceInventory sources, String configuredRoot, String province) {
+        String location = System.getProperty(ROOT_PROPERTY, configuredRoot == null ? DEFAULT_ROOT : configuredRoot);
+        return readOnly(compiler, sources, Path.of(location).toAbsolutePath().normalize(), province, InstantSource.system());
+    }
+
+    static InstalledForms readOnly(PackageCompiler compiler, SourceInventory sources, Path root, String province, InstantSource time) {
+        return new InstalledForms(compiler, sources, root, () -> province.strip().toUpperCase(Locale.ROOT), time, Runnable::run, true);
+    }
+
+    private InstalledForms(PackageCompiler compiler, SourceInventory sources, Path root, Supplier<String> province,
+                           InstantSource time, Executor background, boolean readOnly) {
         this.compiler = compiler;
         this.sources = sources;
+        this.readOnly = readOnly;
         this.root = root;
         this.province = province;
         this.time = time;
@@ -180,6 +199,10 @@ public class InstalledForms implements FormCatalog {
             return new Loaded(generation, active, current, byManifest, bySource, byAlias, byTitle, routes, heldAddresses, heldNames, refusedSources, newFault);
         }
 
+        Loaded withSources(List<HandlerProblem> problems) {
+            return new Loaded(generation, active, current, byManifest, bySource, byAlias, byTitle, routes, heldAddresses, heldNames, problems, fault);
+        }
+
         /** Faults that are known without compiling the releases for earlier records. */
         List<HandlerProblem> known() {
             var result = new ArrayList<HandlerProblem>();
@@ -222,7 +245,12 @@ public class InstalledForms implements FormCatalog {
         try {
             String name = currentName();
             boolean same = last != null && last.fault == null && name.equals(last.generation.name()) && last.generation.isUnchanged();
-            if (same && now.isBefore(readAgainAt)) return;
+            if (same && now.isBefore(readAgainAt)) {
+                // The web server can apply the inventory after a foreground reader first saw CURRENT.
+                // Retry only a pending mismatch at the normal poll interval, keeping the compiled plans.
+                if (readOnly && !last.refusedSources.isEmpty()) loaded.set(last.withSources(checkInventory(last.generation)));
+                return;
+            }
             var next = load(name, last, same);
             loaded.set(next);
             readAgainAt = now.plus(READ_AGAIN_AFTER);
@@ -257,18 +285,23 @@ public class InstalledForms implements FormCatalog {
         // Compile and validate packages before mutating native_form_source so a broken generation never writes DB state.
         var compiled = generation == Generation.NONE ? generation : generation.compile(compiler);
         List<HandlerProblem> refused;
-        if (integrityOnly && previous != null && Objects.equals(generation.inventory(), previous.generation.inventory())) {
+        if (!readOnly && integrityOnly && previous != null && Objects.equals(generation.inventory(), previous.generation.inventory())) {
             refused = previous.refusedSources;
         } else {
-            refused = sources.apply(generation.inventory(), province.get()).stream()
-                    .map(problem -> HandlerProblem.of(HandlerState.STORAGE_MISMATCH, null, problem.source(), "inventory.json " + problem.source() + ": " + problem.message())).toList();
+            refused = checkInventory(generation);
         }
         return Loaded.of(compiled, refused);
     }
 
+    private List<HandlerProblem> checkInventory(Generation generation) {
+        var problems = readOnly ? sources.verify(generation.inventory(), province.get()) : sources.apply(generation.inventory(), province.get());
+        return problems.stream().map(problem -> HandlerProblem.of(HandlerState.STORAGE_MISMATCH, null, problem.source(),
+                "inventory.json " + problem.source() + ": " + problem.message())).toList();
+    }
+
     private String currentName() throws SpecException {
         Path file = root.resolve("CURRENT");
-        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return "";
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return "";
         try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
             String name = new String(input.readNBytes(100), StandardCharsets.US_ASCII).strip();
             if (NAME.matcher(name).matches()) return name;

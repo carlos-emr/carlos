@@ -166,12 +166,10 @@ public final class RptReportCreator {
         } catch (SecurityException e) {
             throw e;
         } catch (SQLException | RuntimeException e) {
-            if (ReportLimitNotice.isRefusal(e)) {
-                // The server was busy or slow, so the columns were never checked. That says nothing about
-                // the report or the user's rights, and must not look like a security failure.
-                throw new IllegalStateException("Report columns could not be checked; retry the report", e);
+            // This is a form report's first query, so it is the one a full report queue refuses.
+            if (!ReportBusyNotice.causedBy(e)) {
+                MiscUtils.getLogger().error("Unable to verify report column metadata ({})", e.getClass().getSimpleName());
             }
-            MiscUtils.getLogger().error("Unable to verify report column metadata ({})", e.getClass().getSimpleName());
             throw new SecurityException("Unable to verify report column metadata", e);
         }
     }

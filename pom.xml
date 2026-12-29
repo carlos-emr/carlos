@@ -10,7 +10,7 @@
     <groupId>io.github.carlos_emr</groupId>
     <artifactId>carlos</artifactId>
     <packaging>war</packaging>
-    <version>2026.08.0-beta11-SNAPSHOT</version>
+    <version>2026.08.0-beta13-SNAPSHOT</version>
     <name>CARLOS</name>
     <description>CARLOS EMR (Clinical Assisting Recording Ledger Open Source) is a web-based electronic medical record system for Canadian healthcare.</description>
     <inceptionYear>2024</inceptionYear>
@@ -88,7 +88,7 @@
             justification comment. The procedure for adding or dropping an entry is in
             docs/static-analysis-workflows.md ("SonarCloud path-traversal exclusions").
         -->
-        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083OnMohFileTransferService,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUploadService,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmCustomedPDFServlet,s2083FrmPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTa2Action,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBilling2Action,s2083ManageTeleplan2Action,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083BillingDocumentErrorReportUpload2Action,s2083OnMohFileTransferService,s2083ScheduleOfBenefitsUpload2Action,s2083CreateHRMFile,s2083Util,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocument2Action,s2083DocumentUploadService,s2083ManageDocument2Action,s2083DxResearchLoadAssociations2Action,s2083EFormExportZip,s2083DelImage2Action,s2083DisplayImage2Action,s2083ManageEForm2Action,s2083HtmlUpload2Action,s2083ImageUpload2Action,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheet2Action,s2083FaxImporter,s2083FrmSetupForm2Action,s2083FrmXmlUpload2Action,s2083FrmCustomedPDFServlet,s2083PhsStarHandler,s2083Update2Action,s2083ActionUtils,s2083Upload2Action,s2083FileUploadCheck,s2083LabAllLabUpload2Action,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUpload2Action,s2083LabOnCMLUploadLabUpload2Action,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
         <!-- PathValidationUtils itself: it IS the sanitizer, so its own file operations take the unvalidated input by design -->
         <sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>
         <sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>**/io/github/carlos_emr/carlos/utility/PathValidationUtils.java</sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>
@@ -200,9 +200,6 @@
         <!-- pdfId / imgFile parameters -> validatePath -> Files.newOutputStream / readAllBytes -->
         <sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.resourceKey>**/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java</sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.resourceKey>
-        <!-- __template / __cfgfile parameters -> validatePathComponent / validatePath -> PdfReader / FileInputStream -->
-        <sonar.issue.ignore.multicriteria.s2083FrmPDFServlet.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083FrmPDFServlet.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083FrmPDFServlet.resourceKey>**/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java</sonar.issue.ignore.multicriteria.s2083FrmPDFServlet.resourceKey>
         <!-- saved upload path -> validateExistingPath(DOCUMENT_DIR) -> FileReader -->
         <sonar.issue.ignore.multicriteria.s2083PhsStarHandler.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083PhsStarHandler.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083PhsStarHandler.resourceKey>**/io/github/carlos_emr/carlos/integration/hl7/handlers/upload/PhsStarHandler.java</sonar.issue.ignore.multicriteria.s2083PhsStarHandler.resourceKey>
@@ -357,7 +354,7 @@
         <!-- OWASP CSRFGuard -->
         <csrfguard.version>4.5.0-jakarta</csrfguard.version>
         <!-- Structural validation for authorized Query-by-Example SELECTs -->
-        <jsqlparser.version>5.3</jsqlparser.version>
+        <jsqlparser.version>5.4</jsqlparser.version>
         <!-- HAPI HL7 v2 (ca.uhn.hapi, separate from the HAPI FHIR line above). Keep hapi-base and every
              hapi-structures-vNN module on this one property: the modules share internal APIs and a
              mixed set fails at runtime. 2.x stopped loading external entities and external DTDs in
@@ -676,8 +673,7 @@
                 <version>3.0.4</version>
             </dependency>
             <!-- Expression Language 6.0, the version Tomcat 11 implements (#5416).
-                 Provided on every path: the JSTL API (jakarta.servlet.jsp.jstl-api)
-                 still asks for EL 5 at compile scope, and Tomcat always loads
+                 Provided on every path: Tomcat always loads
                  jakarta.el.* from its own lib/el-api.jar, so a copy in WEB-INF/lib is
                  never used. See
                  docs/container-provided-apis.md. -->
@@ -1091,19 +1087,11 @@
             <version>${twelvemonkeys.version}</version>
         </dependency>
 
-        <!-- Tomcat supplies no JSTL. Keep the API even when table dependencies change. -->
+        <!-- Rebuilt from the Apache-2.0 sources listed in third-party/jstl (#7607). -->
         <dependency>
-            <groupId>jakarta.servlet.jsp.jstl</groupId>
-            <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
-            <version>3.0.2</version>
-        </dependency>
-        <!-- Glassfish JSTL 3.0.1 implementation (Jakarta EE 10 - jakarta.tags namespace).
-             Bundles shaded Xalan 2.7.2, unaffected by separately resolved Xalan artifacts.
-             See docs/security/jstl-shaded-xalan.md for CVE-2022-34169 triage. -->
-        <dependency>
-            <groupId>org.glassfish.web</groupId>
-            <artifactId>jakarta.servlet.jsp.jstl</artifactId>
-            <version>3.0.1</version>
+            <groupId>io.github.carlos_emr</groupId>
+            <artifactId>carlos-jstl</artifactId>
+            <version>1.0.0</version>
         </dependency>
 
         <!-- OpenPDF (LGPL), shared by all PDF producers. Keep upstream's Brotli
@@ -1303,11 +1291,16 @@
         </dependency>
 
         <!-- ==================== Email ==================== -->
-        <!-- Jakarta Mail 2.1 via Eclipse Angus -->
+        <!-- The spec includes MIME and StreamProvider. CARLOS supplies the SMTP transports. -->
         <dependency>
-            <groupId>org.eclipse.angus</groupId>
-            <artifactId>angus-mail</artifactId>
-            <version>2.0.5</version>
+            <groupId>org.apache.geronimo.specs</groupId>
+            <artifactId>geronimo-mail_2.1_spec</artifactId>
+            <version>1.2.0</version>
+        </dependency>
+        <dependency>
+            <groupId>commons-net</groupId>
+            <artifactId>commons-net</artifactId>
+            <version>3.13.0</version>
         </dependency>
 
         <!-- Independent workbook reader used only to validate application XLSX exports. -->
@@ -1375,6 +1368,8 @@
             <version>${metro.version}</version>
             <scope>test</scope>
             <exclusions>
+                <exclusion><groupId>jakarta.mail</groupId><artifactId>jakarta.mail-api</artifactId></exclusion>
+                <exclusion><groupId>org.eclipse.angus</groupId><artifactId>angus-mail</artifactId></exclusion>
                 <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-impl</artifactId></exclusion>
                 <exclusion><groupId>com.sun.xml.bind</groupId><artifactId>jaxb-core</artifactId></exclusion>
@@ -1415,6 +1410,12 @@
             <groupId>org.owasp</groupId>
             <artifactId>csrfguard-jsp-tags</artifactId>
             <version>${csrfguard.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>jakarta.servlet.jsp.jstl</groupId>
+                    <artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- ==================== Testing ==================== -->
@@ -1695,6 +1696,9 @@
             <artifactId>org.eclipse.persistence.moxy</artifactId>
             <version>5.0.0</version>
             <scope>test</scope>
+            <exclusions>
+                <exclusion><groupId>org.eclipse.angus</groupId><artifactId>angus-mail</artifactId></exclusion>
+            </exclusions>
         </dependency>
 
         <!-- ==================== Web Framework (Struts) ==================== -->
@@ -1782,9 +1786,10 @@
             <artifactId>jakarta.activation-api</artifactId>
         </dependency>
         <dependency>
-            <groupId>jakarta.mail</groupId>
-            <artifactId>jakarta.mail-api</artifactId>
-            <version>2.1.5</version>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>angus-activation</artifactId>
+            <version>2.0.3</version>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>jakarta.persistence</groupId>
@@ -1818,6 +1823,7 @@
             <version>4.0.2</version>
             <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
+                <exclusion><groupId>jakarta.mail</groupId><artifactId>jakarta.mail-api</artifactId></exclusion>
                 <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
@@ -1831,6 +1837,7 @@
             <version>4.0.2</version>
             <!-- EBS supplies its own PasswordEncryptor. -->
             <exclusions>
+                <exclusion><groupId>jakarta.mail</groupId><artifactId>jakarta.mail-api</artifactId></exclusion>
                 <exclusion><groupId>com.fasterxml.woodstox</groupId><artifactId>woodstox-core</artifactId></exclusion>
                 <exclusion>
                     <groupId>org.jasypt</groupId>
@@ -2286,6 +2293,14 @@
                 <version>3.5.1</version>
                 <configuration>
                     <webResources>
+                        <!-- Ship the licence selected for JSqlParser alongside its attribution. -->
+                        <resource>
+                            <directory>LICENSES</directory>
+                            <includes>
+                                <include>Apache-2.0.txt</include>
+                            </includes>
+                            <targetPath>WEB-INF/licenses</targetPath>
+                        </resource>
                         <!-- The upstream Aalto and StAX2 jars contain licence pointers.
                              Supply the attribution and full terms in binary releases. -->
                         <resource>
@@ -2540,6 +2555,42 @@
                 <artifactId>maven-enforcer-plugin</artifactId>
                 <version>3.6.3</version>
                 <executions>
+                    <execution>
+                        <id>ban-competing-jstl</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>jakarta.servlet.jsp.jstl:jakarta.servlet.jsp.jstl-api</exclude>
+                                        <exclude>org.glassfish.web:jakarta.servlet.jsp.jstl</exclude>
+                                        <exclude>org.apache.tomee:taglibs-shade</exclude>
+                                        <exclude>xalan:xalan</exclude>
+                                        <exclude>org.apache.bcel:bcel</exclude>
+                                    </excludes>
+                                    <message>Use only the CARLOS core, formatting and functions subset. See third-party/jstl (#7607).</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>one-mail-provider</id>
+                        <goals><goal>enforce</goal></goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>jakarta.mail:jakarta.mail-api</exclude>
+                                        <exclude>org.eclipse.angus:angus-mail</exclude>
+                                        <exclude>*:geronimo-mail_2.1_provider</exclude>
+                                        <exclude>*:geronimo-mail_2.1_mail</exclude>
+                                    </excludes>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>ban-duplicate-transaction-apis</id>
                         <goals><goal>enforce</goal></goals>

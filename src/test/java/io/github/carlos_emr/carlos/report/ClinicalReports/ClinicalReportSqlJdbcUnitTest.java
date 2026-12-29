@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 
 @Tag("unit")
 @DisplayName("Clinical report SQL JDBC boundary")
@@ -293,26 +294,23 @@ class ClinicalReportSqlJdbcUnitTest {
     }
 
     @Test
-    @DisplayName("should log no error when a query never got a report session, which the report queue logs itself")
-    void shouldLogNoError_whenNoReportSessionWasFree() {
-        SQLException busy = new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20);
+    @DisplayName("should not log an error when others were using every report session")
+    void shouldNotLogAnError_whenEveryReportSessionIsInUse() {
+        var busy = new ReportCapacityException();
         SQLDenominator denominator = new SQLDenominator();
         denominator.setSQL("select demographic_no from demographic");
         SQLNumerator numerator = new SQLNumerator();
-        numerator.setSQL("select demographic_no from demographic");
-        SQLNumerator countNumerator = new SQLNumerator();
-        countNumerator.setSQL("select count(*) as count from demographic");
+        numerator.setSQL("select count(*) as count from demographic");
         try (LogCapture denominatorLog = LogCapture.forLogger(SQLDenominator.class);
              LogCapture numeratorLog = LogCapture.forLogger(SQLNumerator.class);
              var queries = mockStatic(ConfiguredReportQuery.class)) {
-            queries.when(() -> ConfiguredReportQuery.identifierColumn(anyString(), anyString(), any(Object[].class))).thenThrow(busy);
+            queries.when(() -> ConfiguredReportQuery.identifierColumn(anyString(), anyString(), any(Object[].class)))
+                    .thenThrow(busy);
             queries.when(() -> ConfiguredReportQuery.readFirst(anyString(), any(Object[].class))).thenThrow(busy);
             queries.when(() -> ConfiguredReportQuery.read(anyString(), any(Object[].class))).thenThrow(busy);
-
             assertThatThrownBy(denominator::getDenominatorList).isInstanceOf(IllegalStateException.class).hasCause(busy);
             assertThatThrownBy(() -> numerator.evaluate(null, "42")).isInstanceOf(IllegalStateException.class).hasCause(busy);
-            assertThatThrownBy(() -> countNumerator.evaluateOLD("42")).isInstanceOf(IllegalStateException.class).hasCause(busy);
-
+            assertThatThrownBy(() -> numerator.evaluateOLD("42")).isInstanceOf(IllegalStateException.class).hasCause(busy);
             assertThat(errors(denominatorLog)).isEmpty();
             assertThat(errors(numeratorLog)).isEmpty();
         }

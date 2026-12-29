@@ -5,8 +5,10 @@ import io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptor;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.*;
 import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import java.util.List;
 import java.util.UUID;
 import org.apache.logging.log4j.Level;
@@ -175,35 +177,6 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldAnswerServerBusyWithoutLogging_whenNoReportSessionWasFree() throws Exception {
-        for (var refusal : List.of(new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20),
-                new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.TIME, 30,
-                        (java.sql.SQLException) new java.sql.SQLTimeoutException("Report timed out in line")
-                                .initCause(new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20))))) {
-            var request = reportRequest();
-            var response = new MockHttpServletResponse();
-            try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class);
-                 var actionLog = LogCapture.forLogger(RunClinicalReport2Action.class);
-                 var mappingLog = LogCapture.forLogger(CarlosExceptionMappingInterceptor.class)) {
-                failingReport(servlet, manager, request, response,
-                        new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", refusal));
-
-                assertThat(throughExceptionMapping(new RunClinicalReport2Action())).isEqualTo("error");
-
-                // Trying again in a minute helps; narrowing the filters or raising a limit would not.
-                assertThat(response.getStatus()).isEqualTo(503);
-                assertThat(request.getAttribute("carlosReportLimitKey")).isEqualTo("report.busy");
-                assertThat(request.getAttribute("carlosReportLimitSetting")).isNull();
-                assertThat(request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE)).isNull();
-                assertThat(request.getAttribute("denominator")).isNull();
-                assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
-                assertThat(actionLog.events()).isEmpty();
-                assertThat(mappingLog.events()).isEmpty();
-            }
-        }
-    }
-
-    @Test
     void shouldLogNoErrorAnywhere_whenALimitRefusalPassesTheExceptionMapping() throws Exception {
         var request = reportRequest();
         var response = new MockHttpServletResponse();
@@ -243,6 +216,29 @@ class RunClinicalReport2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(messages(actionLog, Level.ERROR)).isEmpty();
             assertThat(messages(mappingLog, Level.ERROR)).singleElement()
                     .satisfies(message -> assertThat(message).startsWith("Unhandled java.lang.IllegalStateException [incident "));
+        }
+    }
+
+    @Test
+    void shouldAskTheUserToTryAgain_whenEveryReportSessionIsInUse() throws Exception {
+        var request = reportRequest();
+        var response = new MockHttpServletResponse();
+        try (var servlet = mockStatic(ServletActionContext.class); var manager = mockStatic(ClinicalReportManager.class);
+             var actionLog = LogCapture.forLogger(RunClinicalReport2Action.class);
+             var mappingLog = LogCapture.forLogger(CarlosExceptionMappingInterceptor.class)) {
+            failingReport(servlet, manager, request, response,
+                    new IllegalStateException("Clinical report could not be completed; narrow the filters or retry",
+                            new ReportCapacityException()));
+
+            assertThat(throughExceptionMapping(new RunClinicalReport2Action())).isEqualTo("error");
+
+            assertThat(response.getStatus()).isEqualTo(503);
+            assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
+            assertThat(request.getAttribute("carlosReportLimitKey")).isNull();
+            assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();
+            assertThat(actionLog.events()).isEmpty();
+            assertThat(mappingLog.events()).singleElement()
+                    .satisfies(event -> assertThat(event.getLevel()).isEqualTo(Level.WARN));
         }
     }
 

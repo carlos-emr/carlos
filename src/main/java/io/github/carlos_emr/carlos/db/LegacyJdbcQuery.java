@@ -51,7 +51,6 @@ import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
-import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -66,8 +65,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 public final class LegacyJdbcQuery {
     private static final Pattern FILE_ACCESS_CLAUSE = Pattern.compile(
             "\\binto\\s+(?:outfile|dumpfile)\\b|\\bload_file\\b|\\bload\\s+data\\b");
-    /** User variables and named locks outlive the statement that sets them. */
-    private static final Pattern SESSION_STATE = Pattern.compile("@|get_lock", Pattern.CASE_INSENSITIVE);
     private static final int MAX_THREAD_RESOURCES_BEFORE_WARNING = 10;
     private static final int MAX_THREAD_RESOURCES_BEFORE_EXCEPTION = 50;
     private static final ThreadLocal<Deque<AutoCloseable>> THREAD_RESOURCES = new ThreadLocal<>();
@@ -183,7 +180,7 @@ public final class LegacyJdbcQuery {
      * @param maxRows positive JDBC row ceiling, including any caller-required overflow sentinel
      * @param deadlineNanos absolute deadline from {@link System#nanoTime()}
      * @param params JDBC-bound query values
-     * @return owned cursor that releases its statement and managed connection when closed
+     * @return owned cursor that releases its statement and report connection when closed
      * @throws SQLException if acquisition, setup, execution or the deadline fails
      */
     public static ResultSet getBoundedReportResultSet(TrustedSql sql, int maxRows, long deadlineNanos,
@@ -194,17 +191,12 @@ public final class LegacyJdbcQuery {
     static ResultSet getBoundedReportResultSet(TrustedSql sql, int maxRows, long deadlineNanos,
             LongSupplier nanoTime, Object... params) throws SQLException {
         checkReportBounds(maxRows, deadlineNanos, nanoTime);
-        var source = isolatedReportSource();
-        // One clinical report runs a short query per patient, so consecutive queries may share a
-        // session. SQL that can leave something behind for the next one still gets its own.
-        boolean ownSession = sql.projection != null || SESSION_STATE.matcher(sql.sql()).find();
-        Connection connection = ownSession
-                ? source.openReportConnection(deadlineNanos) : source.openReportQueryConnection(deadlineNanos);
+        Connection connection = openReportConnection(deadlineNanos);
         return openBoundedReportCursor(connection, true, sql, maxRows, deadlineNanos, nanoTime, params);
     }
 
     /**
-     * Acquires a dedicated, new application-account session for a report. A clinical transaction
+     * Acquires a dedicated application-account session for a report. A clinical transaction
      * or a connection bound to the current thread precludes isolated report work.
      *
      * @param deadlineNanos long absolute deadline on the {@link System#nanoTime()} clock
@@ -212,12 +204,22 @@ public final class LegacyJdbcQuery {
      * @throws SQLException if isolation is unavailable, admission fails or the deadline expires
      */
     public static Connection openReportConnection(long deadlineNanos) throws SQLException {
-        return isolatedReportSource().openReportConnection(deadlineNanos);
+        return reportSource().openReportConnection(deadlineNanos);
     }
 
-    private static CarlosDataSource isolatedReportSource() throws SQLException {
+    /**
+     * Waits until the current {@link io.github.carlos_emr.carlos.utility.ReportRun} has a session for its next
+     * query. Call this before that query's time limit starts, so that waiting for others does not use it up.
+     *
+     * @throws SQLException if isolation is unavailable, or no session comes free in time
+     */
+    public static void awaitReportTurn() throws SQLException {
+        reportSource().awaitReportTurn();
+    }
+
+    private static io.github.carlos_emr.carlos.utility.CarlosDataSource reportSource() throws SQLException {
         var source = dataSource();
-        if (!(source instanceof CarlosDataSource clinical)) {
+        if (!(source instanceof io.github.carlos_emr.carlos.utility.CarlosDataSource clinical)) {
             throw new SQLException("Isolated report connections unavailable");
         }
         if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()
@@ -392,7 +394,7 @@ public final class LegacyJdbcQuery {
     /**
      * Bounded streaming compatibility path for server-configured reports.
      * Callers must close the result, detect the extra sentinel row, and enforce their output budget.
-     * This retains the managed legacy datasource; Query by Example uses its separate reporting account.
+     * This uses the application's own database account; Query by Example uses its separate reporting account.
      */
     public static ResultSet getBoundedReportResultSet(TrustedSql sql, int maximumRows, int timeoutSeconds,
             Object... params) throws SQLException {

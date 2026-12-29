@@ -442,7 +442,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         PreparedStatement statement = mock(PreparedStatement.class);
         ResultSet rs = mock(ResultSet.class);
         registerMock(DataSource.class, source);
-        when(source.openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn(product);
@@ -472,7 +472,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
         registerMock(DataSource.class, source);
-        when(source.openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn("MySQL");
@@ -510,7 +510,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(
                 LegacyJdbcQuery.trustedReportSelectSql("select 1"), 10, System.nanoTime() - 1))
                 .isInstanceOf(java.sql.SQLTimeoutException.class);
-        verify(source, never()).openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong());
+        verify(source, never()).openReportConnection(org.mockito.ArgumentMatchers.anyLong());
     }
 
     private List<Connection> mockConnections(int count) {
@@ -527,7 +527,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         Connection connection = mock(Connection.class);
         PreparedStatement statement = mock(PreparedStatement.class);
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
-        when(dataSource.openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
+        when(dataSource.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn("MySQL");
         when(connection.prepareStatement(anyString(), org.mockito.ArgumentMatchers.anyInt(),
@@ -561,7 +561,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         ResultSet rows = mock(ResultSet.class);
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
         registerMock(DataSource.class, source);
-        when(source.openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn("H2");
         when(connection.prepareStatement("select '?' as label, ? as value", ResultSet.TYPE_FORWARD_ONLY,
@@ -585,7 +585,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         var clock = new java.util.concurrent.atomic.AtomicLong(100);
         long deadline = 200;
         registerMock(DataSource.class, source);
-        when(source.openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong())).thenAnswer(invocation -> {
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenAnswer(invocation -> {
             clock.set(deadline);
             return connection;
         });
@@ -595,7 +595,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
                 sql, 10, deadline, clock::get))
                 .isInstanceOf(java.sql.SQLTimeoutException.class);
 
-        verify(source).openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong());
+        verify(source).openReportConnection(org.mockito.ArgumentMatchers.anyLong());
         verify(connection, never()).prepareStatement(anyString(), org.mockito.ArgumentMatchers.anyInt(),
                 org.mockito.ArgumentMatchers.anyInt());
         verify(connection).close();
@@ -609,7 +609,7 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         DatabaseMetaData metadata = mock(DatabaseMetaData.class);
         CountDownLatch aborted = new CountDownLatch(1);
         registerMock(DataSource.class, source);
-        when(source.openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
+        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenReturn(connection);
         when(connection.getMetaData()).thenReturn(metadata);
         when(metadata.getDatabaseProductName()).thenReturn("MySQL");
         org.mockito.Mockito.doAnswer(invocation -> {
@@ -934,42 +934,5 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
 
     private void validateSafeSelectQuery(String sql) throws Exception {
         LegacyJdbcQuery.validateSafeSelectQuery(sql);
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
-            "select last_name from demographic where demographic_no = ? | true",
-            "select @total := count(*) from demographic | false",
-            "select @@session.sql_mode | false",
-            "select GET_LOCK('report', 1) | false",
-            "select Get_Lock ('report', 1) | false"})
-    void shouldShareASession_onlyForSqlThatLeavesNothingBehind(String sql, boolean shared) throws Exception {
-        var source = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
-        registerMock(DataSource.class, source);
-        SQLException stop = new SQLException("The session was requested");
-        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenThrow(stop);
-        when(source.openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong())).thenThrow(stop);
-
-        assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(
-                LegacyJdbcQuery.trustedReportSelectSql(sql), 10, 2)).isSameAs(stop);
-
-        verify(source, org.mockito.Mockito.times(shared ? 1 : 0))
-                .openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong());
-        verify(source, org.mockito.Mockito.times(shared ? 0 : 1))
-                .openReportConnection(org.mockito.ArgumentMatchers.anyLong());
-    }
-
-    @Test
-    void shouldNotShareASession_forSqlThatIsCompletedOnTheConnection() throws Exception {
-        var source = mock(io.github.carlos_emr.carlos.utility.CarlosDataSource.class);
-        registerMock(DataSource.class, source);
-        SQLException stop = new SQLException("The session was requested");
-        when(source.openReportConnection(org.mockito.ArgumentMatchers.anyLong())).thenThrow(stop);
-        var sql = LegacyJdbcQuery.trustedReportSelectSql("select 1");
-
-        assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(
-                sql.withReportProjection(connection -> sql), 10, 2)).isSameAs(stop);
-
-        verify(source, never()).openReportQueryConnection(org.mockito.ArgumentMatchers.anyLong());
     }
 }

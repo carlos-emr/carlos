@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.oneid.crypto.OneIdEnvelopeCipher;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdNotificationOutboxDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdNotificationOutbox;
+import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -51,6 +52,8 @@ public class OneIdNotificationOutboxService {
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_SENT = "SENT";
     public static final String STATUS_EXHAUSTED = "EXHAUSTED";
+
+    private static final String UNCONFIRMED = EmailSendingException.Reason.UNCONFIRMED.name();
 
     /** Maximum automatic delivery attempts before transitioning to {@link #STATUS_EXHAUSTED}. */
     public static final int MAX_AUTOMATIC_ATTEMPTS = 5;
@@ -189,7 +192,8 @@ public class OneIdNotificationOutboxService {
                 row.setStatus(STATUS_SENT);
                 row.setNextRetryAt(null);
                 delivered++;
-            } else if (attempts >= MAX_AUTOMATIC_ATTEMPTS) {
+            } else if (UNCONFIRMED.equals(errorCode) || attempts >= MAX_AUTOMATIC_ATTEMPTS) {
+                // A lost acknowledgment may follow acceptance. Only an operator can requeue it.
                 row.setStatus(STATUS_EXHAUSTED);
                 row.setNextRetryAt(null);
             } else {
@@ -216,16 +220,19 @@ public class OneIdNotificationOutboxService {
             sender.send(recipient, row.getEventType(), payload);
             return null;
         } catch (Exception e) {
+            if (e instanceof EmailSendingException failure
+                    && failure.getReason() == EmailSendingException.Reason.UNCONFIRMED) {
+                return UNCONFIRMED;
+            }
             return e.getClass().getSimpleName();
         }
     }
 
     /**
-     * A notice nobody received, as the recovery page lists it: whom it is about, never the address
-     * or the text.
+     * A notice awaiting manual review. Expose delivery uncertainty without the address or text.
      */
     public record UnsentNotice(
-            Long outboxId, Integer securityNo, String eventType, Date createdAt, Date lastTriedAt) {
+            Long outboxId, Integer securityNo, String eventType, Date createdAt, Date lastTriedAt, boolean unconfirmed) {
     }
 
     /**
@@ -240,7 +247,8 @@ public class OneIdNotificationOutboxService {
                         OneIdExactBytes.toUtf8Bytes(deploymentId), STATUS_EXHAUSTED, MAX_UNSENT_NOTICES_LISTED)
                 .stream()
                 .map(row -> new UnsentNotice(row.getId(), row.getSecurityNo(), row.getEventType(),
-                        Date.from(row.getCreatedAt()), Date.from(row.getUpdatedAt())))
+                        Date.from(row.getCreatedAt()), Date.from(row.getUpdatedAt()),
+                        UNCONFIRMED.equals(row.getLastErrorCode())))
                 .toList();
     }
 

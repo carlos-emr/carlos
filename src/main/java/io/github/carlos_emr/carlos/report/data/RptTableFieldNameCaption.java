@@ -37,13 +37,12 @@ import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
 
 import java.sql.SQLException;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 import java.util.Vector;
 
+import jakarta.servlet.ServletRequest;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTableFieldCaptionDao;
@@ -58,15 +57,31 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
  * @author yilee18
  */
 public class RptTableFieldNameCaption {
+    private static final String REQUEST_ATTRIBUTE = RptTableFieldNameCaption.class.getName();
     private static final Logger logger = MiscUtils.getLogger();
     private static EncounterFormDao encounterFormDao;
     private ReportTableFieldCaptionDao dao;
-    /** Columns this object has already read. Pages and actions create one object for each request. */
-    private final Map<String, Set<String>> columnsByTable = new HashMap<>();
+    /** Checking every selected field asks for the same table again. An instance serves one request. */
+    private final Map<String, List<String>> columnsByTable = new HashMap<>();
 
     String table_name;
     String name;
     String caption;
+
+    /**
+     * Returns the one instance that a settings action and its page share. The action checks the chosen columns
+     * before it saves, and the page lists them again. A second read could be refused on a busy server, and the
+     * user would be asked to repeat a change that is already saved.
+     *
+     * @param request ServletRequest the current request, which keeps the instance
+     * @return RptTableFieldNameCaption the request's instance, created on first use
+     */
+    public static RptTableFieldNameCaption forRequest(ServletRequest request) {
+        if (request.getAttribute(REQUEST_ATTRIBUTE) instanceof RptTableFieldNameCaption shared) return shared;
+        var created = new RptTableFieldNameCaption();
+        request.setAttribute(REQUEST_ATTRIBUTE, created);
+        return created;
+    }
 
     public boolean insertOrUpdateRecord() {
         io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
@@ -158,17 +173,19 @@ public class RptTableFieldNameCaption {
             return ret;
         }
 
-        String sql = metaNameListSql(trustedTableName);
-        try {
-            ret.addAll(ConfiguredReportQuery.columnNames(sql));
-        } catch (SQLException e) {
-            // A busy server or a passed time limit is no fault of this table. The report queue logs the
-            // first, and the error page or the exception mapping the second.
-            if (!ReportLimitNotice.isRefusal(e)) {
-                logger.error("getMetaNameList() error for table: {}", LogSafe.sanitize(tableName), e);
+        List<String> columns = columnsByTable.get(trustedTableName);
+        if (columns == null) {
+            try {
+                columns = ConfiguredReportQuery.columnNames(metaNameListSql(trustedTableName));
+            } catch (SQLException e) {
+                if (!ReportBusyNotice.causedBy(e)) {
+                    logger.error("getMetaNameList() error for table: {}", LogSafe.sanitize(tableName), e);
+                }
+                throw new IllegalStateException("Report fields could not be loaded; retry the report", e);
             }
-            throw new IllegalStateException("Report fields could not be loaded; retry the report", e);
+            columnsByTable.put(trustedTableName, columns);
         }
+        ret.addAll(columns);
         return ret;
     }
 
@@ -185,8 +202,6 @@ public class RptTableFieldNameCaption {
 
     /**
      * Checks whether {@code columnName} is an actual column of the allowlisted {@code tableName}.
-     * The table's columns are read once for each instance, so checking every field a form posts
-     * takes one query, and only one turn in the report line.
      *
      * @param tableName  String allowlisted table name
      * @param columnName String candidate column name
@@ -196,12 +211,7 @@ public class RptTableFieldNameCaption {
         if (!isAllowedTable(tableName) || columnName == null || !columnName.matches("^\\w+$")) {
             return false;
         }
-        return columnsByTable.computeIfAbsent(tableName, this::readColumnNames).contains(columnName);
-    }
-
-    @SuppressWarnings("unchecked") // The legacy Vector holds the column names as Strings.
-    private Set<String> readColumnNames(String tableName) {
-        return new HashSet<String>(getMetaNameList(tableName));
+        return getMetaNameList(tableName).contains(columnName);
     }
 
     private String validateEncounterFormTableName(String tableName) {

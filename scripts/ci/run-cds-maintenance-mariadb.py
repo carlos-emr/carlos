@@ -79,6 +79,7 @@ def run_tier(repository, output, classes, args):
         'utility/CarlosHikariPoolBridge.java',
         'utility/ReportCapacityException.java',
         'utility/ReportConnectionGate.java',
+        'utility/ReportRun.java',
         'utility/CdsJdbcConnectionTimeouts.java',
         'utility/MariaDbCompatibilityDriver.java',
         'utility/MariaDbJdbcCompatibility.java',

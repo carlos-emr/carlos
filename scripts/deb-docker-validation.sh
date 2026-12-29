@@ -411,7 +411,7 @@ stage_fixtures() {
     install -d -o carlos -g carlos -m 0700 /var/lib/carlos-emr/catalina/work/carlos/eform-browser-pdf-temp
     for d in /var/lib/carlos-emr/CarlosDocument/carlos/eform/images /var/lib/carlos-emr/CarlosDocument/eform/images; do
       install -d -o carlos -g carlos -m 0750 \"\$d\"
-      install -o carlos -g carlos -m 0640 /root/carlos/release/4422-84v9-1.png \"\$d/consult_sig_999998.png\"
+      install -o carlos -g carlos -m 0640 /root/carlos/scripts/fixtures/eform/consultation-stamp.png \"\$d/consult_sig_999998.png\"
     done
     install -o carlos -g carlos -m 0640 /root/carlos/release/Document/carlos/eform/images/MissedAppointment.rtl \
       /var/lib/carlos-emr/CarlosDocument/carlos/eform/images/MissedAppointment.rtl

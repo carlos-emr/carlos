@@ -102,7 +102,7 @@ python3 scripts/migration/o19/fixtures/oscar15-site/reproduce.py \
    `adaptation-ledger.txt` and `adaptation-ledger.json`.
 5. Drop the scratch database it created (`--keep` keeps it), then compare five outputs byte for
    byte with `expected/`. The check substitutes the reviewed Ontario manifest version
-   `o19map-14+03e94ac3` for the recorded `o19map-13+11e82b0d` in both ledgers. All other
+   `o19map-14+12a6920a` for the recorded `o19map-13+11e82b0d` in both ledgers. All other
    ledger content must still match exactly.
 
    - `adaptation-ledger.txt`

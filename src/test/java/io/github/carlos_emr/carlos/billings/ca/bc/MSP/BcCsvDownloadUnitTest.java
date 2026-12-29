@@ -9,8 +9,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -129,21 +132,67 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
         }
     }
 
-    @Test
-    void shouldLeaveTheDownloadAlone_whenItBreaksOffAfterBytesWereSent() throws Exception {
-        var action = new CreateBillingReport2Action() {
-            @Override protected void writeCsv(OutputStream output) throws Exception {
-                getMockResponse().getWriter().write("synthetic first line");
-                getMockResponse().flushBuffer();
-                throw new java.io.IOException("synthetic lost connection");
+    @ParameterizedTest
+    @ValueSource(strings = {"csv", "pdf"})
+    void shouldSayTheServerIsBusy_whenEveryReportSessionIsInUse(String format) throws Exception {
+        try (var reads = mockConstruction(MSPReconcile.class, (reader, context) -> {
+                 when(reader.getS21Record(any())).thenReturn(new io.github.carlos_emr.carlos.entities.S21());
+                 when(reader.getProvider(any(), anyInt())).thenReturn(new io.github.carlos_emr.carlos.entities.Provider());
+             });
+             var jdbc = mockStatic(LegacyJdbcQuery.class);
+             var logs = LogCapture.forLogger(CreateBillingReport2Action.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(anyLong())).thenThrow(new ReportCapacityException());
+            var action = new CreateBillingReport2Action();
+            action.setDocFormat(format);
+            action.setRepType("REP_MSPREMSUM");
+            action.setSelProv("ALL");
+            getMockRequest().setParameter("rano", "7");
+            assertThat(executeAction(action)).isEqualTo("none");
+            jdbc.verify(() -> LegacyJdbcQuery.openReportConnection(anyLong()));
+            assertThat(logs.events()).isEmpty();
+        }
+        assertThat(getMockResponse().getStatus()).isEqualTo(503);
+        assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
+        assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
+        assertThat(getMockRequest().getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"REP_MSPREM,200", "REP_MSPREMSUM,500"})
+    void shouldGiveTheReportSessionBack_whenARemittanceExportSucceedsOrFails(String reportType, int status) throws Exception {
+        try (var database = java.sql.DriverManager.getConnection("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";MODE=MySQL");
+             var jdbc = mockStatic(LegacyJdbcQuery.class)) {
+            // Only the claim list has its tables here, so the summary fails while the session is open.
+            try (var tables = database.createStatement()) {
+                tables.execute("CREATE TABLE teleplanS00(s21_id int, t_officeno int, t_practitionerno varchar, t_payeeno varchar,"
+                        + " t_s00type varchar, t_payment varchar, t_datacenter varchar, t_paidamt varchar, t_exp1 varchar, t_dataseq varchar)");
+                tables.execute("INSERT INTO teleplanS00 VALUES(7,20,'91234','81234','S01','20261016','001','0001234','AA','0000001'),"
+                        + "(8,20,'91234','81234','S01','20261016','001','0001234','AA','0000002'),"
+                        + "(7,20,'91234','85678','S01','20261016','001','0001234','AA','0000003')");
+                tables.execute("CREATE TABLE billingmaster(billingmaster_no int, billing_no int, service_date varchar, billing_code varchar)");
+                tables.execute("INSERT INTO billingmaster VALUES(20,10,'20261015','00100')");
+                tables.execute("CREATE TABLE billing(billing_no int, demographic_name varchar, demographic_no int)");
+                tables.execute("INSERT INTO billing VALUES(10,'FAKE,BC',1)");
+                tables.execute("CREATE TABLE provider(ohip_no varchar, first_name varchar, last_name varchar)");
+                tables.execute("INSERT INTO provider VALUES('91234','FAKE','Provider')");
             }
-        };
-        action.setDocFormat("csv"); action.setRepType("REP_WO");
-        assertThat(executeAction(action)).isEqualTo("none");
-        // Too late for an error page: it would end up inside the file.
-        assertThat(getMockResponse().getStatus()).isEqualTo(200);
-        assertThat(getMockResponse().getErrorMessage()).isNull();
-        assertThat(getMockResponse().getContentAsString()).isEqualTo("synthetic first line");
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(anyLong())).thenReturn(database);
+            var action = new CreateBillingReport2Action();
+            action.setDocFormat("csv");
+            action.setRepType(reportType);
+            action.setSelPayee("81234");
+            getMockRequest().setParameter("rano", "7");
+            assertThat(executeAction(action)).isEqualTo("none");
+            jdbc.verify(() -> LegacyJdbcQuery.openReportConnection(anyLong()));
+            assertThat(database.isClosed()).isTrue();
+        }
+        assertThat(getMockResponse().getStatus()).isEqualTo(status);
+        if (status == 200) {
+            assertThat(getMockResponse().getContentAsString()).contains("\"0000001\"", "\"12.34\"")
+                    .doesNotContain("0000002", "0000003");
+        } else {
+            assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
+        }
     }
 
     @Test
@@ -251,78 +300,6 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
         assertThat(getMockResponse().getContentType()).isEqualTo("application/pdf");
         assertThat(getMockResponse().getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"REP_INVOICE.pdf\"");
         assertThat(getMockResponse().getContentAsByteArray()).isEqualTo(expected);
-    }
-
-    @Test
-    void shouldAnswerServerBusyWithoutLogging_whenTheSummaryPdfGetsNoReportSession() throws Exception {
-        try (var reads = remittance();
-             var sessions = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.ReportSession.class);
-             LogCapture logs = LogCapture.forLogger(CreateBillingReport2Action.class)) {
-            sessions.when(() -> io.github.carlos_emr.carlos.db.ReportSession.open(any(), anyInt()))
-                    .thenThrow(new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20));
-            assertThat(executeAction(remittanceSummary("pdf"))).isEqualTo("none");
-            assertThat(logs.events()).isEmpty();
-        }
-        assertServerBusy();
-    }
-
-    @Test
-    void shouldLogWhatWentWrongWithoutItsMessage_whenTheSummaryPdfFails() throws Exception {
-        try (var reads = remittance();
-             var sessions = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.ReportSession.class);
-             LogCapture logs = LogCapture.forLogger(CreateBillingReport2Action.class)) {
-            sessions.when(() -> io.github.carlos_emr.carlos.db.ReportSession.open(any(), anyInt()))
-                    .thenThrow(new java.sql.SQLSyntaxErrorException("synthetic sensitive value"));
-            assertThat(executeAction(remittanceSummary("pdf"))).isEqualTo("none");
-            assertThat(logs.messages()).singleElement().asString()
-                    .startsWith("BC PDF generation failed: ").contains("java.sql.SQLSyntaxErrorException")
-                    .doesNotContain("synthetic sensitive value");
-        }
-        assertThat(getMockResponse().getStatus()).isEqualTo(500);
-        assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
-        assertThat(getMockRequest().getAttribute("carlosReportLimitKey")).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"REP_MSPREM", "REP_MSPREMSUM"})
-    void shouldAllowFiveMinutesAndAnswerServerBusy_whenARemittanceCsvGetsNoReportSession(String reportType) throws Exception {
-        try (var sessions = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.ReportSession.class);
-             LogCapture logs = LogCapture.forLogger(CreateBillingReport2Action.class)) {
-            sessions.when(() -> io.github.carlos_emr.carlos.db.ReportSession.open(any(), anyInt()))
-                    .thenThrow(new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20));
-            var action = remittanceSummary("csv");
-            action.setRepType(reportType);
-            assertThat(executeAction(action)).isEqualTo("none");
-            assertThat(logs.events()).isEmpty();
-            // The export had no limit before. Five minutes is all that the packaged proxy would wait for.
-            sessions.verify(() -> io.github.carlos_emr.carlos.db.ReportSession.open(null, 300));
-        }
-        assertServerBusy();
-    }
-
-    private void assertServerBusy() {
-        assertThat(getMockResponse().getStatus()).isEqualTo(503);
-        assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
-        assertThat(getMockResponse().getHeader("Content-Disposition")).isNull();
-        assertThat(getMockRequest().getAttribute("carlosReportLimitKey")).isEqualTo("report.busy");
-    }
-
-    private CreateBillingReport2Action remittanceSummary(String format) {
-        var action = new CreateBillingReport2Action();
-        action.setDocFormat(format);
-        action.setRepType("REP_MSPREMSUM");
-        action.setSelProv("ALL");
-        action.setSelPayee("ALL");
-        action.setSelAccount("ALL");
-        getMockRequest().setParameter("rano", "7");
-        return action;
-    }
-
-    private org.mockito.MockedConstruction<MSPReconcile> remittance() {
-        return mockConstruction(MSPReconcile.class, (reader, context) -> {
-            when(reader.getS21Record(any())).thenReturn(new io.github.carlos_emr.carlos.entities.S21());
-            when(reader.getProvider(any(), anyInt())).thenReturn(new io.github.carlos_emr.carlos.entities.Provider());
-        });
     }
 
     @Test

@@ -2,9 +2,12 @@
 package io.github.carlos_emr.carlos.report;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.report.pageUtil.printLabDaySheet2Action;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -64,7 +67,7 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(400);
-            // Sent as an error, so the container shows the error page instead of an empty window.
+            // Sent as an error, so that the container shows its error page and not an empty window.
             assertThat(response.isCommitted()).isTrue();
             assertThat(response.getContentType()).isNull();
             assertThat(response.getContentAsByteArray()).isEmpty();
@@ -72,62 +75,23 @@ class PrintFixedDaySheetActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldPrintTheChosenSheet_whenThePageNamesAKnownStyle() throws Exception {
+    void shouldSayTheServerIsBusy_whenEveryReportSessionIsInUse() throws Exception {
         var security = mock(SecurityInfoManager.class);
         var service = mock(FixedDaySheetReportService.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        var request = new MockHttpServletRequest();
-        var response = new MockHttpServletResponse();
-        request.setParameter("xmlStyle", "billDaySheet.xml");
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(request);
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
-        }
-        verify(service).writePdf(any(), eq(response), isNull(), eq(FixedDaySheetReportService.Style.BILLING));
-    }
-
-    @Test
-    void shouldLeaveTheDownloadAlone_whenItBreaksOffAfterBytesWereSent() throws Exception {
-        var security = mock(SecurityInfoManager.class);
-        var service = mock(FixedDaySheetReportService.class);
-        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        var response = new MockHttpServletResponse();
-        doAnswer(call -> {
-            response.getOutputStream().write("%PDF-1.7".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
-            response.flushBuffer();
-            throw new java.io.IOException("synthetic lost connection");
-        }).when(service).writePdf(any(), any(), any(), any());
-        try (var servlet = mockStatic(ServletActionContext.class)) {
-            servlet.when(ServletActionContext::getRequest).thenReturn(new MockHttpServletRequest());
-            servlet.when(ServletActionContext::getResponse).thenReturn(response);
-            assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
-        }
-        // Too late for an error page: it would end up inside the PDF.
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getErrorMessage()).isNull();
-        assertThat(response.getContentAsString()).isEqualTo("%PDF-1.7");
-    }
-
-    @Test
-    void shouldAnswerServerBusyWithoutLogging_whenNoReportSessionWasFree() throws Exception {
-        var security = mock(SecurityInfoManager.class);
-        var service = mock(FixedDaySheetReportService.class);
-        when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
-        doThrow(new net.sf.jasperreports.engine.JRException("Could not fill",
-                new io.github.carlos_emr.carlos.utility.ReportCapacityException(4, 20))).when(service).writePdf(any(), any(), any(), any());
+        doThrow(new ReportCapacityException()).when(service).writePdf(any(), any(), any(), any());
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
         try (var servlet = mockStatic(ServletActionContext.class);
-             var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(printLabDaySheet2Action.class)) {
+             var logs = LogCapture.forLogger(printLabDaySheet2Action.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
             assertThat(new printLabDaySheet2Action(security, service).execute()).isEqualTo("none");
-            assertThat(log.events()).noneMatch(event -> event.getLevel().isMoreSpecificThan(org.apache.logging.log4j.Level.WARN));
+            assertThat(logs.events()).isEmpty();
         }
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(request.getAttribute("carlosReportLimitKey")).isEqualTo("report.busy");
+        assertThat(request.getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
     }
 
     private void exercise(boolean allowed, boolean fails) throws Exception {

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c20c70680576477c5db9d4310cd22f88c94d0979",
+  "comparisonSha256": "7f9a65b9f3bb06a55e3ecc53dcc05938a4c36d95c81fc24b217b4467280ed08d",
+  "baselineCommit": "78436a4bc542798fe0c815a67fc46627b30db342",
+  "baselineSourceTree": "c20c70680576477c5db9d4310cd22f88c94d0979",
+  "baselineReportSha256": "95440dc617dd0f7d41b714b13621179b9083587b19d101db6e0d057b0c5358ae",
+  "baselineLane": "Focused Java 25 CDS package-only export, captured forms, XML and JSP regressions",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportCapturedTableDto.java": {
+      "executableLines": 60,
+      "lines": 96.66666666666667,
+      "instructions": 96.85039370078741,
+      "branches": 78.0,
+      "sourceBlob": "c249357bc60ed9c125ffd6fdc18dff9276788094"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java": {
+      "executableLines": 101,
+      "lines": 100.0,
+      "instructions": 98.0,
+      "branches": 90.51724137931035,
+      "sourceBlob": "e229a7b4ee7e877121f8d2b50bf52e06bde5a9f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportPrintedPdf.java": {
+      "executableLines": 50,
+      "lines": 98.0,
+      "instructions": 97.70114942528735,
+      "branches": 75.0,
+      "sourceBlob": "5309cb5e1fccb9c2d12e0481b1063554330b983a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposer.java": {
+      "executableLines": 56,
+      "lines": 96.42857142857143,
+      "instructions": 99.08256880733946,
+      "branches": 90.38461538461539,
+      "sourceBlob": "9d1f4a206731b9f57f11599b3ad720519045ffbd"
+    }
+  }
+}

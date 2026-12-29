@@ -51,7 +51,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.InvalidRuleDefinitionException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.report.ClinicalReports.ClinicalReportManager;
@@ -193,11 +192,6 @@ public class RunClinicalReport2Action extends ActionSupport {
         try {
             re.evaluate(LoggedInInfo.getLoggedInInfoFromSession(request), d, n, numerators, extraVal, inclNonPositiveResults);
         } catch (IllegalStateException e) {
-            if (ReportCapacityException.isCauseOf(e)) {
-                // The server was busy with other reports. The report queue has logged that; the exception
-                // mapping answers it with status 503 and the page that says to try again in a minute.
-                throw e;
-            }
             var refusal = ReportLimitNotice.find(e);
             if (refusal == null) {
                 // Any other failure is a defect: rethrown, so the exception mapping logs it as an error

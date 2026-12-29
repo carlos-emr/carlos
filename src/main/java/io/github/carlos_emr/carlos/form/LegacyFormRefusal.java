@@ -69,6 +69,22 @@ public final class LegacyFormRefusal {
         }
     }
 
+    /**
+     * Refuses to print an original page. CARLOS ships no printed page of any form: it travels with the form's package, and
+     * an installed package answers this address itself. Whoever reads this has not installed it.
+     *
+     * @param request HttpServletRequest the active servlet request
+     * @param response HttpServletResponse the active servlet response
+     */
+    public static void withoutPrintedPage(HttpServletRequest request, HttpServletResponse response) {
+        try {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_UNPROCESSABLE_CONTENT,
+                    "error.refusal.formPrintedPageMissing", "The printed page of this form is not installed");
+        } catch (IOException _) {
+            MiscUtils.getLogger().error("Could not send the refusal of a form print");
+        }
+    }
+
     private static boolean isLegacyEditorSave(HttpServletRequest request) {
         if (request == null || !"POST".equals(request.getMethod())) {
             return false;

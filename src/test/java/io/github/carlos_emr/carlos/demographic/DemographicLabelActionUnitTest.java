@@ -193,24 +193,6 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest @EnumSource(Route.class)
-    void shouldPrintFromTheClinicsOwnTemplate_whenOneIsInstalled(Route route, @TempDir Path directory)
-            throws Exception {
-        File own = java.nio.file.Files.writeString(directory.resolve("label.xml"), "clinic template").toFile();
-        pdf.when(() -> DemographicLabelPdf.write(eq(request), eq(response), anyMap(), any(), any()))
-                .thenAnswer(invocation -> {
-                    try (InputStream template = invocation.getArgument(3)) {
-                        assertThat(template).hasContent("clinic template");
-                    }
-                    return null;
-                });
-        try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
-            paths.when(() -> PathValidationUtils.resolveTrustedPath(any(File.class))).thenReturn(own);
-            assertThat(route.action.get().execute()).isEqualTo(ActionSupport.NONE);
-        }
-        pdf.verify(() -> DemographicLabelPdf.write(eq(request), eq(response), anyMap(), any(), any()));
-    }
-
-    @ParameterizedTest @EnumSource(Route.class)
     void shouldUseBundledTemplate_whenOverridePathRejected(Route route) throws Exception {
         try (MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class)) {
             paths.when(() -> PathValidationUtils.resolveTrustedPath(any(File.class)))

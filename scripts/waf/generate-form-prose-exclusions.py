@@ -45,11 +45,10 @@ How a form is resolved:
   * the form_class is the hidden <input name="form_class"> — a literal value, or the JSP's
     `String formClass = "..."` assignment when the input renders that variable;
   * a JSP with prose cells but no <form> tag is a page that another JSP includes with
-    <jsp:include page="..."/> (the multi-page Rourke forms); it inherits the route of the
+    <jsp:include page="..."/> (the multi-page forms); it inherits the route of the
     JSP that includes it, and the form_class posted by that page set is the hidden input
     found in the wrapper or in any page it includes.
 """
-import json
 import os
 import posixpath
 import re
@@ -66,12 +65,6 @@ FIRST_RULE_ID = 1200
 # raw, so the XSS layer stays on every form cell as defence in depth.
 CONTENT_ATTACK_TAGS = ("attack-sqli", "attack-rce", "attack-injection-php",
                        "attack-protocol", "attack-lfi", "attack-rfi")
-# ModSecurity 3.0.14 resolves every tag for every excluded field on every
-# argument. Rourke's 1,397 controls make that expensive even with no attacks.
-# IDs retain the same targets without repeated tag expansion. The real-engine
-# harness checks this inventory against the installed CRS before loading policy.
-with open(os.path.join(ROOT, "scripts", "waf", "rourke-prose-rule-ids.json"), encoding="utf-8") as inventory:
-    ROURKE_PROSE_RULE_IDS_BY_LEVEL = json.load(inventory)["rules_by_paranoia_level"]
 # Name fragments that mark a single-line text input as a narrative box on these forms.
 # "other" starts a token (or camel-case Other); it must not match mother/brother.
 PROSE_INPUT_NAME = re.compile(
@@ -104,7 +97,6 @@ FORM_CLASS_ASSIGN_RE = re.compile(r'^\s*String\s+formClass\s*=\s*"([^"]+)"', re.
 NON_FORM_ROUTE_PAGES = {
     "addRhInjection.jsp": "posts reason/reasonOtherText to /prevention/AddPrevention, "
                           "covered by rule 1117 in REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
-    "formlabreqprint.jsp": "print view of the lab requisition; it has no form and posts nothing",
     "pharmaForms/formBPMH.jsp": "posts to /formBPMH. Rule 1146 covers its four fixed clinical text names on POST. "
                                 "Chart names are displayed from the reviewed record",
 }
@@ -308,7 +300,7 @@ def render(groups):
                "# the form JSPs disagree.\n#")
     out.append("# Clinician free text on the encounter forms (ids 1200-1399)\n"
                "# ------------------------------------------------------------\n"
-               "# The encounter forms (Rourke, antenatal, palliative care, mental health and\n"
+               "# The encounter forms (antenatal, palliative care, mental health and\n"
                "# the rest) are the largest pool of clinician prose in CARLOS, and nearly all\n"
                "# of them save through one generic route, /form/formname, which reads every\n"
                "# posted parameter by name into that form's table. At CRS paranoia level 1\n"
@@ -319,8 +311,8 @@ def render(groups):
                "# rule ids and tag families involved; the treatment here is the same,\n"
                "# per argument, per route, and additionally per form.\n#\n"
                "# Each rule below is keyed on the save route, POST, and — for the generic\n"
-               "# route — the form's own form_class parameter, so a Rourke field name is\n"
-               "# exempt only when a Rourke form is being saved. The targets are the form's\n"
+               "# route — the form's own form_class parameter, so a discharge summary field name is\n"
+               "# exempt only when a discharge summary is being saved. The targets are the form's\n"
                "# <textarea> cells and the single-line inputs whose names mark them as\n"
                "# narrative boxes (see the generator's PROSE_INPUT_NAME); dates, codes,\n"
                "# numbers, ids and form_class itself stay fully inspected, as does every\n"
@@ -332,46 +324,29 @@ def render(groups):
                "# the CRS content-attack rules are phase 2 as well, and this file loads\n"
                "# before them, so the exclusions still apply first. Route-only rules stay\n"
                "# phase 1 like the rest of the BEFORE-CRS exclusions.")
-    out.append("# Rourke 2020 uses equivalent exact rule IDs to avoid repeated tag expansion\n"
-               "# across 1,397 controls (issue 5400). Only active paranoia levels contribute\n"
-               "# exclusions. scripts/waf/rourke-prose-rule-ids.json records the CRS 3.3.8\n"
-               "# inventory; check-clinical-policy.py verifies it against installed CRS rules.\n"
-               "# Review that inventory on CRS upgrades. Other forms retain tag exclusions.")
     rule_id = FIRST_RULE_ID
     total = 0
     for (route, form_class), names in groups.items():
         total += len(names)
-        variants = ROURKE_PROSE_RULE_IDS_BY_LEVEL.items() if form_class == "Rourke2020" else [(None, None)]
-        for level, rule_ids in variants:
-            label = f"{route} form_class={form_class}" if form_class else route
-            if level:
-                label += f" paranoia>={level}"
-            out.append(f"\n# {rule_id}: {label} ({len(names)} free-text cells)")
-            phase = 2 if form_class else 1
-            lines = [f'SecRule REQUEST_URI "@rx ^{re.escape(route)}(?:[;?]|$)" \\',
-                     f'    "id:{rule_id},phase:{phase},pass,nolog,chain"',
-                     '    SecRule REQUEST_METHOD "@streq POST" \\']
-            if form_class:
-                lines += ['        "t:none,chain"',
-                          '        SecRule &ARGS:form_class "@eq 1" "t:none,chain"',
-                          f'        SecRule ARGS:/\\A(?-i:form_class)\\z/ "@streq {form_class}" \\']
-                indent = "            "
-                if level:
-                    lines += ['            "t:none,chain"',
-                              f'            SecRule TX:executing_paranoia_level "@ge {level}" \\']
-                    indent += "    "
-            else:
-                indent = "        "
-            lines += [indent + '"t:none,\\']
-            if rule_ids is not None:
-                ctl = [f"{indent}ctl:ruleRemoveTargetById={rule};ARGS:{name}"
-                       for name in names for rule in rule_ids]
-            else:
-                ctl = [f"{indent}ctl:ruleRemoveTargetByTag={tag};ARGS:{name}"
-                       for name in names for tag in CONTENT_ATTACK_TAGS]
-            lines += [c + ",\\" for c in ctl[:-1]] + [ctl[-1] + '"']
-            out.append("\n".join(lines))
-            rule_id += 1
+        label = f"{route} form_class={form_class}" if form_class else route
+        out.append(f"\n# {rule_id}: {label} ({len(names)} free-text cells)")
+        phase = 2 if form_class else 1
+        lines = [f'SecRule REQUEST_URI "@rx ^{re.escape(route)}(?:[;?]|$)" \\',
+                 f'    "id:{rule_id},phase:{phase},pass,nolog,chain"',
+                 '    SecRule REQUEST_METHOD "@streq POST" \\']
+        if form_class:
+            lines += ['        "t:none,chain"',
+                      '        SecRule &ARGS:form_class "@eq 1" "t:none,chain"',
+                      f'        SecRule ARGS:/\\A(?-i:form_class)\\z/ "@streq {form_class}" \\']
+            indent = "            "
+        else:
+            indent = "        "
+        lines += [indent + '"t:none,\\']
+        ctl = [f"{indent}ctl:ruleRemoveTargetByTag={tag};ARGS:{name}"
+               for name in names for tag in CONTENT_ATTACK_TAGS]
+        lines += [c + ",\\" for c in ctl[:-1]] + [ctl[-1] + '"']
+        out.append("\n".join(lines))
+        rule_id += 1
     out.insert(3, f"# {rule_id - FIRST_RULE_ID} rules, {total} free-text cells, ids {FIRST_RULE_ID}-{rule_id - 1}.")
     return "\n".join(out) + "\n"
 

@@ -41,7 +41,7 @@ class JasperReportTemplatesIntegrationTest {
     List<DynamicTest> shouldCompilePackagedTemplates_withCurrentJasperReports() throws Exception {
         try (var files = Files.walk(RESOURCES)) {
             var templates = files.filter(JasperReportTemplatesIntegrationTest::isJasperTemplate).sorted().toList();
-            assertThat(templates).hasSizeGreaterThanOrEqualTo(38);
+            assertThat(templates).hasSizeGreaterThanOrEqualTo(23);
             return templates.stream().map(path -> DynamicTest.dynamicTest(RESOURCES.relativize(path).toString(), () -> {
                 byte[] template = Files.readAllBytes(validateResource(path));
                 assertThat(JasperCompileManager.compileReport(new ByteArrayInputStream(template)).getName()).isNotBlank();

@@ -79,6 +79,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -204,7 +205,8 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         template.setName("Local indicator name");
         template.setShared(true);
         template.setActive(true);
-        template.setTemplate(sharedTemplate());
+        template.setTemplate(new ClassPathResource("dashboard/synthetic-shared.xml")
+                .getContentAsString(StandardCharsets.UTF_8));
     }
 
     @AfterEach
@@ -248,23 +250,6 @@ class OutcomesDashboardUtilsUnitTest extends CarlosUnitTestBase {
         IndicatorBean panel = new IndicatorBean();
         panel.setOriginalJsonPlots(IndicatorQueryHandler.createOriginalGraphPlots(List.of(row)));
         when(dashboards.getIndicatorPanelForProvider(any(), eq("999998"), anyInt())).thenReturn(panel);
-    }
-
-    /** A real indicator template with the shared-dashboard name, data id and label mapping. */
-    private static String sharedTemplate() {
-        try (InputStream in = OutcomesDashboardUtilsUnitTest.class
-                .getResourceAsStream("/indicatorXMLTemplates/influenza_test.xml")) {
-            String xml = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            return xml.replace(
-                    "</indicatorTemplateXML>",
-                    "<shared>true</shared>"
-                            + "<sharedMetricSetName>Synthetic Metric Set</sharedMetricSetName>"
-                            + "<sharedMetricDataId>Status</sharedMetricDataId>"
-                            + "<sharedMappings><sharedMapping fromLabel=\"Local label\" toLabel=\"Shared label\"/>"
-                            + "</sharedMappings></indicatorTemplateXML>");
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static Map<String, String> form(String body) {

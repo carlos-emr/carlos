@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.report.data;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.utility.ReportRun;
 import java.io.IOException;
 import java.io.Reader;
 import java.sql.ResultSet;
@@ -37,9 +38,10 @@ import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Detached, bounded results for server-configured report SQL. This compatibility exception retains
- * SELECT validation and the managed legacy datasource; it never executes SQL through the clinical
- * EntityManager or changes Query by Example's restricted reporting account.
+ * Detached, bounded results for server-configured report SQL. This compatibility exception validates
+ * each SELECT and runs it on a separate report session with the application's own database account; it
+ * never executes SQL through the clinical EntityManager or changes Query by Example's restricted
+ * reporting account.
  *
  * <p>The limits are {@code carlos.properties} settings ({@code configured_report.*}); the constants
  * here are their defaults and maximums. Each is read when a query runs (see {@link ReportLimitSetting}),
@@ -139,7 +141,9 @@ public final class ConfiguredReportQuery {
         return Limit.ROWS.configured();
     }
 
-    /** Seconds one query may take, including the wait for a connection ({@code configured_report.timeout_seconds}). */
+    /**
+     * Seconds one query may take once the report has its turn ({@code configured_report.timeout_seconds}).
+     */
     public static int timeoutSeconds() {
         return Limit.TIME.configured();
     }
@@ -238,15 +242,20 @@ public final class ConfiguredReportQuery {
     }
 
     /**
-     * The JDBC deadline (waiting for a connection, the statement, or a streaming read) is this report's
-     * time limit, so it is reported as that limit instead of as a database failure.
+     * The JDBC deadline (the statement or a streaming read) is this report's time limit, so it is reported
+     * as that limit instead of as a database failure. The query's clock has to start inside {@code query},
+     * once the report has its turn: waiting for others is neither its own time nor its own fault, so a
+     * report that gets no session is refused as busy.
      */
     private static <T> T withinTimeLimit(int timeoutSeconds, BoundedRead<T> query) throws SQLException {
-        try {
-            return query.read();
-        } catch (SQLTimeoutException e) {
-            throw new LimitExceededException(Limit.TIME, timeoutSeconds, e);
-        }
+        return ReportRun.call(() -> {
+            LegacyJdbcQuery.awaitReportTurn();
+            try {
+                return query.read();
+            } catch (SQLTimeoutException e) {
+                throw new LimitExceededException(Limit.TIME, timeoutSeconds, e);
+            }
+        });
     }
 
     /** Reads the first matching row only, for clinical numerator existence/output checks. */
@@ -312,12 +321,12 @@ public final class ConfiguredReportQuery {
      */
     public static List<String> columnNames(String sql, Object... parameters) throws SQLException {
         int timeout = timeoutSeconds();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout);
         return withinTimeLimit(timeout, () -> {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout);
             try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(
                     LegacyJdbcQuery.trustedReportSelectSql(sql), 1, deadline, parameters)) {
                 List<String> names = readColumnNames(rows.getMetaData());
-                // Observe exhaustion so the streaming connection can return to its pool without aborting.
+                // Observe exhaustion, so that closing the streaming result does not abort its connection.
                 if (rows.next()) throw new SQLException("Metadata query must not return report rows");
                 return List.copyOf(names);
             }
@@ -333,8 +342,8 @@ public final class ConfiguredReportQuery {
         int maximumRows = maxRows();
         int timeout = timeoutSeconds();
         int maximumCharacters = maxOutputCharacters();
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout);
         return withinTimeLimit(timeout, () -> {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeout);
             try (var rows = LegacyJdbcQuery.getBoundedReportResultSet(
                     LegacyJdbcQuery.trustedReportSelectSql(sql), firstOnly ? 1 : maximumRows + 1, deadline, parameters)) {
                 var metadata = rows.getMetaData();

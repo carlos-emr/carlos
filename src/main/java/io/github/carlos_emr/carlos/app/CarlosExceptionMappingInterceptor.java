@@ -26,10 +26,9 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.ReportCapacityException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -71,6 +70,9 @@ import org.apache.struts2.interceptor.ExceptionMappingInterceptor;
  *       result JSP fixed it up. It is 500 now, and 403 for a {@link SecurityException}, set before
  *       the result renders when the response is still open, so AJAX callers and monitoring see the
  *       failure too.</li>
+ *   <li><b>A busy server is not a fault.</b> A report refused because others were using every report
+ *       session gets a 503 and one WARN line, and {@link ReportBusyNotice} tells its user to try
+ *       again.</li>
  *   <li><b>A package's own typed mapping is left to the package.</b> All of the above applies to
  *       the generic {@value #ERROR_RESULT} and {@value #SECURITY_RESULT} results. A mapping to any
  *       other result (the billing package maps its validation, file-write and data-load exceptions
@@ -79,9 +81,6 @@ import org.apache.struts2.interceptor.ExceptionMappingInterceptor;
  *       billing types and a safe phase but no original message, context, filename, cause or stack.
  *       The status is left as the action set it, and the log gets one WARN line with the incident
  *       id and no message.</li>
- *   <li><b>A busy server is not a failure.</b> A report that found every report session in use is
- *       answered with status 503 and a page that says so. The report queue has already logged that
- *       refusal once, with its numbers, so nothing is logged here and there is no incident id.</li>
  * </ul>
  *
  * <p>An exception no mapping covers is rethrown, exactly as before, and reaches the container's
@@ -119,22 +118,18 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
             if (mapping == null) {
                 throw e;
             }
+            String incidentId = newIncidentId();
             HttpServletRequest request = ServletActionContext.getRequest();
             HttpServletResponse response = ServletActionContext.getResponse();
             Classification classification = classify(e, mapping);
-            if (classification == Classification.BUSY) {
-                ReportLimitNotice.publish(request, e);
-                if (response != null && !response.isCommitted()) {
-                    response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-                }
-                return mapping.getResult();
-            }
 
-            String incidentId = newIncidentId();
             logIncident(incidentId, e, classification, invocation, request);
 
             if (request != null) {
                 request.setAttribute(INCIDENT_ID_ATTRIBUTE, incidentId);
+                if (classification == Classification.BUSY) {
+                    request.setAttribute(ReportBusyNotice.ATTRIBUTE, Boolean.TRUE);
+                }
             }
             if (classification == Classification.HANDLED) {
                 // Both publication paths receive a safe copy. The original message, cause,
@@ -144,14 +139,12 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
                 publishException(invocation, new ExceptionHolder(visible));
                 return mapping.getResult();
             }
-            if (classification == Classification.UNEXPECTED) {
-                // When a report limit is behind the failure, the error page names it.
-                ReportLimitNotice.publish(request, e);
-            }
             if (response != null && !response.isCommitted()) {
-                response.setStatus(classification == Classification.REFUSAL
-                        ? HttpServletResponse.SC_FORBIDDEN
-                        : HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                response.setStatus(switch (classification) {
+                    case REFUSAL -> HttpServletResponse.SC_FORBIDDEN;
+                    case BUSY -> HttpServletResponse.SC_SERVICE_UNAVAILABLE;
+                    default -> HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+                });
             }
             return mapping.getResult();
         }
@@ -161,10 +154,10 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
     enum Classification {
         /** An authorization refusal: 403, WARN, no trace, message withheld. */
         REFUSAL,
+        /** A report refused because every report session was in use: 503, WARN, no trace. */
+        BUSY,
         /** An unexpected failure mapped to the generic error page: 500, ERROR with the trace. */
         UNEXPECTED,
-        /** A report refused because every report session was in use: 503, already logged by the queue. */
-        BUSY,
         /** A typed exception mapped to its own result: safe public copy, unchanged status, WARN. */
         HANDLED
     }
@@ -174,7 +167,7 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
             return Classification.REFUSAL;
         }
         if (ERROR_RESULT.equals(mapping.getResult())) {
-            return ReportCapacityException.isCauseOf(e) ? Classification.BUSY : Classification.UNEXPECTED;
+            return ReportBusyNotice.causedBy(e) ? Classification.BUSY : Classification.UNEXPECTED;
         }
         return Classification.HANDLED;
     }
@@ -210,6 +203,10 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
             String refusal = refusalDetail(e);
             LOGGER.warn("Authorization refused [incident {}] {} in action {} ({}) provider={}: {}",
                     incidentId, exceptionType, actionName, method, provider, refusal);
+        } else if (classification == Classification.BUSY) {
+            LOGGER.warn("Report refused [incident {}]: all report sessions are in use "
+                    + "(settings db_report_max_active and db_report_max_waiting) in action {} ({}) provider={}",
+                    incidentId, actionName, method, provider);
         } else {
             LOGGER.error("Unhandled {} [incident {}] in action {} ({}) provider={}{}",
                     exceptionType, incidentId, actionName, method, provider, LogSafe.exceptionTrace(e));

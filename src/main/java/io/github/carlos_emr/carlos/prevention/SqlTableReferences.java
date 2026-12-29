@@ -31,11 +31,9 @@ import java.util.Set;
  * Reads which tables MariaDB SQL text names in a table position, without a grammar.
  *
  * <p>{@link PreventionReadSafetyService} reads every installed SQL definition this way as well as
- * with JSqlParser, because JSqlParser 5.3 does not see what MariaDB sees: it rejects the influenza
- * dashboard queries that clinics imported before their version 12-25-2026, whose {@code BETWEEN}
- * upper bound is a call with a nested call in a later argument
- * ({@code STR_TO_DATE(CONCAT('31,', '12,', (YEAR(NOW()) - 1)), '%d,%m,%Y')}), and it
- * takes text MariaDB runs, after {@code 1--} or inside an executable comment, for a comment. This
+ * with JSqlParser. Even when the parser accepts a statement, it can treat code MariaDB runs
+ * as a comment, for example after {@code 1--} or inside an executable comment. The scan also
+ * covers MariaDB syntax the parser rejects, such as the infix {@code MOD} operator. This
  * reader answers the one question the classifier asks, for any text: which tables are named where
  * MariaDB resolves a table (issue #6344).</p>
  *

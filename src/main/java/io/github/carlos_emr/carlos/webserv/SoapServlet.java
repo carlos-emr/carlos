@@ -385,7 +385,9 @@ public final class SoapServlet extends HttpServlet {
         } catch (XMLStreamException failure) {
             // JDK 25 reports denied DTDs as a parser error before delivering a DTD event.
             // Keep the Client fault even when the pre-authentication buffer is full.
-            if (truncated && !DTD_DENIED.matcher(Objects.toString(failure.getMessage(), "")).lookingAt()) {
+            // Likewise an unsupported version: the declaration decides it, not where the buffer ends.
+            if (truncated && !(failure instanceof BoundedXmlInputFactory.UnsupportedVersionException)
+                    && !DTD_DENIED.matcher(Objects.toString(failure.getMessage(), "")).lookingAt()) {
                 // The envelope/header did not complete within the 32 KiB pre-auth ceiling.
                 return null;
             }
