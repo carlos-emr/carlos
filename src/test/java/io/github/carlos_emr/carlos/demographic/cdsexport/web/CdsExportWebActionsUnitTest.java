@@ -835,6 +835,36 @@ class CdsExportWebActionsUnitTest {
         verifyNoInteractions(exports, access, artifacts);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"0123456789abcdef0123456789abcdef", "too-short",
+            "0123456789abcdef0123456789abcde<"})
+    void shouldReturnOnlyIssuedHexPasswords_andEraseTheBuffer(String value) throws Exception {
+        request.setMethod("POST");
+        var artifacts = mock(io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportArtifactService.class);
+        var download = mock(io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportArtifactService.Download.class);
+        var id = job().id();
+        var actor = new io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportActorDto("web-7", "999998", 7, null);
+        when(exports.downloadActor(viewer, id)).thenReturn(actor);
+        when(artifacts.open(actor, id, "package")).thenReturn(download);
+        char[] buffer = value.toCharArray();
+        when(download.password()).thenReturn(buffer);
+        var action = new CdsExportDownload2Action(web, exports, artifacts, security);
+        action.setRunId(id);
+        action.setArtifact("password");
+        action.execute();
+        assertThat(buffer).containsOnly((char) 0);
+        verify(download).close();
+        if (value.matches("[0-9a-f]{32}")) {
+            assertThat(response.getContentAsString()).isEqualTo(value);
+            assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+            assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+            assertThat(response.getContentType()).startsWith("text/plain");
+        } else {
+            assertThat(response.getStatus()).isGreaterThanOrEqualTo(400);
+            assertThat(response.getContentAsString()).doesNotContain(value);
+        }
+    }
+
     @Test
     void shouldSendOnlyTheAuthorizedRecipientCiphertext_withSafeBinaryHeaders() throws Exception {
         request.setMethod("POST");

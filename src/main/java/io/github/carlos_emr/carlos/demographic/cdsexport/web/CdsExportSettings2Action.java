@@ -125,7 +125,8 @@ public class CdsExportSettings2Action extends ActionSupport {
             LogAction.addLog(actor, LogConst.UPDATE, "CDS_EXPORT_SETTINGS", null, null,
                     "enabled=" + policy.enabled() + " allowUnprotected=" + policy.allowUnprotected());
             if (policy.enabled()) exports.start();
-            response.sendRedirect(request.getContextPath() + "/form/cdsExport");
+            // Use the deployed context even when the request arrived through a context alias.
+            response.sendRedirect(request.getServletContext().getContextPath() + "/form/cdsExport");
         } catch (SecurityException denied) {
             response.sendError(403);
         } catch (IOException | IllegalArgumentException invalid) {

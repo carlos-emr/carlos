@@ -105,6 +105,12 @@ class CdsExportDisclosurePolicyServiceUnitTest {
                     source.length, hash(source), plain.recipientId(), null, () -> {});
             assertThat(out.toByteArray()).isEqualTo(source);
             assertThat(delivery.encryptionProfile()).isEqualTo(CdsExportDeliveryComposer.PLAIN_PROFILE);
+            for (String incorrect : java.util.List.of("0".repeat(64), "invalid")) {
+                assertThatThrownBy(() -> CdsExportDeliveryComposer.zip(new java.io.ByteArrayInputStream(source),
+                        new java.io.ByteArrayOutputStream(), permitted.recipientFingerprint(),
+                        source.length, incorrect, plain.recipientId(), null, () -> {}))
+                        .isInstanceOf(IOException.class);
+            }
         }
     }
 

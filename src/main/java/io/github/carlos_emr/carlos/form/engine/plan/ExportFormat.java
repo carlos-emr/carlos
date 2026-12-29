@@ -23,7 +23,23 @@ import java.util.List;
 
 /** Checked flat XML. The package cannot supply an expression, executable template or file path. */
 public record ExportFormat(String title, String element, String namespace, boolean latestOnly, List<Field> fields) {
-    /** A single source, optionally split into a bounded set of adjacent XML elements. */
+    /**
+     * A single source, optionally split into adjacent XML elements.
+     *
+     * @param name first destination element
+     * @param answer scalar question identifier or null
+     * @param patient patient fact identifier or null
+     * @param number whole-number conversion or null
+     * @param dateFormat ISO date format or null
+     * @param ticks checked boolean alternatives in priority order
+     * @param codes exact patient fact translations
+     * @param ifUnticked code when no alternative is marked, or null
+     * @param unassessed receiving code for a question this edition lacks, or null
+     * @param textLines ordered source questions for a required string
+     * @param integerList numbered slots or null
+     * @param omitCode choice code reserved for an unset answer, or null
+     * @param scale conversion applied before rounding, or null
+     */
     public record Field(String name, String answer, String patient, String number, String dateFormat,
                         List<Tick> ticks, java.util.Map<String, String> codes, String ifUnticked,
                         String unassessed, List<String> textLines, IntegerList integerList,

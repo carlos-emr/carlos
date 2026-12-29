@@ -354,8 +354,10 @@ public final class CdsExportDeliveryComposer {
         } else {
             bytes = input.transferTo(counted);
         }
-        String digest = HexFormat.of().formatHex(input.getMessageDigest().digest());
-        if (bytes != length || !digest.equals(sha256)) changed();
+        byte[] actual = input.getMessageDigest().digest();
+        if (bytes != length || sha256 == null || !sha256.matches("[0-9a-f]{64}")
+                || !MessageDigest.isEqual(actual, HexFormat.of().parseHex(sha256))) changed();
+        String digest = HexFormat.of().formatHex(actual);
         return new CdsExportDeliveryDto(protectedZip ? PASSWORD_PROFILE : PLAIN_PROFILE,
                 fingerprint, digest, length, HexFormat.of().formatHex(counted.digest.digest()), counted.bytes);
     }
