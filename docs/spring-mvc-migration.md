@@ -127,6 +127,14 @@ old version.
 | 61 | In the contacts panel of the chart, a click on a provider of the clinic opened the record of the contact above it, or did nothing. This happened only where the health care team is switched off (`DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM=false`) | An administrator gets the record of the provider. Everybody else reads "Cannot Edit" |
 | 62 | A flowsheet whose creator is not known could not be opened in the editor, and one of them could make the whole list fail | Both work, and the name stays empty |
 | 63 | When the server could not delete a claim file of the MCEDT mailbox, the file stayed in the list without a word | The page names the files that could not be deleted |
+| 68 | The message after a new measurement type or a new measuring instruction ended with the characters `{0}` | It ends as intended |
+| 69 | A blood pressure that was typed wrongly was answered with the word `error.bloodPressure`, on the older page for measurements and in two reports on chronic diseases | The page says what is wrong |
+| 70 | On eleven addresses an unreadable number was refused although nothing reads that field, for example on the page for a WCB claim and on the setting for the fax number | It is ignored |
+| 71 | When the fee mark for an assistant or an anaesthetist could not be read in the import of the schedule of benefits, the page came back without a word | It says so |
+| 72 | When a new immunization set was refused, the messages in Polish and French named another field, or something that has nothing to do with it | Each message names its field |
+| 73 | In the antenatal psychosocial form the heading about the partner and the question about the parents shared one text, so one of them was wrong in every language. The same was true of the two places about prenatal education | Each has its own text |
+| 74 | About 40 texts in French, Spanish, Polish and Portuguese said something else than the English ones. In the French chart, the question before a note that is not saved yet said that OK goes on without saving, but OK saves the note | They say the same as the English ones |
+| 75 | When Ontario billing could not load its data, the page could say that the claim file was not written and the batch not submitted, also after a report that only reads | It names the failure itself |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
 
 ### Administrators and packagers
