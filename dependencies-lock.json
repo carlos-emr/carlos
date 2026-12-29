@@ -624,6 +624,14 @@
     "optional" : false,
     "integrity" : "sha512:XDM9kl+B/dCagBdv8VzTg4HrEunsLax18RPWYAYAIXWzPN2aBmgQDFxqSa6B+fV2kJuJIZo0WgB17UaDqZdXCg=="
   }, {
+    "groupId" : "commons-net",
+    "artifactId" : "commons-net",
+    "version" : "3.13.0",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:zF4YdKVCwlBRPgMVAt1OCZIQ26dGE+06WqeD20U4BexOWnLb+b4XJj/QTqJ7BrG1tAPdb2TNprC2YQtlHW+YlA=="
+  }, {
     "groupId" : "commons-validator",
     "artifactId" : "commons-validator",
     "version" : "1.11.0",
@@ -719,14 +727,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:8YayraRwq7ocw7T4xDc9lA+3xxoFGywm98IErU37aSNfvz+cM9o210TLkPUtkhxR12wP8mO6yzXq+2bKuD3EfQ=="
-  }, {
-    "groupId" : "jakarta.mail",
-    "artifactId" : "jakarta.mail-api",
-    "version" : "2.1.5",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:9TdHfD2/gc9xEvs0giG5HAIjtdy7rIFkVOiMuPKT+MXVZrKoJ/eN/f6+wfvlqTyQnnj7E3ie1B7LuWqG0XGyZw=="
   }, {
     "groupId" : "jakarta.persistence",
     "artifactId" : "jakarta.persistence-api",
@@ -991,6 +991,14 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:vkGyw6NHv9buo6lX+5qNYxwyuXP7u+Pgl9VE2JOrTlh8Pfw46JtAObgVsX0mjMeUDh/7RkBQx5JKy1bMQiYT+w=="
+  }, {
+    "groupId" : "org.apache.geronimo.specs",
+    "artifactId" : "geronimo-mail_2.1_spec",
+    "version" : "1.2.0",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:/6c5dPMe9HyBW/WqwbmWYt7xZ6dGXJVcY3CqUGcYA7bYDEDHFsCC+ZhQ7eFYMzyzxPXFFEmT/dBFeH4KOb4W/A=="
   }, {
     "groupId" : "org.apache.httpcomponents.client5",
     "artifactId" : "httpclient5-cache",
@@ -1647,14 +1655,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:77mHt4H2ZVibKlJNhoJv/PN+rxBbL4I74ST97YW9EYCYwHSbXSaDc9ALHTuL8PifhmcERPmZC5GUhwSnBSN24Q=="
-  }, {
-    "groupId" : "org.eclipse.angus",
-    "artifactId" : "angus-mail",
-    "version" : "2.0.5",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:UAmF4wRadkAEmqHrsAjWdZg/U3FQYF8ZLSdGyiqox6G1Ix94L5UN/ZaMyMomwyxukwCMx94wnF2ksXrwE5uv9w=="
   }, {
     "groupId" : "org.eclipse.jdt",
     "artifactId" : "ecj",

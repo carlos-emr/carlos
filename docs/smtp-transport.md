@@ -1,0 +1,39 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+
+# SMTP delivery on release/2026.08
+
+CARLOS uses the Geronimo Jakarta Mail 2.1 specification JAR for message construction
+and MIME. Both Jakarta Mail transport names resolve to CarlosSmtpTransport.
+The rfc822 address mapping uses smtp. No schema or clinic configuration change is needed.
+
+The per-account sender retains its privilege check, credential decryption, subject
+folding and attachment handling. The LOCAL sender still accepts only localhost,
+127.0.0.1 and ::1. AsyncMailSender and the ONE ID scheduler use the Spring sender.
+A blank or unresolved ONE ID host keeps the notification in the outbox. Jakarta Mail
+clients such as optional JavaMelody monitoring use the same provider discovery.
+SendGrid still uses HTTP.
+
+The verbose Maven tree resolves Geronimo Mail spec 1.2.0, Commons Net 3.13.0,
+Commons IO 2.22.0 (over Net's 2.21.0), Jakarta Activation 2.1.4 and Angus Activation
+2.0.3. Metro and MOXy are test dependencies. The Metro, MOXy and WSS4J exclusions
+prevent the old mail libraries from returning. To check a candidate build, run
+
+```sh
+mvn dependency:tree -Dverbose '-Dincludes=jakarta.mail:*,org.eclipse.angus:*,org.apache.geronimo.specs:*,commons-net:*,commons-io:*'
+mvn -Dtest=EmailDeliveryOutcomeUnitTest,CarlosSmtpTransportUnitTest,SMTPEmailSenderSubjectUnitTest,MailSenderTimeLimitUnitTest,EmailSendingExceptionUnitTest,EdtClientBuilderTransportUnitTest test
+python3 scripts/ci/check_service_war.py target/*.war
+```
+
+## Operator guidance and rollback
+
+An explicit 4xx or 5xx refusal during submission is a failure. If communication
+breaks while finishing DATA or waiting for acceptance, check the relay queue and
+delivery history before deciding whether to resend. A successful final reply means
+the relay took responsibility, even if it disconnected before QUIT.
+
+To roll back, stop outbound processing and restore the previous complete CARLOS
+build for this release, including both mail JARs and its matching provider resources.
+For a source rollback revert the transport, dependency and lock changes together,
+rebuild and redeploy. Keep the database and settings. Verify a synthetic submission
+to a test relay before resuming. Never replay UNCONFIRMED rows automatically.

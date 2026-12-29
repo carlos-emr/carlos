@@ -155,10 +155,11 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @DisplayName("should ask to check first when the mail server hangs up after it got the message")
-    void shouldRecordUnconfirmed_whenMailServerHangsUpAfterTheMessage() throws Exception {
-        try (var server = FakeService.smtp("250 OK", HANGS_UP)) {
+    void shouldRecordUnconfirmed_whenMailServerHangsUpAfterTheMessage(boolean size) throws Exception {
+        try (var server = FakeService.smtp("250 OK", HANGS_UP, size)) {
             assertAsksToCheckFirst(sendBySmtp(server.port()));
             assertThat(server.messages()).isEqualTo(1);
         }
@@ -168,6 +169,7 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
     @CsvSource({
             "550 5.1.1 <" + PATIENT + ">: " + SERVER_WORDS + ", 250 queued, 550",
             "250 OK, 554 5.7.1 " + SERVER_WORDS + " for <" + PATIENT + ">, 554",
+            "250 OK, 421 " + SERVER_WORDS + ", 421",
             "250 OK, 451 4.3.0 " + SERVER_WORDS + ", 451"})
     @DisplayName("should record a failure with the code only when the mail server refuses")
     void shouldRecordFailureWithTheCodeOnly_whenMailServerRefuses(String recipientReply, String messageReply,
@@ -294,16 +296,26 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
         }
 
         static FakeService smtp(String recipientReply, String messageReply) throws IOException {
+            return smtp(recipientReply, messageReply, false);
+        }
+
+        static FakeService smtp(String recipientReply, String messageReply, boolean size) throws IOException {
             return new FakeService(List.of(), (in, out, messages) -> {
                 reply(out, "220 FAKE ready");
                 for (String line = in.readLine(); line != null; line = in.readLine()) {
                     String command = line.toUpperCase(Locale.ROOT);
-                    if (command.startsWith("RCPT")) {
+                    if (size && command.startsWith("EHLO")) {
+                        reply(out, "250-FAKE ready");
+                        reply(out, "250 SIZE 50000000");
+                    } else if (command.startsWith("RCPT")) {
                         reply(out, recipientReply);
                     } else if (command.startsWith("DATA")) {
                         reply(out, "354 go ahead");
                         while (!".".equals(line)) {
                             line = in.readLine();
+                            if (line == null) {
+                                return;
+                            }
                         }
                         messages.incrementAndGet();
                         if (messageReply == HANGS_UP) {
