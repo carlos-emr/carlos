@@ -9,7 +9,7 @@
  * The batches are dated last year and the page is opened at that year's list (Show Archive), so every page a Send
  * returns must show that year's list again, the batch and its warning or Send again on it (CodeRabbit on #7019).
  * Asserted, step by step, with the broker counting every login and upload:
- *  - a refused login sends nothing and says so; the batch keeps a plain Send;
+ *  - a refused login sends nothing and shows the broker's reason; the batch keeps a plain Send;
  *  - an upload whose reply never comes (the broker drops the connection after reading it) leaves both batches
  *    unsent, says to check with MSP, and the page shows that warning beside each batch with Send again; the
  *    upload is kept in the database, ended (one property row per batch, teleplan.unconfirmedSend.<batch id>,
@@ -85,7 +85,7 @@ const ACCOUNT = ['teleplan_username', 'teleplan_password'];
 const RESPONSE_NUMBER = /^\d\.\d+(E-\d+)?$/;
 
 const MESSAGE = {
-  login: 'CARLOS could not log in to Teleplan, so nothing was sent.',
+  login: 'Synthetic logon refused',
   unknown: 'CARLOS could not confirm that Teleplan received this batch',
   earlier: 'CARLOS could not confirm an earlier upload of this batch, so this Send sent nothing.',
   busy: 'Another Send of this batch, or of a batch sharing its claim file, is still under way, so this one sent nothing.',
@@ -100,7 +100,7 @@ const settledBy = response => !GATEWAY_STATUSES.has(response.status());
 /** The step labels; one place, so the script and the manifest agree. */
 const STEP = {
   open: 'two windows open the Teleplan submission page, and each offers Send for the run\'s batch',
-  login: 'a Send whose Teleplan login is refused uploads nothing, says so and keeps a plain Send',
+  login: 'a refused login shows the broker reason, uploads nothing and keeps a plain Send',
   unknown: 'an upload with no reply leaves both batches of the claim file unsent, says to check with MSP, keeps the ended upload in the database and shows the warning with Send again beside each',
   stale: 'the other batch\'s Send from the window opened before that upload uploads nothing and says an earlier upload is unconfirmed',
   dismissed: 'Send again asks first, and a dismissed question posts nothing',
@@ -166,7 +166,7 @@ function startBroker(port) {
       const body = Buffer.concat(chunks).toString('latin1');
       if (/(^|&)ExternalAction=AsignOn(&|$)/.test(body)) {
         broker.logins++;
-        if (broker.mode.login === 'refuse') reply(res, 'FAILURE', 'Synthetic logon refused');
+        if (broker.mode.login === 'refuse') reply(res, 'FAILURE', MESSAGE.login);
         else if (broker.mode.login === 'slow') {
           keepWaiting('login', res, LOGIN_SLOW_MS, () => reply(res, 'SUCCESS', 'Synthetic slow logon'));
         } else reply(res, 'SUCCESS', 'Synthetic logon');
@@ -453,7 +453,7 @@ async function sendOnceChecks(s, onBrokerStarted) {
     h.assert(broker.logins === 1, `The server did not log in to the fake broker (${counts()}): its TELEPLAN_URL must be `
       + `http://127.0.0.1:${brokerPort()}/TeleplanBroker`);
     h.assert(broker.uploads === 0, `A Send whose login was refused uploaded (${counts()})`);
-    h.assert(text.includes(MESSAGE.login), 'The page does not say the login failed and nothing was sent');
+    h.assert(text.includes(MESSAGE.login), 'The page does not show the login refusal returned by the broker');
     h.assert(status() === 'A|-', `The batch is ${status()} after a refused login, not unsent`);
     h.assert(await sendLink(first).count() === 1 && await warning(first).count() === 0,
       'After a refused login the batch is not offered a plain Send');
