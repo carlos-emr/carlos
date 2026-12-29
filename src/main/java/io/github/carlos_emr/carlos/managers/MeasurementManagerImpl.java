@@ -40,6 +40,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -467,12 +468,24 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     private void storeOverlapOffset(Measurement reading, Date date, String key, ZoneId zone) {
-        if (measurementsExtDao != null && reading.getId() != null && isOverlap(date, zone)) {
-            MeasurementsExt extension = new MeasurementsExt(reading.getId());
-            extension.setKeyVal(key);
-            extension.setVal(date.toInstant().atZone(zone).getOffset().getId());
-            measurementsExtDao.persist(extension);
+        if (measurementsExtDao != null) {
+            overlapOffset(reading, date, key, zone).ifPresent(measurementsExtDao::persist);
         }
+    }
+
+    /** The extension a batch writer must file with a reading when its database clock repeats an hour. */
+    public static Optional<MeasurementsExt> observationOffset(Measurement reading, ZoneId databaseZone) {
+        return overlapOffset(reading, reading.getDateObserved(), OBSERVED_OFFSET, databaseZone);
+    }
+
+    private static Optional<MeasurementsExt> overlapOffset(Measurement reading, Date date, String key, ZoneId zone) {
+        if (reading.getId() == null || !isOverlap(date, zone)) {
+            return Optional.empty();
+        }
+        MeasurementsExt extension = new MeasurementsExt(reading.getId());
+        extension.setKeyVal(key);
+        extension.setVal(date.toInstant().atZone(zone).getOffset().getId());
+        return Optional.of(extension);
     }
 
     private <T> Map<Integer, ZoneOffset> overlapOffsets(
