@@ -49,7 +49,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -81,7 +81,7 @@ class TeleplanBatchSendServiceUnitTest {
         entityManager = mock(EntityManager.class);
         batches = mock(BillActivityDao.class);
         records = new InMemoryRecords();
-        service = new TeleplanBatchSendService(records, batches);
+        service = new TeleplanBatchSendService(records, batches, mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
         batch = lockable(7, "A");
         uploads = new AtomicInteger();
@@ -94,6 +94,7 @@ class TeleplanBatchSendServiceUnitTest {
         found.setStatus(status);
         when(entityManager.find(BillActivity.class, id, LockModeType.PESSIMISTIC_WRITE, Timeouts.NO_WAIT))
                 .thenReturn(found);
+        when(entityManager.find(BillActivity.class, id, LockModeType.PESSIMISTIC_WRITE)).thenReturn(found);
         return found;
     }
 
@@ -430,11 +431,23 @@ class TeleplanBatchSendServiceUnitTest {
 
 
 
-    @Test
-    @DisplayName("the send runs in one transaction, so the lock is held until the batch is marked sent")
-    void shouldRunInOneTransaction_forTheWholeSend() throws Exception {
-        assertThat(TeleplanBatchSendService.class.getMethod("sendOnce", int.class, Long.class,
-                TeleplanBatchSendService.BatchUpload.class).getAnnotation(Transactional.class)).isNotNull();
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "deleted", "renamed"})
+    @DisplayName("a late reply cannot settle a missing, deleted or reassigned batch")
+    void shouldKeepTheWarning_whenTheBatchChangesDuringUpload(String change) {
+        batch.setOhipFilename("original");
+        var result = service.sendOnce(7, null, () -> {
+            switch (change) {
+                case "missing" -> when(entityManager.find(BillActivity.class, 7,
+                        LockModeType.PESSIMISTIC_WRITE)).thenReturn(null);
+                case "deleted" -> batch.setStatus("D");
+                case "renamed" -> batch.setOhipFilename("new");
+            }
+            return replying("SUCCESS", null).upload();
+        });
+        assertThat(result.outcome()).isEqualTo(Outcome.OUTCOME_UNKNOWN);
+        assertThat(batch.getSentDate()).isNull();
+        assertThat(records.rows).hasSize(1);
     }
 
     @Nested
@@ -752,7 +765,7 @@ class TeleplanBatchSendServiceUnitTest {
         }
 
         @Override
-        public List<Row> addCommitted(Collection<Integer> batchIds, long attempt, Instant at) {
+        public List<Row> add(Collection<Integer> batchIds, long attempt, Instant at) {
             List<Row> added = new ArrayList<>();
             for (Integer batchId : batchIds) {
                 added.add(add(batchId, attempt, at));

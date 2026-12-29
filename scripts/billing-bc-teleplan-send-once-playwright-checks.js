@@ -619,8 +619,7 @@ async function sendOnceChecks(s, onBrokerStarted) {
       }
     } finally {
       if (pressed && !answered) {
-        // A failure while the broker held the reply: the server still holds the batches' lock and is writing their
-        // upload records. Let that Send finish before cleanup deletes what it holds; if its answer never comes,
+        // Let the server settle the upload before deleting the fixtures. If the answer never comes,
         // nothing confirms the server stopped, so the fixtures are kept for reconciliation.
         for (const release of broker.held.splice(0)) release();
         if (!(await held.then(settledBy, () => false))) uncertainWrites.retainFixtures(s.context);
