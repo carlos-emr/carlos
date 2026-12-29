@@ -122,24 +122,25 @@ public class LabServiceDateCache {
                 lengths = messages.findEncodedLengths(ids);
             } catch (RuntimeException unavailable) {
                 logger.warn("Unable to size lab messages, loading small batches: {}", LogSafe.exceptionTrace(unavailable));
-                lengths = Map.of();
-            }
-            if (lengths.isEmpty()) {
                 batches.addAll(Lists.partition(ids, SMALL_BATCH));
                 continue;
             }
+            // Missing rows fall back to their report date. Leave them uncached for the
+            // next render, without spending one batch per missing message.
+            List<Integer> present = ids.stream().filter(lengths::containsKey).toList();
+            if (present.isEmpty()) continue;
             int start = 0;
             long size = 0;
-            for (int i = 0; i < ids.size(); i++) {
-                int length = lengths.getOrDefault(ids.get(i), MAX_ENCODED_CHARS);
+            for (int i = 0; i < present.size(); i++) {
+                int length = lengths.get(present.get(i));
                 if (i > start && size + length > MAX_ENCODED_CHARS) {
-                    batches.add(ids.subList(start, i));
+                    batches.add(present.subList(start, i));
                     start = i;
                     size = 0;
                 }
                 size += length;
             }
-            batches.add(ids.subList(start, ids.size()));
+            batches.add(present.subList(start, present.size()));
         }
         return batches;
     }

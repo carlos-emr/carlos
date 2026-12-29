@@ -75,7 +75,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
             LabResultData lab = new LabResultData("HL7");
             lab.segmentID = Integer.toString(id);
             labs.add(lab);
-            lengths.put(id, id == 500 ? 10_000_000 : 1000);
+            if (id <= 1000) lengths.put(id, id == 500 ? 10_000_000 : 1000);
         }
         when(messages.findEncodedLengths(anyList())).thenReturn(lengths);
         LabServiceDateCache.forDisplay(labs, LabResultData::getDateObj);
@@ -100,6 +100,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         labs.add(mds);
 
         LocalDate start = LocalDate.of(2026, 9, 1);
+        when(messages.findEncodedLengths(anyList())).thenThrow(new IllegalStateException("size unavailable"));
         when(messages.findByIds(anyList())).thenAnswer(call -> {
             List<Integer> ids = call.getArgument(0);
             assertThat(ids).hasSizeBetween(1, 16);
