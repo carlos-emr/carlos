@@ -206,8 +206,20 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"550invalid", "550-rejected\r\n250 OK", "550-rejected\r\n451 unavailable"})
+    void shouldFailWithoutRefusalCode_whenRecipientReplyIsMalformed(String reply) throws Exception {
+        try (var server = FakeService.smtp(reply, "250 queued")) {
+            EmailLog log = sendBySmtp(server.port());
+            assertFailedInPlainWords(log);
+            assertThat(log.getErrorMessage()).doesNotContain("550", "451");
+            assertThat(server.messages()).isZero();
+        }
+    }
+
     @ParameterizedTest(name = "recipient: {0}; message: {1}")
     @CsvSource({
+            "550, 250 queued, 550",
             "550 5.1.1 <" + PATIENT + ">: " + SERVER_WORDS + ", 250 queued, 550",
             "421 closing, 250 queued, 421",
             "250 OK, 554 5.7.1 " + SERVER_WORDS + " for <" + PATIENT + ">, 554",
