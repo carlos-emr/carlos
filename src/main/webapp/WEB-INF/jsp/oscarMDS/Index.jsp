@@ -405,6 +405,7 @@
             listLoaded: false,
             activeAbortController: null,
             activeRequestToken: 0,
+            activeCategoryRequestToken: 0,
             loadedScripts: new Set()
         };
         window.carlosInboxState = state;
@@ -733,6 +734,8 @@
 
         // Called whenever an item was filed, acknowledged or given to someone else.
         window.updateCategoryList = function (force) {
+            // Sidebar requests can overlap, independently of the content pages they restart.
+            var requestToken = ++state.activeCategoryRequestToken;
             startPagesAgain();
             var url = ctx + "/documentManager/inboxManage?" + buildIndexQuery().toString();
             return fetch(url, { credentials: "same-origin", cache: "no-store" })
@@ -743,6 +746,9 @@
                     return resp.text();
                 })
                 .then(function (html) {
+                    if (requestToken !== state.activeCategoryRequestToken) {
+                        return false;
+                    }
                     var parsed = new DOMParser().parseFromString(html, "text/html");
                     var newDigestEl = parsed.getElementById("carlos-inbox-category-digest");
                     var currentDigestEl = document.getElementById("carlos-inbox-category-digest");

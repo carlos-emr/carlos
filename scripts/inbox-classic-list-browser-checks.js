@@ -512,6 +512,47 @@ test('shouldRemoveOnlyTheSelectedProvidersPreview_afterUnlinkingADocument', asyn
         assert.equal(await page.locator('#comment_DOC_101').inputValue(), 'FAKE unsaved comment');
     }));
 
+for (const [order, sequence] of [['InOrder', [0, 1]], ['InReverseOrder', [1, 0]]]) {
+    test(`shouldKeepTheLatestSidebar_whenTwoRemovalRepliesArrive${order}`, async () => withInbox(
+        {listView: false, docs: items('DOC', 100, 2), labs: items('HL7', 100, 1)}, async (page, state) => {
+            await endText(page).waitFor({state: 'visible'});
+            // Hold only the two sidebar replies. Page replays still come from the fixture server.
+            await page.evaluate(() => {
+                const fetchPage = window.fetch;
+                const refresh = window.refreshCategoryList;
+                window.replies = [];
+                window.refreshes = [];
+                window.fetch = (url, options) => {
+                    if (new URL(url, location.href).searchParams.get('method') !== 'prepareForIndexPage') {
+                        return fetchPage(url, options);
+                    }
+                    return new Promise(resolve => window.replies.push(resolve));
+                };
+                window.refreshCategoryList = () => {
+                    const pending = refresh();
+                    window.refreshes.push(pending);
+                    return pending;
+                };
+            });
+            for (const id of ['100', '101']) {
+                leave(state, 'DOC:' + id);
+                await page.evaluate(number => window.removeReport(number, 'DOC'), id);
+                await settled(page);
+            }
+            for (const index of sequence) {
+                await page.evaluate(i => {
+                    window.replies[i](new Response(
+                        `<div id="categoryList"><span id="totalDocsNum">${1 - i}</span></div>`
+                        + `<input id="carlos-inbox-category-digest" value="${8 + i}">`));
+                    return window.refreshes[i];
+                }, index);
+            }
+            assert.deepEqual(await shownItems(page), ['HL7:100']);
+            assert.equal(await page.locator('#totalDocsNum').textContent(), '0');
+            assert.equal(await page.locator('#carlos-inbox-category-digest').inputValue(), '9');
+        }));
+}
+
 test('shouldLoadOn_afterEveryPreviewOnTheScreenIsFiled', async () => withInbox(
     {listView: false, docs: items('DOC', 100, 25), height: 600}, async (page, state) => {
         await settled(page);

@@ -274,7 +274,7 @@
         "scripts/inbox-classic-list-browser-checks.js"
       ],
       "source": "scripts/inbox-classic-list-browser-checks.js",
-      "sourceSha256": "5f2c043a407b988075e38e29dd85bc5482436774c79a708bb70bc5baa0674ad9",
+      "sourceSha256": "3996ae6d421073c75d8e60330360e6aa97f693d95119068f8b415072e475ff51",
       "minimumAssertions": 4687,
       "requiredCases": [
         "shouldOpenTheToolbarActions_forTheCurrentProvider",
@@ -304,6 +304,8 @@
         "shouldFillAShortListAgain_afterFilingInBulk",
         "shouldListEveryResult_afterADocumentIsFiledInItsPreview",
         "shouldRemoveOnlyTheSelectedProvidersPreview_afterUnlinkingADocument",
+        "shouldKeepTheLatestSidebar_whenTwoRemovalRepliesArriveInOrder",
+        "shouldKeepTheLatestSidebar_whenTwoRemovalRepliesArriveInReverseOrder",
         "shouldLoadOn_afterEveryPreviewOnTheScreenIsFiled",
         "shouldListEveryResult_whenAnItemIsRemovedWhileAPageLoads",
         "shouldListEveryResult_whenAnItemIsRemovedWhileTheListLoads",
