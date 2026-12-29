@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEconsult2Action;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -257,6 +258,21 @@ class ChartSpaceRoleChecksUnitTest {
         assertThat(additions("dsAlerts", empty).getFirst().path()).endsWith("&provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
         assertThat(additions("documents", empty).getFirst().path()).containsAnyOf("functionid=2&mode=add", "newupload&demographic_no=2");
         assertThat(additions("careTeam", empty).getFirst().path()).containsAnyOf("demographicNo=2", "demographic_no=2");
+    }
+
+    @Test
+    void shouldOfferEconsultOnlyWhenConfiguredAndWritable() {
+        var empty = RowBlockDto.of(List.of());
+        when(security.hasPrivilegeReadOnly(login, "_eChart", "w", "2")).thenReturn(true);
+        try (var launch = mockStatic(EctDisplayEconsult2Action.class)) {
+            launch.when(EctDisplayEconsult2Action::isLaunchConfigured).thenReturn(true);
+            assertThat(additions("econsults", empty)).isEmpty();
+            when(security.hasPrivilegeReadOnly(login, "_con", "w", "2")).thenReturn(true);
+            assertThat(additions("econsults", empty)).extracting(ChartSpaceAddActions.Choice::path)
+                    .containsExactly("/econsult?demographicNo=2");
+            launch.when(EctDisplayEconsult2Action::isLaunchConfigured).thenReturn(false);
+            assertThat(additions("econsults", empty)).isEmpty();
+        }
     }
 
     @Test

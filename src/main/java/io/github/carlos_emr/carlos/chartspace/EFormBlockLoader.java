@@ -43,8 +43,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * same provider number and live active roles) and without superseded copies of "show latest only"
  * forms. Each row is "Form: subject", dated by the form date, opening the saved eForm.</p>
  *
- * <p>A login without a provider number fails closed: no role-restricted eForm is listed. The legacy
- * box's menu of new eForms is not reproduced yet.</p>
+ * <p>A login without a provider number fails closed: no role-restricted eForm is listed.
+ * {@link ChartSpaceAddActions} links eligible users to the legacy eForm picker.</p>
  *
  * @since 2026-11-30
  */
