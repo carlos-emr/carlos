@@ -790,8 +790,36 @@ public class CaseManagementNoteDAOImpl extends AbstractJpaDao implements CaseMan
                 "SELECT casemgmt_issue.id FROM casemgmt_issue_notes, casemgmt_issue, issue WHERE issue.issue_id = casemgmt_issue.issue_id AND casemgmt_issue.id = casemgmt_issue_notes.id AND demographic_no = :demographicId AND issue.code = :issueCode");
         query.setParameter("demographicId", demographicId);
         query.setParameter("issueCode", issueCode);
-        List<?> results = query.getResultList();
-        return !results.isEmpty();
+        return !query.setMaxResults(1).getResultList().isEmpty();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> findUsedIssueIds(Integer demographicId, Collection<Long> issueIds) {
+        List<Long> ids = issueIds.stream().distinct().toList();
+        Set<Long> used = new HashSet<>();
+        // Only the outer selection is filtered for display. Compare codes in SQL so the
+        // database collation also applies to links on hidden issues and archived notes.
+        for (int start = 0; start < ids.size(); start += TIMELINE_BATCH_SIZE) {
+            List<?> rows = entityManager().createNativeQuery("""
+                    SELECT displayed.id
+                    FROM casemgmt_issue displayed
+                    JOIN issue catalog ON catalog.issue_id = displayed.issue_id
+                    WHERE displayed.demographic_no = :demographicId AND displayed.id IN (:ids)
+                      AND EXISTS (
+                          SELECT 1 FROM casemgmt_issue linked
+                          JOIN issue matching ON matching.issue_id = linked.issue_id
+                          JOIN casemgmt_issue_notes links ON links.id = linked.id
+                          WHERE linked.demographic_no = displayed.demographic_no
+                            AND matching.code = catalog.code
+                      )
+                    """)
+                    .setParameter("demographicId", demographicId)
+                    .setParameter("ids", ids.subList(start, Math.min(start + TIMELINE_BATCH_SIZE, ids.size())))
+                    .getResultList();
+            for (Object row : rows) used.add(((Number) row).longValue());
+        }
+        return used;
     }
 
     /*
