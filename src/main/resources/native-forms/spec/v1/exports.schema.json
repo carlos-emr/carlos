@@ -39,7 +39,15 @@
           "properties": {"answer": {"$ref": "#/$defs/question"}, "code": {"type": "string", "minLength": 1, "maxLength": 128}}
         }}
       },
-      "dependentRequired": {"number": ["answer"], "date": ["answer"], "codes": ["patient"]},
+      "allOf": [
+        {"not": {"required": ["date", "number"]}},
+        {"not": {"required": ["date", "patient"]}},
+        {"not": {"required": ["number", "patient"]}},
+        {"not": {"required": ["date", "firstTicked"]}},
+        {"not": {"required": ["number", "firstTicked"]}},
+        {"not": {"required": ["codes", "answer"]}},
+        {"not": {"required": ["codes", "firstTicked"]}}
+      ],
       "oneOf": [{"required": ["answer"]}, {"required": ["patient"]}, {"required": ["firstTicked"]}]
     }
   }
