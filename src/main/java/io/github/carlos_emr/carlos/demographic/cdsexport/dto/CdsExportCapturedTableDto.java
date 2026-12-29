@@ -34,7 +34,7 @@ public record CdsExportCapturedTableDto(
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Column> receiptColumns,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<CdsExportNoteAccessDto> noteAccess,
         @JsonInclude(JsonInclude.Include.NON_NULL) ReportRevision reportRevision,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ReportRevision> engineRevisions) {
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ReportRevision> formRevisions) {
 
     /** Original capture shape, including the single revision of a mapped form. */
     public CdsExportCapturedTableDto(Set<String> columns, long rows, String schemaSha256, List<Column> receiptColumns,
@@ -152,11 +152,13 @@ public record CdsExportCapturedTableDto(
 
     public CdsExportCapturedTableDto {
         columns = Set.copyOf(columns);
-        engineRevisions = engineRevisions == null ? List.of() : List.copyOf(engineRevisions);
-        if (!engineRevisions.isEmpty() && (reportRevision != null || engineRevisions.size() > rows
-                || !columns.containsAll(Set.of("revision_id", "demographic_no", "snapshot", "snapshot_sha256"))
-                || engineRevisions.stream().anyMatch(pin -> pin.digest() == null)
-                || engineRevisions.stream().map(ReportRevision::record).distinct().count() != engineRevisions.size()))
+        formRevisions = formRevisions == null ? List.of() : List.copyOf(formRevisions);
+        boolean snapshots = columns.containsAll(Set.of("revision_id", "demographic_no", "snapshot", "snapshot_sha256"));
+        if (!formRevisions.isEmpty() && (formRevisions.size() > rows
+                || !snapshots && (!columns.contains("demographic_no") || !columns.contains("ID") && !columns.contains("id"))
+                || snapshots && (reportRevision != null || formRevisions.stream().anyMatch(pin -> pin.digest() == null))
+                || formRevisions.stream().map(ReportRevision::record).distinct().count() != formRevisions.size()
+                || reportRevision != null && !reportRevision.equals(formRevisions.getLast())))
             throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
         if (reportRevision != null && (rows < 1 || !columns.contains("demographic_no")
                 || !columns.contains("ID") && !columns.contains("id"))) {

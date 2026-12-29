@@ -60,11 +60,15 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
 
     @Override
     public boolean prints(CdsExportDataSummaryPlanner.Group group) {
+        return suppliesAnswers(group) && group.revision() == group.revisions();
+    }
+
+    @Override
+    public boolean suppliesAnswers(CdsExportDataSummaryPlanner.Group group) {
         return group.kind() == CdsExportDataSummaryRegistry.Kind.ENCOUNTER_FORM
                 && (CdsExportDataSummaryRegistry.formRoot(group.table()) || snapshot(group))
                 && !group.detached()
-                && group.revisions() > 0
-                && group.revision() == group.revisions();
+                && group.revisions() > 0;
     }
 
     @Override
@@ -107,6 +111,18 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
         if (author != null) metadata.put("provider_no", "Reports/SourceAuthorPhysician");
         return new CdsExportDataSummaryOccurrenceService.Printed(
                 paper.pdf(), paper.title(), event, author, metadata, List.of());
+    }
+
+    @Override
+    public byte[] answers(CdsExportDataSummaryPlanner.Group group, CdsExportDataSummaryOccurrenceService.Plan plan, LoggedInInfo reader)
+            throws IOException {
+        CdsExportChartInputs.uncaptured();
+        var revision = plan.reportRevisions().get(group.table() + "#" + group.id());
+        if (revision == null && !snapshot(group)) revision = plan.reportRevisions().get(group.table());
+        requireRevision(group, revision);
+        if (!Integer.toString(revision.patient()).equals(plan.demographic().get(DEMOGRAPHIC_COLUMN)))
+            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+        return engine.answers(reader, revision, captured(group, revision), plan.zone());
     }
 
     /** Preserve SQL nulls and blank strings separately. No defaults from today's demographics. */

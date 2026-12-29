@@ -451,6 +451,30 @@ public class CdsExportDataSummaryPdfService {
         }
     }
 
+    /** Add one FHIR response without replacing a lossless row or image attachment. */
+    static byte[] withAnswers(byte[] pdf, byte[] response) throws IOException {
+        if (response == null || response.length == 0) throw new IOException(FAILED);
+        try (var document = Loader.loadPDF(pdf)) {
+            var catalog = document.getDocumentCatalog();
+            var names = catalog.getNames();
+            if (names == null) names = new PDDocumentNameDictionary(catalog);
+            var tree = names.getEmbeddedFiles();
+            if (tree == null) tree = new PDEmbeddedFilesNameTreeNode();
+            if (tree.getKids() != null) throw new IOException(FAILED);
+            var files = new java.util.TreeMap<String, PDComplexFileSpecification>();
+            if (tree.getNames() != null) files.putAll(tree.getNames());
+            String filename = "answers.fhir.json";
+            if (files.containsKey(filename)) throw new IOException(FAILED);
+            files.put(filename, file(document, filename, "application/fhir+json", response));
+            tree.setNames(files);
+            names.setEmbeddedFiles(tree);
+            catalog.setNames(names);
+            var output = new ByteArrayOutputStream();
+            document.save(output);
+            return output.toByteArray();
+        }
+    }
+
     /** Receives each image of the record as its own file. */
     @FunctionalInterface
     interface ImageFiles {

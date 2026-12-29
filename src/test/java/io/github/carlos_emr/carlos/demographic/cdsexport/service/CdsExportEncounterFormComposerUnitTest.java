@@ -98,7 +98,7 @@ class CdsExportEncounterFormComposerUnitTest extends CarlosUnitTestBase {
         assertThat(json.readValue(encoded, CdsExportCapturedTableDto.class)).isEqualTo(table);
         var legacy = new CdsExportCapturedTableDto(columns, 1, sha);
         String original = json.writeValueAsString(legacy);
-        assertThat(original).doesNotContain("reportRevision", "engineRevisions");
+        assertThat(original).doesNotContain("reportRevision", "formRevisions");
         assertThat(json.readValue(original, CdsExportCapturedTableDto.class)).isEqualTo(legacy);
     }
 

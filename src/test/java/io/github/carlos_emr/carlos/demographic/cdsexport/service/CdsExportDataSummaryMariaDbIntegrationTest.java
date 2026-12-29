@@ -394,7 +394,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             var revision = rows == 0 ? null : reader.reportRevision(chart);
             if (revision != null) revisions.put(reader.table(), revision);
             if (rows > 0) {
-                for (var saved : reader.engineRevisions(chart)) revisions.put(reader.table() + "#" + saved.record(), saved);
+                for (var saved : reader.formRevisions(chart)) revisions.put(reader.table() + "#" + saved.record(), saved);
             }
             plan.put(reader.table(), new CdsExportNativeCaptureReader.Table(reader.columns(), rows));
         }
@@ -621,7 +621,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
     }
 
     @Test
-    void shouldPinOnlyTheLatestEngineRevision_forTheCapturedPatientAndSavingRelease() throws Exception {
+    void shouldPinEveryEngineRevision_forTheCapturedPatientAndSavingRelease() throws Exception {
         String form = "fake-" + patient;
         try {
             engineRelease();
@@ -633,7 +633,9 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             assertThat(groups).hasSize(2);
             var latest = groups.getLast();
             String digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(form);
-            assertThat(captured.revisions()).containsOnlyKeys(latest.table() + "#" + latest.id())
+            assertThat(captured.revisions()).containsOnlyKeys(latest.table() + "#" + latest.id(),
+                            groups.getFirst().table() + "#" + groups.getFirst().id())
+                    .containsValue(new ReportRevision(patient, latest.table(), Integer.parseInt(groups.getFirst().id()), form, "1", digest))
                     .containsValue(new ReportRevision(patient, latest.table(), Integer.parseInt(latest.id()), form, "1", digest));
         } finally {
             cleanupEngine(patient, patient + 1);

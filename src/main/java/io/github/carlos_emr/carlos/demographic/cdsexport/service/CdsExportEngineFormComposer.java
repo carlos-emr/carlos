@@ -136,6 +136,23 @@ public class CdsExportEngineFormComposer {
         }
     }
 
+    /** Export the captured answers using exactly the approved reader pinned for this version. */
+    byte[] answers(LoggedInInfo user, ReportRevision revision, CapturedRecord rows, java.time.ZoneId zone) throws PrintRefusal {
+        var pin = revision.rendering();
+        if (pin == null) throw new PrintRefusal(RELEASE_UNAVAILABLE);
+        if (pin.refusal() != null) throw new PrintRefusal(pin.refusal());
+        var approved = presenter(revision);
+        if (!approved.rendering().equals(pin)) throw new PrintRefusal(RELEASE_UNAVAILABLE);
+        var command = new ReportCommand(pin.form(), revision.patient(), Integer.toString(revision.record()), pin.source(),
+                null, null, null, null);
+        try {
+            return requireReports().answers(user, approved.plan(), command, rows, zone);
+        } catch (FormRefusal refused) {
+            throw new PrintRefusal(refused.code() == FormRefusal.Code.DENIED
+                    ? CdsExportDataSummaryOccurrenceService.NOT_AUTHORIZED : MAPPING_MISMATCH);
+        }
+    }
+
     private Presenter presenter(ReportRevision revision) throws PrintRefusal {
         FormCatalog catalog = catalogs.getIfAvailable();
         RecordDirectory directory = directories.getIfAvailable();

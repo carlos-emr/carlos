@@ -58,7 +58,7 @@ import org.hl7.fhir.r4.model.Type;
  * Questionnaire: a group for each page, repeating groups once for each row, questions without an answer left out. A stored
  * value that has no answer in the Questionnaire is not dropped: it is disclosed in an extension.
  */
-final class QuestionnaireResponseComposer {
+public final class QuestionnaireResponseComposer {
     static final String BASE = "https://carlos-emr.github.io/native-forms/";
     /**
      * On an item: the exact stored text of a value that the question type cannot express. The item then has no answer.
@@ -72,6 +72,21 @@ final class QuestionnaireResponseComposer {
     private static final FhirContext FHIR = FhirContext.forR4Cached();
 
     private QuestionnaireResponseComposer() { }
+
+    /** The chart carries provenance alongside the normal R4 answers. A replacement
+     * package has its own checksum, distinct from that of the writing release. */
+    public static byte[] captured(ExportedForm exported) {
+        var plan = exported.plan();
+        var record = exported.record();
+        var response = compose(plan, plan.alternate(), record, exported.zone(), exported.amended());
+        var source = new Extension(BASE + "StructureDefinition/exported-form");
+        source.addExtension("name", new StringType(plan.title()));
+        source.addExtension("edition", new StringType(plan.edition()));
+        source.addExtension("manifestSha256", new StringType(plan.manifest()));
+        if (record.manifest() != null) source.addExtension("savedManifestSha256", new StringType(record.manifest()));
+        response.addExtension(source);
+        return FhirJsonCompatibility.encode(FHIR, response).getBytes(StandardCharsets.UTF_8);
+    }
 
     static String json(ExportedForm exported) {
         return FhirJsonCompatibility.encode(FHIR, compose(exported.plan(), exported.plan().alternate(), exported.record(), exported.zone(), exported.amended()));

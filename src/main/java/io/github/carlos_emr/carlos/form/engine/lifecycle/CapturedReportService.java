@@ -72,16 +72,49 @@ public class CapturedReportService {
 
     /** The caller resolves the approved presentation and explicit selection against the export's rendering pin. */
     public byte[] render(LoggedInInfo user, FormPlan plan, ReportCommand command, CapturedRecord capture) throws FormRefusal {
+        String generation = catalog.generation();
+        var record = read(user, plan, command, capture, generation, true);
+        var shown = plan.readerFor(command.source());
+        String language = messages.language(shown, user.getLocale());
+        var known = new FormContext.Known(shown, record.answers(), Map.of(), Map.of(), Map.of(),
+                FormContext.fields(record, true, record.page()), null, ZoneId.systemDefault(), language, Set.of(), new WorkLimit());
+        var context = new FormContext(known, new AnswerState(record.answers()));
+        var kept = record.undisplayed().stream().map(value -> ReportService.kept(value, language, messages)).toList();
+        var unavailable = new HashMap<String, String>();
+        shown.behaviour().operations().keySet().forEach(name -> unavailable.put(name, messages.engine(language, "operation.failed")));
+        try {
+            byte[] pdf = renderer.render(new ReportRequest(shown, command.report(), command.selection(), record.answers(), context,
+                    kept, unavailable, Map.of(), Set.of(), Set.of(), language, null, true));
+            requireInstalled(plan, command.source(), generation);
+            return pdf;
+        } catch (ReportRefused refused) {
+            throw new FormRefusal(Code.REPORT, refused.getMessage());
+        }
+    }
+
+    /** The same authenticated capture supplies an R4 response, even if the paper cannot be drawn. */
+    public byte[] answers(LoggedInInfo user, FormPlan plan, ReportCommand command, CapturedRecord capture, ZoneId zone) throws FormRefusal {
+        String generation = catalog.generation();
+        var record = read(user, plan, command, capture, generation, false);
+        var exported = new ExportedForm(plan.readerFor(command.source()), record, zone);
+        byte[] answer = io.github.carlos_emr.carlos.form.engine.web.QuestionnaireResponseComposer.captured(exported);
+        requireInstalled(plan, command.source(), generation);
+        return answer;
+    }
+
+    private StoredRecord read(LoggedInInfo user, FormPlan plan, ReportCommand command, CapturedRecord capture,
+                              String generation, boolean printing) throws FormRefusal {
         int patient = command.demographicNo();
         if (patient <= 0 || user == null || user.getLoggedInProviderNo() == null || user.getLoggedInProviderNo().isBlank()) throw denied();
-        String generation = catalog.generation();
         if (command.token() != null || command.patch() != null || !command.refresh().isEmpty() || command.printCorrection() != null
                 || !plan.id().equals(command.formId()) || command.source() == null || command.record() == null
                 || !command.record().matches("[1-9][0-9]{0,9}") || Long.parseLong(command.record()) > Integer.MAX_VALUE) throw invalid();
         requireInstalled(plan, command.source(), generation);
         FormPlan shown = plan.readerFor(command.source());
-        var paper = shown.chartExport(command.selection()).orElseThrow(CapturedReportService::invalid);
-        if (!Objects.equals(command.report(), paper.report()) || !Objects.equals(command.selection(), paper.selection())) throw invalid();
+        if (printing) {
+            var paper = shown.chartExport(command.selection()).orElseThrow(CapturedReportService::invalid);
+            if (!Objects.equals(command.report(), paper.report()) || !Objects.equals(command.selection(), paper.selection())) throw invalid();
+        }
         boolean generic = shown.storage().backend() == Storage.Backend.GENERIC;
         if (generic && (!capture.engineSnapshot() || !shown.numbering().equals(command.source()))) throw invalid();
         HistorySource source = generic ? null : directory.source(command.source()).orElseThrow(CapturedReportService::invalid);
@@ -101,21 +134,7 @@ public class CapturedReportService {
         // The package can name an author column different from the site's history index.
         requireAccess(readers, plan, source, savedAccess, record.author());
         if (shown != plan) requireAccess(readers, shown, source, savedAccess, record.author());
-        String language = messages.language(shown, user.getLocale());
-        var known = new FormContext.Known(shown, record.answers(), Map.of(), Map.of(), Map.of(),
-                FormContext.fields(record, true, record.page()), null, ZoneId.systemDefault(), language, Set.of(), new WorkLimit());
-        var context = new FormContext(known, new AnswerState(record.answers()));
-        var kept = record.undisplayed().stream().map(value -> ReportService.kept(value, language, messages)).toList();
-        var unavailable = new HashMap<String, String>();
-        shown.behaviour().operations().keySet().forEach(name -> unavailable.put(name, messages.engine(language, "operation.failed")));
-        try {
-            byte[] pdf = renderer.render(new ReportRequest(shown, command.report(), command.selection(), record.answers(), context,
-                    kept, unavailable, Map.of(), Set.of(), Set.of(), language, null, true));
-            requireInstalled(plan, command.source(), generation);
-            return pdf;
-        } catch (ReportRefused refused) {
-            throw new FormRefusal(Code.REPORT, refused.getMessage());
-        }
+        return record;
     }
 
     /** The summary can also own related planner records outside the form inventory.

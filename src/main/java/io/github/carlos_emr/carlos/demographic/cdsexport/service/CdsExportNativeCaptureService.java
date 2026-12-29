@@ -955,12 +955,12 @@ public class CdsExportNativeCaptureService {
         verifyReceiptColumns(reader.table(), columns, receiptColumns);
         // Pin the approved rendering for each encounter form independently of the
         // ledger in this capture's manifest. Replaying the manifest never resolves a new reader.
-        var revision = count == 0 ? null : reader.reportRevision(patient);
-        if (revision != null) revision = pinRendering(revision);
+        List<CdsExportCapturedTableDto.ReportRevision> versions = count == 0 ? List.of() :
+                reader.formRevisions(patient).stream().map(this::pinRendering).toList();
+        var revision = versions.isEmpty() || CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(reader.table())
+                ? null : versions.getLast();
         return new CdsExportCapturedTableDto(
-                columns, count, schema, receiptColumns, reader.noteAccess(), revision,
-                count == 0 ? List.of() : reader.engineRevisions(patient).stream()
-                        .map(this::pinRendering).toList());
+                columns, count, schema, receiptColumns, reader.noteAccess(), revision, versions);
     }
 
     private CdsExportCapturedTableDto.ReportRevision pinRendering(CdsExportCapturedTableDto.ReportRevision revision) {

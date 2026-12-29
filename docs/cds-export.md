@@ -3089,8 +3089,7 @@ stays the lossless accounting. Two printers are registered (web context by compo
   pre-ledger visit or an unregistered earlier digest needs one approved reader for its physical
   source. Any recorded edition must match. Capture pins the rendering manifest, form, edition,
   source, report and selection or a fixed refusal, independently of the writing release.
-  The optional `engineRevisions` list carries pins for independent histories sharing the engine
-  table. Older manifests retain their JSON shape. A prior named selection can replay only with
+  The optional `formRevisions` list carries a pin per saved version, including independent histories in engine storage. Older manifests retain their JSON shape. A prior named selection can replay only with
   the same approved package, report and selection. A missing pin never grants a new print.
 - Both web and CLI call `CapturedReportService`, which checks the current grant, package and
   patient permissions for each reader. It decodes captured mapped rows or checks the saved
@@ -3100,6 +3099,11 @@ stays the lossless accounting. Two printers are registered (web context by compo
   ambiguous, and forms without reports print ordered questions and answers. A renderer failure
   keeps the data summary and a code. Package artwork stays outside CARLOS. See the
   [operator procedure](cds-export-operator-guide.md#rourke-package-rollout-and-recovery).
+- Each eligible revision, including earlier ones, embeds `answers.fhir.json` in the first PDF of the
+  data summary. This R4 QuestionnaireResponse uses the captured clinical time zone and records the
+  form name, edition, presenting manifest SHA-256 and, when known, the saving manifest SHA-256.
+  The same form and patient permissions apply. Missing approval or a conversion failure leaves the
+  original summary intact with a reason in Notes. An HTML fallback has no PDF attachments.
 
 A printed entry is expected and emitted only when `CdsExportRunControl.recordReadable` answers that
 every current identity holds the record's read object (`_con`, `_form`) at role and patient level

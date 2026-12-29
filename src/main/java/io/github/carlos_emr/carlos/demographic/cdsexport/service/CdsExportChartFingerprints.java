@@ -87,8 +87,8 @@ final class CdsExportChartFingerprints {
                 value.put("program", note.program());
                 value.put("reporterRole", note.reporterRole());
             }
-            if (!scope.engineRevisions().isEmpty()) {
-                table.set("engineRevisions", canonical(json.valueToTree(scope.engineRevisions())));
+            if (!scope.formRevisions().isEmpty()) {
+                table.set("formRevisions", canonical(json.valueToTree(scope.formRevisions())));
             }
             if (scope.reportRevision() != null) {
                 table.set("reportRevision", canonical(json.valueToTree(scope.reportRevision())));

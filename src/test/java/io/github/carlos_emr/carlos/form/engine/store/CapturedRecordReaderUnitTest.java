@@ -220,6 +220,11 @@ class CapturedRecordReaderUnitTest {
         var choice = plan.chartExport().orElseThrow();
         var command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), null, null, choice.report(), choice.selection());
         var pages = PrintedPdf.pages(service.render(user, plan, command, capture));
+        byte[] json = service.answers(user, plan, command, capture, java.time.ZoneId.of("America/Toronto"));
+        var answer = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+        assertThat(answer.path("resourceType").asText()).isEqualTo("QuestionnaireResponse");
+        assertThat(answer.path("extension").toString()).contains(plan.manifest(), "Evening walk", "autumn");
+        assertThat(answer.path("item").toString()).contains("River loop", "lastMarker", "valueBoolean");
         String text = String.join(" ", pages);
         assertThat(pages.size()).isGreaterThan(1);
         assertThat(text).containsOnlyOnce("River loop").containsOnlyOnce("lastMarker").doesNotContain("Do not export");

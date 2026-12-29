@@ -125,6 +125,21 @@ class CdsExportDataSummaryPdfServiceUnitTest {
     }
 
     @Test
+    void shouldPreserveTheVisibleSummaryAndItsExactRecord_whenAttachingFhir() throws Exception {
+        var service = new CdsExportDataSummaryPdfService(HtmlPdfTestServices.newService());
+        byte[] response = "{\"resourceType\":\"QuestionnaireResponse\",\"status\":\"completed\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        for (byte[] pdf : List.of(anyPdf(), service.document(tickler("FAKE \u0001"), PATIENT).pdf())) {
+            var before = CdsExportDataSummaryPdfService.attachments(pdf);
+            byte[] updated = CdsExportDataSummaryPdfService.withAnswers(pdf, response);
+            var after = CdsExportDataSummaryPdfService.attachments(updated);
+            assertThat(after.get("answers.fhir.json")).isEqualTo(response);
+            assertThat(after).hasSize(before.size() + 1);
+            before.forEach((name, content) -> assertThat(after.get(name)).isEqualTo(content));
+            assertThat(text(updated)).isEqualTo(text(pdf));
+        }
+    }
+
+    @Test
     void shouldPrintAnOrdinaryRecord_withoutANoticeOrAnAttachment() throws Exception {
         var service = new CdsExportDataSummaryPdfService(HtmlPdfTestServices.newService());
 

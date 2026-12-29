@@ -69,9 +69,9 @@ final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceRea
     private final boolean laboratory;
 
     @Override
-    public java.util.List<ReportRevision> engineRevisions(int patient) {
+    public java.util.List<ReportRevision> formRevisions(int patient) {
         return CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(table())
-                ? source.engineRevisions(patient) : java.util.List.of();
+                ? source.engineRevisions(patient) : source.reportRevisions(plan, patient);
     }
 
     @Override

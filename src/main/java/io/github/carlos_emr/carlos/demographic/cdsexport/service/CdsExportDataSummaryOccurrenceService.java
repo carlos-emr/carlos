@@ -221,6 +221,15 @@ public class CdsExportDataSummaryOccurrenceService {
          */
         boolean prints(CdsExportDataSummaryPlanner.Group group);
 
+        default boolean suppliesAnswers(CdsExportDataSummaryPlanner.Group group) {
+            return false;
+        }
+
+        default byte[] answers(CdsExportDataSummaryPlanner.Group group, Plan plan,
+                               io.github.carlos_emr.carlos.utility.LoggedInInfo reader) throws IOException {
+            throw new PrintRefusal(RENDER_FAILED);
+        }
+
         /** The security object the chart requires to read the record. */
         String readObject();
 
@@ -396,8 +405,15 @@ public class CdsExportDataSummaryOccurrenceService {
             Map<String, CdsExportEformRenderings.Rendering> renderings,
             Map<String, String> demographic,
             CdsExportDataSummaryRowsReader.Result stored,
-            Map<String, ReportRevision> reportRevisions)
+            Map<String, ReportRevision> reportRevisions,
+            java.time.ZoneId zone)
             implements AutoCloseable {
+        Plan(List<CdsExportDataSummaryPlanner.Group> groups, CdsExportDataSummaryHtmlComposer.Patient patient,
+             List<Hidden> withheld, Map<String, CdsExportEformRenderings.Rendering> renderings, Map<String, String> demographic,
+             CdsExportDataSummaryRowsReader.Result stored, Map<String, ReportRevision> reportRevisions) {
+            this(groups, patient, withheld, renderings, demographic, stored, reportRevisions, java.time.ZoneOffset.UTC);
+        }
+
         Plan {
             reportRevisions = Map.copyOf(reportRevisions);
             groups = List.copyOf(groups);
@@ -600,7 +616,7 @@ public class CdsExportDataSummaryOccurrenceService {
             var reportRevisions = new java.util.HashMap<String, ReportRevision>();
             source.capture().tables().forEach((name, scope) -> {
                 if (scope.reportRevision() != null) reportRevisions.put(name, scope.reportRevision());
-                for (var pin : scope.engineRevisions()) reportRevisions.put(name + "#" + pin.record(), pin);
+                for (var pin : scope.formRevisions()) reportRevisions.put(name + "#" + pin.record(), pin);
             });
             var plan =
                     new Plan(
@@ -616,7 +632,7 @@ public class CdsExportDataSummaryOccurrenceService {
                             renderings,
                             read.demographic(),
                             read,
-                            reportRevisions);
+                            reportRevisions, zone);
             complete = true;
             return plan;
         } catch (IOException | RuntimeException | Error failure) {
@@ -884,9 +900,19 @@ public class CdsExportDataSummaryOccurrenceService {
                             authorize);
                     emitted += 2;
                 } else {
+                    byte[] pdf = rendered.pdf();
+                    if (planned.first()) {
+                        for (var printer : printers) {
+                            if (!printer.suppliesAnswers(planned)) continue;
+                            var result = attachAnswers(pdf, printer, planned, plan, patient.patient(), control);
+                            pdf = result.pdf();
+                            notes += result.notice();
+                            break;
+                        }
+                    }
                     appendPdf(
                             group,
-                            rendered.pdf(),
+                            pdf,
                             notes,
                             patientKey,
                             identity,
@@ -1461,6 +1487,28 @@ public class CdsExportDataSummaryOccurrenceService {
             // The data summary still carries every stored value; only the category is recorded.
             return new PrintOutcome(null, RENDER_FAILED);
         }
+    }
+
+    /** Only a successful, authorized decode may add an attachment. The original PDF survives every form refusal. */
+    Renderer.Rendered attachAnswers(byte[] pdf, Printer printer, CdsExportDataSummaryPlanner.Group group,
+                                    Plan plan, int patient, CdsExportRunControl control) {
+        if (!control.recordReadable(patient, printer.readObject())) return missingAnswers(pdf, NOT_AUTHORIZED);
+        var reader = control.authorizeRendering(patient);
+        try {
+            byte[] answers = printer.answers(plan.whole(group), plan, reader);
+            return new Renderer.Rendered(CdsExportDataSummaryPdfService.withAnswers(pdf, answers),
+                    " Form answers are attached as answers.fhir.json (FHIR R4).");
+        } catch (PrintRefusal refused) {
+            return missingAnswers(pdf, refused.reason());
+        } catch (SecurityException denied) {
+            return missingAnswers(pdf, NOT_AUTHORIZED);
+        } catch (IOException | RuntimeException failure) {
+            return missingAnswers(pdf, RENDER_FAILED);
+        }
+    }
+
+    private static Renderer.Rendered missingAnswers(byte[] pdf, String reason) {
+        return new Renderer.Rendered(pdf, " Form answers unavailable (" + reason + ").");
     }
 
     /** The data summary's Notes: the statement, the revision and what became of its printed form. */

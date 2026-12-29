@@ -298,7 +298,7 @@ public class CdsExportDataSummaryReadDao {
         return new CdsExportTableSchemaDto(plan.table(), engine, captured, primary);
     }
 
-    /** The release foreign key of each latest engine snapshot, in the same transaction as the capture.
+    /** The release foreign key of each engine snapshot, in the same transaction as the capture.
      * The planner combines continuations with the original history and chooses which latest rows print. */
     public List<ReportRevision> engineRevisions(int patient) {
         patient(patient);
@@ -307,9 +307,7 @@ public class CdsExportDataSummaryReadDao {
                   FROM native_form_revision r
                   JOIN native_form_instance i ON i.instance_id=r.instance_id AND i.demographic_no=r.demographic_no
                   JOIN native_form_release l ON l.release_id=r.release_id AND BINARY l.form_key=BINARY i.form_key
-                 WHERE r.demographic_no=:patient AND r.revision_id=(
-                       SELECT MAX(n.revision_id) FROM native_form_revision n
-                        WHERE n.instance_id=r.instance_id AND n.demographic_no=r.demographic_no)
+                 WHERE r.demographic_no=:patient
                  ORDER BY r.revision_id
                 """;
         var result = new ArrayList<ReportRevision>();
@@ -332,10 +330,16 @@ public class CdsExportDataSummaryReadDao {
      * the capture. The outer join distinguishes a genuine legacy row from a missing revision.
      */
     public ReportRevision reportRevision(Plan plan, int patient) {
+        var versions = reportRevisions(plan, patient);
+        return versions.isEmpty() ? null : versions.getLast();
+    }
+
+    /** All saved versions need the writing release for the structured answers, including superseded versions. */
+    public List<ReportRevision> reportRevisions(Plan plan, int patient) {
         patient(patient);
         String root = plan.table();
         if (!CdsExportDataSummaryRegistry.formRoot(root) || !plan.numericIdentity()
-                || !Set.of("id", "ID").contains(plan.keys().getFirst())) return null;
+                || !Set.of("id", "ID").contains(plan.keys().getFirst())) return List.of();
         // The identifier comes only from the reviewed registry. The ledger and every
         // companion relation must participate in the capture's repeatable-read snapshot.
         if (!"InnoDB".equals(engine("native_form_ledger"))) throw invalid();
@@ -344,24 +348,25 @@ public class CdsExportDataSummaryReadDao {
         }
         String statement = """
                 SELECT f.ID, l.form_key, l.edition, l.manifest_sha256
-                  FROM (SELECT ID, demographic_no FROM `%s` WHERE demographic_no = :patient ORDER BY ID DESC LIMIT 1) f
+                  FROM (SELECT ID, demographic_no FROM `%s` WHERE demographic_no = :patient) f
                   LEFT JOIN native_form_ledger l
                     ON l.native_table = :table AND l.demographic_no = f.demographic_no AND l.record_id = f.ID
+                 ORDER BY f.ID
                 """.formatted(root);
         var result = rows(CdsExportPatientTableReadSupport.query(entityManager, statement)
                 .setParameter("table", root).setParameter(PATIENT_PARAMETER, patient));
-        if (result.size() != 1) throw invalid();
-        var row = result.getFirst();
-        long id = number(row[0]);
-        if (id <= 0 || id > Integer.MAX_VALUE) return null;
-        try {
-            return new ReportRevision(patient, root, (int) id,
-                    (String) row[1], (String) row[2],
-                    row[3] == null ? null : java.util.HexFormat.of().formatHex((byte[]) row[3]));
-        } catch (IllegalArgumentException malformedLedger) {
-            // Never reinterpret a corrupt pin as a pre-ledger record.
-            return null;
+        var versions = new ArrayList<ReportRevision>();
+        for (var row : result) {
+            long id = number(row[0]);
+            if (id <= 0 || id > Integer.MAX_VALUE) continue;
+            try {
+                versions.add(new ReportRevision(patient, root, (int) id, (String) row[1], (String) row[2],
+                        row[3] == null ? null : java.util.HexFormat.of().formatHex((byte[]) row[3])));
+            } catch (IllegalArgumentException malformedLedger) {
+                // Never reinterpret a corrupt pin as a pre-ledger record.
+            }
         }
+        return List.copyOf(versions);
     }
 
     /**
