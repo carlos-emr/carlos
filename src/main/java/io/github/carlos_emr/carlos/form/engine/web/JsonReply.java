@@ -58,13 +58,6 @@ final class JsonReply {
                 error("failed", "CARLOS could not complete this request.", List.of()));
     }
 
-    /** Status, headers and body for a request with a method that the route does not have. */
-    static void allowOnly(HttpServletResponse response, String methods) throws IOException {
-        response.setHeader("Allow", methods);
-        send(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "application/json",
-                error("invalid", "This address does not accept the request method.", List.of()));
-    }
-
     static void send(HttpServletResponse response, int status, String contentType, JsonNode body) throws IOException {
         byte[] bytes = MAPPER.writeValueAsBytes(body);
         noStore(response);

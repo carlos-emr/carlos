@@ -62,16 +62,6 @@ final class HrmAdminSupport {
         return true;
     }
 
-    static boolean requireGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String method = request.getMethod();
-        if (method != null && !"GET".equalsIgnoreCase(method.trim()) && !"HEAD".equalsIgnoreCase(method.trim())) {
-            response.setHeader("Allow", "GET");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return false;
-        }
-        return true;
-    }
-
     static boolean hasAdminPrivilege(
             SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo, String right) {
         if (securityInfoManager == null || loggedInInfo == null) {

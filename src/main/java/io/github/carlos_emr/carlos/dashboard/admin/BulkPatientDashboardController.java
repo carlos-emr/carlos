@@ -347,9 +347,7 @@ public class BulkPatientDashboardController extends PageSupport {
     }
 
     private String getProviderNo(LoggedInInfo loggedInInfo) {
-        String providerNo = null;
-        providerNo = loggedInInfo.getLoggedInProviderNo();
-        return providerNo;
+        return loggedInInfo.getLoggedInProviderNo();
     }
 
     private String getMRP(LoggedInInfo loggedInInfo) {

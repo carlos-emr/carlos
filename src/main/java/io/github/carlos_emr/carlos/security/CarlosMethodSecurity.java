@@ -45,10 +45,6 @@ import org.springframework.stereotype.Component;
 @Component("carlosMethodSecurity")
 public class CarlosMethodSecurity {
 
-    private static final String ADMIN_SECURITY_OBJECT = "_admin";
-    private static final String ADMIN_USER_ADMIN_SECURITY_OBJECT = "_admin.userAdmin";
-    private static final String WRITE_PRIVILEGE = "w";
-
     private final SecurityInfoManager securityInfoManager;
 
     /**
@@ -59,27 +55,6 @@ public class CarlosMethodSecurity {
      */
     public CarlosMethodSecurity(SecurityInfoManager securityInfoManager) {
         this.securityInfoManager = securityInfoManager;
-    }
-
-    /**
-     * Checks whether the current session has admin write access.
-     *
-     * <p>This intentionally preserves the legacy {@code SecurityDeleteController}
-     * policy that accepted either {@code _admin w} or {@code _admin.userAdmin w}.
-     * {@link SecurityInfoManager} evaluates the requested security object directly,
-     * so the two-object check is not collapsed into a single {@code _admin} lookup.</p>
-     *
-     * @return {@code true} when the current session has either {@code _admin w}
-     *         or {@code _admin.userAdmin w}
-     */
-    public boolean hasAdminWrite() {
-        LoggedInInfo loggedInInfo = getCurrentLoggedInInfo();
-        if (loggedInInfo == null) {
-            return false;
-        }
-
-        return hasPrivilege(loggedInInfo, ADMIN_SECURITY_OBJECT, WRITE_PRIVILEGE)
-                || hasPrivilege(loggedInInfo, ADMIN_USER_ADMIN_SECURITY_OBJECT, WRITE_PRIVILEGE);
     }
 
     /**

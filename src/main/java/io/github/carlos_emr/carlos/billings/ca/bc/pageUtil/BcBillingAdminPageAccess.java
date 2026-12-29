@@ -41,18 +41,6 @@ final class BcBillingAdminPageAccess {
     }
 
     /**
-     * Refuses a request with no signed-in user.
-     *
-     * @param loggedInInfo the session's signed-in user, or {@code null}
-     * @throws SecurityException when there is no signed-in user
-     */
-    static void requireSession(LoggedInInfo loggedInInfo) {
-        if (loggedInInfo == null) {
-            throw new SecurityException("missing session");
-        }
-    }
-
-    /**
      * Requires the given right on at least one of the given security objects.
      *
      * @param securityInfoManager the privilege lookup
