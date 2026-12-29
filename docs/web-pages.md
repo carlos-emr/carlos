@@ -174,7 +174,7 @@ public record ClinicNoticeForm(String title, Integer days, boolean urgent, List<
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
-<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<html lang="${pageContext.response.locale.language}">
 <head><title><fmt:message key="admin.clinicNotices.title"/></title></head>
 <body>
 <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
@@ -490,9 +490,13 @@ A module with an error page of its own has a class with `@ControllerAdvice` for 
 
 ## Language
 
-Messages and numbers use the language of the browser. `request_locale=fr` in an address changes it for the rest of the
-session of a signed-in user, and `request_only_locale=fr` for one request. A handler that needs the language takes a
-`Locale`.
+A page, its messages and the numbers typed into it have one language: the one the user has chosen, otherwise the first of
+the browser's languages that CARLOS has texts in, otherwise English. `request_locale=fr` in an address chooses it for the
+rest of the session of a signed-in user, and `request_only_locale=fr` for one request.
+
+A handler that needs the language takes a `Locale`, a JSP has `pageContext.response.locale`, and other code calls
+`LocaleUtils.resolveBundleLocale(request)`. Do not use `request.getLocale()`: it is the first language of the browser,
+whether CARLOS has texts in it or not.
 
 `LocaleContextHolder.getLocale()` is the language of the server, not the user's. Classes that pages share with web
 services and jobs take it from there, `Demographic.getAgeAsOf(…)` for example, and their texts are stored in forms and

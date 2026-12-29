@@ -120,6 +120,7 @@ old version.
 | 54 | After an MCEDT upload was cancelled or sent, the page that came next did not say so | It says so |
 | 55 | About 20 pages wrote the messages of an action as they were, so HTML in what a user had typed became part of the page. Others showed `<li>` or `<br/>` in the text | Every page encodes the messages, and their texts have no HTML |
 | 56 | The tab "Ticklers" of the older case management view wrote the text of a tickler as it was, HTML included | It shows the text as it was typed |
+| 59 | A page, its messages and its numbers could have different languages: when the first language of the browser was one that CARLOS has no texts in, or after `request_locale` had chosen one | They have the same one: the chosen one, otherwise the first of the browser's languages that CARLOS has texts in, otherwise English |
 | 60 | A user without the right for a page got the refusal in different forms: a JSON text, an empty page, a second address or, on the pages of the waiting list, the error page | It is the same page everywhere, with status 403 |
 | 61 | In the contacts panel of the chart, a click on a provider of the clinic opened the record of the contact above it, or did nothing. This happened only where the health care team is switched off (`DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM=false`) | An administrator gets the record of the provider. Everybody else reads "Cannot Edit" |
 | 62 | A flowsheet whose creator is not known could not be opened in the editor, and one of them could make the whole list fail | Both work, and the name stays empty |
@@ -140,7 +141,7 @@ old version.
 | 22 | On some addresses `PUT`, `DELETE` and `PATCH` ran the page too | 405 on every page, with the general error page, also where JSON came before. The header `Allow` names the methods that the address accepts |
 | 23 | 31 addresses that accept GET refused HEAD with 405 | HEAD is accepted wherever GET is |
 | 24 | On the pages that need no session, a parameter that cannot be decoded, such as `x=%zz`, led to the error page with status 500 | 400, as on all other pages |
-| 53 | `Content-Language` named the language of the browser, also when the user had chosen another one | It names the chosen language |
+| 53 | `Content-Language` named the first language of the browser, whatever the language of the answer was | It names the language of the answer |
 | 25 | Every answer had the header `Content-Language` | It is missing where a filter answers instead of a page, such as the consent page of a mobile device |
 | 42 | An administrator who may only read could store a flowsheet definition, by adding an empty file to the upload | Nothing of a refused upload is stored |
 | 43 | A form with files of more than 50 MB that did not announce its length was handled as if it had no values | The answer is 413, as for one that announces its length |
@@ -175,7 +176,7 @@ WARN  … A form with files was refused in part or in whole: upload.refused.tooL
 | 29 | The 303 redirect after a selection of group notes had a body | It has none |
 | 30 | The name of an answer that the configuration did not know gave 404 on 706 addresses, and 28 answers in the configuration led nowhere | There is no such configuration. A handler that ends without an answer gives 500 |
 | 31 | Struts tags drew the lists of messages in a page | `<carlos:messages>` draws them. The texts are the same. The white space around them is different, and quotes and accents stand in the page as they are, not as entities |
-| 32 | `request_locale` took any text for a language | A language that Java does not know is ignored |
+| 32 | `request_locale` took any text for a language | A language that CARLOS has no texts in is ignored |
 | 33 | `/form/` without the name of a form always gave 404 | If the request names a patient, a user without the right `_form` gets 403 |
 | 34 | When a handler failed after it had opened the stream for a file, the error page failed too, and the log showed only the second failure | The container sends the error page, with the status of the first failure, and the log shows that one |
 | 35 | An exception for which Ontario billing or MCEDT has an answer of its own led to the general error page if another exception wrapped it | The causes of an exception count as well |

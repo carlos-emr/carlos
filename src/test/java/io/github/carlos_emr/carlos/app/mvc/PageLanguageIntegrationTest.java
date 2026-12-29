@@ -35,7 +35,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -137,7 +136,7 @@ class PageLanguageIntegrationTest {
             return "page";
         }
 
-        @RequestMapping("/panel")
+        @GetOrPostMapping("/panel")
         public String panel() {
             THREAD.put("handler of the include", LocaleContextHolder.getLocale());
             return "panel";

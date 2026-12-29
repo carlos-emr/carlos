@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.app.mvc;
 import java.util.List;
 import java.util.Locale;
 
+import jakarta.servlet.jsp.jstl.core.Config;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -100,7 +101,7 @@ class LanguageInterceptorUnitTest {
     @DisplayName("should name the chosen language where the request is not read, and for an early refusal")
     void shouldNameLanguage_beforeRequestIsRead(String method, String address, String site, int status) throws Exception {
         MockHttpServletRequest request = pages.signedIn(method, address);
-        request.getSession().setAttribute(PageLocaleResolver.CHOICE, Locale.CANADA_FRENCH);
+        Config.set(request.getSession(), Config.FMT_LOCALE, Locale.CANADA_FRENCH);
         request.addPreferredLocale(Locale.CANADA);
         if (site != null) {
             request.addHeader("Sec-Fetch-Site", site);
@@ -144,13 +145,13 @@ class LanguageInterceptorUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "xx", "not a language", "${1+1}", "../../fr"})
-    @DisplayName("should ignore a language that does not exist")
-    void shouldIgnoreChoice_ofUnknownLanguage(String name) throws Exception {
+    @ValueSource(strings = {"", "de", "xx", "not a language", "${1+1}", "../../fr"})
+    @DisplayName("should ignore a language that CARLOS has no texts in")
+    void shouldIgnoreChoice_withoutTexts(String name) throws Exception {
         MockHttpServletRequest request = pages.signedIn("GET", "/page");
         request.addParameter("request_locale", name);
 
         assertThat(language(request)).isEqualTo(Locale.CANADA);
-        assertThat(request.getSession().getAttribute(PageLocaleResolver.CHOICE)).isNull();
+        assertThat(Config.get(request.getSession(), Config.FMT_LOCALE)).isNull();
     }
 }

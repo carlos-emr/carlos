@@ -27,6 +27,14 @@
     </param-value>
   </context-param>
 
+  <!-- JSTL shows a page in English when CARLOS has no texts in any language of the browser, as
+       LocaleUtils.resolveBundleLocale does for texts written in Java. Without this setting JSTL
+       would take the language of the server. -->
+  <context-param>
+    <param-name>jakarta.servlet.jsp.jstl.fmt.fallbackLocale</param-name>
+    <param-value>en</param-value>
+  </context-param>
+
     <!-- ResponseSanitizationFilter MUST be the outermost filter (first filter-mapping) so it
          can intercept stack traces from all downstream layers: other WAF filters, the page
          servlet, JSP compilation errors, and unhandled exceptions. It wraps the response to

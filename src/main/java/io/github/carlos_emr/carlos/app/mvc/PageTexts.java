@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.app.mvc;
 
+import java.util.Locale;
+
 import org.springframework.context.support.ResourceBundleMessageSource;
 
 /**
@@ -26,6 +28,8 @@ final class PageTexts {
         texts.setBeanClassLoader(PageTexts.class.getClassLoader());
         texts.setBasenames("MessageResources_mcedt", "oscarResources");
         texts.setDefaultEncoding("UTF-8");
+        // In place of the language of the server, which no user has asked for.
+        texts.setDefaultLocale(Locale.ENGLISH);
         // An apostrophe is written twice in the files, also in texts without a placeholder.
         texts.setAlwaysUseMessageFormat(true);
         // A missing text shows its key, as it does on a page.

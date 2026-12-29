@@ -26,11 +26,12 @@ import java.util.Locale;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.commons.lang3.LocaleUtils;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+
 /**
- * Lets a user choose the language of messages and numbers, in place of the browser's:
+ * Lets a user choose the language of the pages, in place of the browser's:
  * {@code request_locale=fr} for the rest of the session, {@code request_only_locale=fr} for this
  * request alone.
  *
@@ -65,11 +66,12 @@ final class LanguageInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    /** A language that CARLOS has no texts in is no choice: messages and labels could not follow it. */
     private static Locale language(String name) {
         if (name == null) {
             return null;
         }
         Locale language = Locale.forLanguageTag(name.trim().replace('_', '-'));
-        return LocaleUtils.isAvailableLocale(language) && !language.getLanguage().isEmpty() ? language : null;
+        return LocaleUtils.hasTexts(language) ? language : null;
     }
 }

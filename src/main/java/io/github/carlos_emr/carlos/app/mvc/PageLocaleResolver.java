@@ -26,10 +26,14 @@ import java.util.Locale;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.jsp.jstl.core.Config;
 import org.springframework.web.servlet.LocaleResolver;
 
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+
 /**
- * The language of messages and numbers: the browser's, unless the user chose another one.
+ * The language of a page, of its messages and of the numbers typed into it. A choice of the user is
+ * kept where JSTL looks for one, so that the texts of a page follow it.
  *
  * <p>Never asks for a request parameter, because it is also asked by pages that have to read the body
  * of the request themselves; {@link LanguageInterceptor} does that.</p>
@@ -38,16 +42,9 @@ import org.springframework.web.servlet.LocaleResolver;
  */
 final class PageLocaleResolver implements LocaleResolver {
 
-    /** The name of the choice, on the request and in the session. */
-    static final String CHOICE = PageLocaleResolver.class.getName() + ".choice";
-
     @Override
     public Locale resolveLocale(HttpServletRequest request) {
-        if (request.getAttribute(CHOICE) instanceof Locale chosen) {
-            return chosen;
-        }
-        HttpSession session = signedInSession(request);
-        return session != null && session.getAttribute(CHOICE) instanceof Locale chosen ? chosen : request.getLocale();
+        return LocaleUtils.resolveBundleLocale(request);
     }
 
     /**
@@ -60,13 +57,13 @@ final class PageLocaleResolver implements LocaleResolver {
         chooseOnce(request, language);
         HttpSession session = signedInSession(request);
         if (session != null) {
-            session.setAttribute(CHOICE, language);
+            Config.set(session, Config.FMT_LOCALE, language);
         }
     }
 
     /** Uses a language for this request alone. */
     void chooseOnce(HttpServletRequest request, Locale language) {
-        request.setAttribute(CHOICE, language);
+        Config.set(request, Config.FMT_LOCALE, language);
     }
 
     /** The existing session of a signed-in user, by the same rule as {@code LoginFilter}, or {@code null}. */

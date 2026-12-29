@@ -24,12 +24,14 @@ package io.github.carlos_emr.carlos.utility;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.ServletRequest;
+import jakarta.servlet.jsp.jstl.core.Config;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.Collections;
 import java.util.Arrays;
@@ -44,9 +46,8 @@ import static org.mockito.Mockito.when;
 /**
  * Coverage for {@link LocaleUtils#resolveBundleLocale(jakarta.servlet.ServletRequest)}.
  *
- * <p>CARLOS installs no Spring {@code LocaleResolver} on the Struts/JSP request path, so the JVM
- * default locale is the <em>server's</em> language, not the clinician's. Every one of these cases
- * is set up with a server default that differs from the browser's preferences, so a regression
+ * <p>The JVM default locale is the <em>server's</em> language, not the clinician's. Every one of these
+ * cases is set up with a server default that differs from the browser's preferences, so a regression
  * back to the JVM default fails rather than coincidentally passing.</p>
  *
  * @since 2026-09-20
@@ -107,6 +108,18 @@ class LocaleUtilsResolveBundleLocaleUnitTest {
         // Plain ResourceBundle.getBundle would answer German with the JVM default (Polish here)
         // and never look at the browser's second choice.
         assertThat(resolved.getLanguage()).isEqualTo("fr");
+    }
+
+    @Test
+    @DisplayName("should prefer the user's choice, that for one request before that for the session")
+    void shouldPreferChoice_toBrowserLanguages() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addPreferredLocale(Locale.CANADA);
+        Config.set(request.getSession(), Config.FMT_LOCALE, Locale.CANADA_FRENCH);
+        assertThat(LocaleUtils.resolveBundleLocale(request)).isEqualTo(Locale.CANADA_FRENCH);
+
+        Config.set(request, Config.FMT_LOCALE, Locale.of("es"));
+        assertThat(LocaleUtils.resolveBundleLocale(request)).isEqualTo(Locale.of("es"));
     }
 
     @Test
