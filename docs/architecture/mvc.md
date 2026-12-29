@@ -108,7 +108,7 @@ The filters of `web.xml` run before the servlet, in the order of their mappings.
 `PageDispatcherServlet` is the servlet of Spring, set up in the package `app/mvc`. It goes through these steps for each request, and again for each forward or include to another address:
 
 1. It sets UTF-8 and the language of the user. A posted form with files gets a wrapper, but no file is stored yet.
-2. It looks for the handler. An address that no handler declares is a 404.
+2. It looks for the handler. An address that no handler declares is a 404, and so is one of [another province](../web-pages.md#pages-of-one-province).
 3. An address of the BC billing pages is a 404 outside British Columbia.
 4. It refuses a request that another web site sent with 403, unless the user followed a plain link.
 5. It checks the right that the handler declares: 403.
