@@ -572,7 +572,7 @@
 /documentManager/addEditHtml	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController#addEditHtml	right:_edoc:w	failed=view:/WEB-INF/jsp/documentManager/addedithtmldocument.jsp
 /documentManager/addLink	POST	io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController#addLink	right:_edoc:w	failed=view:/WEB-INF/jsp/documentManager/documentReport.jsp
 /documentManager/combinePDFs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.CombinePDFController#execute	right:_edoc:w	success=view:/WEB-INF/jsp/documentManager/documentReport.jsp
-/documentManager/documentUpload	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#execute	sign-in uploads	input=view:/WEB-INF/jsp/documentManager/uploadRejected.jsp
+/documentManager/documentUpload	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController#execute	right:_edoc:w uploads	input=view:/WEB-INF/jsp/documentManager/uploadRejected.jsp
 /documentManager/inboxManage	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DmsInboxManageController#execute	sign-in	dms_index=view:/WEB-INF/jsp/oscarMDS/Index.jsp dms_page=view:/WEB-INF/jsp/oscarMDS/Page.jsp document_in_queues=view:/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp
 /documentManager/removeUnavailableHrm	POST	io.github.carlos_emr.carlos.documentManager.actions.RemoveUnavailableHrmController#execute	right:_con:w	-
 /dxCodeSearchJSON	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController#execute	right:_dxresearch,_rx,_billing,_report,_admin.reporting:r	-

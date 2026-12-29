@@ -28,7 +28,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.documentManager.upload.DocumentUploadCommand;
@@ -67,7 +67,6 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Logger logger = MiscUtils.getLogger();
 
-    private final transient SecurityInfoManager securityInfoManager;
     private final transient DocumentUploadService documentUploadService;
     private final transient NioFileManager nioFileManager;
 
@@ -82,15 +81,12 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
     /**
      * Constructs the action with Spring-managed collaborators.
      *
-     * @param securityInfoManager security privilege evaluator
      * @param documentUploadService clean-room document upload service
      * @param nioFileManager temporary file cleanup manager
      */
     public DocumentIntakeUploadController(
-            SecurityInfoManager securityInfoManager,
             DocumentUploadService documentUploadService,
             NioFileManager nioFileManager) {
-        this.securityInfoManager = securityInfoManager;
         this.documentUploadService = documentUploadService;
         this.nioFileManager = nioFileManager;
     }
@@ -129,7 +125,7 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
     }
 
     @PostMapping("/documentManager/documentUpload")
-    @RequiresSignIn("answers a missing _edoc right in its own way")
+    @RequiresPrivilege(value = "_edoc", level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", view = "/WEB-INF/jsp/documentManager/uploadRejected.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute DocumentIntakeUploadForm form, BindingResult problems, PageMessages messages) throws IOException {
         if (problems.hasErrors()) {
@@ -138,9 +134,6 @@ public class DocumentIntakeUploadController extends PageSupport implements Uploa
         }
         try {
             LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "w", null)) {
-                throw new SecurityException("missing required sec object (_edoc)");
-            }
 
             String op = resolveParam(form.method(), request, "method");
             if (op == null || op.isBlank() || METHOD_EXECUTE_UPLOAD.equals(op)) {

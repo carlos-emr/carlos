@@ -70,10 +70,6 @@ public class CreateSmartLaunchController extends PageSupport {
             value = "SERVLET_QUERY_STRING",
             justification = "Strictly checks for presence of any query string only to reject the request with 403; never parses or trusts query parameters")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute CreateSmartLaunchForm form, BindingResult problems, PageMessages messages) throws IOException {
-        if (problems.hasErrors()) {
-            messages.addErrors(problems);
-            return INPUT;
-        }
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
         LoggedInInfo staff = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -81,6 +77,10 @@ public class CreateSmartLaunchController extends PageSupport {
                 || SmartBrowser.isDirectOneIdSession(staff.getSession())) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return NONE;
+        }
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
         }
         if (form.getDemographicNo() <= 0 || (form.getClientId() != null && form.getClientId().isBlank())) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);

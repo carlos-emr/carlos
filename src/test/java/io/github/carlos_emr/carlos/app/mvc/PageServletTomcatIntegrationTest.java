@@ -27,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -127,6 +128,7 @@ class PageServletTomcatIntegrationTest {
         }
 
         @RequestMapping("/upload")
+        @PublicPage
         @Outcome(name = "input", view = "/WEB-INF/jsp/form.jsp")
         public String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
             response.setContentType("text/plain");

@@ -59,10 +59,6 @@ public class SubmitCdsImportController extends PageSupport {
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     @Outcome(name = "input", status = 400)
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute SubmitCdsImportForm form, BindingResult problems, PageMessages messages) throws Exception {
-        if (problems.hasErrors()) {
-            messages.addErrors(problems);
-            return INPUT;
-        }
         LoggedInInfo loggedInInfo =
                 request.getSession(false) == null
                         ? null
@@ -71,6 +67,10 @@ public class SubmitCdsImportController extends PageSupport {
                 && !securityInfoManager.hasPrivilege(
                         loggedInInfo, "_cds_import", "w", (String) null)) {
             throw new SecurityException("missing required sec object (_cds_import)");
+        }
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+            return INPUT;
         }
         try {
             var actor = web.authorize(request);

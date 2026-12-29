@@ -76,15 +76,14 @@ public class ObecController extends PageSupport {
    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ObecForm form, BindingResult problems,
            PageMessages messages)
    throws ServletException, IOException {
-       if (problems.hasErrors()) {
-           messages.addErrors(problems);
-           return INPUT;
-       }
-	   
       if (!CarlosProperties.getInstance().isOntarioBillingRegion()) {
          response.sendError(HttpServletResponse.SC_NOT_FOUND,
                  "Overnight Batch Eligibility Checking is only available under the Ontario billing profile");
          return NONE;
+      }
+      if (problems.hasErrors()) {
+         messages.addErrors(problems);
+         return INPUT;
       }
 
       // Create Report writes an OBEC file (and stages a copy in the EDT outbox when one is set), so a request

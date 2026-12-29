@@ -17,6 +17,7 @@ import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.app.mvc.upload.MultipartRequest;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadArguments;
@@ -28,9 +29,10 @@ import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
  * Gives a controller what the user sent: first the files, then the marked form fields.
  *
  * <p>When something cannot be used, the handler does not run. The user gets the outcome the handler
- * declares as {@link Outcome#INPUT}, with the reasons as messages, or status 400 without one. A form
- * of which nothing can be used is refused for every handler, also for one that takes no file: it
- * would take the missing fields for empty ones.</p>
+ * declares as {@link Outcome#INPUT}, with the reasons as messages, or status 400 without one. A page
+ * of the handler is shown only where its right was asked before: {@link AccessInterceptor} runs first.
+ * A form of which nothing can be used is refused for every handler, also for one that takes no file:
+ * it would take the missing fields for empty ones.</p>
  *
  * @since 2026-12-28
  */
@@ -65,19 +67,22 @@ final class FormInterceptor implements HandlerInterceptor {
             return true;
         }
         OutcomeView own = mapping.route(method.getMethod()).outcomes().get(Outcome.INPUT);
-        if (!refusals.isEmpty() && (own == null || !mayShowOwnPage(method))) {
-            throw new UploadRefusedException(refusals);
+        if (own == null || !(own instanceof StatusView) && !mayShowPage(method)) {
+            if (!refusals.isEmpty()) {
+                throw new UploadRefusedException(refusals);
+            }
+            own = BAD_REQUEST;
         }
-        throw new RefusedInputException(own == null ? BAD_REQUEST : own);
+        throw new RefusedInputException(own);
     }
 
     /**
-     * A controller that declares no right checks it in its handler, so at this point nobody has asked
-     * whether the user may see its page. The page of an upload is an empty form.
+     * A handler for everybody who is signed in, or without any mark, may check a right itself. At this point nobody
+     * has asked yet whether the user may see its page.
      */
-    private static boolean mayShowOwnPage(HandlerMethod method) {
-        return method.getBean() instanceof UploadReceiver
-                || AccessInterceptor.mark(method.getMethod(), method.getBeanType()).isPresent();
+    private static boolean mayShowPage(HandlerMethod method) {
+        return AccessInterceptor.mark(method.getMethod(), method.getBeanType())
+                .filter(mark -> mark.getType() != RequiresSignIn.class).isPresent();
     }
 
     /** @return why nothing of the form can be used, or not every file the controller takes */

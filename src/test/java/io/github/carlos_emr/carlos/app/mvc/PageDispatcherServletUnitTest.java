@@ -40,6 +40,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.ServletRequestPathUtils;
 
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
@@ -256,6 +257,7 @@ class PageDispatcherServletUnitTest {
         }
 
         @RequestMapping("/form/save")
+        @PublicPage
         @Outcome(view = "/WEB-INF/jsp/saved.jsp")
         @Outcome(name = "input", view = "/WEB-INF/jsp/form.jsp")
         public String save() {
@@ -272,13 +274,12 @@ class PageDispatcherServletUnitTest {
         }
     }
 
-    /** Declares who may use it, so that its page may be shown before the handler runs. */
+    /** Not for everybody. */
     @PageController
     public static class CheckedForm extends PageSupport {
 
         @RequestMapping("/checkedForm/save")
         @RequiresSignIn("FAKE reason")
-        @Outcome(name = "input", view = "/WEB-INF/jsp/form.jsp")
         public String save() {
             RUNS.add("checkedForm");
             return null;
@@ -307,6 +308,7 @@ class PageDispatcherServletUnitTest {
         }
 
         @RequestMapping("/upload")
+        @PublicPage
         @Outcome(name = "input", view = "/WEB-INF/jsp/form.jsp")
         public String save() {
             RUNS.add("upload");
@@ -666,22 +668,6 @@ class PageDispatcherServletUnitTest {
             assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/uploadRejected.jsp");
             assertThat(request.getAttribute("actionErrors"))
                     .isEqualTo(List.of("The form could not be received. Please try again."));
-        }
-
-        @Test
-        @DisplayName("should show a controller's own page for it only when the user's right to see it is checked")
-        void shouldAnswerWithInput_whenRightIsDeclared() throws Exception {
-            MockHttpServletRequest checked = halfForm("/checkedForm/save");
-
-            MockHttpServletResponse own = pages.send(checked);
-            MockHttpServletResponse shared = pages.send(halfForm("/form/save"));
-
-            assertThat(own.getStatus()).isEqualTo(200);
-            assertThat(own.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form.jsp");
-            assertThat((List<?>) checked.getAttribute("actionErrors")).hasSize(1);
-            assertThat(shared.getStatus()).isEqualTo(400);
-            assertThat(shared.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/uploadRejected.jsp");
-            assertThat(RUNS).isEmpty();
         }
 
         @Test
