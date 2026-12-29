@@ -53,6 +53,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -93,6 +94,8 @@ class OneIdAdminUaoControllerUnitTest {
     private final OneIdTokenCleanupQueueDao queueDao = mock(OneIdTokenCleanupQueueDao.class);
     private final ProviderDao providerDao = mock(ProviderDao.class);
     private final SecurityDao securityDao = mock(SecurityDao.class);
+    /** Lets the work run; {@link OneIdAdminUaoIntegrationTest} has real transactions. */
+    private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
     private final List<OneIdUaoAuthority> listed = List.of(new OneIdUaoAuthority());
 
     @BeforeEach
@@ -109,7 +112,7 @@ class OneIdAdminUaoControllerUnitTest {
 
     private OneIdAdminUaoController action(OneIdActionScenario scenario) {
         return newController(OneIdAdminUaoController.class, OneIdActionScenario.ontario(), scenario.securityInfoManager,
-                runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao);
+                runtimeLoader, dao, audit, grantDao, queueDao, providerDao, securityDao, transactionManager);
     }
 
     private static OneIdUaoAuthority existing(String providerNo, String upi, String name, boolean defaultAuthority,
