@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
@@ -42,7 +43,8 @@ public class ChartNoteLinkLoader {
     private final EmailManager emails;
     private final DocumentDao documents;
 
-    public ChartNoteLinkLoader(CaseManagementNoteLinkDAO links, EmailManager emails, DocumentDao documents) {
+    public ChartNoteLinkLoader(CaseManagementNoteLinkDAO links, EmailManager emails,
+                               @Qualifier("documentDao") DocumentDao documents) {
         this.links = links;
         this.emails = emails;
         this.documents = documents;

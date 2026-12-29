@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import java.util.List;
 import java.util.Map;
@@ -54,10 +55,28 @@ class ChartNoteLinkLoaderUnitTest {
     private final LoggedInInfo login = new LoggedInInfo();
 
     @Test
+    void shouldUseTheChartDocumentDao_whenBothProductionBeansArePresent() {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(CaseManagementNoteLinkDAO.class, () -> links);
+            context.getBeanFactory().registerSingleton("emailManager", emails);
+            context.registerBean("documentDaoImpl", DocumentDao.class, () -> mock(DocumentDao.class));
+            context.registerBean("documentDao", DocumentDao.class, () -> documents);
+            context.register(ChartNoteLinkLoader.class);
+            context.refresh();
+
+            var note = local(1L);
+            when(links.getLastLinksByNote(List.of(1L))).thenReturn(Map.of(
+                    1L, new CaseManagementNoteLink(CaseManagementNoteLink.DOCUMENT, 5L, 1L)));
+            when(documents.findExistingDocumentNos(Set.of(5))).thenReturn(Set.of(5));
+            assertThat(context.getBean(ChartNoteLinkLoader.class).load(login, List.of(note))).containsEntry(note, 5);
+        }
+    }
+
+    @Test
     void shouldIgnoreForeignIdsAndDrafts_untilASavedNoteAppears() {
         CaseManagementNote draft = new CaseManagementNote();
         var display = new NoteDisplayLocal(null, draft, List.of());
-        NoteDisplay external = mock(NoteDisplayNonNote.class);
+        NoteDisplay external = mock(NoteDisplay.class);
         when(external.getNoteId()).thenReturn(7);
         assertThat(loader.load(login, List.of(display, external))).isEmpty();
         assertThat(display.isTypedEncounterNote()).isTrue();
