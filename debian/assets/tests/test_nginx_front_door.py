@@ -550,7 +550,7 @@ class TestMonitoringIsRefused(unittest.TestCase):
                 self.assertEqual(answer(path)[0], "refused")
 
     def test_other_routes_named_monitoring_still_reach_the_application(self):
-        self.assertEqual(answer("/carlos/PageMonitoringService")[0], "proxied")
+        self.assertEqual(answer("/carlos/PageMonitoringUpdate")[0], "proxied")
 
     def test_opt_in_hook_is_a_glob_after_the_refusal(self):
         # A glob that matches nothing is not an error, so the hook costs

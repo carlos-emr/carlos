@@ -23,7 +23,8 @@
 /EnterSignature	POST	io.github.carlos_emr.carlos.providers.pageUtil.ProEditSignatureController#execute	right:_pref:w	success=view:/WEB-INF/jsp/provider/providerSignature.jsp tooLong=view:/WEB-INF/jsp/provider/editSignature.jsp
 /Episode	GET,POST	io.github.carlos_emr.carlos.commn.web.EpisodeController#execute	sign-in	form=view:/WEB-INF/jsp/episode/episodeForm.jsp list=view:/WEB-INF/jsp/episode/episodeList.jsp success=view:/WEB-INF/jsp/episode/success.jsp
 /OscarChartPrint	GET,POST	io.github.carlos_emr.carlos.casemgmt.web.EChartPrintController#execute	sign-in	-
-/PageMonitoringService	POST	io.github.carlos_emr.carlos.commn.web.PageMonitoringController#execute	right:_appointment:w	-
+/PageMonitoringCancel	POST	io.github.carlos_emr.carlos.commn.web.PageMonitoringController#releaseSlotLock	right:_appointment:w	-
+/PageMonitoringUpdate	POST	io.github.carlos_emr.carlos.commn.web.PageMonitoringController#refreshSlotLock	right:_appointment:w	-
 /Pregnancy	GET,POST	io.github.carlos_emr.carlos.commn.web.PregnancyController#execute	sign-in	form=view:/WEB-INF/jsp/pregnancy/form.jsp list=view:/WEB-INF/jsp/pregnancy/list.jsp submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
 /PrinterList	GET,POST	io.github.carlos_emr.carlos.printer.PrinterListController#execute	right:_admin:r	-
 /Provider/showPersonal	GET,POST	io.github.carlos_emr.carlos.provider.web.DisplayPersonalInfoAppointmentController#execute	right:_demographic:r	-

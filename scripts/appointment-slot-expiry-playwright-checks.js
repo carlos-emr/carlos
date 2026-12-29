@@ -8,7 +8,7 @@ const {runWorkflow}=require('./lib/workflow-session');
 const {throwawayLoginFixture}=require('./lib/throwaway-login-fixture');
 const q=h.sqlString;
 const NAME='appointment-slot-expiry';
-const isMonitor=response=>new URL(response.url()).pathname.endsWith('/PageMonitoringService')&&response.request().method()==='POST';
+const isMonitor=response=>new URL(response.url()).pathname.endsWith('/PageMonitoringUpdate')&&response.request().method()==='POST';
 
 /** Check server-clock evidence, rather than timing expiry from a browser action. */
 function expiryEvidence(row,{expired=false}={}) {

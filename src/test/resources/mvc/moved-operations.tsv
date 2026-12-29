@@ -1,3 +1,5 @@
+/PageMonitoringService	method=cancel	/PageMonitoringCancel	-	-
+/PageMonitoringService	method=update	/PageMonitoringUpdate	-	-
 /billing/CA/BC/BillingCodeNewUpdate	update=Confirm	/billing/CA/BC/BillingCodeNewConfirm	-	-
 /billing/CA/BC/BillingDigNewUpdate	update=Confirm	/billing/CA/BC/BillingDigNewConfirm	-	-
 /billing/CA/BC/ViewBillingReferCodeUpdate	update=Confirm	/billing/CA/BC/BillingReferCodeConfirm	-	-

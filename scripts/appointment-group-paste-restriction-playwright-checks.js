@@ -62,7 +62,7 @@ async function workflow(s) {
         h.assert(await popup.locator('#demographic_no').inputValue() === patient, 'The copied patient was lost');
     });
     await s.step('the scheduled lock refresh preserves the restriction and writes no booking', async () => {
-        const refreshed = popup.waitForResponse(response => response.url().includes('/PageMonitoringService')
+        const refreshed = popup.waitForResponse(response => response.url().includes('/PageMonitoringUpdate')
             && response.request().method() === 'POST');
         await popup.evaluate(() => {
             // The notification is replaced in the refresh callback before visibility is updated.

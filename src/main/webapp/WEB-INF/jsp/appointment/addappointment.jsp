@@ -845,14 +845,10 @@ Ontario, Canada
                 haveLock = false;
                 $.ajax({
                         type: "POST",
-                        url: "<%=request.getContextPath()%>/PageMonitoringService",
+                        url: "<%=request.getContextPath()%>/PageMonitoringUpdate",
                         data: {
-                            method: "update",
-                            page: "addappointment",
                             pageId: "<carlos:encode value='<%= curProvider_no %>' context="javaScriptBlock"/>|" + apptDate + "|" + startTime + "|" + endTime,
-                            lock: true,
-                            timeout: <%=timeoutSeconds%>,
-                            cleanupExisting: true
+                            timeout: <%=timeoutSecs%>
                         },
                         dataType: 'json',
                         async: false,
@@ -915,16 +911,11 @@ Ontario, Canada
 
                 $.ajax({
                     type: "POST",
-                    url: "<%=request.getContextPath()%>/PageMonitoringService",
+                    url: "<%=request.getContextPath()%>/PageMonitoringCancel",
                     data: {
-                        method: "cancel",
-                        page: "addappointment",
                         pageId: "<carlos:encode value='<%= curProvider_no %>' context="javaScriptBlock"/>|" + apptDate + "|" + startTime + "|" + endTime
                     },
-                    dataType: 'json',
-                    async: false,
-                    success: function (data, textStatus) {
-                    }
+                    async: false
                 });
             }
 

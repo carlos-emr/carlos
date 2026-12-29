@@ -5,7 +5,7 @@
  *
  * Requires appointment_locking_timeout>0 and allowMultipleSameDayGroupAppt other than "no" (that setting removes the
  * booking buttons the lock would hide; appointment-group-paste-restriction covers it).
- * /PageMonitoringService used to demand _admin r, so every lock refresh from a receptionist, doctor or nurse
+ * The lock refresh used to demand _admin r, so every one from a receptionist, doctor or nurse
  * answered 403: the notice stayed at "Viewers: N/A", a second booker was not stopped, and after any
  * date/time/duration change the patient Search button stayed disabled for the rest of the page's life. The existing
  * appointment-group-paste-restriction check exercises the lock only as an administrator, so it never saw this.
@@ -83,7 +83,7 @@ async function workflow(s) {
     let controls = [];
     await s.step('a booker without the admin right sees the lock and loses the booking buttons', async () => {
         booking = await bookerContext.newPage();
-        const refreshed = booking.waitForResponse(response => response.url().includes('/PageMonitoringService')
+        const refreshed = booking.waitForResponse(response => response.url().includes('/PageMonitoringUpdate')
             && response.request().method() === 'POST');
         await booking.goto(slotUrl);
         const response = await refreshed;
@@ -107,7 +107,7 @@ async function workflow(s) {
     });
 
     await s.step('changing the duration re-enables Search once the lock refresh succeeds', async () => {
-        const refreshed = booking.waitForResponse(response => response.url().includes('/PageMonitoringService')
+        const refreshed = booking.waitForResponse(response => response.url().includes('/PageMonitoringUpdate')
             && response.request().method() === 'POST');
         await booking.locator('input[name="duration"]').fill('30');
         await booking.locator('input[name="duration"]').dispatchEvent('change');
@@ -118,7 +118,7 @@ async function workflow(s) {
     });
 
     await s.step('a slot that does not overlap the owner\'s offers the booking buttons again', async () => {
-        const refreshed = booking.waitForResponse(response => response.url().includes('/PageMonitoringService')
+        const refreshed = booking.waitForResponse(response => response.url().includes('/PageMonitoringUpdate')
             && response.request().method() === 'POST' && (response.request().postData() || '').includes('16%3A30'));
         // fill() on a time input fires the change handler that re-checks the lock.
         await booking.locator('input[name="start_time"]').fill('16:30');
@@ -136,13 +136,10 @@ async function workflow(s) {
     });
 
     await s.step('a GET cannot release or take a lock', async () => {
-        // With no method parameter the action used to default to the release path, so a plain GET deleted the
-        // caller's monitor rows (and the HTTP method guard does not classify this route as a mutator).
         const pageId = sql.value(`SELECT pageId FROM PageMonitor WHERE providerNo=${bookerNo}`);
-        const query = `page=addappointment&pageId=${encodeURIComponent(pageId)}`;
-        for (const extra of ['', '&method=update&lock=true']) {
-            const response = await bookerContext.request.get(`${config.baseUrl}/PageMonitoringService?${query}${extra}`);
-            h.assert(response.status() === 405, `GET /PageMonitoringService${extra ? ' (update)' : ''} answered HTTP ${response.status()}, expected 405`);
+        for (const address of ['/PageMonitoringCancel', '/PageMonitoringUpdate']) {
+            const response = await bookerContext.request.get(`${config.baseUrl}${address}?timeout=60&pageId=${encodeURIComponent(pageId)}`);
+            h.assert(response.status() === 405, `GET ${address} answered HTTP ${response.status()}, expected 405`);
         }
         h.assert(sql.value(`SELECT COUNT(*) FROM PageMonitor WHERE providerNo=${bookerNo} AND locked=1`) === '1',
             'A GET changed the booker\'s page lock');
@@ -151,8 +148,7 @@ async function workflow(s) {
     await s.step('releasing the page lock removes the booker\'s monitor', async () => {
         // cancelPageLock() is what the page runs on unload; calling it directly checks the server path without
         // depending on a synchronous request surviving browser teardown.
-        const released = booking.waitForResponse(response => response.url().includes('/PageMonitoringService')
-            && (response.request().postData() || '').includes('method=cancel'));
+        const released = booking.waitForResponse(response => response.url().includes('/PageMonitoringCancel'));
         await booking.evaluate(() => cancelPageLock());
         const response = await released;
         h.assert(response.ok(), `The lock release returned HTTP ${response.status()} (the cancel path was refused for non-admins too)`);
