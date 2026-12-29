@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -101,7 +103,7 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
             .thenReturn(false);
         form.put("refileDocumentNo", "42");
         form.put("queueId", "1");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, Forms.of(DocumentRefileForm.class, form))).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -110,7 +112,7 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         form.put("refileDocumentNo", "42");
         form.put("queueId", "1");
-        assertThat(action.execute(mockRequest, mockResponse, Forms.of(DocumentRefileForm.class, form))).isEqualTo("methodNotAllowed");
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
     }
 
     @Test

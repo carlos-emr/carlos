@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -45,7 +46,7 @@ class ProEditPrinterControllerUnitTest extends CarlosWebTestBase {
 
     @Test void shouldPreserveSettings_whenSaveDenied() {
         ProEditPrinterController action = action("POST", false);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, Forms.of(ProEditPrinterForm.class, Map.of()))).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(properties);
     }
 

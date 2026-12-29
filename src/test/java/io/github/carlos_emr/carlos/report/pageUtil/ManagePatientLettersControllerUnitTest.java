@@ -31,6 +31,8 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
@@ -265,7 +267,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldShowLocalizedValidationFailure_whenUploadContentIsRejected() {
+    void shouldShowLocalizedValidationFailure_whenUploadContentIsRejected() throws Exception {
         var action = newController(ManagePatientLettersController.class);
         action.withUploadedFiles(List.of(upload("reportFile", "valid.html")));
         UploadedFile rejected = mock(UploadedFile.class);
@@ -277,7 +279,7 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(action.getReportFile()).isNull();
         assertThat(action.getReportFileFileName()).isNull();
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
+        assertThat(PageRequests.answer(action, "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("letterUploadFailed")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(reportLettersDao);
@@ -344,12 +346,12 @@ class ManagePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
         @Test
         @DisplayName("should reject GET with 405 before saving anything")
-        void shouldReturn405_whenMethodIsGet() {
+        void shouldReturn405_whenMethodIsGet() throws Exception {
             request.setMethod("GET");
             ManagePatientLettersController action = newController(ManagePatientLettersController.class);
             action.withUploadedFiles(List.of(upload("reportFile", "letter.html")));
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             verifyNoInteractions(reportLettersDao);
         }

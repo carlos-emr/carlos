@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
@@ -150,7 +151,7 @@ class OneIdConnectControllerUnitTest {
     @DisplayName("should refuse a GET before anything is launched")
     void shouldRefuseGet_beforeAnythingIsLaunched() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            action(scenario).execute(scenario.request, scenario.response, null, null);
+            DeclaredMethods.refuse(action(scenario), "execute", scenario.request, scenario.response);
 
             assertThat(scenario.response.getStatus()).isEqualTo(405);
             verifyNoInteractions(flowService, enforcementService);

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -98,7 +99,7 @@ class SmartAdminActionsUnitTest {
         when(security.hasPrivilege(administrator, SmartPrivileges.SMART_ADMIN, "w", (String) null))
                 .thenReturn(false);
         var action = new SetSmartClientEnabledController(security, providerOf(service));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response, "FAKE-client", false)).isInstanceOf(SecurityException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(service);
     }
 

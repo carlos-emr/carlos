@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -272,7 +273,7 @@ class GenerateEnvelopesControllerUnitTest extends CarlosUnitTestBase {
             request.addParameter("demos", "1");
 
             var action = newController(GenerateEnvelopesController.class);
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_report)");
             verifyNoInteractions(demographicManager, userPropertyDao);

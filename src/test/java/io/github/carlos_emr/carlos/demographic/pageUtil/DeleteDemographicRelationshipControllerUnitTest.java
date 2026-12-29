@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -96,11 +98,11 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT"})
-    void shouldRejectNonPostRequest_withMethodNotAllowedBeforePrivilegeOrDelete(String httpMethod) {
+    void shouldRejectNonPostRequest_withMethodNotAllowedBeforePrivilegeOrDelete(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
         request.setParameter("id", "10");
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action(), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, relationships);
@@ -108,7 +110,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
 
     @Test
     void shouldThrowSecurityException_whenPostLacksDemographicWritePrivilege() {
-        assertThatThrownBy(() -> action().execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action(), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(relationships);
@@ -118,7 +120,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
     void shouldRejectTheRequest_whenTheSessionHasEnded() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
 
-        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action(), "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(relationships);
     }
 

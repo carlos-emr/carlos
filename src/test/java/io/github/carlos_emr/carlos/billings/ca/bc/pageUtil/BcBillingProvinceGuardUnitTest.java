@@ -154,7 +154,7 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
         // The internal statement dispatch retains its prepared model; standalone bookmarks redirect.
         if (route == Route.PRIVATE_STATEMENT) request.setAttribute("bills", java.util.List.of());
 
-        assertThat(PageRequests.call(route.action.get(), "execute", request, response)).isEqualTo(route.result);
+        assertThat(PageRequests.answer(route.action.get(), "execute", security, request, response)).isEqualTo(route.result);
         assertThat(response.getStatus()).isEqualTo(200);
         verify(security).hasPrivilege(loggedInInfo, "_billing", route.privilege, null);
         verifyNoInteractions(billingmasterDao, billingDao, historyDao, recipientsDao);
@@ -166,7 +166,7 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
     void shouldRejectAccess_withoutBillingPrivilege(Route route) {
         when(security.hasPrivilege(any(), eq("_billing"), anyString(), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> PageRequests.call(route.action.get(), "execute", request, response))
+        assertThatThrownBy(() -> PageRequests.answer(route.action.get(), "execute", security, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         verifyNoInteractions(billingmasterDao, billingDao, historyDao, recipientsDao);

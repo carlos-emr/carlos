@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -124,7 +125,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     }
 
     private String answer(String address) throws Exception {
-        return PageRoutes.of("/" + address).call(request, response);
+        return PageRequests.answer(PageRoutes.of("/"+address).newController(), PageRoutes.of("/"+address).handler(), securityInfoManager, request, response);
     }
 
     @Test

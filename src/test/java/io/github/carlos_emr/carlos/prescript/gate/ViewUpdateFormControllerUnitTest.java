@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -246,7 +247,7 @@ class ViewUpdateFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMedicationDetailsBeforeLookup_whenReadPrivilegeIsMissing() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
         ViewDisplayRxRecordController action = newController(ViewDisplayRxRecordController.class);
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(action, securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(drugDao);
     }
 

@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -51,7 +52,7 @@ class PhoneReviewControllerUnitTest {
 
     @Test void shouldRefuse_withoutAdministratorReadAccess() {
         when(security.hasPrivilege(login, "_admin", "r", null)).thenReturn(false);
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(dao, clinics);
         audit.verifyNoInteractions();

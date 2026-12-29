@@ -20,6 +20,8 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
@@ -281,13 +283,13 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"execute-save", "execute-delete", "saveImage", "deleteImage"})
     @DisplayName("should refuse GET at every photo mutation entry point")
-    void shouldRefuseGet_atEveryMutationEntryPoint(String entry) {
+    void shouldRefuseGet_atEveryMutationEntryPoint(String entry) throws Exception {
         request.setMethod("GET");
         request.setParameter("method", entry.equals("execute-delete") ? "deleteImage" : "saveImage");
         String result = switch (entry) {
             case "saveImage" -> action.saveImage(request, response);
             case "deleteImage" -> action.deleteImage(request, response);
-            default -> action.execute(request, response);
+            default -> PageRequests.answer(action, "execute", securityInfoManager, request, response);
         };
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
@@ -501,7 +503,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verify(securityInfoManager, never()).isAllowedAccessToPatientRecord(any(), anyInt());

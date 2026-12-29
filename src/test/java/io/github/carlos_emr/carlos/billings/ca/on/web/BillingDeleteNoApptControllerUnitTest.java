@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
@@ -135,7 +137,7 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
 
         BillingDeleteNoApptController action = newAction();
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
@@ -333,11 +335,11 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturn405WithoutReadingAnything_whenMethodIsGet() {
+    void shouldReturn405WithoutReadingAnything_whenMethodIsGet() throws Exception {
         mockRequest.setMethod("GET");
         mockRequest.setParameter("billing_no", "42");
 
-        assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newAction(), "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
     }

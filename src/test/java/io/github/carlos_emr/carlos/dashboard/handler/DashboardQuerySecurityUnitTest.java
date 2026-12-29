@@ -63,6 +63,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.w3c.dom.Document;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -512,7 +513,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
         MockHttpServletResponse resp = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-        assertThat(newController(ExportResultsController.class).execute(req, resp)).isEqualTo("unauthorized");
+        assertThat(PageRequests.answer(newController(ExportResultsController.class), "execute", security, req, resp)).isEqualTo("unauthorized");
     }
 
     @Test

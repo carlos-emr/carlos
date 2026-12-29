@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcClaimUnbillService.Outcome;
@@ -101,19 +103,19 @@ class BillingDeleteNoApptControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("billCode", "A001");
         mockRequest.setParameter("billing_no", "42");
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         verifyNoInteractions(mockUnbillService);
     }
 
     @Test
-    void shouldRefuseGet_withoutTouchingTheClaim() {
+    void shouldRefuseGet_withoutTouchingTheClaim() throws Exception {
         grantBillingWrite();
         mockRequest.setMethod("GET");
         mockRequest.setParameter("billing_no", "42");
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(mockUnbillService);
     }

@@ -3,6 +3,7 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -145,7 +146,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectBeforeNoteAccess_whenMethodIsNotPost() throws Exception {
         request.setMethod("GET");
-        newController(RxWriteToEncounterController.class).execute(request, response);
+        DeclaredMethods.refuse(newController(RxWriteToEncounterController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(notes, tmpDao);
@@ -163,7 +164,7 @@ class RxWriteToEncounterControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectLowercaseMethod_becauseHttpMethodTokensAreCaseSensitive() throws Exception {
         request.setMethod("post");
-        newController(RxWriteToEncounterController.class).execute(request, response);
+        DeclaredMethods.refuse(newController(RxWriteToEncounterController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(notes, tmpDao);
     }

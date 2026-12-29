@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
@@ -50,7 +51,7 @@ class HtmlEditControllerUnitTest extends CarlosUnitTestBase {
                 form.setFormName("Synthetic template");
                 form.setFormHtml("Synthetic replacement");
 
-                assertThat(action.execute(/*response:response*/ request, form, PageRequests.noProblems(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+                DeclaredMethods.refuse(action, "execute", request, response);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
                 forms.verifyNoInteractions();

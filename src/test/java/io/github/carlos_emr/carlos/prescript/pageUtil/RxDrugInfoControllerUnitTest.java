@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
@@ -101,7 +102,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private void assertLocalView() {
-        assertThat(assertDoesNotThrow(() -> action.execute(request))).isEqualTo(PageSupport.SUCCESS);
+        assertThat(assertDoesNotThrow(() -> PageRequests.answer(action, security, request, response))).isEqualTo(PageSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(response.getHeader("Location")).isNull();
     }
@@ -322,7 +323,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("GN", "Synthetic ingredient");
         request.setParameter("BN", "1234");
         request.setParameter("DIN", "00123456");
-        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(action, security, request, response)).isInstanceOf(SecurityException.class);
         assertThat(drugData.constructed()).isEmpty();
         assertThat(response.getRedirectedUrl()).isNull();
     }

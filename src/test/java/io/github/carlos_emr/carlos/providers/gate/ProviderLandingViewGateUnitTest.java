@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -114,7 +115,7 @@ class ProviderLandingViewGateUnitTest {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "w", null))
                 .thenReturn(true);
 
-        String result = new ViewProviderUpdatePasswordController(securityInfoManager).execute(request, response);
+        String result = PageRequests.answer(new ViewProviderUpdatePasswordController(securityInfoManager), securityInfoManager, request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -127,7 +128,7 @@ class ProviderLandingViewGateUnitTest {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewAppointmentAdminDayController(securityInfoManager).execute(request, response))
+        assertThatThrownBy(() -> PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment");
         assertThat(response.getForwardedUrl()).isNull();
@@ -173,7 +174,7 @@ class ProviderLandingViewGateUnitTest {
     void shouldRedirectUnauthenticatedProviderViewRequests_beforePrivilegeCheck() throws Exception {
         request.getSession(false).invalidate();
 
-        String result = new ViewAppointmentAdminDayController(securityInfoManager).execute(request, response);
+        String result = PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/logoutPage");
@@ -186,7 +187,7 @@ class ProviderLandingViewGateUnitTest {
         RedirectFailingResponse failingResponse = new RedirectFailingResponse();
 
         try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGateController.class)) {
-            String result = new ViewAppointmentAdminDayController(securityInfoManager).execute(request, failingResponse);
+            String result = PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, failingResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(500);
@@ -205,7 +206,7 @@ class ProviderLandingViewGateUnitTest {
         CommittedRedirectFailingResponse failingResponse = new CommittedRedirectFailingResponse();
 
         try (LogCapture capture = LogCapture.forLogger(BaseProviderViewGateController.class)) {
-            String result = new ViewAppointmentAdminDayController(securityInfoManager).execute(request, failingResponse);
+            String result = PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, failingResponse);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(200);

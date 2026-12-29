@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
@@ -103,7 +104,7 @@ class ViewPreview2ControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
         ViewPreview2Controller action = newController(ViewPreview2Controller.class);
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> PageRequests.answer(action, securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }

@@ -45,6 +45,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -103,7 +105,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectReadMethod_beforeAnyRoutingChange(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(new PatientMatchController(mrpRouting).execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(new PatientMatchController(mrpRouting), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -114,7 +116,7 @@ class PatientMatchControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should require _lab write")
     void shouldThrowSecurityException_whenLabWriteMissing() {
-        assertThatThrownBy(() -> new PatientMatchController(mrpRouting).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(new PatientMatchController(mrpRouting), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_lab)");
         labResults.verifyNoInteractions();

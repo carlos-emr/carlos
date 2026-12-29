@@ -22,6 +22,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
@@ -144,9 +145,8 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("demographic_no", "111");
         request.addParameter("template", "tracker");
 
-        String result = action.execute(request, response, PageRequests.messages());
+        DeclaredMethods.refuse(action, "execute", request, response);
 
-        assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, flowSheetCustomizationDao, submissionService);

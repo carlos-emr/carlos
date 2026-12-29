@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.ArrayList;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
@@ -362,13 +364,12 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRejectNonPostMethods_beforeSaving(String method) {
+    void shouldRejectNonPostMethods_beforeSaving(String method) throws Exception {
         mockRequest.setMethod(method);
         mockRequest.setParameter("billingAction", "SAVE");
 
-        String result = newAction().execute(mockRequest, mockResponse);
+        DeclaredMethods.refuse(newAction(), "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockSaveService, mockUserPropertyDao,
@@ -495,7 +496,7 @@ class BillingOnSaveControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("billingAction", "SAVE");
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 

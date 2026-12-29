@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -827,7 +828,7 @@ class FhirR4RestAndRetryUnitTest {
 
             var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController(
                     sec, onAvail, providerOf(reqDao), providerOf(mock(EReferralCommunicationDao.class)),
-                    mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), registered(CaseManagementManager.class));
+                    mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), programsWithEveryPatient());
             assertThat(wqAction.execute(wqReq, wqResp, null, false, null)).isEqualTo("success");
             @SuppressWarnings("unchecked")
             List<EReferralRequest> visible = (List<EReferralRequest>) wqReq.getAttribute("ereferralRequests");
@@ -858,7 +859,8 @@ class FhirR4RestAndRetryUnitTest {
             MockHttpServletResponse sendResp = new MockHttpServletResponse();
 
             var sendAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController.class,
-                    sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
+                    sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock,
+                    mock(PlatformTransactionManager.class), programsWithEveryPatient());
             // The initial lookup succeeds, but a concurrent change wins before the lock.
             EReferralRequest concurrentRevocation = new EReferralRequest();
             concurrentRevocation.setRevoked(true);
@@ -1265,7 +1267,8 @@ class FhirR4RestAndRetryUnitTest {
             sendReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
             MockHttpServletResponse sendResp = new MockHttpServletResponse();
             var sendAction = newController(io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController.class,
-                    sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
+                    sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock,
+                    mock(PlatformTransactionManager.class), programsWithEveryPatient());
             sendAction.execute(sendReq, sendResp, "fake-sr-multi-comm", bodyText);
             assertThat(sendResp.getStatus()).isEqualTo(303);
         }
@@ -1489,6 +1492,13 @@ class FhirR4RestAndRetryUnitTest {
         verify(launchDao).deleteExpiredBeforeBatch(any(), anyInt());
         verify(authDao).deleteExpiredBeforeBatch(any(), anyInt());
         verify(msgLogDao, never()).findDueRetries(any(), anyInt());
+    }
+
+    /** Every patient is in a program of the clinician. */
+    private static CaseManagementManager programsWithEveryPatient() {
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        return programs;
     }
 
     private static FhirR4ResourcePolicy referralPolicy(SmartFeatureAvailability availability) {

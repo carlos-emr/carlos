@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -77,7 +78,7 @@ class ViewGenSimulationControllerUnitTest {
         try (MockedStatic<LoggedInInfo> loggedIn = mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
 
-            assertThatThrownBy(() -> new ViewGenSimulationController(service).execute(request))
+            assertThatThrownBy(() -> DeclaredRights.check(new ViewGenSimulationController(service), "execute", securityInfoManager, request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("_billing");
         }

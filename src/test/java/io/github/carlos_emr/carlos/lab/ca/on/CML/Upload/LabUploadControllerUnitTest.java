@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.lab.ca.on.CML.Upload;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
@@ -448,6 +449,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
             when(multipart.getOriginalName()).thenReturn(originalName);
             action.withUploadedFiles(List.of(multipart));
         } else if (uploaded != null) action.setImportFile(uploaded.toFile());
+        DeclaredRights.check(action, "execute", security, request);
         return action.execute(request);
     }
 }

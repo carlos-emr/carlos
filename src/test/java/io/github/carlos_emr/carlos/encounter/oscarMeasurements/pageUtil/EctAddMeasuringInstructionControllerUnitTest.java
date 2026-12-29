@@ -49,6 +49,7 @@ class EctAddMeasuringInstructionControllerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         types = mock(MeasurementTypeDao.class);
+        registerMock(MeasurementTypeDao.class, types);
         registerMock(ValidationsDao.class, mock(ValidationsDao.class));
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo user = mock(LoggedInInfo.class);

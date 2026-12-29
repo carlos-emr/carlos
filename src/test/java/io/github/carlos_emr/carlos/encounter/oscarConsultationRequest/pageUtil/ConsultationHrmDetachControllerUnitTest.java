@@ -42,6 +42,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.NoSuchElementException;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
@@ -79,7 +81,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("requestId", requestId);
         when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ConsultationHrmDetachController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ConsultationHrmDetachController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(persister);
@@ -88,7 +90,7 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRequirePost_beforeCheckingPrivileges() throws Exception {
         request.setMethod("GET");
-        newController(ConsultationHrmDetachController.class).execute(request, response);
+        DeclaredMethods.refuse(newController(ConsultationHrmDetachController.class), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

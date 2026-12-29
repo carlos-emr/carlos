@@ -32,6 +32,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.SavedRelease;
@@ -242,7 +243,7 @@ class NativeHistoryUnitTest {
         exchange = Exchange.get("/form/nativeHistory", "form", "one", "demographic_no", "7");
         exchange.request.setMethod(method);
 
-        assertThat(new NativeHistoryController(null, site.security, audit).execute(exchange.request, exchange.response)).isEqualTo("none");
+        DeclaredMethods.refuse(new NativeHistoryController(null, site.security, audit), "execute", exchange.request, exchange.response);
         assertThat(exchange.response.getStatus()).isEqualTo(405);
     }
 }

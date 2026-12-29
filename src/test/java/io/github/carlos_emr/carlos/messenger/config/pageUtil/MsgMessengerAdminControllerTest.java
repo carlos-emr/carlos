@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.messenger.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.GroupsDao;
 import io.github.carlos_emr.carlos.managers.MessengerGroupManager;
@@ -104,7 +106,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998\nFORGED");
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("r"), any())).thenReturn(false);
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(MsgMessengerAdminController.class)) {
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
             assertThat(logs.messages()).anySatisfy(message -> {
                 assertThat(message).contains("MsgMessengerAdmin denied", "FORGED");
                 assertThat(message).doesNotContain("\r", "\n", "\u2028");
@@ -405,7 +407,7 @@ class MsgMessengerAdminControllerTest extends CarlosWebTestBase {
         form.setGroupName("Child");
         form.setParentID("7");
         form.setType2("1");
-        assertThat(legacy.execute(mockRequest, mockResponse, form)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(legacy, "execute", mockRequest, mockResponse);
         assertThat(getMockResponse().getStatus()).isEqualTo(405);
         verifyNoInteractions(mockGroupManager);
     }

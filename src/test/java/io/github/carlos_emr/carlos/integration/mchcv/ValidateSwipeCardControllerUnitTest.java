@@ -4,6 +4,8 @@ package io.github.carlos_emr.carlos.integration.mchcv;
 import java.util.stream.Stream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -77,7 +79,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
         when(request.getMethod()).thenReturn(method);
         String magneticStripe = TRACK;
 
-        assertThat(action.execute(request, response, magneticStripe)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         verify(response).setHeader("Allow", "POST");
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(request, never()).setAttribute(anyString(), any());
@@ -137,7 +139,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void deniedPrivilegeIsCheckedBeforeMalformedInput() {
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(false);
-        assertThatThrownBy(() -> action.execute(request, response, null)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         factory.verifyNoInteractions();
         verifyNoInteractions(response);
     }

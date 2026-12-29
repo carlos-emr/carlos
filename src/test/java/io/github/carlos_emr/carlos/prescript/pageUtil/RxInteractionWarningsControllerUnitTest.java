@@ -48,6 +48,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
@@ -442,7 +443,7 @@ class RxInteractionWarningsControllerUnitTest {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
         RxInteractionWarningsController action = action();
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         assertThat(lookups).isEmpty();

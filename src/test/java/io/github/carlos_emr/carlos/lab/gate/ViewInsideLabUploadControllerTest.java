@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.lab.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -101,13 +103,13 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenSessionMissing() {
         stubLoggedInInfo(null);
 
-        assertThatThrownBy(() -> action.execute(/*request:mockRequest*//*response:mockResponse*/)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_lab");
     }
 
     @Test
     void shouldThrow_whenPrivilegeMissing() {
-        assertThatThrownBy(() -> action.execute(/*request:mockRequest*//*response:mockResponse*/)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_lab");
     }
 
@@ -116,7 +118,7 @@ class ViewInsideLabUploadControllerTest extends CarlosUnitTestBase {
         stubLabWritePrivilege(true);
         mockRequest.setMethod("POST");
 
-        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("GET, HEAD");
     }

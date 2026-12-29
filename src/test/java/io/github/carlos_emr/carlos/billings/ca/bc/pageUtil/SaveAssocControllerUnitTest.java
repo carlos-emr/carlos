@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -159,13 +160,13 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
     /** The editor posts; a GET or HEAD is refused before any code is checked or saved (#4439 D12). */
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRefuseWith405_whenTheSaveIsNotPosted(String httpMethod) {
+    void shouldRefuseWith405_whenTheSaveIsNotPosted(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
         action.setMode("edit");
         action.setXml_other1(CODE);
         action.setXml_diagnostic_detail1(DX);
 
-        assertThat(action.execute(request, response, messages)).isEqualTo("none");
+        DeclaredMethods.refuse(action, "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

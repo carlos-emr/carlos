@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -140,9 +141,8 @@ class RxReorderControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseNonPost_beforeAnySideEffect(String httpMethod) throws Exception {
         request.setMethod(httpMethod);
 
-        String result = newController(RxReorderController.class).execute(request, response);
+        DeclaredMethods.refuse(newController(RxReorderController.class), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockDrugDao, mockCaseManagementManager, mockSecurityInfoManager);

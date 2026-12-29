@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -91,7 +92,7 @@ class ProfessionalSpecialistControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseDetails_withoutConsultationRead() {
         allow("_admin");
 
-        assertThatThrownBy(() -> call(controller -> controller.get(request, response))).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> call(controller -> DeclaredRights.check(controller, "get", security, request))).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(specialists);
     }
@@ -101,7 +102,7 @@ class ProfessionalSpecialistControllerUnitTest extends CarlosUnitTestBase {
         allow("_con");
         request.setParameter("keyword", "FAKE");
 
-        assertThatThrownBy(() -> call(controller -> controller.search(request, response))).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> call(controller -> DeclaredRights.check(controller, "search", security, request))).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(specialists);
     }

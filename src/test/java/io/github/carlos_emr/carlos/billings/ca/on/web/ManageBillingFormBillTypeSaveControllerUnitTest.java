@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -94,7 +96,7 @@ class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ManageBillingFormBillTypeSaveController.class).execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ManageBillingFormBillTypeSaveController.class), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -104,9 +106,8 @@ class ManageBillingFormBillTypeSaveControllerUnitTest extends CarlosUnitTestBase
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ManageBillingFormBillTypeSaveController.class).execute(mockRequest, mockResponse);
+        DeclaredMethods.refuse(newController(ManageBillingFormBillTypeSaveController.class), "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.CarlosProperties;
@@ -99,13 +100,13 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRejectNonPostMethodsBeforeDeleting_whenBillingDeleteNoAppt(String method) {
+    void shouldRejectNonPostMethodsBeforeDeleting_whenBillingDeleteNoAppt(String method) throws Exception {
         mockRequest.setMethod(method);
         mockRequest.setParameter("billCode", "A");
         mockRequest.setParameter("billing_no", "123");
 
-        String result = new BillingDeleteNoApptController(
-                mockBillingDao, mockCorrectionRecordService).execute(/*response:mockResponse*/ mockRequest);
+        String result = PageRequests.answer(new BillingDeleteNoApptController(
+                mockBillingDao, mockCorrectionRecordService), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
@@ -113,14 +114,14 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRejectNonPostMethodsBeforeDeleting_whenBillingDeleteWithBillNo(String method) {
+    void shouldRejectNonPostMethodsBeforeDeleting_whenBillingDeleteWithBillNo(String method) throws Exception {
         mockRequest.setMethod(method);
         mockRequest.setParameter("appointment_no", "");
         mockRequest.setParameter("billNo_old", "123");
         mockRequest.setParameter("billStatus_old", "O");
 
-        String result = new BillingDeleteWithBillNoController(
-                mockBillingDao, mockCorrectionRecordService).execute(/*response:mockResponse*/ mockRequest);
+        String result = PageRequests.answer(new BillingDeleteWithBillNoController(
+                mockBillingDao, mockCorrectionRecordService), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
@@ -128,17 +129,17 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRejectNonPostMethodsBeforeDeleting_whenBillingDeleteWithoutNo(String method) {
+    void shouldRejectNonPostMethodsBeforeDeleting_whenBillingDeleteWithoutNo(String method) throws Exception {
         mockRequest.setMethod(method);
         mockRequest.setParameter("appointment_no", "123");
         mockRequest.setParameter("status", "A");
 
-        String result = new BillingDeleteWithoutNoController(
+        String result = PageRequests.answer(new BillingDeleteWithoutNoController(
                 mockBillingDao,
                 mockAppointmentArchiveDao,
                 mockAppointmentDao,
                 mockCorrectionRecordService,
-                new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(/*response:mockResponse*/ mockRequest);
+                new BillingOnSaveControllerUnitTest.RecordingTransactionManager()), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockAppointmentArchiveDao, mockAppointmentDao, mockCorrectionRecordService);

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.app.contract;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
@@ -108,13 +109,13 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldPreserveEFormGroupRows_onGetAndHeadWhileMutatingOnPost() {
+    void shouldPreserveEFormGroupRows_onGetAndHeadWhileMutatingOnPost() throws Exception {
         String groupName = "FAKE-EFG-3059";
         for (String verb : List.of("GET", "HEAD")) {
             response.reset();
             request.setMethod(verb);
             AddGroupController add = newController(AddGroupController.class);
-            assertThat(add.execute(/*response:response*/ request, groupName)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(add, "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             hibernateTemplate.flush();
             assertThat(eFormGroupDao.getByGroupName(groupName)).isEmpty();
@@ -145,14 +146,14 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldPreserveRbtGroupRows_onGetAndHeadWhileMutatingOnPost() {
+    void shouldPreserveRbtGroupRows_onGetAndHeadWhileMutatingOnPost() throws Exception {
         String groupName = "FAKE-RBT-3059";
         request.setParameter("groupName", groupName);
         for (String verb : List.of("GET", "HEAD")) {
             response.reset();
             request.setMethod(verb);
             RBTAddGroupController add = newController(RBTAddGroupController.class);
-            assertThat(add.execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(add, "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             hibernateTemplate.flush();
             assertThat(rbtGroupDao.getByGroupName(groupName)).isEmpty();
@@ -211,7 +212,7 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
     void shouldPreserveConsultFlags_onGetWhileUpdatingOnPost() throws Exception {
         request.setMethod("GET");
         EctConEnableReqRespController getAction = newController(EctConEnableReqRespController.class);
-        assertThat(getAction.execute(/*response:response*/ request, true, true)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(getAction, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(propertyDao.findByName(ConsultationManager.CON_REQUEST_ENABLED)).isEmpty();

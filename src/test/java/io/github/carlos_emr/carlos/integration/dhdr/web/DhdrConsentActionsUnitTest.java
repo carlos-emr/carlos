@@ -224,7 +224,7 @@ class DhdrConsentActionsUnitTest {
         request.setMethod("GET");
         request.setParameter("overrideRef", "7");
 
-        assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(action, "execute", security, request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

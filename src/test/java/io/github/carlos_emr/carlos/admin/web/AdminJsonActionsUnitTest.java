@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.admin.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
@@ -453,7 +454,7 @@ class AdminJsonActionsUnitTest extends CarlosUnitTestBase {
 
         GetPublicKeyController action = newController(GetPublicKeyController.class);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
         verifyNoInteractions(publicKeyDao);

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -97,7 +98,7 @@ class ViewCompleteMedRecControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_measurement"), eq("w"), isNull())).thenReturn(false);
 
         ViewCompleteMedRecController action = newController(ViewCompleteMedRecController.class);
-        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse()))
+        assertThatThrownBy(() -> PageRequests.answer(action, securityInfoManager, request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
     }

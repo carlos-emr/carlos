@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
@@ -71,7 +73,7 @@ class DemographicExtServiceControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWrite_whenRequestIsNotPost(String verb) throws Exception {
         request.setMethod(verb);
 
-        assertThat(newController(DemographicExtServiceController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(DemographicExtServiceController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -375,7 +377,7 @@ class DemographicExtServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         when(security.hasPrivilege(info, "_demographic", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(DemographicExtServiceController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(DemographicExtServiceController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(dao);
@@ -387,7 +389,7 @@ class DemographicExtServiceControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.getSession().invalidate();
 
-        assertThatThrownBy(() -> newController(DemographicExtServiceController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(DemographicExtServiceController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_demographic");
         verifyNoInteractions(dao);

@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.appointment.pageUtil;
 
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.Map;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -106,7 +107,7 @@ class AppointmentTextBoundsUnitTest extends CarlosUnitTestBase {
   return Stream.of(false,true).flatMap(update->Stream.of(new Object[]{"keyword",255},new Object[]{"reason",80},new Object[]{"notes",32768},new Object[]{"resources",255})
    .map(field->Arguments.of(update,field[0],field[1])));
  }
- private String execute(boolean update)throws Exception{return update?newController(AppointmentUpdateRecordController.class).execute(request, response):newController(AppointmentAddRecordController.class).execute(request, response);}
+ private String execute(boolean update)throws Exception{return update?PageRequests.answer(newController(AppointmentUpdateRecordController.class), "execute", security, request, response):PageRequests.answer(newController(AppointmentAddRecordController.class), "execute", security, request, response);}
  private String unicodeValue(int codepoints){String prefix="O'Bé中文😀&amp;\"\\%41+;";return prefix+"x".repeat(codepoints-prefix.codePointCount(0,prefix.length())-1)+"Z";}
  private String stored(String field){return switch(field){case "keyword"->written.get().getName();case "reason"->written.get().getReason();case "notes"->written.get().getNotes();default->written.get().getResources();};}
  @ParameterizedTest @MethodSource("fields")

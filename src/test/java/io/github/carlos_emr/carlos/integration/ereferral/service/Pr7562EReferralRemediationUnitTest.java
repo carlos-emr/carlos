@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -101,7 +102,6 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Adversarial multi-agent security remediation tests for PR #7562 covering eReferral retry
@@ -441,7 +441,7 @@ class Pr7562EReferralRemediationUnitTest {
         // The local conversion is recorded, but no delivery can be queued for a relative route.
         MockHttpServletResponse r1 = new MockHttpServletResponse();
         ConvertEConsultToReferralController conv = new ConvertEConsultToReferralController(
-                sec, onAvail, providerOf(reqDao), providerOf(workflow), registered(CaseManagementManager.class));
+                sec, onAvail, providerOf(reqDao), providerOf(workflow), programsWithEveryPatient());
         conv.execute(postReq, r1, "FAKE-sr-mut");
         assertThat(r1.getStatus()).isEqualTo(303);
         assertThat(txCommits.get()).isEqualTo(1);
@@ -457,7 +457,7 @@ class Pr7562EReferralRemediationUnitTest {
         MockHttpServletResponse r2 = new MockHttpServletResponse();
         ReconcileEReferralCorrectionController rec = new ReconcileEReferralCorrectionController(sec, onAvail, providerOf(reqDao),
                 providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class)),
-                providerOf(mock(SmartAuditService.class)), providerOf(workflow), registered(CaseManagementManager.class));
+                providerOf(mock(SmartAuditService.class)), providerOf(workflow), programsWithEveryPatient());
         Map<String, Object> recForm = new HashMap<>();
         reqRow.beginCorrectionReview();
         reqRow.setPayloadJson("""
@@ -479,7 +479,7 @@ class Pr7562EReferralRemediationUnitTest {
         MockHttpServletResponse r3 = new MockHttpServletResponse();
         EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
         SendEReferralMessageController send = newController(SendEReferralMessageController.class,
-                sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock, txMgr);
+                sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock, txMgr, programsWithEveryPatient());
         send.execute(postReq, r3, "FAKE-sr-mut", "FAKE clinician message");
         assertThat(r3.getStatus()).isEqualTo(409);
         verify(commDao, never()).persist(any());
@@ -588,6 +588,13 @@ class Pr7562EReferralRemediationUnitTest {
         assertThat(lazyAction.execute(req, lazyResp, "1001", null, null)).isEqualTo(PageSupport.NONE);
         assertThat(lazyResp.getStatus()).isEqualTo(503);
         verify(launchProvider).getIfAvailable();
+    }
+
+    /** Every patient is in a program of the clinician. */
+    private static CaseManagementManager programsWithEveryPatient() {
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        return programs;
     }
 
     private static LoggedInInfo fakeClinician(int securityNo, String providerNo) {

@@ -156,7 +156,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
     }
 
     private String answer(String address) throws Exception {
-        return PageRoutes.of("/" + address).call(request, response);
+        return PageRequests.answer(PageRoutes.of("/"+address).newController(), PageRoutes.of("/"+address).handler(), securityInfoManager, request, response);
     }
 
     @Test

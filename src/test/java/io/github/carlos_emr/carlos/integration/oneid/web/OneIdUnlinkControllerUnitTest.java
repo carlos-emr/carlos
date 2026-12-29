@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.UnlinkOutcome;
@@ -137,9 +138,8 @@ class OneIdUnlinkControllerUnitTest {
             scenario.grantOnly(USE, "r");
             scenario.request.setParameter("confirmUnlink", "true");
 
-            String result = action(scenario).execute(scenario.request, scenario.response);
+            DeclaredMethods.refuse(action(scenario), "execute", scenario.request, scenario.response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
             assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");

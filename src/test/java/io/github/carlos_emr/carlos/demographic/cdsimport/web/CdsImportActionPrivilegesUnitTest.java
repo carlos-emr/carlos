@@ -111,7 +111,7 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
         var security = mock(SecurityInfoManager.class);
         List<Object> services = new ArrayList<>();
         PageSupport action = action(type, method, security, services);
-        assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
+        assertThatThrownBy(() -> PageRequests.answer(action, "execute", security, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(services.toArray());
@@ -135,7 +135,7 @@ class CdsImportActionPrivilegesUnitTest extends CarlosUnitTestBase {
         } else {
             // Source-field routes use the chart service's patient/category gate, not
             // import-operator access.
-            PageRequests.call(action, "execute", request, response);
+            PageRequests.answer(action, "execute", security, request, response);
             org.mockito.Mockito.verify(security)
                     .hasPrivilege(any(), eq("_demographic"), eq("r"), (String) isNull());
             org.mockito.Mockito.verifyNoMoreInteractions(security);

@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import io.github.carlos_emr.BillingBean;
 import io.github.carlos_emr.BillingDataBean;
 import io.github.carlos_emr.BillingPatientDataBean;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -166,7 +167,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheValidation_whenNotPosted() throws Exception {
         request.setMethod("GET");
 
-        assertThat(new ViewBillingCorrectionValidController(submitService).execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(new ViewBillingCorrectionValidController(submitService), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(submitService);
     }

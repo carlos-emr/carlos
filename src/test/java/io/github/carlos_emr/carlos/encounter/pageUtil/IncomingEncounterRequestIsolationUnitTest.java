@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
@@ -768,6 +769,7 @@ public class IncomingEncounterRequestIsolationUnitTest extends CarlosUnitTestBas
     private String execute(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
         try (var programs = mockConstruction(io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
                      (program, context) -> when(program.getProgram("999998")).thenReturn("0"))) {
+            DeclaredRights.check(newController(EctIncomingEncounterController.class), "execute", security, request);
             return newController(EctIncomingEncounterController.class).execute(request, response);
         }
     }

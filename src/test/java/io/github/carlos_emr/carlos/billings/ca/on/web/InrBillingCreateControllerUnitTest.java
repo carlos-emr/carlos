@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingInrCreationService;
@@ -113,6 +115,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
+        DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
         assertThat(action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
         verify(mockBillingInrCreationService).create(any(BillingInrCreationService.Command.class));
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull());
@@ -126,7 +129,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -139,7 +142,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
     }
 
@@ -173,7 +176,7 @@ class InrBillingCreateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingCreateController action = newController(InrBillingCreateController.class);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verify(mockBillingInrCreationService, never()).create(any(BillingInrCreationService.Command.class));
     }

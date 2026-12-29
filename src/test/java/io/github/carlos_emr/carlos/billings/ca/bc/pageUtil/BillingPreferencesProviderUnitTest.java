@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
@@ -144,7 +145,7 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
         SaveBillingPreferencesForm form = new SaveBillingPreferencesForm();
         form.setDefaultBillingForm("ER");
 
-        assertThat(save.execute(/*response:response*/ request, form)).isEqualTo("none");
+        DeclaredMethods.refuse(save, "execute", request, response);
 
         verify(response).setHeader("Allow", "POST");
         verify(response).sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

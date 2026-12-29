@@ -40,6 +40,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
@@ -218,6 +219,7 @@ class MsgViewPDFControllerUnitTest extends CarlosUnitTestBase {
         Map<String, Object> form = new HashMap<>();
         form.put("attId", messageId);
         form.put("file_id", fileId);
+        DeclaredRights.check(action, "execute", securityInfoManager, request);
         return action.execute(request, response, Forms.of(MsgViewPDFForm.class, form));
     }
 

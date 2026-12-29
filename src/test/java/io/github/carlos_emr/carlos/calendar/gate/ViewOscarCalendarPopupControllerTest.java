@@ -22,7 +22,10 @@
  */
 package io.github.carlos_emr.carlos.calendar.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -74,13 +77,13 @@ class ViewOscarCalendarPopupControllerTest extends CarlosUnitTestBase {
     void shouldThrow_whenSessionMissing() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
-        assertThatThrownBy(() -> action.execute(/*request:mockRequest*//*response:mockResponse*/)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mock(SecurityInfoManager.class), mockRequest)).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldSend405_onPost() throws Exception {
         mockRequest.setMethod("POST");
-        assertThat(action.execute(/*request:mockRequest*//*response:mockResponse*/)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 }

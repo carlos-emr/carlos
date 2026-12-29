@@ -28,6 +28,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
@@ -439,9 +440,8 @@ class BillingInvoiceControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("invoiceAction", "1");
 
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES)) {
-            String result = newController(BillingInvoiceListPrintController.class).execute(request, response);
+            DeclaredMethods.refuse(newController(BillingInvoiceListPrintController.class), "execute", request, response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(printers.constructed()).isEmpty();

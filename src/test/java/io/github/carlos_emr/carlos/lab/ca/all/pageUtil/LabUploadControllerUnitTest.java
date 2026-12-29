@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.OtherIdManager;
@@ -346,7 +347,7 @@ class LabUploadControllerUnitTest extends CarlosUnitTestBase {
                 action.withUploadedFiles(List.of(part));
             }
             if (testCase == Case.PRIVILEGE_DENIED) {
-                assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+                assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
                 assertBeforeActionFailure();
                 return;
             }

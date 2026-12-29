@@ -41,6 +41,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -266,7 +268,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             deny("_msg", "w");
             MsgAttachPDFController action = newAction();
 
-            assertThatThrownBy(() -> action.execute(request, response, form)).isInstanceOf(SecurityException.class).hasMessageContaining("_msg");
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class).hasMessageContaining("_msg");
             assertThat(renderedRoutes).isEmpty();
         }
 
@@ -278,7 +280,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             form.setIsPreview(true);
             form.setPreviewItem("demographic");
 
-            assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(renderedRoutes).isEmpty();

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.command.BillingCorrectionSubmitCommand;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionSubmissionService;
@@ -117,7 +119,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSubmissionService);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
         verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
@@ -143,7 +145,7 @@ class BillingCorrectionSubmitControllerUnitTest {
     }
 
     @Test
-    void shouldReturn405_whenNotPost() {
+    void shouldReturn405_whenNotPost() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
         mockRequest.setMethod("GET");
@@ -151,7 +153,7 @@ class BillingCorrectionSubmitControllerUnitTest {
         BillingCorrectionSubmitController action = new BillingCorrectionSubmitController(
                 mockSubmissionService);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockSubmissionService, never()).submit(any(LoggedInInfo.class), any(BillingCorrectionSubmitCommand.class));
     }

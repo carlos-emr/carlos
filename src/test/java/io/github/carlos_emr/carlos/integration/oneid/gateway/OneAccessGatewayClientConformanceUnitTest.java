@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.oneid.gateway;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsParameters;
 import com.sun.net.httpserver.HttpsServer;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneAccessGatewayTransactionLogService;
@@ -837,7 +838,7 @@ class OneAccessGatewayClientConformanceUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest postReq = authenticatedHttpRequest();
         postReq.setMethod("POST");
         MockHttpServletResponse postResp = new MockHttpServletResponse();
-        assertThat(action.execute(postReq, postResp)).isEqualTo("none");
+        DeclaredMethods.refuse(action, "execute", postReq, postResp);
         assertThat(postResp.getStatus()).isEqualTo(405);
 
         // 2. GET with filters returns SUCCESS and Cache-Control: no-store.

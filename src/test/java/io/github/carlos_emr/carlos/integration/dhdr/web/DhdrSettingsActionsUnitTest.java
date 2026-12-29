@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler.Outcome;
@@ -248,7 +250,7 @@ class DhdrSettingsActionsUnitTest {
             request.setMethod(method);
             when(security.hasPrivilege(any(), eq(OBJECT), eq("r"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage(REFUSAL);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage(REFUSAL);
 
             verifyNoInteractions(availabilityResolver, timeoutResolver, assembler);
             assertThat(response.getStatus()).isEqualTo(200);
@@ -261,7 +263,7 @@ class DhdrSettingsActionsUnitTest {
         void shouldRejectMethod_otherThanGet(String method) throws Exception {
             request.setMethod(method);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
 
             assertAnsweredWithoutPage(405);
             assertThat(response.getHeader("Allow")).isEqualTo("GET");
@@ -493,7 +495,7 @@ class DhdrSettingsActionsUnitTest {
             request.setMethod(method);
             when(security.hasPrivilege(any(), eq(OBJECT), eq("w"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage(REFUSAL);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage(REFUSAL);
 
             verifyNoInteractions(availabilityResolver, validator, persister, searchService, timeoutResolver,
                     assembler);
@@ -507,7 +509,7 @@ class DhdrSettingsActionsUnitTest {
             posting(validForm());
             request.setMethod(method);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", request, response);
 
             assertAnsweredWithoutPage(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");

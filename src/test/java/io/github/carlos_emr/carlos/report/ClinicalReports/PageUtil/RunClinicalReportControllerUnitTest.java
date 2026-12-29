@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -90,7 +91,7 @@ class RunClinicalReportControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(SecurityInfoManager.class);
         var request = new MockHttpServletRequest();
         var action = newController(RunClinicalReportController.class);
-        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mock(SecurityInfoManager.class), request))
                 .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_report)");
         assertThat(request.getAttribute("csv")).isNull();
         assertThat(request.getSession().getAttribute("ClinicalReports")).isNull();

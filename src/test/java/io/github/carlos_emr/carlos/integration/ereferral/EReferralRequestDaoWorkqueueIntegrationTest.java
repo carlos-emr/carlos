@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.ereferral;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -75,7 +76,6 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * The eReferral work queue page action over the real {@link EReferralRequestDao}: which referrals
@@ -307,8 +307,10 @@ class EReferralRequestDaoWorkqueueIntegrationTest {
     }
 
     private ViewEReferralWorkqueueController queue() {
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         return new ViewEReferralWorkqueueController(security, ontario, providerOf(requestDao),
-                providerOf(mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class)), demographicDao, registered(CaseManagementManager.class));
+                providerOf(mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao.class)), demographicDao, programs);
     }
 
     /** The position behind the last row of a page. */

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -58,6 +59,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.addParameter("name", "probe-get");
 
+        DeclaredRights.check(newController(ViewKeygenCreateKeyController.class), "execute", security, request);
         assertThat(newController(ViewKeygenCreateKeyController.class).execute(request, response))
                 .as("NONE: the key-creating createKey.jsp is never forwarded to")
                 .isEqualTo(PageSupport.NONE);
@@ -107,7 +109,7 @@ class KeygenCreateKeyMethodUnitTest extends CarlosUnitTestBase {
         request.addParameter("name", "probe");
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewKeygenCreateKeyController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewKeygenCreateKeyController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
     }

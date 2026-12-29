@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -551,7 +552,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_allergy"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_allergy");
         verify(mockRxPatient, never()).addAllergy(any(), any());
@@ -562,7 +563,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAdd_whenRequestMethodIsNotPost() throws Exception {
         mockRequest.setMethod("GET");
 
-        String result = action.execute(mockRequest, mockResponse);
+        String result = PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
@@ -577,7 +578,7 @@ class RxAddAllergyControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectAdd_whenRequestMethodIsLowerCasePost() throws Exception {
         mockRequest.setMethod("post");
 
-        String result = action.execute(mockRequest, mockResponse);
+        String result = PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);

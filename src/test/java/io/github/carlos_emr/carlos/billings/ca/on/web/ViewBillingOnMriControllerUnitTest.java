@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.IOException;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
@@ -139,7 +141,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThat(newAction().execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getRedirectedUrl()).isEqualTo("/logoutPage");
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(), any(), any(), any());
     }
@@ -152,7 +154,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         RedirectFailingResponse failingResponse = new RedirectFailingResponse();
 
         try (LogCapture capture = LogCapture.forLogger(ViewBillingOnMriController.class)) {
-            assertThat(newAction().execute(/*response:failingResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, failingResponse)).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(500);
 
             assertThat(capture.events()).anySatisfy(event -> {
@@ -172,7 +174,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         CommittedRedirectFailingResponse failingResponse = new CommittedRedirectFailingResponse();
 
         try (LogCapture capture = LogCapture.forLogger(ViewBillingOnMriController.class)) {
-            assertThat(newAction().execute(/*response:failingResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, failingResponse)).isEqualTo(PageSupport.NONE);
             assertThat(failingResponse.getStatus()).isEqualTo(200);
 
             assertThat(capture.events()).anySatisfy(event -> {
@@ -190,7 +192,7 @@ class ViewBillingOnMriControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newAction().execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import java.util.Date;
 import java.util.HashMap;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
@@ -257,7 +258,7 @@ class PrintEndYearStatementPdfControllerUnitTest extends CarlosUnitTestBase {
 
         PrintEndYearStatementPdfController action =
                 new PrintEndYearStatementPdfController(mockService);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, Forms.of(PrintEndYearStatementPdfForm.class, Map.of()), PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.documentManager.annotation.AnnotatedDocumentService;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.annotation.DocumentAnnotationParser;
@@ -198,7 +199,7 @@ class SaveAnnotatedDocumentControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(verb);
         request.setParameter("docId", "42");
 
-        String result = action().execute(request, response);
+        String result = PageRequests.answer(action(), "execute", securityInfoManager, request, response);
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);

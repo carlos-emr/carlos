@@ -15,6 +15,9 @@ package io.github.carlos_emr.carlos.admin.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -83,7 +86,7 @@ class ViewLabForwardingRulesControllerTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
         when(securityInfoManager.hasPrivilege(loggedInInfo, adminObject, "w", null)).thenReturn(true);
 
-        assertThat(action.execute(/*response:response*/ request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(PageRequests.answer(action, "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.SUCCESS);
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_lab", "w", null);
     }
@@ -102,7 +105,7 @@ class ViewLabForwardingRulesControllerTest extends CarlosUnitTestBase {
     void shouldReject_whenLabWritePrivilegeMissing() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(/*response:response*/ request))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_lab");
     }
@@ -112,7 +115,7 @@ class ViewLabForwardingRulesControllerTest extends CarlosUnitTestBase {
     void shouldSend405_whenRouteReceivesPost() throws Exception {
         request.setMethod("POST");
 
-        assertThat(action.execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 }

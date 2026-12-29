@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.clinical.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -34,7 +35,7 @@ class ViewClinicalPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return newController(ViewClinicalController.class).execute(request, response);
+        return PageRequests.answer(newController(ViewClinicalController.class), security, request, response);
     }
 
     @ParameterizedTest @ValueSource(strings={"demographic_no", "demographicNo", "demographicId", "demographicID", "demoNo"})

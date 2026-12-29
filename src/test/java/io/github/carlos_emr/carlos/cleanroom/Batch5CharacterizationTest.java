@@ -29,6 +29,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -295,7 +296,7 @@ class Batch5CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> PageRoutes.of("/" + CONSULTATION_PRINT_ACTION).call(req, resp)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(PageRoutes.of("/"+CONSULTATION_PRINT_ACTION).newController(), PageRoutes.of("/"+CONSULTATION_PRINT_ACTION).handler(), securityInfoManager, req, resp)).isInstanceOf(SecurityException.class);
     }
 
     private static ConsultationLetterDto sampleLetterDto(

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
@@ -103,7 +104,7 @@ class ProviderTemplateControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
             ProviderTemplateController action = newController(ProviderTemplateController.class);
-            assertThatThrownBy(() -> action.execute(mockRequest)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
             verifyNoInteractions(mockEncounterTemplateDao);
         }
     }

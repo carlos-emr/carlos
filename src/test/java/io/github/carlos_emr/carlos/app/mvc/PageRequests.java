@@ -124,7 +124,7 @@ public final class PageRequests {
             Class<?> type = taken.getType();
             arguments[i] = type == HttpServletRequest.class ? request : type == HttpServletResponse.class ? response
                     : type == Model.class ? model
-                    : taken.isAnnotationPresent(RequestParam.class) ? value(request, method, i)
+                    : isValue(taken, more) ? value(request, method, i)
                     : Arrays.stream(more).filter(type::isInstance).findFirst().orElseGet(() -> empty(taken));
             if (arguments[i] instanceof PageMessages messages) {
                 messages.publish(model);
@@ -145,6 +145,12 @@ public final class PageRequests {
             model.forEach(request::setAttribute);
         }
         return outcome;
+    }
+
+    /** Whether the request has it. A method that several handlers share takes a value without the annotation. */
+    private static boolean isValue(Parameter taken, Object... more) {
+        return taken.isAnnotationPresent(RequestParam.class)
+                || BeanUtils.isSimpleProperty(taken.getType()) && Arrays.stream(more).noneMatch(taken.getType()::isInstance);
     }
 
     /** A single value, read from the parameters of the request as the page servlet does it. */

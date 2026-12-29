@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -300,7 +301,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "save");
         action.setSite(site(null, "FAKE East", "FEAST", "#ABCDEF"));
 
-        assertThatThrownBy(() -> action.execute(request, response, new ExtendedModelMap())).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(siteDao);
     }

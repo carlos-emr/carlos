@@ -13,6 +13,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -29,6 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -113,7 +115,7 @@ class RxAddReactionControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenRxWriteIsMissing() {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(RxAddReactionController.class).execute(request))
+        assertThatThrownBy(() -> PageRequests.answer(newController(RxAddReactionController.class), securityInfoManager, request, new MockHttpServletResponse()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
     }

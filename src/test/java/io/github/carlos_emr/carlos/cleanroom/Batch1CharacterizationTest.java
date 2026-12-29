@@ -33,6 +33,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.admin.gate.ViewClinicNbrManageController;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDao;
 import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
@@ -202,7 +203,7 @@ class Batch1CharacterizationTest extends CarlosUnitTestBase {
                         .thenReturn(loggedInInfo);
 
                 ViewClinicNbrManageController action = new ViewClinicNbrManageController(clinicNbrDao);
-                assertThatThrownBy(() -> action.execute(request))
+                assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request))
                         .isInstanceOf(SecurityException.class)
                         .hasMessageContaining("_admin");
             }

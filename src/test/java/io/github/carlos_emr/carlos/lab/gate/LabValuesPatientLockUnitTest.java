@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -100,6 +101,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Gate gate) throws Exception {
+        DeclaredRights.check(newController(ViewLabValuesGraphController.class), "execute", security, request);
         return switch (gate) {
             case VALUES -> newController(ViewLabValuesController.class).execute(request, response);
             case GRAPH -> newController(ViewLabValuesGraphController.class).execute(request, response);

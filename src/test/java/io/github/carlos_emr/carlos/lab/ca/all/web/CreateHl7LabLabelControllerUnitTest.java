@@ -35,6 +35,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -255,7 +256,7 @@ class CreateHl7LabLabelControllerUnitTest {
                     .thenReturn(loggedInInfo);
             CreateHl7LabLabelController action =
                     new CreateHl7LabLabelController(security, patientLabRoutingDao, service);
-            return action.execute(req, resp);
+            return PageRequests.answer(action, "execute", security, req, resp);
         }
     }
 }

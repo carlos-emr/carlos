@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
@@ -110,8 +111,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         OneIdRateLimiter limiter = mock(OneIdRateLimiter.class);
 
         try (OneIdActionScenario post = new OneIdActionScenario("POST")) {
-            assertThat(new OneIdJwksController(OneIdActionScenario.ontario(), providerOf(loader), providerOf(ksAccess), providerOf(limiter)).execute(post.request, post.response))
-                    .isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(new OneIdJwksController(OneIdActionScenario.ontario(), providerOf(loader), providerOf(ksAccess), providerOf(limiter)), "execute", post.request, post.response);
             assertThat(post.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(post.response.getHeader("Allow")).isEqualTo("GET, HEAD");
         }
@@ -186,7 +186,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         String validToken = keyring.mintLaunchNonce(DEPLOYMENT, NOW);
 
         try (OneIdActionScenario get = new OneIdActionScenario("GET")) {
-            login(OneIdActionScenario.ontario(), flow, keyring, roots).execute(get.request, get.response);
+            DeclaredMethods.refuse(login(OneIdActionScenario.ontario(), flow, keyring, roots), "execute", get.request, get.response);
             assertThat(get.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -351,7 +351,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         OneIdAuthorizationFlowService flow = mock(OneIdAuthorizationFlowService.class);
 
         try (OneIdActionScenario put = new OneIdActionScenario("PUT")) {
-            new OneIdCallbackController(OneIdActionScenario.ontario(), providerOf(flow)).execute(put.request, put.response);
+            DeclaredMethods.refuse(new OneIdCallbackController(OneIdActionScenario.ontario(), providerOf(flow)), "execute", put.request, put.response);
             assertThat(put.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -389,7 +389,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         OneIdAuthorizationFlowService flow = mock(OneIdAuthorizationFlowService.class);
 
         try (OneIdActionScenario post = new OneIdActionScenario("POST")) {
-            new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)).execute(post.request, post.response, null);
+            DeclaredMethods.refuse(new OneIdCallbackContinueController(OneIdActionScenario.ontario(), providerOf(flow)), "execute", post.request, post.response);
             assertThat(post.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 
@@ -434,7 +434,7 @@ class OneIdPublicEndpointsControllerUnitTest {
         OneIdProfileRuntimeLoader loader = mock(OneIdProfileRuntimeLoader.class);
 
         try (OneIdActionScenario post = new OneIdActionScenario("POST")) {
-            new OneIdLogoutReturnController(OneIdActionScenario.ontario(), providerOf(logoutService), providerOf(loader)).execute(post.request, post.response);
+            DeclaredMethods.refuse(new OneIdLogoutReturnController(OneIdActionScenario.ontario(), providerOf(logoutService), providerOf(loader)), "execute", post.request, post.response);
             assertThat(post.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         }
 

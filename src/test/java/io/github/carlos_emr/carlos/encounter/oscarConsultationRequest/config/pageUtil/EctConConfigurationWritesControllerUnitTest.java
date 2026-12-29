@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -243,7 +244,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
                 request.setMethod(method);
                 EctConAddServiceController action = newController(EctConAddServiceController.class);
 
-                assertThat(action.execute(request, response, "Cardiology FAKE")).isEqualTo(PageSupport.NONE);
+                DeclaredMethods.refuse(action, "execute", request, response);
                 assertThat(response.getStatus()).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).isEqualTo("POST");
             }

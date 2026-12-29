@@ -29,6 +29,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -91,7 +92,7 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     }
 
     private String execute() throws Exception {
-        return new ViewProviderControlController(security, preferences).providercontrol(request, response);
+        return PageRequests.answer(new ViewProviderControlController(security, preferences), "providercontrol", security, request, response);
     }
 
     @Test

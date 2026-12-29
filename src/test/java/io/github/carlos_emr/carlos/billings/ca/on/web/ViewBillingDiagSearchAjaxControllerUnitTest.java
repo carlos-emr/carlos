@@ -28,6 +28,8 @@ import java.util.Collections;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingDiagCodeSearchAjaxViewModel;
@@ -149,11 +151,11 @@ class ViewBillingDiagSearchAjaxControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturn401_whenSessionMissing() {
+    void shouldReturn401_whenSessionMissing() throws Exception {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        String result = newAction().execute(mockRequest, mockResponse);
+        String result = PageRequests.answer(newAction(), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_UNAUTHORIZED);
@@ -166,7 +168,7 @@ class ViewBillingDiagSearchAjaxControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         mockRequest.setParameter("term", "4");
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 

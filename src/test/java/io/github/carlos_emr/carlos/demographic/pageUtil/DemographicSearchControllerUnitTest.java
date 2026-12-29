@@ -101,7 +101,7 @@ class DemographicSearchControllerUnitTest extends CarlosWebTestBase {
 
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("missing required session");
+                    .hasMessage("missing required sec object (_demographic)");
         }
 
         @Test

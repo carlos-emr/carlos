@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.lab.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -56,6 +57,7 @@ class ViewLabBcReportControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
+        DeclaredRights.check(newController(ViewLabBcReportController.class), "execute", security, request);
         return newController(ViewLabBcReportController.class).execute(request, response);
     }
 

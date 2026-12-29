@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
@@ -724,7 +725,7 @@ class RxFavoriteWriteUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(405);
         response = new MockHttpServletResponse();
         RxDeleteFavoriteController delete = newController(RxDeleteFavoriteController.class);
-        assertThat(delete.execute(request, response, String.valueOf(FAVORITE_ID))).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(delete, securityInfoManager, request, response, String.valueOf(FAVORITE_ID))).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
 
         verifyNoInteractions(favoriteDao);

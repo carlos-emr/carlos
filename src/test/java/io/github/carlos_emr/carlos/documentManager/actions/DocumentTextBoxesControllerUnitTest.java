@@ -5,6 +5,7 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -226,7 +227,7 @@ class DocumentTextBoxesControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return new DocumentTextBoxesController(security, links).execute(request, response);
+        return PageRequests.answer(new DocumentTextBoxesController(security, links), "execute", security, request, response);
     }
 
     private static EDoc document() {

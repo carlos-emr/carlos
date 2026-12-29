@@ -40,6 +40,8 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.lab.service.ProviderLinkingRulesService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -87,7 +89,7 @@ class ProviderLinkingRulesControllerUnitTest {
     @DisplayName("view should require _admin read before reading the setting")
     void shouldThrowSecurityException_whenViewerLacksAdminRead(String method) {
         request.setMethod(method);
-        assertThatThrownBy(() -> view().execute(/*response:response*/ request))
+        assertThatThrownBy(() -> DeclaredRights.check(view(), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(rules);
@@ -112,9 +114,9 @@ class ProviderLinkingRulesControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"POST", "PUT", "DELETE"})
     @DisplayName("view should answer 405 to anything but GET and HEAD")
-    void shouldRejectUnsafeMethod_onViewRoute(String method) {
+    void shouldRejectUnsafeMethod_onViewRoute(String method) throws Exception {
         request.setMethod(method);
-        assertThat(view().execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(view(), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(security, rules);
@@ -127,7 +129,7 @@ class ProviderLinkingRulesControllerUnitTest {
         request.setMethod(method);
         request.setParameter("enabled", "true");
 
-        assertThat(save().execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(save(), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -141,7 +143,7 @@ class ProviderLinkingRulesControllerUnitTest {
         request.setParameter("enabled", "true");
         when(security.hasPrivilege(loggedInInfo, "_lab", "w", null)).thenReturn(true);
 
-        assertThatThrownBy(() -> save().execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(save(), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(rules);

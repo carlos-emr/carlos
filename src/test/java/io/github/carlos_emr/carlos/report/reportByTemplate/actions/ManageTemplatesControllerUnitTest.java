@@ -34,6 +34,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager;
@@ -106,7 +107,7 @@ class ManageTemplatesControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("templateid", "7");
         request.setParameter("xmltext", XML);
 
-        assertThat(newAction().execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newAction(), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(reportManager);

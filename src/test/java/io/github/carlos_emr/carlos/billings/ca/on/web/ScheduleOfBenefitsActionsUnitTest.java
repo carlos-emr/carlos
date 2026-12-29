@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
@@ -160,7 +162,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUploadController action =
                 new ScheduleOfBenefitsUploadController(feeScheduleImportService);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -173,7 +175,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(feeScheduleImportService);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(/*response:response*/ request))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -321,7 +323,7 @@ class ScheduleOfBenefitsActionsUnitTest {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(feeScheduleImportService);
 
-        assertThat(action.execute(/*response:response*/ request)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(feeScheduleImportService, org.mockito.Mockito.never()).applySelected(any());

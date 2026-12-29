@@ -284,7 +284,7 @@ class ViewChartSpaceControllerIntegrationTest extends CarlosWebTestBase {
 
         assertThatThrownBy(() -> executeAction(chartAction()))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing session");
+                .hasMessage("this address needs a signed-in user");
     }
 
     @Test

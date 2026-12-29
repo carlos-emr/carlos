@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
@@ -157,7 +158,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
                 .thenReturn(false);
         mockRequest.setParameter("filename", "Bsomething.txt");
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -175,7 +176,7 @@ class BillingDocumentErrorReportUploadControllerUnitTest extends CarlosUnitTestB
                 .thenReturn(false);
         // filename intentionally absent → upload branch
 
-        assertThatThrownBy(() -> newAction().execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 

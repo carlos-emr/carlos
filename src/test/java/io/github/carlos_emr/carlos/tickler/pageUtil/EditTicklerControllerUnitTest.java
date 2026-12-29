@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -149,16 +150,15 @@ class EditTicklerControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
     @DisplayName("should reject every non-POST verb before any privilege check or side effect")
-    void shouldReject_whenVerbIsNotPost(String verb) {
+    void shouldReject_whenVerbIsNotPost(String verb) throws Exception {
         request.setMethod(verb);
         request.setParameter("method", "editTickler");
         request.setParameter("ticklerNo", "42");
         request.setParameter("attachmentsSubmitted", "1");
         request.setParameter("docNo", "11");
 
-        String result = newController(EditTicklerController.class).execute(request, response, null, null, PageRequests.messages());
+        DeclaredMethods.refuse(newController(EditTicklerController.class), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, ticklerManager, ticklerAttachmentService);

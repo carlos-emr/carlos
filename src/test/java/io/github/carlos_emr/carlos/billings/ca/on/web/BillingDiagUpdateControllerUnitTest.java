@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingDiagCodeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.DiagDescriptionUpdateException;
@@ -111,6 +113,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockAssembler, mockPersister);
 
+        DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
         assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("digUpdateModel")).isSameAs(vm);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull());
@@ -176,7 +179,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockAssembler, mockPersister);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -189,7 +192,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockAssembler, mockPersister);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         verify(mockPersister, never()).updateDescription(anyString(), any());
         verify(mockAssembler, never()).assembleUpdate(anyBoolean());
     }
@@ -203,7 +206,7 @@ class BillingDiagUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingDiagUpdateController action = new BillingDiagUpdateController(
                 mockAssembler, mockPersister);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verify(mockPersister, never()).updateDescription(anyString(), any());
         verify(mockAssembler, never()).assembleUpdate(anyBoolean());

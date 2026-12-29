@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,6 +42,7 @@ class FixRolesOnNotesControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseRepair_whenMethodIsNotPost(String method) {
         request.setMethod(method);
         request.setParameter("action", "run");
+        DeclaredRights.check(newController(FixRolesOnNotesController.class), "execute", security, request);
         assertThat(newController(FixRolesOnNotesController.class).execute(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -69,6 +71,6 @@ class FixRolesOnNotesControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.setParameter("action", "run");
         when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> newController(FixRolesOnNotesController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(newController(FixRolesOnNotesController.class), "execute", security, request)).isInstanceOf(SecurityException.class);
     }
 }

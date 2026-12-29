@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -177,13 +178,12 @@ class AddEFormControllerExecuteEformLinkTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "post", "PoSt", "PO\u017fT"})
     @DisplayName("should reject non-POST requests before saving")
-    void shouldRejectNonPostRequests_beforeSaving(String verb) {
+    void shouldRejectNonPostRequests_beforeSaving(String verb) throws Exception {
         mockRequest.setMethod(verb);
 
         AddEFormController action = newController(AddEFormController.class);
-        String result = action.execute(mockRequest, mockResponse, PageRequests.messages());
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockEformDataManager, never()).saveEformData(any(), any());

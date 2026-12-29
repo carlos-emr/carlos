@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.report.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -65,7 +66,7 @@ class DaySheetAcknowledgementAuthorizationUnitTest extends CarlosUnitTestBase {
     @Test void shouldKeepTheReportReadRequirement_whenAppointmentWriteIsGranted() throws Exception {
         when(security.hasPrivilege(actor, "_appointment", SecurityInfoManager.WRITE, null)).thenReturn(true);
         when(security.hasPrivilege(actor, "_report", "r", null)).thenReturn(false);
-        var action = mappedAction();assertThrows(SecurityException.class, () -> PageRoutes.of("/report/ViewReportdaysheet").call(action, request, response));
+        var action = mappedAction();assertThrows(SecurityException.class, () -> PageRequests.answer(action, PageRoutes.of("/report/ViewReportdaysheet").handler(), security, request, response));
     }
     @Test void shouldRefuseRequest_whenAnonymous() throws Exception {
         request.getSession().invalidate();
@@ -74,7 +75,7 @@ class DaySheetAcknowledgementAuthorizationUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"PUT", "DELETE"})
     void shouldKeepMethodRefusal_beforeAnyPrivilegeCheck(String method) throws Exception {
         request.setMethod(method);
-        assertEquals("none", PageRoutes.of("/report/ViewReportdaysheet").call(mappedAction(), request, response));assertEquals(405, response.getStatus());
+        assertEquals("none", PageRequests.answer(mappedAction(), PageRoutes.of("/report/ViewReportdaysheet").handler(), security, request, response));assertEquals(405, response.getStatus());
         assertEquals("GET, HEAD, POST", response.getHeader("Allow"));
         verifyNoInteractions(security);
     }

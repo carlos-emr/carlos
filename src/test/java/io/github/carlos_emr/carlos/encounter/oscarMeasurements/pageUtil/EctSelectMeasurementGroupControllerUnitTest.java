@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
@@ -145,7 +146,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldDenyThePostedDeletion_withoutEitherAdministratorPrivilege() {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response, forward, selectedGroupName)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(styleDao, groupDao);
     }
 
@@ -153,7 +154,7 @@ class EctSelectMeasurementGroupControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectUnauthorisedGroupSelection_beforeUpdatingSession() {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
         forward = "type";
-        assertThatThrownBy(() -> action.execute(request, response, forward, selectedGroupName)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         assertThat(request.getSession().getAttribute("groupName")).isNull();
         verifyNoInteractions(groupDao, styleDao);
     }

@@ -34,6 +34,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao;
 import io.github.carlos_emr.carlos.commn.model.ClinicNbr;
@@ -82,7 +83,7 @@ class ViewClinicNbrManageControllerUnitTest {
                     .thenReturn(info);
 
             ViewClinicNbrManageController action = new ViewClinicNbrManageController(dao);
-            assertThatThrownBy(() -> action.execute(request))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin)");
             verify(dao, never()).findAll();

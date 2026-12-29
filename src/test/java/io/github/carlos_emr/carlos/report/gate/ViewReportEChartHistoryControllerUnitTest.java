@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -114,7 +115,7 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseHistory_withoutReportRead() {
         when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewReportEChartHistoryController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewReportEChartHistoryController.class), "execute", security, request)).isInstanceOf(SecurityException.class);
     }
 
     @Test

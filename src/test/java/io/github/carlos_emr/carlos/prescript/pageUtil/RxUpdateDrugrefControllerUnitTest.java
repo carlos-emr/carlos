@@ -13,6 +13,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
@@ -152,7 +153,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         denyAllPrivileges();
         mockRequest.setParameter("method", "verify");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
     }
@@ -162,7 +163,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
     void shouldDemandOnlyRead_whenMethodIsAbsent() {
         denyAllPrivileges();
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
     }
@@ -209,7 +210,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setMethod("GET");
         mockRequest.setParameter("method", "verify");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
     }
@@ -277,6 +278,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("method", "verify");
 
+        DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
         String result = action.execute(mockRequest, mockResponse);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -338,6 +340,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("method", "verify");
 
+        DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
         action.execute(mockRequest, mockResponse);
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_rx", "r", null);
@@ -486,7 +489,7 @@ class RxUpdateDrugrefControllerUnitTest extends CarlosUnitTestBase {
         // "UPDATEDB" routes to -- shouldRouteCaseVariant_toAReadOnlyBranch covers that half.
         mockRequest.setParameter("method", "UPDATEDB");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 

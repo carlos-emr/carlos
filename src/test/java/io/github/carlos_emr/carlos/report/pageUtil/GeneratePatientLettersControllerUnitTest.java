@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
@@ -118,14 +120,13 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject GET with 405 before any letter work")
-    void shouldReturn405_whenMethodIsGet() {
+    void shouldReturn405_whenMethodIsGet() throws Exception {
         request.setMethod("GET");
         request.addParameter("demos", "1");
         request.addParameter("reportLetter", "1");
 
-        String result = newController(GeneratePatientLettersController.class).execute(request, response);
+        DeclaredMethods.refuse(newController(GeneratePatientLettersController.class), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(reportLettersDao, logLettersDao, batches);
     }
@@ -218,7 +219,7 @@ class GeneratePatientLettersControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         var action = newController(GeneratePatientLettersController.class);
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_report)");
     }

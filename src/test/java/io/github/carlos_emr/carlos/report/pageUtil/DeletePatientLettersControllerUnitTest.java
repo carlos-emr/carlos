@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.LogLettersDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
@@ -123,10 +124,10 @@ class DeletePatientLettersControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     @DisplayName("should refuse a non-POST with 405 before reading or archiving anything")
-    void shouldReturn405_whenMethodIsNotPost(String method) {
+    void shouldReturn405_whenMethodIsNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(newController(DeletePatientLettersController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(DeletePatientLettersController.class), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

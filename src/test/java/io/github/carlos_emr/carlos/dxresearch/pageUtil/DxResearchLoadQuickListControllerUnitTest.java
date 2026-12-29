@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -35,7 +36,7 @@ class DxResearchLoadQuickListControllerUnitTest extends CarlosUnitTestBase {
 
         DxResearchLoadQuickListController action = newController(DxResearchLoadQuickListController.class);
 
-        assertThatThrownBy(() -> action.execute(request))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_dxresearch)");
 

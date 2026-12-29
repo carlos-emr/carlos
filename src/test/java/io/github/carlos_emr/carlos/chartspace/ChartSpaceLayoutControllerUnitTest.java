@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -110,7 +111,7 @@ class ChartSpaceLayoutControllerUnitTest {
         request.setMethod(method);
         ask("save", "provider");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

@@ -43,6 +43,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
@@ -103,7 +104,7 @@ class WcbFormControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutSaving_forMethodOtherThanPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(postedForm().execute(request, response, form)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(postedForm(), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

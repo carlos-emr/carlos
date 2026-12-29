@@ -30,6 +30,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
 import io.github.carlos_emr.carlos.email.core.EmailData;
@@ -328,10 +329,9 @@ class EmailSendControllerUnitTest extends CarlosUnitTestBase {
                 EmailSendController action = new EmailSendController(securityInfoManager, emailManager, eformDataManager,
                         emailComposeManager, demographicManager, ownership);
 
-                String result = action.execute(request, response);
+                DeclaredMethods.refuse(action, "execute", request, response);
 
                 String label = httpMethod + " method=" + dispatch;
-                assertThat(result).as(label).isEqualTo(EmailSendController.NONE);
                 assertThat(response.getStatus()).as(label).isEqualTo(405);
                 assertThat(response.getHeader("Allow")).as(label).isEqualTo("POST");
                 assertThat(response.getRedirectedUrl()).as(label).isNull();

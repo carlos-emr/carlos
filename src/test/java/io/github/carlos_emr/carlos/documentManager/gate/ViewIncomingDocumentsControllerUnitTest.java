@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocUtil;
@@ -140,7 +141,7 @@ class ViewIncomingDocumentsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepReadGate_whenCallerCannotReadDocuments() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_edoc", "r", null)).thenReturn(false);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(action, mockSecurityInfoManager, mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
         verify(mockSecurityInfoManager, never()).hasPrivilege(mockLoggedInInfo, "_edoc", "w", null);
     }
 

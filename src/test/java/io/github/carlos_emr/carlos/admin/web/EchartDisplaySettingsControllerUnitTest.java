@@ -2,6 +2,7 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
@@ -84,9 +85,9 @@ class EchartDisplaySettingsControllerUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"PUT", "DELETE", "PATCH", "OPTIONS"})
-    void shouldRejectUnsupportedMethods_withoutAccessingSettings(String method) {
+    void shouldRejectUnsupportedMethods_withoutAccessingSettings(String method) throws Exception {
         request.setMethod(method);
-        assertThat(newController(EchartDisplaySettingsController.class).execute(request, response)).isEqualTo("none");
+        DeclaredMethods.refuse(newController(EchartDisplaySettingsController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
         verifyNoInteractions(security, ocean, preferences, persister);

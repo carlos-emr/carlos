@@ -25,11 +25,13 @@ package io.github.carlos_emr.carlos.integration.ereferral.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -170,11 +172,13 @@ class ViewEReferralDetailControllerUnitTest {
     }
 
     private ViewEReferralDetailController details() {
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         ViewEReferralDetailController action = newController(ViewEReferralDetailController.class, security,
                 new SmartFeatureAvailability(() -> "ON"), requestDao, mock(EReferralCommunicationDao.class),
                 mock(EReferralQuestionnaireResponseDao.class),
                 mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class), demographicDao,
-                configDao, new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService());
+                configDao, new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService(), programs);
         serviceRequestId = "FAKE-sr-1";
         return action;
     }

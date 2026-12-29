@@ -2,6 +2,7 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
@@ -71,14 +72,14 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainMissingSelection_whenDocIdIsBlank() {
+    void shouldExplainMissingSelection_whenDocIdIsBlank() throws Exception {
         request.removeParameter("docId");
 
         assertThat(execute()).containsOnlyKeys("message").extractingByKey("message").asString().contains("must be selected");
     }
 
     @Test
-    void shouldExplainMalformedId_whenDocIdCannotParse() {
+    void shouldExplainMalformedId_whenDocIdCannotParse() throws Exception {
         request.setParameter("docId", "abc");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             assertThat(message()).contains("could not be opened");
@@ -87,7 +88,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainUnknownDocument_whenLookupHasNoFilename() {
+    void shouldExplainUnknownDocument_whenLookupHasNoFilename() throws Exception {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(new EDoc());
             assertThat(message()).contains("could not be found");
@@ -95,7 +96,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectNonPdf_whenDocumentHasWrongContentType() {
+    void shouldRejectNonPdf_whenDocumentHasWrongContentType() throws Exception {
         EDoc document = document("text/plain");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
              MockedStatic<AnnotatedDocumentService> annotations = mockStatic(AnnotatedDocumentService.class)) {
@@ -151,7 +152,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExposePageCountAndDigest_whenUnlinkedPdfIsValid() {
+    void shouldExposePageCountAndDigest_whenUnlinkedPdfIsValid() throws Exception {
         EDoc document = document("application/pdf");
         document.setModule("provider");
         document.setModuleId("770001");
@@ -169,7 +170,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainEmptyDocument_whenPageCountIsZero() {
+    void shouldExplainEmptyDocument_whenPageCountIsZero() throws Exception {
         EDoc document = document("application/pdf");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
              MockedStatic<AnnotatedDocumentService> annotations = mockStatic(AnnotatedDocumentService.class)) {
@@ -181,7 +182,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainOversizedDocument_whenPageCeilingExceeded() {
+    void shouldExplainOversizedDocument_whenPageCeilingExceeded() throws Exception {
         EDoc document = document("application/pdf");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
              MockedStatic<AnnotatedDocumentService> annotations = mockStatic(AnnotatedDocumentService.class)) {
@@ -194,7 +195,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainUnreadableDocument_whenDigestReadFails() {
+    void shouldExplainUnreadableDocument_whenDigestReadFails() throws Exception {
         EDoc document = document("application/pdf");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
              MockedStatic<AnnotatedDocumentService> annotations = mockStatic(AnnotatedDocumentService.class)) {
@@ -206,7 +207,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldExplainRetryableCapacity_whenOtherSessionsHoldPdfWorkers() {
+    void shouldExplainRetryableCapacity_whenOtherSessionsHoldPdfWorkers() throws Exception {
         EDoc document = document("application/pdf");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
              MockedStatic<AnnotatedDocumentService> annotations = mockStatic(AnnotatedDocumentService.class)) {
@@ -239,14 +240,14 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     }
 
     /** What the page gets: the values of the editor, or the message that says why there is none. */
-    private Map<String, Object> execute() {
+    private Map<String, Object> execute() throws Exception {
         ExtendedModelMap model = new ExtendedModelMap();
-        String result = new AnnotateDocumentController(security, links).execute(request, response, model);
+        String result = PageRequests.answer(new AnnotateDocumentController(security, links), "execute", security, request, response, model);
         assertThat(result).isEqualTo(model.containsAttribute("message") ? "noAnnotate" : PageSupport.SUCCESS);
         return model;
     }
 
-    private String message() {
+    private String message() throws Exception {
         return (String) execute().get("message");
     }
 

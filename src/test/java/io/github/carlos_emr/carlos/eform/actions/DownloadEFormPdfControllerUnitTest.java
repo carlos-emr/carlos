@@ -29,6 +29,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -119,10 +120,10 @@ class DownloadEFormPdfControllerUnitTest {
 
     @Test
     @DisplayName("should reject a non-POST retry so an approval cannot be replayed from a link")
-    void shouldRejectNonPost_soApprovalCannotBeReplayed() {
+    void shouldRejectNonPost_soApprovalCannotBeReplayed() throws Exception {
         request.setMethod("GET");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
     }
 
@@ -212,26 +213,26 @@ class DownloadEFormPdfControllerUnitTest {
 
     @Test
     @DisplayName("should reject a lowercase method token rather than case-folding it")
-    void shouldRejectLowercaseMethodToken_ratherThanCaseFolding() {
+    void shouldRejectLowercaseMethodToken_ratherThanCaseFolding() throws Exception {
         // HTTP method tokens are case-sensitive uppercase ASCII (RFC 9110 section 9.1), and the
         // check is an allow-list, so only an exact "POST" proceeds. Case-folding a value that gates
         // a security decision is the pattern IMPROPER_UNICODE warns about.
         request.setMethod("post");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }
 
     @Test
     @DisplayName("should still reject a lowercase read verb after the allow-list conversion")
-    void shouldStillRejectLowercaseReadVerb_afterAllowListConversion() {
+    void shouldStillRejectLowercaseReadVerb_afterAllowListConversion() throws Exception {
         // The regression guard for this change. The previous deny-list matched GET/HEAD
         // case-insensitively; had it been converted to exact comparison instead of to an
         // allow-list, "get" would have stopped matching and fallen through to the action body.
         request.setMethod("get");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
     }

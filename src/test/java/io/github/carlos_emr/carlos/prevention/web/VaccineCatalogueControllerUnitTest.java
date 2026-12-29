@@ -3,6 +3,8 @@ package io.github.carlos_emr.carlos.prevention.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMedication;
 import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
@@ -147,7 +149,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectLookup_whenSessionIsMissing() throws Exception {
         session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        action.execute(request, response);
+        PageRequests.answer(action, "execute", security, request, response);
         assertThat(response.getStatus()).isEqualTo(401);
         verifyNoInteractions(catalogue);
     }
@@ -155,7 +157,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectLookup_whenPreventionAccessIsMissing() throws Exception {
         when(security.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)).thenReturn(false);
-        action.execute(request, response);
+        PageRequests.answer(action, "execute", security, request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(catalogue);
     }
@@ -163,7 +165,7 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRejectLookup_whenRequestUsesGet() throws Exception {
         request.setMethod("GET");
-        action.execute(request, response);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(catalogue);

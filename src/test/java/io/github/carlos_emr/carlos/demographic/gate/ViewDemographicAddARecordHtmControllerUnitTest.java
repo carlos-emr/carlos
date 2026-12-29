@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -71,7 +72,7 @@ class ViewDemographicAddARecordHtmControllerUnitTest {
 
         ViewDemographicAddARecordHtmController action = new ViewDemographicAddARecordHtmController();
 
-        assertThatThrownBy(() -> action.execute(/*request:request*/))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }

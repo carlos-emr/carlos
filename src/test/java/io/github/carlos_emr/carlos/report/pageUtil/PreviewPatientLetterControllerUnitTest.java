@@ -27,6 +27,7 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportLettersDao;
 import io.github.carlos_emr.carlos.commn.model.ReportLetters;
@@ -132,10 +133,10 @@ class PreviewPatientLetterControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"POST", "PUT", "DELETE"})
-    void shouldReturn405_whenMethodIsNotGetOrHead(String method) {
+    void shouldReturn405_whenMethodIsNotGetOrHead(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(newController(PreviewPatientLetterController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(PreviewPatientLetterController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(reportLettersDao, pdfService);

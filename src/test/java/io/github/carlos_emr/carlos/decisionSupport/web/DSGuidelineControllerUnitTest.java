@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.decisionSupport.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSCondition;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSDemographicAccess;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
@@ -95,7 +96,7 @@ class DSGuidelineControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_demographic", "r", null)).thenReturn(false);
         request.setParameter("demographic_no", "101");
 
-        assertThrows(SecurityException.class, () -> action.execute(request, new MockHttpServletResponse()));
+        assertThrows(SecurityException.class, () -> DeclaredRights.check(action, "execute", security, request));
 
         verifyNoInteractions(service);
     }

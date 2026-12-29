@@ -39,6 +39,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService;
 import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
@@ -82,12 +84,11 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should return 405 with Allow POST when invoked via GET")
-    void shouldReturn405_whenMethodIsGet() {
+    void shouldReturn405_whenMethodIsGet() throws Exception {
         request.setMethod("GET");
 
-        String result = newController(RemEFormController.class).execute(request, response);
+        DeclaredMethods.refuse(newController(RemEFormController.class), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(instanceService);
@@ -99,7 +100,7 @@ class RemEFormControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eform", "w", null)).thenReturn(false);
         request.setParameter("fdid", "12");
 
-        assertThatThrownBy(() -> newController(RemEFormController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(RemEFormController.class), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
         verifyNoInteractions(instanceService);

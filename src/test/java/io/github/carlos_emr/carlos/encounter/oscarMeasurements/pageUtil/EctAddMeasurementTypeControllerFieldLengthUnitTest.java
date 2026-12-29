@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
@@ -270,7 +271,7 @@ class EctAddMeasurementTypeControllerFieldLengthUnitTest extends CarlosUnitTestB
         request.setMethod(method);
         form.put("typeDesc", permittedText(COLUMN_WIDTH + 1));
 
-        assertThat(action.execute(/*response:response*/ request, Forms.of(EctAddMeasurementTypeForm.class, form), messages)).isEqualTo(EctAddMeasurementTypeController.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

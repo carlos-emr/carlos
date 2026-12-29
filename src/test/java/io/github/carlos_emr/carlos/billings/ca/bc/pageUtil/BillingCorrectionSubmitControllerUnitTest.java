@@ -28,6 +28,8 @@ import java.nio.file.Path;
 import io.github.carlos_emr.BillingBean;
 import io.github.carlos_emr.BillingDataBean;
 import io.github.carlos_emr.BillingPatientDataBean;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -126,7 +128,7 @@ class BillingCorrectionSubmitControllerUnitTest extends CarlosUnitTestBase {
         newRequest(method);
         post(key, review(key));
 
-        assertThat(newController(BillingCorrectionSubmitController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(BillingCorrectionSubmitController.class), "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockSubmitService);
@@ -139,7 +141,7 @@ class BillingCorrectionSubmitControllerUnitTest extends CarlosUnitTestBase {
         String key = stage("101");
         post(key, review(key));
 
-        assertThatThrownBy(() -> newController(BillingCorrectionSubmitController.class).execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(BillingCorrectionSubmitController.class), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
         verifyNoInteractions(mockSubmitService);

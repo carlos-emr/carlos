@@ -33,6 +33,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohFilesViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService;
@@ -144,7 +145,7 @@ class OnMohFilesWorkflowUnitTest {
                     .thenReturn(loggedInInfo);
 
             OnMohFilesController action = new OnMohFilesController(transferService, assembler);
-            assertThatThrownBy(() -> action.execute(request, response))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.billing)");
         }

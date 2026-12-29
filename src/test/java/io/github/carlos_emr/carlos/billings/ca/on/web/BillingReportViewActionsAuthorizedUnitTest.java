@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.GstReportViewModelAssembler;
@@ -124,7 +125,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> new ViewBillingOhipReportController().execute(/*request:request*/))
+        assertThatThrownBy(() -> DeclaredRights.check(new ViewBillingOhipReportController(), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
 
@@ -136,7 +137,7 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewBillingOhipReportController().execute(/*request:request*/))
+        assertThatThrownBy(() -> DeclaredRights.check(new ViewBillingOhipReportController(), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

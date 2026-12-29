@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleAppliedChange;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.FeeScheduleApplyResult;
@@ -111,6 +113,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockImportService);
 
+        DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
         assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull());
     }
@@ -123,7 +126,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockImportService);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -136,7 +139,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockImportService);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         verify(mockImportService, never()).applyAll(anyList());
         verify(mockImportService, never()).applySelected(anyList());
     }
@@ -195,7 +198,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockImportService);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockImportService, never()).applyAll(anyList());
@@ -295,7 +298,7 @@ class ScheduleOfBenefitsUpdateControllerUnitTest extends CarlosUnitTestBase {
         ScheduleOfBenefitsUpdateController action =
                 new ScheduleOfBenefitsUpdateController(mockImportService);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(mockImportService, never()).applyAll(anyList());

@@ -86,7 +86,7 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
 
         for (PageSupport action : actions) {
             response.reset();
-            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.answer(action, "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -102,7 +102,7 @@ class RbtGroupActionsMethodGuardUnitTest extends CarlosUnitTestBase {
                 newController(RBTAddToGroupController.class),
                 newController(RBTRemoveFromGroupController.class),
                 newController(RBTDeleteGroupController.class))) {
-            assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response))
+            assertThatThrownBy(() -> PageRequests.answer(action, "execute", securityInfoManager, request, response))
                     .isInstanceOf(SecurityException.class);
         }
         verifyNoInteractions(rbtGroupManager);

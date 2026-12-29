@@ -578,14 +578,14 @@ class SmartAuthorizationServerUnitTest {
         form.setDemographicNo(1001);
         String handle;
         var denied = new MockHttpServletResponse();
-        action.execute(request, denied, form, PageRequests.noProblems(), PageRequests.messages());
+        PageRequests.answer(action, "execute", securityInfoManager, request, denied, form);
         assertThat(denied.getStatus()).isEqualTo(403);
         verify(securityInfoManager).hasPrivilege(staff, SmartPrivileges.DEMOGRAPHIC, "r", (String) null);
         assertThat(launchesByHash).isEmpty();
         request.getSession().setAttribute(
                 io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin", 42);
         var response = new MockHttpServletResponse();
-        action.execute(request, response, form, PageRequests.noProblems(), PageRequests.messages());
+        PageRequests.answer(action, "execute", securityInfoManager, request, response, form);
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         var launch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString());

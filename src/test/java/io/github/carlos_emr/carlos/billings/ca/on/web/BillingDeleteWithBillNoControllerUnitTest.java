@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
@@ -109,7 +111,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
         BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
                 mockBillingDao, mockCorrectionPrep);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
         verify(mockBillingDao, never()).merge(any());
@@ -117,7 +119,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
     }
 
     @Test
-    void shouldReturn405_whenGet() {
+    void shouldReturn405_whenGet() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
         mockRequest.setMethod("GET");
@@ -126,7 +128,7 @@ class BillingDeleteWithBillNoControllerUnitTest {
         BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
                 mockBillingDao, mockCorrectionPrep);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockBillingDao, never()).merge(any());
         verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());

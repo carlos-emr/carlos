@@ -46,7 +46,7 @@ class BillingFormMutationMethodUnitTest extends CarlosUnitTestBase {
         var configuration = createAndRegisterMock(BillingFormConfigurationService.class);
         var request = new MockHttpServletRequest(method, "/billing/mutation");
         var response = new MockHttpServletResponse();
-        assertThat(PageRequests.call(newController(type), "execute", request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(type), "execute", security, request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, services, diagnoses, premiums, configuration);

@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -247,7 +248,7 @@ class ViewStoreApptInSessionControllerUnitTest extends CarlosUnitTestBase {
         if (appointmentNo != null) {
             request.setParameter("appointment_no", appointmentNo);
         }
-        return new ViewStoreApptInSessionController(securityInfoManager, appointmentDao).execute(request, response);
+        return PageRequests.answer(new ViewStoreApptInSessionController(securityInfoManager, appointmentDao), securityInfoManager, request, response);
     }
 
     private static Appointment appointment(int id, int demographicNo) {

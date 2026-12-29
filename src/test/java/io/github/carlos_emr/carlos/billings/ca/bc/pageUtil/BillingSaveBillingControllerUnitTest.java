@@ -29,6 +29,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -165,9 +168,8 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectGetBeforeBillingWrites_whenSavingBilling() throws Exception {
         request.setMethod("GET");
 
-        String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+        DeclaredMethods.refuse(newController(BillingSaveBillingController.class), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, billingmasterDAO, appointmentDao, appointmentArchiveDao);
@@ -178,9 +180,8 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectHeadBeforeBillingWrites_whenSavingBilling() throws Exception {
         request.setMethod("HEAD");
 
-        String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+        DeclaredMethods.refuse(newController(BillingSaveBillingController.class), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(securityInfoManager, billingmasterDAO, appointmentDao, appointmentArchiveDao);
@@ -191,7 +192,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldRedirectUnauthenticatedRequest_whenSessionUserAttributeIsMissing() throws Exception {
         request.setMethod("POST");
 
-        String result = newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm());
+        String result = PageRequests.answer(newController(BillingSaveBillingController.class), "execute", securityInfoManager, request, response, new BillingSaveBillingForm());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(302);
@@ -976,7 +977,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("w"), isNull()))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> newController(BillingSaveBillingController.class).execute(request, response, new BillingSaveBillingForm()))
+            assertThatThrownBy(() -> DeclaredRights.check(newController(BillingSaveBillingController.class), "execute", securityInfoManager, request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_billing)");
             verifyNoInteractions(billingmasterDAO, appointmentDao, appointmentArchiveDao);

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -103,6 +104,6 @@ class ProviderAddRoleWriteUnitTest {
     @Test
     void shouldRefuseDisplay_whenViewerHasNoReadAccess() {
         request.setMethod("GET");
-        assertThatThrownBy(() -> newController(ProviderAddRoleController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ProviderAddRoleController.class), "execute", security, request)).isInstanceOf(SecurityException.class);
     }
 }

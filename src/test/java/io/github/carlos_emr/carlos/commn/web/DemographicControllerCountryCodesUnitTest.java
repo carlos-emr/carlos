@@ -27,6 +27,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
@@ -82,7 +83,7 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
         // A signed-in caller would be granted; the anonymous request still must not be.
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
 
-        assertThatThrownBy(() -> newController(DemographicController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(DemographicController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
@@ -97,7 +98,7 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
     void shouldRefuseCountryLookup_whenDemographicReadIsDenied(String method) {
         request.setParameter("method", method);
 
-        assertThatThrownBy(() -> newController(DemographicController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(DemographicController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 

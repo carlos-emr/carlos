@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.lab.pageUtil;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -103,7 +104,7 @@ class FileLabsControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest @ValueSource(strings = {"GET", "PUT", "DELETE"})
     void bothEntryPointsRejectNonPostBeforeAnyFiling(String method) throws Exception {
-        request.setMethod(method); action.fileLabAjax(request, response); action.execute(request, response);
+        request.setMethod(method); action.fileLabAjax(request, response); DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405); assertThat(response.getHeader("Allow")).isEqualTo("POST");
         filing.verifyNoInteractions();
     }

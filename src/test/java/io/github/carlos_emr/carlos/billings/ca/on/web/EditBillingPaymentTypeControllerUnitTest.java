@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.EditBillingPaymentTypeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.EditBillingPaymentTypeViewModel;
@@ -107,7 +108,7 @@ class EditBillingPaymentTypeControllerUnitTest {
 
         EditBillingPaymentTypeController action = new EditBillingPaymentTypeController(mockAssembler);
 
-        assertThatThrownBy(() -> action.execute(mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
         verify(mockAssembler, never()).assemble(any(HttpServletRequest.class), any(LoggedInInfo.class));

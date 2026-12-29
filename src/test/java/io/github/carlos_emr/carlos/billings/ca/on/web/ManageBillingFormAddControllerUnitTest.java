@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
@@ -196,9 +197,8 @@ class ManageBillingFormAddControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseGetBeforeAnySideEffect_whenMethodIsGet() throws Exception {
         request.setMethod("GET");
 
-        String result = action().execute(request, response);
+        DeclaredMethods.refuse(action(), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(billingFormConfigurationService);
     }

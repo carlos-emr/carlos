@@ -29,6 +29,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
@@ -233,7 +234,7 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
     void shouldThrowSecurityException_whenUserCannotReadBilling() {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> new DisplayInvoiceLogoController(resolver).execute(/*request:request*/ response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(new DisplayInvoiceLogoController(resolver), "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class);
 
         verifyNoInteractions(documentDao);
     }

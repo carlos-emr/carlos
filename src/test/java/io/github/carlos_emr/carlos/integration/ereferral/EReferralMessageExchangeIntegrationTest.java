@@ -128,7 +128,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Lets a partner system and a clinician work on the same referral, with the messages stored in real tables: what a
@@ -3031,7 +3030,7 @@ class EReferralMessageExchangeIntegrationTest {
     private MockHttpServletResponse decide(
             String decision, LocalDateTime correctionReceived, Object contentApplied) throws Exception {
         var action = new ReconcileEReferralCorrectionController(
-                security, availability, providerOf(requestDao), providerOf(messaging), providerOf(audit), providerOf(mock(EReferralWorkflowService.class)), registered(CaseManagementManager.class));
+                security, availability, providerOf(requestDao), providerOf(messaging), providerOf(audit), providerOf(mock(EReferralWorkflowService.class)), programsWithEveryPatient());
         Map<String, Object> form = new HashMap<>();
         form.put("serviceRequestId", SR);
         form.put("decision", decision);
@@ -3046,7 +3045,7 @@ class EReferralMessageExchangeIntegrationTest {
     private MockHttpServletRequest openDetails() throws Exception {
         var action = newController(ViewEReferralDetailController.class,
                 security, availability, requestDao, communicationDao, qrDao, messageLogDao, demographicDao,
-                configDao, new SdcQuestionnaireService());
+                configDao, new SdcQuestionnaireService(), programsWithEveryPatient());
         MockHttpServletRequest request = request("GET", "/ereferral/viewDetail");
         assertThat(run(action, request, new MockHttpServletResponse())).isEqualTo("success");
         return request;
@@ -3069,7 +3068,7 @@ class EReferralMessageExchangeIntegrationTest {
 
     /** Presses Revoke and returns the page that follows. */
     private String revokeOnPage() throws Exception {
-        var action = new RevokeEReferralRequestController(security, availability, providerOf(requestDao), providerOf(revocation), registered(CaseManagementManager.class));
+        var action = new RevokeEReferralRequestController(security, availability, providerOf(requestDao), providerOf(revocation), programsWithEveryPatient());
         MockHttpServletResponse response = new MockHttpServletResponse();
         run(action, request("POST", "/ereferral/revokeRequest"), response);
         session.flush();
@@ -3080,7 +3079,7 @@ class EReferralMessageExchangeIntegrationTest {
     /** Presses "Convert to eReferral". */
     private void convertOnPage() throws Exception {
         var action = new ConvertEConsultToReferralController(security, availability, providerOf(requestDao),
-                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, audit, clock)), registered(CaseManagementManager.class));
+                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, audit, clock)), programsWithEveryPatient());
         run(action, request("POST", "/ereferral/convertToReferral"), new MockHttpServletResponse());
         assertThat(stored().getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
     }
@@ -3152,6 +3151,13 @@ class EReferralMessageExchangeIntegrationTest {
                 .redeliverViaDirectPartnerWithoutLogging(address.capture(), any(), any(), any());
         verifyNoMoreInteractions(transport);
         return address.getAllValues();
+    }
+
+    /** Every patient is in a program of the clinician. */
+    private static CaseManagementManager programsWithEveryPatient() {
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        return programs;
     }
 
     /** A request that names the referral. */

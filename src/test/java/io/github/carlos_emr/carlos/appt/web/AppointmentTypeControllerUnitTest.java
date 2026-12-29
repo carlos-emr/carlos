@@ -533,7 +533,7 @@ class AppointmentTypeControllerUnitTest extends CarlosWebTestBase {
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> executeAction(action, messages, form))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.schedule or _admin)");
+                .hasMessage("missing required sec object (_admin.schedule)");
         verify(appointmentTypeDao, never()).persist(org.mockito.ArgumentMatchers.any());
     }
 

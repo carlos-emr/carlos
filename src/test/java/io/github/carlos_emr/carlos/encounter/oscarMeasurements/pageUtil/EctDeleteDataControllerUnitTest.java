@@ -22,6 +22,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsDeletedDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
@@ -102,7 +103,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("deleteCheckbox", "42");
 
-        String result = action.execute(request, response, new String[] {"42"}, null);
+        String result = PageRequests.answer(action, securityInfoManager, request, response, new String[] {"42"}, null);
 
         assertThat(result).isEqualTo(EctDeleteDataController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -221,7 +222,7 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(measurementDao.find((Object) Integer.valueOf(5))).thenReturn(measurementFor(111, 5));
 
-        String result = action.execute(request, response, new String[]{"5"}, null);
+        String result = PageRequests.answer(action, securityInfoManager, request, response, new String[]{"5"}, null);
 
         assertThat(result).isEqualTo(EctDeleteDataController.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -236,8 +237,6 @@ class EctDeleteDataControllerUnitTest extends CarlosUnitTestBase {
         // The read-only page now submits its demographicNo, so the action can tell that the reading
         // named by deleteCheckbox is not in the chart the page was opened for.
         request.setParameter("demographicNo", "111");
-        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), anyString(), anyString(),
-                nullable(String.class))).thenReturn(true);
         when(measurementDao.find((Object) Integer.valueOf(7))).thenReturn(measurementFor(222, 7));
 
         String result = action.execute(request, response, new String[]{"7"}, null);

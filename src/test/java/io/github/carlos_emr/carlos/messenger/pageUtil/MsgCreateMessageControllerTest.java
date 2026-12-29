@@ -96,7 +96,7 @@ class MsgCreateMessageControllerTest extends CarlosWebTestBase {
         // When/Then
         assertThatThrownBy(() -> executeAction(action, form))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("No valid session");
+                .hasMessage("missing required sec object (_msg)");
     }
 
     @Test

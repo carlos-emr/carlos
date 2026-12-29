@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProviderController;
 import io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurityController;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
@@ -685,7 +686,7 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setMethod("POST");
             request.setParameter("method", "save");
             GroupPreferenceController blocked = newController(GroupPreferenceController.class);
-            assertThatThrownBy(() -> blocked.execute(request, response))
+            assertThatThrownBy(() -> DeclaredRights.check(blocked, "execute", securityInfoManager, request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin)");
 

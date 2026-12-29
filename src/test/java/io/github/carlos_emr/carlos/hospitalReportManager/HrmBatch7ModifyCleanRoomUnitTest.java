@@ -38,6 +38,8 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -182,7 +184,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     void shouldExecuteSignOffAndReturnClearedCount() throws Exception {
         request.setMethod("GET");
         request.setParameter("method", "signOff");
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
@@ -227,7 +229,7 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
     private int dismissUnknownRecipients() throws Exception {
         request.setParameter("method", "dismissUnknownRecipients");
         request.setParameter("reportId", "77");
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(action, "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
         int status = response.getStatus();
         answer = response.getContentAsString();
         resetHttp();

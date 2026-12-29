@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -270,7 +271,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
     @ValueSource(strings = {"GET", "HEAD", "post", "Post", "PO\u017fT"})
     void shouldRejectNonPostAdd_withoutChangingTicklers(String method) throws Exception {
         mockRequest.setMethod(method);
-        assertThat(newController(DbTicklerAddController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(DbTicklerAddController.class), "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(manager, linkDao);

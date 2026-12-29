@@ -141,6 +141,6 @@ class EctMeasurementsRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     private String submit(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        return newController(EctMeasurementsController.class).execute(request, response, PageRequests.messages());
+        return PageRequests.answer(newController(EctMeasurementsController.class), security, request, response);
     }
 }

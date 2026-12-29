@@ -8,6 +8,7 @@ package io.github.carlos_emr.carlos.mds.gate;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -47,6 +48,7 @@ class ViewPatientSearchControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() {
+        DeclaredRights.check(newController(ViewPatientSearchController.class), "execute", security, request);
         return newController(ViewPatientSearchController.class).execute(request, response);
     }
 

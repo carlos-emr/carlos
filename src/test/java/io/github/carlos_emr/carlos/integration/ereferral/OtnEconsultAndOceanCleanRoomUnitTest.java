@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -196,7 +197,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         // Unsupported HTTP method PUT -> 405 Method Not Allowed
         MockHttpServletRequest putReq = new MockHttpServletRequest("PUT", "/carlos/econsult");
         MockHttpServletResponse putResp = new MockHttpServletResponse();
-        action.execute(putReq, putResp, "1001", null, null);
+        DeclaredMethods.refuse(action, "execute", putReq, putResp);
         assertThat(putResp.getStatus()).isEqualTo(405);
     }
 

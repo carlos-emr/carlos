@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -86,7 +87,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
 
             assertThatThrownBy(() -> {
                 if (ajax) action.ajaxEditFavorite(request, response);
-                else action.execute(request, response, Forms.of(RxUpdateFavoriteForm.class, form));
+                else PageRequests.answer(action, security, request, response, Forms.of(RxUpdateFavoriteForm.class, form));
             }).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_rx)");
             assertThat(data.constructed()).isEmpty();
             verify(bean, org.mockito.Mockito.never()).addStashItem(any(), any());
@@ -96,7 +97,7 @@ class RxFavoriteFailureUnitTest extends CarlosUnitTestBase {
     private String useFavorite(boolean ajax, String id) throws Exception {
         RxUseFavoriteController action = newController(RxUseFavoriteController.class);
         request.setParameter("favoriteId", id);
-        return ajax ? action.useFav2(request, response) : action.execute(request, response, id);
+        return ajax ? action.useFav2(request, response) : PageRequests.answer(action, security, request, response, id);
     }
 
     @ParameterizedTest

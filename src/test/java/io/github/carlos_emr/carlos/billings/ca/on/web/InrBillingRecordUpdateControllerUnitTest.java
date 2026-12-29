@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
@@ -114,7 +116,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -127,7 +129,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         verify(mockBillingInrDao, never()).find(anyInt());
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
     }
@@ -165,7 +167,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verify(mockBillingInrDao, never()).merge(any(BillingInr.class));
     }
@@ -178,7 +180,7 @@ class InrBillingRecordUpdateControllerUnitTest extends CarlosUnitTestBase {
 
         InrBillingRecordUpdateController action = newController(InrBillingRecordUpdateController.class);
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest, PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }

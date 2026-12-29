@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.lab.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.lab.service.PathnetPatientLinkService;
 import io.github.carlos_emr.carlos.lab.service.PathnetPatientLinkService.Selection;
 import java.util.List;
@@ -61,6 +62,7 @@ class ViewLabBcIndexControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
+        DeclaredRights.check(newController(ViewLabBcIndexController.class), "execute", security, request);
         return newController(ViewLabBcIndexController.class).execute(request, response);
     }
 

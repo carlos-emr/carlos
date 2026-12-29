@@ -12,6 +12,8 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -128,7 +130,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     void shouldSend405_onGet() throws Exception {
         mockRequest.setMethod("GET");
 
-        assertThat(action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
@@ -247,7 +249,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_dxresearch", "w", (String) null))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form, new ExtendedModelMap(), messages)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockDxresearchDao, mockIcd9Dao);
         assertThat(mockRequest.getAttribute("demographicNo")).isNull();
     }

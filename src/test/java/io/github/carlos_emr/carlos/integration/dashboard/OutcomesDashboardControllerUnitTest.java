@@ -36,6 +36,8 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -350,7 +352,7 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(httpMethod);
         postQueries("Metric A");
 
-        assertThat(action("Metric A").execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action("Metric A"), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -366,7 +368,7 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
         postQueries("Metric A");
         OutcomesDashboardController target = action("Metric A");
 
-        assertThatThrownBy(() -> target.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(target, "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_dashboardDisplay)");
 

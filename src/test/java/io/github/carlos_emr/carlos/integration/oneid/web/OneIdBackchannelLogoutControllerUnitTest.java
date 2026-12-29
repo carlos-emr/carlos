@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
@@ -69,7 +70,7 @@ class OneIdBackchannelLogoutControllerUnitTest {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/oneId/backchannelLogout");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        newAction(availability, service).execute(req, resp);
+        DeclaredMethods.refuse(newAction(availability, service), "execute", req, resp);
 
         assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(resp.getHeader("Allow")).isEqualTo("POST");

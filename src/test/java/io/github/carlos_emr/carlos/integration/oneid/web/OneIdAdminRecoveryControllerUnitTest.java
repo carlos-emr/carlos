@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -180,9 +181,8 @@ class OneIdAdminRecoveryControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
             scenario.grantOnly(RECOVERY, "w");
 
-            String result = action(scenario).execute(scenario.request, scenario.response);
+            DeclaredMethods.refuse(action(scenario), "execute", scenario.request, scenario.response);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");
             verifyNoInteractions(linkDao);

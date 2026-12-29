@@ -6,6 +6,7 @@
  */
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReport;
@@ -242,7 +243,7 @@ class PreventionReportControllerUnitTest extends CarlosUnitTestBase {
 
         PreventionReportController action = newController(PreventionReportController.class);
 
-        assertThatThrownBy(() -> action.execute(request, response, new PreventionReportForm()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_report");
     }

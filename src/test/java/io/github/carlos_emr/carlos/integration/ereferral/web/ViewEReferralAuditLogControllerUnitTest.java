@@ -35,6 +35,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
@@ -107,7 +109,7 @@ class ViewEReferralAuditLogControllerUnitTest {
     void shouldRefuse_withoutEitherRight() {
         when(security.hasPrivilege(administrator, "_admin.ereferral", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action("ON").execute(request, response, null, null)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action("ON"), "execute", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.ereferral)");
         verifyNoInteractions(dao);
     }
@@ -122,7 +124,7 @@ class ViewEReferralAuditLogControllerUnitTest {
     @Test
     void shouldAnswerGetOnly_forTheList() throws Exception {
         request.setMethod("POST");
-        assertThat(action("ON").execute(request, response, null, null)).isEqualTo("none");
+        DeclaredMethods.refuse(action("ON"), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(dao);
     }

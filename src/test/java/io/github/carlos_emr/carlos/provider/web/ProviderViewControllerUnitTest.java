@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ViewDao;
 import io.github.carlos_emr.carlos.commn.model.View;
@@ -91,7 +94,7 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)).thenReturn(false);
 
         ProviderViewController executeAction = newController(ProviderViewController.class);
-        assertThatThrownBy(() -> executeAction.execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(executeAction, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         ProviderViewController saveAction = newController(ProviderViewController.class);
@@ -108,9 +111,8 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("view_name", View.TICKLER_VIEW);
         request.addParameter("ticklerview", "A");
 
-        String result = newController(ProviderViewController.class).execute(request, response);
+        DeclaredMethods.refuse(newController(ProviderViewController.class), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
@@ -142,26 +144,26 @@ class ProviderViewControllerUnitTest extends CarlosUnitTestBase {
 
         // Missing role
         request.getSession(false).setAttribute("userrole", " ");
-        assertThat(newController(ProviderViewController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(ProviderViewController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Null role
         response = new MockHttpServletResponse();
         request.getSession(false).removeAttribute("userrole");
-        assertThat(newController(ProviderViewController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(ProviderViewController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Blank provider
         response = new MockHttpServletResponse();
         request.getSession(false).setAttribute("userrole", ROLE);
         request.getSession(false).setAttribute("user", "");
-        assertThat(newController(ProviderViewController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(ProviderViewController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Null provider
         response = new MockHttpServletResponse();
         request.getSession(false).removeAttribute("user");
-        assertThat(newController(ProviderViewController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(PageRequests.answer(newController(ProviderViewController.class), "execute", securityInfoManager, request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         // Null session on direct save() call fails authorization check

@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.mds.pageUtil;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingFavoritesDao;
@@ -594,7 +595,7 @@ class ReportReassignControllerUnitTest extends CarlosUnitTestBase {
             request.setMethod(method);
             post("{\"files\":[\"12:CML\"]}", "{\"providers\":[\"100001\"]}", null);
 
-            action().execute(request, response);
+            DeclaredMethods.refuse(action(), "execute", request, response);
 
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");

@@ -22,7 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -166,22 +167,21 @@ class UpdatePaymentTypeControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
         UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockDao);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRejectNonPostMethods_beforeMutating(String method) {
+    void shouldRejectNonPostMethods_beforeMutating(String method) throws Exception {
         mockRequest.setMethod(method);
         mockRequest.setParameter("oldPaymentType", "CHEQUE");
         mockRequest.setParameter("paymentType", "BANK_TRANSFER");
 
         UpdatePaymentTypeController action = new UpdatePaymentTypeController(mockDao);
-        String result = action.execute(mockRequest, mockResponse);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(mockDao);

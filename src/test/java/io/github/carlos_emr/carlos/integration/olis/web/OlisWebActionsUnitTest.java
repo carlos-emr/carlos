@@ -42,6 +42,7 @@ import ca.uhn.fhir.context.FhirContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -364,7 +365,7 @@ class OlisWebActionsUnitTest {
         request.setParameter("table", table);
         request.setParameter("query", query);
         response = new MockHttpServletResponse();
-        assertThat(new SearchOlisCodesController(securityInfoManager, featureAvailability, providerOf(configDao), providerOf(nomenclature)).execute(request, response))
+        assertThat(PageRequests.answer(new SearchOlisCodesController(securityInfoManager, featureAvailability, providerOf(configDao), providerOf(nomenclature)), "execute", securityInfoManager, request, response))
                 .isEqualTo(PageSupport.NONE);
         return new ObjectMapper().readTree(response.getContentAsString());
     }

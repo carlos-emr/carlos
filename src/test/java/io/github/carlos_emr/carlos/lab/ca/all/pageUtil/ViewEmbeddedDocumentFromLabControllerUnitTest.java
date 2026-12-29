@@ -37,6 +37,7 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -216,7 +217,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
         matchToPatient();
         storeLab(PathL7EmbeddedDocumentMessage.message());
 
-        action().execute(request, response);
+        PageRequests.answer(action(), securityInfoManager, request, response);
 
         org.mockito.Mockito.verify(securityInfoManager).hasPrivilege(loggedInInfo, "_lab", "r", null);
         org.mockito.Mockito.verify(securityInfoManager).hasPrivilege(loggedInInfo, "_lab", "r", DEMOGRAPHIC_NO);
@@ -241,7 +242,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should refuse a user without lab read before reading anything")
     void shouldThrowSecurityException_whenLabPrivilegeMissing() {
-        assertThatThrownBy(() -> action().execute(request, response))
+        assertThatThrownBy(() -> PageRequests.answer(action(), securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_lab)");
         verifyNoInteractions(hl7TextMessageDao, patientLabRoutingDao);
@@ -271,7 +272,7 @@ class ViewEmbeddedDocumentFromLabControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturn405_forNonReadMethods(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action().execute(request, response)).isEqualTo("none");
+        assertThat(PageRequests.answer(action(), securityInfoManager, request, response)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");

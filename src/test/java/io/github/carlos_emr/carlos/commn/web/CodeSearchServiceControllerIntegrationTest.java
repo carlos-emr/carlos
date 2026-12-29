@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -90,7 +91,7 @@ class CodeSearchServiceControllerIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(false);
         mockRequest.addParameter("codingSystem", "icd9");
 
-        assertThatThrownBy(() -> newController(CodeSearchServiceController.class).execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(CodeSearchServiceController.class), "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }

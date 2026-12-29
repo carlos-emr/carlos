@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementMapDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
@@ -182,7 +183,7 @@ class EctMeasurementMapWriteControllersUnitTest extends CarlosUnitTestBase {
             when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
 
             EctAddMeasurementMapController action = newController(EctAddMeasurementMapController.class);
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> PageRequests.answer(action, security, request, response)).isInstanceOf(SecurityException.class);
             verifyNoInteractions(mapDao);
         }
     }

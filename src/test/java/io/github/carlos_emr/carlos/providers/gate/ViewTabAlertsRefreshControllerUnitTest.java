@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -98,7 +99,7 @@ class ViewTabAlertsRefreshControllerUnitTest extends CarlosUnitTestBase {
         if (tab != null) {
             request.setParameter("id", tab);
         }
-        return new ViewTabAlertsRefreshController(securityInfoManager).execute(request, response);
+        return PageRequests.answer(new ViewTabAlertsRefreshController(securityInfoManager), securityInfoManager, request, response);
     }
 
     @ParameterizedTest(name = "{0} needs {1}")

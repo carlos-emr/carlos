@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.login.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.LoginCredentialCache;
@@ -51,9 +52,8 @@ class ViewForcePasswordResetControllerUnitTest {
         request.setMethod("POST");
         request.getSession(true);
 
-        String result = new ViewForcePasswordResetController().execute(request, response);
+        DeclaredMethods.refuse(new ViewForcePasswordResetController(), "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
     }

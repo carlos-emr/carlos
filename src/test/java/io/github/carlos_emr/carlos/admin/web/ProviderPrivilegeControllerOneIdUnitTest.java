@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService.PrivilegeWriteResult;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
@@ -131,7 +132,7 @@ class ProviderPrivilegeControllerOneIdUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
         request.setParameter("submit", "Delete");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action(true).execute(request, response))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> DeclaredRights.check(action(true), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(providerPrivilegeService, lifecycle);
     }

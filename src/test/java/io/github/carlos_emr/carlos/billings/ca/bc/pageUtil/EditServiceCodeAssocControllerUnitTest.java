@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -162,7 +163,7 @@ class EditServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
         EditServiceCodeAssocForm actionForm = new EditServiceCodeAssocForm();
         actionForm.setSvcCode(CODE);
 
-        assertThatThrownBy(() -> action.execute(request, actionForm)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         assertThat(persistence.constructed()).isEmpty();
     }

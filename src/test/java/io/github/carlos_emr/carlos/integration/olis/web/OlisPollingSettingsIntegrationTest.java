@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
@@ -520,7 +521,7 @@ class OlisPollingSettingsIntegrationTest {
         parameters.put("alertId", alertId);
         request(method, parameters);
         MockHttpServletResponse response = new MockHttpServletResponse();
-        assertThat(new AcknowledgeOlisAlertController(rights, offered, providerOf(alerts), clock).execute(request, response))
+        assertThat(PageRequests.answer(new AcknowledgeOlisAlertController(rights, offered, providerOf(alerts), clock), "execute", rights, request, response))
                 .isEqualTo(PageSupport.NONE);
         return response;
     }

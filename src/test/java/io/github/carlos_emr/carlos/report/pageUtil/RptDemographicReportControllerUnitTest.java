@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -404,7 +405,7 @@ class RptDemographicReportControllerUnitTest extends CarlosUnitTestBase {
         try (var saver = mockConstruction(RptDemographicQuery2Saver.class);
              var builder = mockConstruction(RptDemographicQuery2Builder.class);
              var sets = mockConstruction(DemographicSets.class)) {
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_report)");
             assertThat(saver.constructed()).isEmpty();
             assertThat(builder.constructed()).isEmpty();

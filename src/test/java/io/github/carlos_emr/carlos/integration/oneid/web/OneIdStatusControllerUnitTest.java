@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
@@ -210,7 +211,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
                     OneIdActionScenario.ontario(), scenario.securityInfoManager);
             scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
 
-            assertThat(action.execute(scenario.request, scenario.response)).isEqualTo(PageSupport.NONE);
+            DeclaredMethods.refuse(action, "execute", scenario.request, scenario.response);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD");

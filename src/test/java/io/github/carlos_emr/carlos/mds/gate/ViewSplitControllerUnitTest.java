@@ -6,6 +6,7 @@
  */
 package io.github.carlos_emr.carlos.mds.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
@@ -97,7 +98,7 @@ class ViewSplitControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRetainLabPrivilegeGate_beforeLookingUpPatientLinks() {
         when(security.hasPrivilege(any(), eq("_lab"), eq("r"), isNull())).thenReturn(false);
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(links);
     }
 

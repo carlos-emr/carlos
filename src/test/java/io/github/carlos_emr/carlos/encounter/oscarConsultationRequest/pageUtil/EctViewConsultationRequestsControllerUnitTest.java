@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -122,7 +123,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
         form.setConsultantId("5");
         form.setFilterProviderNo("101");
 
-        assertThatThrownBy(() -> action.execute(request, form))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(consultationRequestDao, professionalSpecialistDao, scopeResolver);
@@ -232,7 +233,7 @@ class EctViewConsultationRequestsControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should reject the schedule banner entry without _con write before querying")
     void shouldThrowSecurityException_whenIncomingConsultationLacksConWrite() {
-        assertThatThrownBy(() -> new EctIncomingConsultationController(filterResolver()).execute(request))
+        assertThatThrownBy(() -> DeclaredRights.check(new EctIncomingConsultationController(filterResolver()), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(consultationRequestDao, scopeResolver);

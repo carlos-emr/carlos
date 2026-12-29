@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -113,7 +115,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldDenyAnUnauthorizedChange_beforeReadingOrWritingRows() {
         when(security.hasPrivilege(login, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> action.execute(/*response:response*/ request, groupName, styleSheet)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
         assertThat(row.getCssId()).isEqualTo(3);
     }
@@ -132,7 +134,7 @@ class EctEditMeasurementStyleControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldRefuseTheChange_whenNotPosted(String method) throws Exception {
         request.setMethod(method);
-        assertThat(action.execute(/*response:response*/ request, groupName, styleSheet)).isEqualTo(EctEditMeasurementStyleController.NONE);
+        DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao, security);

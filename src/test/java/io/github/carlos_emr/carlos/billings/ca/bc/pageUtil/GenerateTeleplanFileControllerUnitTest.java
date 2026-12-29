@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmission;
@@ -207,7 +208,7 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_billing"), eq("r"), nullable(String.class))).thenReturn(false);
         when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), nullable(String.class))).thenReturn(true);
         request.addParameter("providers", PRACTITIONER);
-        assertThatThrownBy(() -> newController(SimulateTeleplanFileController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(newController(SimulateTeleplanFileController.class), "execute", security, request)).isInstanceOf(SecurityException.class);
         assertNothingRead();
     }
 

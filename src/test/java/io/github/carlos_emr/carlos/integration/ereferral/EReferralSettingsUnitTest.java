@@ -13,6 +13,7 @@ import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
@@ -84,7 +85,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * The Ontario eReferral settings page: the partner credential and the reasons a save is refused.
@@ -355,13 +355,15 @@ class EReferralSettingsUnitTest {
         List<EReferralMessageLog> rows = new ArrayList<>();
         doAnswer(call -> rows.add(call.getArgument(0))).when(messageLogDao).persist(any());
 
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
         var send = newController(SendEReferralMessageController.class,
-                security, availability, configDao, requestDao, communicationDao, messageLogDao, clock, transactions);
+                security, availability, configDao, requestDao, communicationDao, messageLogDao, clock, transactions, programs);
         run(send, null, "POST", "/ereferral/sendMessage", "serviceRequestId", "fake-sr", "messageText", "FAKE message");
         assertThat(rows).hasSize(queued).allMatch(EReferralSettingsUnitTest::isQueued);
 
         var convert = new ConvertEConsultToReferralController(security, availability, providerOf(requestDao),
-                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, auditService, clock)), registered(CaseManagementManager.class));
+                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, auditService, clock)), programs);
         run(convert, null, "POST", "/ereferral/convertToReferral", "serviceRequestId", "fake-sr");
         assertThat(rows).hasSize(queued + 1);
         EReferralMessageLog conversion = rows.getLast();

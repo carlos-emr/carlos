@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
@@ -137,7 +138,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
 
             mockRequest.setParameter("demographic_no", "123");
 
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eform");
         }
@@ -149,6 +150,7 @@ class RtlPreventionsControllerTest extends CarlosUnitTestBase {
             when(mockPreventionManager.getPreventionsByDemographicNo(any(), eq(123)))
                 .thenReturn(new ArrayList<>());
 
+            DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
             action.execute(mockRequest, mockResponse);
 
             verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("r"), isNull());

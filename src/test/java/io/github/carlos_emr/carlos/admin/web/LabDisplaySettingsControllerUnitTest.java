@@ -35,6 +35,7 @@ import static org.mockito.Mockito.when;
 
 import java.sql.SQLException;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettings;
 import io.github.carlos_emr.carlos.lab.service.LabPdfPreviewSettingsService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -308,10 +309,10 @@ class LabDisplaySettingsControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"PUT", "DELETE", "PATCH"})
     @DisplayName("should reject unsupported methods before any check")
-    void shouldRejectUnsupportedMethods_withoutAccessingSettings(String method) {
+    void shouldRejectUnsupportedMethods_withoutAccessingSettings(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action().execute(request, response)).isEqualTo("none");
+        DeclaredMethods.refuse(action(), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD, POST");

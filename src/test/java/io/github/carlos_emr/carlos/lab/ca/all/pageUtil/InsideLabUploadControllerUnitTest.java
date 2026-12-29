@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
@@ -443,6 +444,7 @@ class InsideLabUploadControllerUnitTest extends CarlosUnitTestBase {
             action.setImportFilesFileName(List.of(source.getFileName().toString()));
             action.setImportFilesContentType(List.of("text/plain"));
         }
+        DeclaredRights.check(action, "execute", security, request);
         String outcome = action.execute(request, response);
         errors = List.copyOf(action.getActionErrors());
         return outcome;

@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -108,7 +109,7 @@ class DisplayPersonalInfoAppointmentControllerUnitTest {
         withMockedContext(false, request -> {
             DisplayPersonalInfoAppointmentController action = newController(DisplayPersonalInfoAppointmentController.class);
 
-            assertThatThrownBy(() -> action.execute(request))
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mock(SecurityInfoManager.class), request))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("(_demographic)");
             assertThat(request.getSession().getAttribute("showPersonal")).isNull();

@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -192,7 +193,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         SearchEndYearStatementController action =
                 new SearchEndYearStatementController(mockService);
-        assertThatThrownBy(() -> action.execute(mockRequest, Forms.of(SearchEndYearStatementForm.class, Map.of()), PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

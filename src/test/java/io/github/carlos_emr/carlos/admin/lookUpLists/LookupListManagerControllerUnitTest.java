@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.lookUpLists;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
@@ -130,7 +131,7 @@ class LookupListManagerControllerUnitTest extends CarlosUnitTestBase {
     void shouldPreserveAdminAuthorization_beforePostMutation() {
         populate("order", "POST");
         when(security.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(lists);
     }
 

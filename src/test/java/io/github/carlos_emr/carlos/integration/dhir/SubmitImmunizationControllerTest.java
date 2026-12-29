@@ -248,7 +248,7 @@ class SubmitImmunizationControllerTest extends CarlosWebTestBase {
 
         assertThatThrownBy(() -> executeAction(newController(SubmitImmunizationController.class)))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("authenticated session");
+                .hasMessage("missing required sec object (_prevention)");
     }
 
     @Test

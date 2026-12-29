@@ -33,6 +33,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
@@ -302,6 +303,7 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         }
         MockHttpServletResponse response = new MockHttpServletResponse();
 
+        DeclaredRights.check(newController(ManageEmailsController.class), "execute", securityInfoManager, request);
         assertThat(newController(ManageEmailsController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         return response;
     }

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.Tag;
@@ -23,7 +24,7 @@ class EformLogErrorControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("formId", "42");
         var response = new MockHttpServletResponse();
         try (var utility = mockStatic(EFormUtil.class)) {
-            newController(EformLogErrorController.class).execute(/*response:response*/ request);
+            DeclaredMethods.refuse(newController(EformLogErrorController.class), "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             utility.verifyNoInteractions();

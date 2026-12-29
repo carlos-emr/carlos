@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
@@ -16,6 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -76,7 +78,7 @@ class ForwardDemographicTicklerControllerUnitTest {
         loggedInInfoMock.close();
     }
 
-    private String forward(String docType, String docId, String demographicNo) {
+    private String forward(String docType, String docId, String demographicNo) throws Exception {
         if (docType != null) {
             request.setParameter("docType", docType);
         }
@@ -86,7 +88,7 @@ class ForwardDemographicTicklerControllerUnitTest {
         if (demographicNo != null) {
             request.setParameter("demographic_no", demographicNo);
         }
-        return new ForwardDemographicTicklerController(ticklerAttachmentService).execute(request);
+        return PageRequests.answer(new ForwardDemographicTicklerController(ticklerAttachmentService), "execute", securityInfoManager, request, new MockHttpServletResponse());
     }
 
     private Object dropped() {
@@ -95,7 +97,7 @@ class ForwardDemographicTicklerControllerUnitTest {
 
     @Test
     @DisplayName("should keep the patient when the document is that patient's own")
-    void shouldKeepPatient_whenDocumentIsThePatients() {
+    void shouldKeepPatient_whenDocumentIsThePatients() throws Exception {
         String result = forward("DOC", String.valueOf(PATIENT_DOCUMENT), String.valueOf(PATIENT));
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -105,7 +107,7 @@ class ForwardDemographicTicklerControllerUnitTest {
 
     @Test
     @DisplayName("should drop the patient when a provider's document sends the provider number as the patient")
-    void shouldDropPatient_whenProviderDocumentSendsProviderNumber() {
+    void shouldDropPatient_whenProviderDocumentSendsProviderNumber() throws Exception {
         String result = forward("DOC", String.valueOf(PROVIDER_DOCUMENT), "999998");
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -115,7 +117,7 @@ class ForwardDemographicTicklerControllerUnitTest {
 
     @Test
     @DisplayName("should drop the patient even when providerNo is sent too")
-    void shouldDropPatient_whenProviderNoIsSentToo() {
+    void shouldDropPatient_whenProviderNoIsSentToo() throws Exception {
         request.setParameter("providerNo", "999998");
 
         String result = forward("DOC", String.valueOf(PROVIDER_DOCUMENT), "999998");
@@ -129,7 +131,7 @@ class ForwardDemographicTicklerControllerUnitTest {
 
     @Test
     @DisplayName("should drop the patient when the document is another patient's")
-    void shouldDropPatient_whenDocumentIsAnotherPatients() {
+    void shouldDropPatient_whenDocumentIsAnotherPatients() throws Exception {
         String result = forward("DOC", String.valueOf(PATIENT_DOCUMENT), String.valueOf(OTHER_PATIENT));
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -139,7 +141,7 @@ class ForwardDemographicTicklerControllerUnitTest {
 
     @Test
     @DisplayName("should drop the patient when the document does not exist")
-    void shouldDropPatient_whenDocumentIsMissing() {
+    void shouldDropPatient_whenDocumentIsMissing() throws Exception {
         String result = forward("DOC", String.valueOf(MISSING_DOCUMENT), String.valueOf(PATIENT));
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -149,7 +151,7 @@ class ForwardDemographicTicklerControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "abc", "12;13"})
     @DisplayName("should drop the patient when a document forward has no usable document id")
-    void shouldDropPatient_whenDocumentIdIsUnusable(String docId) {
+    void shouldDropPatient_whenDocumentIdIsUnusable(String docId) throws Exception {
         String result = forward("DOC", docId, String.valueOf(PATIENT));
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -159,7 +161,7 @@ class ForwardDemographicTicklerControllerUnitTest {
 
     @Test
     @DisplayName("should drop the patient when a document forward has no document id at all")
-    void shouldDropPatient_whenDocumentIdIsAbsent() {
+    void shouldDropPatient_whenDocumentIdIsAbsent() throws Exception {
         String result = forward("DOC", null, String.valueOf(PATIENT));
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -169,7 +171,7 @@ class ForwardDemographicTicklerControllerUnitTest {
 
     @Test
     @DisplayName("should drop the patient when a document forward names a non-numeric patient")
-    void shouldDropPatient_whenPatientIsNotANumber() {
+    void shouldDropPatient_whenPatientIsNotANumber() throws Exception {
         String result = forward("DOC", String.valueOf(PATIENT_DOCUMENT), "x1001");
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -180,7 +182,7 @@ class ForwardDemographicTicklerControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"HRM", "HL7", "MDS"})
     @DisplayName("should leave the patient untouched for HRM and lab forwards")
-    void shouldKeepPatient_forNonDocumentTypes(String docType) {
+    void shouldKeepPatient_forNonDocumentTypes(String docType) throws Exception {
         String result = forward(docType, "5", String.valueOf(PATIENT));
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -190,7 +192,7 @@ class ForwardDemographicTicklerControllerUnitTest {
 
     @Test
     @DisplayName("should leave the patient untouched for a plain forward without a document")
-    void shouldKeepPatient_forPlainForward() {
+    void shouldKeepPatient_forPlainForward() throws Exception {
         String result = forward(null, null, String.valueOf(PATIENT));
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
@@ -200,7 +202,7 @@ class ForwardDemographicTicklerControllerUnitTest {
 
     @Test
     @DisplayName("should not look the document up when no patient is sent")
-    void shouldSkipLookup_whenNoPatientIsSent() {
+    void shouldSkipLookup_whenNoPatientIsSent() throws Exception {
         String result = forward("DOC", String.valueOf(PATIENT_DOCUMENT), "");
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);

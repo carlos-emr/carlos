@@ -10,6 +10,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
@@ -168,7 +169,7 @@ class GenerateReportControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRequireAnExistingSessionToRunTheReport() {
         request.getSession(false).invalidate();
-        assertThatThrownBy(() -> newController(GenerateReportController.class).execute(request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(newController(GenerateReportController.class), "execute", mock(SecurityInfoManager.class), request)).isInstanceOf(SecurityException.class);
         assertThat(request.getSession(false)).isNull();
     }
 

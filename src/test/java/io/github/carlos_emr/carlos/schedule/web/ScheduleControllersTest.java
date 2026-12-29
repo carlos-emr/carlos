@@ -910,7 +910,7 @@ class ScheduleControllersTest extends CarlosWebTestBase {
             var action = newController(ScheduleDatePopupController.class, mockSecurityInfoManager);
             assertThatThrownBy(() -> executeAction(action))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("_admin.schedule or _appointment");
+                    .hasMessage("missing required sec object (_admin.schedule)");
         }
 
         @Test

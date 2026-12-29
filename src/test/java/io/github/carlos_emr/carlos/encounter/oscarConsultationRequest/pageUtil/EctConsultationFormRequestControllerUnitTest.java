@@ -50,6 +50,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -1264,9 +1265,8 @@ class EctConsultationFormRequestControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectNonPost_withMethodNotAllowed(String verb) throws Exception {
         request.setMethod(verb);
 
-        String result = action.execute(request, response, form, PageRequests.noProblems(), messages);
+        DeclaredMethods.refuse(action, "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(consultationRequestDao, never()).persist(any());

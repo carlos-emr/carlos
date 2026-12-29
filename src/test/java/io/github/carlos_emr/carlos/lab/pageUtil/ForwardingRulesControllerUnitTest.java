@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
@@ -156,7 +157,7 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.addParameter("providerNo", PROVIDER);
 
-        assertThatThrownBy(() -> newController(ForwardingRulesController.class).execute(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(newController(ForwardingRulesController.class), security, request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }
 

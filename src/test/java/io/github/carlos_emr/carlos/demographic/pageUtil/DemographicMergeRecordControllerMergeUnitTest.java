@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -135,22 +136,22 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
         mergeRows.put(source, row);
     }
 
-    private String merge(String head, String... records) {
+    private String merge(String head, String... records) throws Exception {
         request.setParameter("head", head);
         request.setParameter("records", records);
         return execute();
     }
 
-    private String execute() {
+    private String execute() throws Exception {
         try (var loggedIn = org.mockito.Mockito.mockStatic(LoggedInInfo.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
-            return new DemographicMergeRecordController(security, demographicDao, transactions).execute(/*response:response*/ request);
+            return PageRequests.answer(new DemographicMergeRecordController(security, demographicDao, transactions), "execute", security, request, response);
         }
     }
 
     @ParameterizedTest
     @CsvSource({"GET,merge", "HEAD,merge", "GET,unmerge", "HEAD,unmerge"})
-    void shouldRejectNonPostRequests_beforeStartingAMutation(String method, String action) {
+    void shouldRejectNonPostRequests_beforeStartingAMutation(String method, String action) throws Exception {
         request.setMethod(method);
         request.setParameter("mergeAction", action);
         request.setParameter("head", "10");
@@ -171,7 +172,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"merge,failure", "unmerge,failureUnMerge"})
-    void shouldReturnTheOperationFailure_whenTheSelectionIsMissing(String action, String outcome) {
+    void shouldReturnTheOperationFailure_whenTheSelectionIsMissing(String action, String outcome) throws Exception {
         request.setParameter("mergeAction", action);
 
         assertThat(execute()).isEqualTo(outcome);
@@ -181,7 +182,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnTheMergeFailure_whenTheOperationIsUnknown() {
+    void shouldReturnTheMergeFailure_whenTheOperationIsUnknown() throws Exception {
         request.setParameter("mergeAction", "unknown");
         request.setParameter("caisiSearch", "no");
 
@@ -193,7 +194,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldMerge_whenAllRecordsAreHeads() {
+    void shouldMerge_whenAllRecordsAreHeads() throws Exception {
         assertThat(merge("10", "10", "11", "12")).isEqualTo("success");
 
         verify(dao, times(2)).persist(any());
@@ -202,7 +203,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectAMultiSourceMergeBeforeWritingIfOneSourceHasChildren() {
+    void shouldRejectAMultiSourceMergeBeforeWritingIfOneSourceHasChildren() throws Exception {
         var existing = new DemographicMerged();
         existing.setDemographicNo(13);
         existing.setMergedTo(12);
@@ -241,7 +242,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLockTheWholeSelection_beforeReadingMergeState() {
+    void shouldLockTheWholeSelection_beforeReadingMergeState() throws Exception {
         assertThat(merge("10", "12", "10", "11")).isEqualTo("success");
 
         var order = inOrder(demographicDao, dao);
@@ -252,7 +253,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldLockUnmergeParentsAndSourcesInOrder_beforeRecheckingActiveLinks() {
+    void shouldLockUnmergeParentsAndSourcesInOrder_beforeRecheckingActiveLinks() throws Exception {
         request.setParameter("mergeAction", "unmerge");
         request.setParameter("records", "12", "11");
         alreadyMerged(12, 10);
@@ -270,7 +271,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseUnmergeBeforeLocking_whenTheStoredParentIdIsInvalid() {
+    void shouldRefuseUnmergeBeforeLocking_whenTheStoredParentIdIsInvalid() throws Exception {
         request.setParameter("mergeAction", "unmerge");
         request.setParameter("records", "11");
         alreadyMerged(11, 0);
@@ -281,7 +282,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseUnmergeWithoutWrites_whenTheStoredParentCannotBeLocked() {
+    void shouldRefuseUnmergeWithoutWrites_whenTheStoredParentCannotBeLocked() throws Exception {
         request.setParameter("mergeAction", "unmerge");
         request.setParameter("records", "11");
         alreadyMerged(11, 10);
@@ -294,7 +295,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseUnmergeWithoutWrites_whenTheLinkChangesBeforeThePatientsAreLocked() {
+    void shouldRefuseUnmergeWithoutWrites_whenTheLinkChangesBeforeThePatientsAreLocked() throws Exception {
         request.setParameter("mergeAction", "unmerge");
         request.setParameter("records", "11");
         alreadyMerged(11, 10);
@@ -317,7 +318,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectBeforeLockingPatients_whenAMergeIdIsNonPositive() {
+    void shouldRejectBeforeLockingPatients_whenAMergeIdIsNonPositive() throws Exception {
         assertThat(merge("10", "10", "0")).isEqualTo("failure");
         verifyNoInteractions(demographicDao, dao, privilegeDao, recycleBinDao);
     }
@@ -357,7 +358,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"10, 99, 11", "10, 11, 99", "99, 10, 11"})
-    void shouldRejectWithoutWrites_whenAnySelectedPatientDoesNotExist(String head, String first, String last) {
+    void shouldRejectWithoutWrites_whenAnySelectedPatientDoesNotExist(String head, String first, String last) throws Exception {
         assertThat(merge(head, head, first, last)).isEqualTo("failure");
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
@@ -368,7 +369,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"10, 0", "10, -1", "0, 11", "-1, 11"})
-    void shouldRejectWithoutWrites_whenAnySelectedIdIsNotPositive(String head, String source) {
+    void shouldRejectWithoutWrites_whenAnySelectedIdIsNotPositive(String head, String source) throws Exception {
         assertThat(merge(head, head, source)).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
@@ -376,7 +377,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnStandardFailureOutcome_whenRetiredCaisiSearchParamIsSentForMissingPatient() {
+    void shouldReturnStandardFailureOutcome_whenRetiredCaisiSearchParamIsSentForMissingPatient() throws Exception {
         request.setParameter("caisiSearch", "yes");
 
         assertThat(merge("10", "10", "11", "99")).isEqualTo("failure");
@@ -387,7 +388,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectMerge_whenASelectedRecordIsAlreadyMerged() {
+    void shouldRejectMerge_whenASelectedRecordIsAlreadyMerged() throws Exception {
         alreadyMerged(11, 20);
 
         assertThat(merge("10", "10", "11")).isEqualTo("failure");
@@ -396,7 +397,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectMerge_whenTheTargetIsAlreadyMergedIntoAnotherRecord() {
+    void shouldRejectMerge_whenTheTargetIsAlreadyMergedIntoAnotherRecord() throws Exception {
         alreadyMerged(10, 20);
 
         assertThat(merge("10", "10", "11")).isEqualTo("failure");
@@ -405,7 +406,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectWholeRequest_whenALaterRecordIsAlreadyMerged() {
+    void shouldRejectWholeRequest_whenALaterRecordIsAlreadyMerged() throws Exception {
         alreadyMerged(12, 20);
 
         assertThat(merge("10", "10", "11", "12")).isEqualTo("failure");
@@ -414,7 +415,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReturnStandardFailureOutcome_whenRetiredCaisiSearchParamIsSentForRejectedMerge() {
+    void shouldReturnStandardFailureOutcome_whenRetiredCaisiSearchParamIsSentForRejectedMerge() throws Exception {
         alreadyMerged(11, 20);
         request.setParameter("caisiSearch", "yes");
 
@@ -425,14 +426,14 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectMerge_whenAnIdIsNotNumeric() {
+    void shouldRejectMerge_whenAnIdIsNotNumeric() throws Exception {
         assertThat(merge("10", "10", "not-a-number")).isEqualTo("failure");
 
         verify(dao, never()).persist(any());
     }
 
     @Test
-    void shouldCreateOneRow_whenARecordIsSubmittedTwice() {
+    void shouldCreateOneRow_whenARecordIsSubmittedTwice() throws Exception {
         assertThat(merge("10", "10", "11", "11")).isEqualTo("success");
 
         verify(dao, times(1)).persist(any());
@@ -440,7 +441,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"10, 10, 010", "10, 10, +10", "010, 10, +10", "+10, 010, 10"})
-    void shouldMergeOnce_whenTheTargetHasEquivalentIdSpellings(String head, String selectedHead, String alias) {
+    void shouldMergeOnce_whenTheTargetHasEquivalentIdSpellings(String head, String selectedHead, String alias) throws Exception {
         assertThat(merge(head, selectedHead, "11", alias)).isEqualTo("success");
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("success");
 
@@ -452,7 +453,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"11, 011", "11, +11", "011, +11"})
-    void shouldMergeOnce_whenASourceHasEquivalentIdSpellings(String source, String alias) {
+    void shouldMergeOnce_whenASourceHasEquivalentIdSpellings(String source, String alias) throws Exception {
         assertThat(merge("10", "10", source, alias)).isEqualTo("success");
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("success");
 
@@ -464,7 +465,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"10, not-a-number", "10, 2147483648", "not-a-number, 12", "2147483648, 12"})
-    void shouldRejectWithoutWrites_whenAnyIdCannotBeParsed(String head, String lastRecord) {
+    void shouldRejectWithoutWrites_whenAnyIdCannotBeParsed(String head, String lastRecord) throws Exception {
         assertThat(merge(head, head, "11", lastRecord)).isEqualTo("failure");
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
@@ -472,7 +473,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectWithoutWrites_whenOnlyAliasesOfTheTargetAreSelected() {
+    void shouldRejectWithoutWrites_whenOnlyAliasesOfTheTargetAreSelected() throws Exception {
         assertThat(merge("10", "10", "010")).isEqualTo("failure");
         assertThat(request.getAttribute("mergeoutcome")).isEqualTo("failure");
 
@@ -480,7 +481,7 @@ class DemographicMergeRecordControllerMergeUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectWithoutWrites_whenTheTargetIsOutsideTheSelection() {
+    void shouldRejectWithoutWrites_whenTheTargetIsOutsideTheSelection() throws Exception {
         assertThat(merge("10", "11", "12")).isEqualTo("failure");
         verifyNoInteractions(demographicDao, dao, privilegeDao, recycleBinDao);
     }

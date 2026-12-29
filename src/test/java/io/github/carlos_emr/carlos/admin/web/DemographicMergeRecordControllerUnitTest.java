@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -46,6 +47,7 @@ class DemographicMergeRecordControllerUnitTest extends CarlosUnitTestBase {
         try (var loggedIn = mockStatic(LoggedInInfo.class); var config = mockStatic(CarlosProperties.class)) {
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             config.when(CarlosProperties::getInstance).thenReturn(properties);
+            DeclaredRights.check(newController(DemographicMergeRecordController.class), "execute", security, request);
             return newController(DemographicMergeRecordController.class).execute(request, response);
         }
     }

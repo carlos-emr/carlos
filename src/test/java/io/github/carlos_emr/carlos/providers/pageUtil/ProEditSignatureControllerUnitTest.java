@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.casemgmt.model.ProviderExt;
 import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -33,7 +35,7 @@ class ProEditSignatureControllerUnitTest extends CarlosWebTestBase {
         ProEditSignatureForm form = new ProEditSignatureForm();
         form.setSignature("Must not be persisted");
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, form))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(dao);
@@ -42,7 +44,7 @@ class ProEditSignatureControllerUnitTest extends CarlosWebTestBase {
     @Test void shouldPreserveSignature_whenRequestIsGet() throws Exception {
         ProviderExtDao dao = register();
         mockRequest.setMethod("GET");
-        assertThat(newController(ProEditSignatureController.class).execute(mockRequest, mockResponse, new ProEditSignatureForm())).isEqualTo("none");
+        DeclaredMethods.refuse(newController(ProEditSignatureController.class), "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         verifyNoInteractions(dao);
     }

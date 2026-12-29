@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -105,7 +107,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setParameter("add", "Add");
         request.setParameter("htmlName", "FAKE.html");
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action(), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -119,7 +121,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setParameter("add", "Add");
         request.setParameter("htmlName", "FAKE.html");
 
-        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action(), "execute", security, request)).isInstanceOf(SecurityException.class);
 
         verifyNoInteractions(measurements);
     }
@@ -218,7 +220,7 @@ class EctMeasurementGroupDecisionSupportControllerUnitTest {
         request.setMethod("POST");
         request.setParameter("remove", "Remove");
 
-        assertThatThrownBy(() -> action().execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action(), "execute", security, request)).isInstanceOf(SecurityException.class);
 
         verifyNoInteractions(measurements);
     }

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -48,7 +49,7 @@ class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefusePreferenceAccess_whenTheProviderLacksWritePermission() {
         request.setParameter("method", "save");
-        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(properties);
     }
 

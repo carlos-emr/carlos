@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -230,13 +231,13 @@ class GroupNoteSelectControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings={"GET","HEAD","PUT","DELETE","PATCH"})
     void shouldRefuseNonPostSaveBeforeAnyRead_whenUsingNativeGroupSelection(String method) throws Exception {
         request.setMethod(method);
-        assertThat(action.save(request, response)).isEqualTo("none");
+        DeclaredMethods.refuse(action, "save", request, response);
         assertThat(response.getStatus()).isEqualTo(405); assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, notes, demographics, links);
     }
     @ParameterizedTest @ValueSource(strings={"POST","PUT","DELETE"})
     void shouldKeepPopupReadOnly_whenUsingNativeGroupSelection(String method) throws Exception {
-        request.setMethod(method); assertThat(action.execute(request, response)).isEqualTo("none");
+        request.setMethod(method); DeclaredMethods.refuse(action, "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405); assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(security, notes, demographics, links);
     }

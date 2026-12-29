@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import io.github.carlos_emr.carlos.commn.dao.*;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
@@ -88,7 +90,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         factory=mockStatic(Factory.class);audit=logActionMock;
     }
     @AfterEach void closeMocks(){factory.close();versions.close();sessions.close();}
-    private String execute(Gate gate)throws Exception{return switch(gate){case DISPLAY->newController(ViewLabDisplayController.class).execute(request, response);case AJAX->newController(ViewLabDisplayAjaxController.class).execute(request, response);case BC->newController(ViewLabBcDisplayController.class).execute(request, response);case PATIENT_LIST->newController(ViewDemographicLabController.class).execute(request, response);};}
+    private String execute(Gate gate)throws Exception{return switch(gate){case DISPLAY->PageRequests.answer(newController(ViewLabDisplayController.class), "execute", security, request, response);case AJAX->PageRequests.answer(newController(ViewLabDisplayAjaxController.class), "execute", security, request, response);case BC->PageRequests.answer(newController(ViewLabBcDisplayController.class), "execute", security, request, response);case PATIENT_LIST->PageRequests.answer(newController(ViewDemographicLabController.class), "execute", security, request, response);};}
     private String type(Gate gate){return gate==Gate.BC?"BCP":"HL7";}
     private void owner(int lab,String type,int patient){when(routings.findByLabNoAndLabType(lab,type)).thenReturn(List.of(new PatientLabRouting(lab,type,patient)));}
     private void locked(int patient){when(security.isAllowedAccessToPatientRecord(login,patient)).thenReturn(false);}
@@ -152,7 +154,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);owner(77,"HL7",123);locked(123);request.setParameter("demographicNo","456");request.setParameter("providerNo","foreign");
         when(security.hasPrivilege(login,"_lab","w",null)).thenReturn(true);Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);registerMock(Hl7TextInfoDao.class,labels);
         if("POST".equals(method)){assertThatThrownBy(()->labelAction("77",labels).execute(request, response)).isInstanceOf(SecurityException.class);}
-        else{assertThat(labelAction("77",labels).execute(request, response)).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(405);}
+        else{DeclaredMethods.refuse(labelAction("77",labels), "execute", request, response);assertThat(response.getStatus()).isEqualTo(405);}
         verifyNoInteractions(labels);factory.verifyNoInteractions();audit.verifyNoInteractions();
     }
     @ParameterizedTest @ValueSource(ints={0,123})
@@ -160,7 +162,7 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");owner(77,"HL7",patient);when(security.hasPrivilege(login,"_lab","w",null)).thenReturn(true);Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);registerMock(Hl7TextInfoDao.class,labels);
         assertThat(labelAction("77",labels).execute(request, response)).isEqualTo("complete");verify(labels).createUpdateLabelByLabNumber("new label",77);
     }
-    @Test void directLabelGlobalDenialPrecedesIdentityParsingAndDaoAccess(){request.setMethod("POST");Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);assertThatThrownBy(()->labelAction("not-a-lab",labels).execute(request, response)).isInstanceOf(SecurityException.class);verifyNoInteractions(routings,labels);}
+    @Test void directLabelGlobalDenialPrecedesIdentityParsingAndDaoAccess(){request.setMethod("POST");Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);assertThatThrownBy(()->PageRequests.answer(labelAction("not-a-lab",labels), "execute", security, request, response)).isInstanceOf(SecurityException.class);verifyNoInteractions(routings,labels);}
     @Test void directLabelInvalidIdentityIsAnExplicit400WithoutWritingOrForwarding() throws Exception {request.setMethod("POST");when(security.hasPrivilege(login,"_lab","w",null)).thenReturn(true);Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);registerMock(Hl7TextInfoDao.class,labels);
         assertThat(labelAction("2147483648",labels).execute(request, response)).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);verifyNoInteractions(routings,labels);}
     private String jspSource(String relative)throws Exception{

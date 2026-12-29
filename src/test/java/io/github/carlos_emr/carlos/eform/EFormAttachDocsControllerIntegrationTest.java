@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.eform;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -256,7 +257,7 @@ class EFormAttachDocsControllerIntegrationTest extends CarlosWebTestBase {
     @Test
     void shouldRejectGetBeforeWrites_whenRouteIsInvokedWithoutPost() throws Exception {
         mockRequest.setMethod("GET");
-        action.execute(mockRequest, mockResponse, form);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         org.mockito.Mockito.verifyNoInteractions(mockDocumentAttachmentManager);

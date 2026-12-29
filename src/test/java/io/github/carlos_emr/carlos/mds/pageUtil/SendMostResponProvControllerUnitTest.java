@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -127,7 +128,7 @@ class SendMostResponProvControllerUnitTest extends CarlosUnitTestBase {
     void shouldRouteNothing_whenNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(newController(SendMostResponProvController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(SendMostResponProvController.class), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");

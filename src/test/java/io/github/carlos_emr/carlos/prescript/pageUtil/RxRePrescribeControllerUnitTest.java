@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
@@ -603,9 +605,8 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
-        String result = action.saveDigitalSignature(request, response);
+        DeclaredMethods.refuse(action, "saveDigitalSignature", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull());
         verify(mockPrescriptionManager, never()).setPrescriptionSignature(any(), any(Integer.class), any());
@@ -618,7 +619,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
         request.setParameter("scriptId", String.valueOf(SCRIPT_ID));
         request.setParameter("digitalSignatureId", String.valueOf(SIGNATURE_ID));
 
-        String result = action.saveDigitalSignature(request, response);
+        String result = PageRequests.answer(action, "saveDigitalSignature", mockSecurityInfoManager, request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getHeader("X-Carlos-Signature-Write")).isEqualTo("written");
@@ -939,7 +940,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(legacyReprint.execute(request, response, "12")).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.answer(legacyReprint, mockSecurityInfoManager, request, response, "12")).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).isEmpty();
             verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
             audit.verifyNoInteractions();
@@ -1017,7 +1018,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThatThrownBy(() -> action.execute(request, response, "12")).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> PageRequests.answer(action, mockSecurityInfoManager, request, response, "12")).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_rx)");
 
             assertThat(data.constructed()).isEmpty();
@@ -1097,7 +1098,7 @@ class RxRePrescribeControllerUnitTest extends CarlosWebTestBase {
 
         try (var data = org.mockito.Mockito.mockConstruction(RxPrescriptionData.class);
              MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-            assertThat(newController(RxRePrescribeController.class).execute(request, response, null)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.answer(newController(RxRePrescribeController.class), mockSecurityInfoManager, request, response, null)).isEqualTo(PageSupport.NONE);
             assertThat(data.constructed()).isEmpty();
             verifyNoInteractions(mockPrescriptionManager, mockDigitalSignatureManager);
             audit.verifyNoInteractions();

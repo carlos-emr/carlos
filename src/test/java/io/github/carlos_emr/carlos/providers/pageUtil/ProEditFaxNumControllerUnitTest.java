@@ -26,6 +26,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
@@ -120,7 +121,7 @@ class ProEditFaxNumControllerUnitTest {
                     .thenReturn(true);
 
             ProEditFaxNumController action = newController(ProEditFaxNumController.class);
-            return new Run(action.execute(request, response), request, response, properties, security);
+            return new Run(PageRequests.answer(action, "execute", security, request, response), request, response, properties, security);
         }
     }
 

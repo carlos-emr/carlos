@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
@@ -138,7 +139,7 @@ class DelImageControllerUnitTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            assertThat(newController(DelImageController.class).execute(request, response)).isEqualTo("none");
+            DeclaredMethods.refuse(newController(DelImageController.class), "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(security);

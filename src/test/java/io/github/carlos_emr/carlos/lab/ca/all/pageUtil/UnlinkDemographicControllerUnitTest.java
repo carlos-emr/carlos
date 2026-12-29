@@ -5,6 +5,8 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.lab.service.LabPatientUnlinkService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -133,7 +135,7 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMethod_otherThanPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action(), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -146,7 +148,7 @@ class UnlinkDemographicControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_lab"), eq("u"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action().execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(action(), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_lab)");
         verifyNoInteractions(unlinkService);

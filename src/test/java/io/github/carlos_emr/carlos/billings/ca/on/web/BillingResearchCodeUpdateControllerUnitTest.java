@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -98,6 +100,7 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdateController action =
                 new BillingResearchCodeUpdateController();
 
+        DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest);
         assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.SUCCESS);
         // Suffix is uppercased; order is parameter-iteration-order which is
         // implementation-defined, so just assert the set.
@@ -113,7 +116,7 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdateController action =
                 new BillingResearchCodeUpdateController();
 
-        assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }
@@ -127,7 +130,7 @@ class BillingResearchCodeUpdateControllerUnitTest extends CarlosUnitTestBase {
         BillingResearchCodeUpdateController action =
                 new BillingResearchCodeUpdateController();
 
-        assertThat(action.execute(/*response:mockResponse*/ mockRequest)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
     }
 

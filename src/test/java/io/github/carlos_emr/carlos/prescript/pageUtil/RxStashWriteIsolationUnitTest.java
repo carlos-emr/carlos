@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
@@ -172,7 +173,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxReprintWorkspace.Entry reprint = RxReprintWorkspace.store(request.getSession(), bean, "previous");
             RxClearPendingController action = newController(RxClearPendingController.class);
 
-            String result = action.execute(request, response, "");
+            String result = PageRequests.answer(action, mockSecurityInfoManager, request, response, "");
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
@@ -388,7 +389,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setParameter("parameterValue", "clearStash");
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("u"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> newController(RxDeleteRxController.class).execute(request, response, null))
+            assertThatThrownBy(() -> PageRequests.answer(newController(RxDeleteRxController.class), mockSecurityInfoManager, request, response, null))
                     .hasMessageContaining("missing required sec object (_rx)");
             assertThat(bean.getStashSize()).isEqualTo(2);
         }

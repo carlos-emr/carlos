@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt.Outcome;
@@ -78,7 +79,7 @@ class ViewCreateLabControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("submission", id);
         when(security.hasPrivilege(any(), eq("_lab"), eq("w"), isNull())).thenReturn(false);
         ViewCreateLabController action = newController(ViewCreateLabController.class);
-        assertThatThrownBy(() -> action.execute(request, PageRequests.messageKeys())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         assertThat(ManualLabSubmissionReceipt.consume(request.getSession(), id)).isEqualTo(Outcome.STORED);
     }
 

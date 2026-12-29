@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.providers.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -94,7 +95,7 @@ class ProEditAddressControllerUnitTest extends CarlosUnitTestBase {
         Map<String, Object> form = new HashMap<>();
         form.put("address", "1 Test Street");
 
-        assertThatThrownBy(() -> action.execute(request, response, Forms.of(ProEditAddressForm.class, form))).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(dao);
     }

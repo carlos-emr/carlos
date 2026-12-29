@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.status.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -90,7 +91,7 @@ class SessionHeartbeatControllerUnitTest {
     void shouldRefuseWith405_forPost() throws Exception {
         request.setMethod("POST");
 
-        new SessionHeartbeatController().execute(request, response);
+        DeclaredMethods.refuse(new SessionHeartbeatController(), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");

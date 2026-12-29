@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.documentManager.actions;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import io.github.carlos_emr.carlos.documentManager.UnavailableHrmAttachmentService;
@@ -41,14 +43,14 @@ class RemoveUnavailableHrmControllerUnitTest extends CarlosUnitTestBase {
     @Test void shouldRefuseUnauthorizedRequest_beforeHandlingTheMethod() throws Exception {
         request.setMethod("GET");
         when(security.hasPrivilege(actor, "_con", "w", (String) null)).thenReturn(false);
-        newController(RemoveUnavailableHrmController.class).execute(request, response);
+        PageRequests.answer(newController(RemoveUnavailableHrmController.class), "execute", security, request, response);
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(service);
     }
     @Test void shouldRejectGetAndHead_beforeCallingTheService() throws Exception {
         for (String method : new String[]{"GET", "HEAD"}) {
             request.setMethod(method); response = new MockHttpServletResponse();
-            newController(RemoveUnavailableHrmController.class).execute(request, response);
+            DeclaredMethods.refuse(newController(RemoveUnavailableHrmController.class), "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }

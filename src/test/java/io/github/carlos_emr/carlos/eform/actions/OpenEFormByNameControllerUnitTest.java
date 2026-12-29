@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import java.util.function.Consumer;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
@@ -65,6 +66,7 @@ class OpenEFormByNameControllerUnitTest extends CarlosUnitTestBase {
 
     /** Runs the action against the request and response it reads statically, then hands over its result. */
     private void execute(Consumer<String> assertions) throws Exception {
+        DeclaredRights.check(newController(OpenEFormByNameController.class), "execute", security, request);
         assertions.accept(newController(OpenEFormByNameController.class).execute(request, response));
     }
 

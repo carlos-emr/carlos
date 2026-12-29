@@ -167,7 +167,7 @@ class BcBillingAdminPageGatesUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_withoutFirstCondition(Gate gate) {
         grant(gate.second(), gate.second()[1]);
 
-        assertThatThrownBy(() -> PageRequests.call(gate.factory().apply(securityInfoManager), "execute", request, response))
+        assertThatThrownBy(() -> PageRequests.answer(gate.factory().apply(securityInfoManager), "execute", securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class).hasMessageStartingWith("missing required sec object (");
     }
 

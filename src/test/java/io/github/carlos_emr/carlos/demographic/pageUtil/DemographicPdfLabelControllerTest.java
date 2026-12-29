@@ -73,7 +73,7 @@ class DemographicPdfLabelControllerTest extends CarlosWebTestBase {
 
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing required session");
+                .hasMessage("this address needs a signed-in user");
     }
 
     @Test

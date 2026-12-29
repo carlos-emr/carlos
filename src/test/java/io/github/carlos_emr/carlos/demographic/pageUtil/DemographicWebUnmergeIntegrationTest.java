@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
@@ -136,7 +137,7 @@ class DemographicWebUnmergeIntegrationTest {
         }
     }
 
-    private String unmerge(String requestProvider, String... ids) {
+    private String unmerge(String requestProvider, String... ids) throws Exception {
         var request = new MockHttpServletRequest();
         request.setMethod("POST"); request.setParameter("mergeAction", "unmerge");
         request.setParameter("provider_no", requestProvider); request.setParameter("records", ids);
@@ -151,7 +152,7 @@ class DemographicWebUnmergeIntegrationTest {
             // calls remain real and must join the transaction that owns the data change.
             log.when(() -> LogAction.addLog(any(LoggedInInfo.class), anyString(), anyString(),
                     anyString(), anyString(), anyString())).thenAnswer(invocation -> null);
-            return new DemographicMergeRecordController(security, patients, transactionManager).execute(/*response:new MockHttpServletResponse()*/ request);
+            return PageRequests.answer(new DemographicMergeRecordController(security, patients, transactionManager), "execute", security, request, new MockHttpServletResponse());
         }
     }
 
@@ -179,7 +180,7 @@ class DemographicWebUnmergeIntegrationTest {
     }
 
     @Test
-    void shouldUseAuthenticatedAttribution_whenTheRequestSuppliesAnotherProvider() {
+    void shouldUseAuthenticatedAttribution_whenTheRequestSuppliesAnotherProvider() throws Exception {
         assertThat(unmerge("777777", Integer.toString(first))).isEqualTo("successUnMerge");
         assertThat(sql.queryForObject("SELECT provider_no FROM recyclebin WHERE keyword=?", String.class,
                 "_all|_eChart$" + first)).isEqualTo("999998");
@@ -239,7 +240,7 @@ class DemographicWebUnmergeIntegrationTest {
     }
 
     @Test
-    void shouldCommitOnlySelectedParticipants_whenTheBatchSucceeds() {
+    void shouldCommitOnlySelectedParticipants_whenTheBatchSucceeds() throws Exception {
         assertThat(unmerge("999998", Integer.toString(first), Integer.toString(second))).isEqualTo("successUnMerge");
         assertThat(active(first)).isZero(); assertThat(active(second)).isZero();
         assertThat(restrictions(first)).isZero(); assertThat(restrictions(second)).isZero();
@@ -249,7 +250,7 @@ class DemographicWebUnmergeIntegrationTest {
     }
 
     @Test
-    void shouldRefuseARepeatedUnmerge_withoutAnotherAuditOrRecycleWrite() {
+    void shouldRefuseARepeatedUnmerge_withoutAnotherAuditOrRecycleWrite() throws Exception {
         assertThat(unmerge("999998", Integer.toString(first))).isEqualTo("successUnMerge");
         assertThat(unmerge("999998", Integer.toString(first))).isEqualTo("failureUnMerge");
         assertThat(active(first)).isZero();
@@ -259,7 +260,7 @@ class DemographicWebUnmergeIntegrationTest {
     }
 
     @Test
-    void shouldPreserveEarlierUnmergeAttribution_whenAnActiveLinkIsRemoved() {
+    void shouldPreserveEarlierUnmergeAttribution_whenAnActiveLinkIsRemoved() throws Exception {
         int historicalId = new TransactionTemplate(transactionManager).execute(status -> {
             var historical = new DemographicMerged();
             historical.setDemographicNo(first);
@@ -281,7 +282,7 @@ class DemographicWebUnmergeIntegrationTest {
     }
 
     @Test
-    void shouldRefuseTheEntireSelection_whenALaterPatientIsNoLongerMerged() {
+    void shouldRefuseTheEntireSelection_whenALaterPatientIsNoLongerMerged() throws Exception {
         sql.update("UPDATE demographic_merged SET deleted=1 WHERE demographic_no=?", second);
         assertThat(unmerge("999998", Integer.toString(first), Integer.toString(second))).isEqualTo("failureUnMerge");
         assertStillMerged(first); assertStillMerged(untouched);
@@ -292,7 +293,7 @@ class DemographicWebUnmergeIntegrationTest {
     }
 
     @Test
-    void shouldCanonicalizeAndDeduplicate_whenSelectedIdsHaveEquivalentSpellings() {
+    void shouldCanonicalizeAndDeduplicate_whenSelectedIdsHaveEquivalentSpellings() throws Exception {
         assertThat(unmerge("777777", "0" + first, "+" + first, Integer.toString(first))).isEqualTo("successUnMerge");
         assertThat(active(first)).isZero(); assertThat(restrictions(first)).isZero();
         assertThat(recycled(first)).isEqualTo(1); assertThat(logged(first)).isEqualTo(1);
@@ -304,25 +305,25 @@ class DemographicWebUnmergeIntegrationTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"0", "-1", "not-a-number", "2147483648", " ", ""})
-    void shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String invalid) {
+    void shouldRefuseTheWholeSelection_whenAnyIdIsInvalid(String invalid) throws Exception {
         assertThat(unmerge("999998", Integer.toString(first), invalid)).isEqualTo("failureUnMerge");
         assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
     }
 
     @Test
-    void shouldRefuseTheWholeSelection_whenAnyPatientIsMissing() {
+    void shouldRefuseTheWholeSelection_whenAnyPatientIsMissing() throws Exception {
         assertThat(unmerge("999998", Integer.toString(first), Integer.toString(Integer.MAX_VALUE))).isEqualTo("failureUnMerge");
         assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
     }
 
     @Test
-    void shouldKeepTheFailureOutcome_whenTheSelectionIsEmpty() {
+    void shouldKeepTheFailureOutcome_whenTheSelectionIsEmpty() throws Exception {
         assertThat(unmerge("999998")).isEqualTo("failureUnMerge");
         assertStillMerged(first); assertStillMerged(second); assertStillMerged(untouched);
     }
 
     @Test
-    void shouldPreserveIndependentAndLegacyRestrictions_whenLinksAreRemoved() {
+    void shouldPreserveIndependentAndLegacyRestrictions_whenLinksAreRemoved() throws Exception {
         sql.update("UPDATE secObjPrivilege SET provider_no=?, privilege=? WHERE objectName=?", "999997", "|o|", "_eChart$" + first);
         sql.update("UPDATE secObjPrivilege SET provider_no=? WHERE objectName=?", "0", "_eChart$" + second);
 
@@ -338,7 +339,7 @@ class DemographicWebUnmergeIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldKeepAConcurrentRestrictionChange_whenAuthorizationAlreadyLoadedTheMergeRule(boolean deleted) {
+    void shouldKeepAConcurrentRestrictionChange_whenAuthorizationAlreadyLoadedTheMergeRule(boolean deleted) throws Exception {
         var key = new SecObjPrivilegePrimaryKey("_all", "_eChart$" + first);
         var edit = new TransactionTemplate(transactionManager);
         edit.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);

@@ -36,6 +36,7 @@ import java.util.regex.Pattern;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
@@ -239,7 +240,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         request.addParameter(parameter, value);
 
-        assertThatThrownBy(() -> newController(BillingReProcessBillController.class).execute(request, response, new BillingReProcessBillForm()))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(BillingReProcessBillController.class), "execute", mockSecurityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         verifyNoInteractions(mockBillingmasterDao, mockBillingDao, mockBillingHistoryDao);

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssembler;
@@ -125,7 +126,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "42");
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> new ViewBillingOnHistoryController(assembler).execute(request))
+        assertThatThrownBy(() -> DeclaredRights.check(new ViewBillingOnHistoryController(assembler), "execute", security, request))
                 .isInstanceOf(SecurityException.class);
 
         logActionMock.verifyNoInteractions();

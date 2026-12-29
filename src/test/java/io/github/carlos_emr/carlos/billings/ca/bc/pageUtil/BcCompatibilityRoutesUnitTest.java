@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
@@ -93,13 +94,13 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseGetOnLegacyAssociationWriter_beforePersistence() {
+    void shouldRefuseGetOnLegacyAssociationWriter_beforePersistence() throws Exception {
         var request=new MockHttpServletRequest("GET","/billing/CA/BC/associateCodesAction");
         var response=new MockHttpServletResponse();
         var security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
         try(var persistence=mockConstruction(BillingAssociationPersistence.class)) {
-            assertThat(newController(AssociateCodesController.class).execute(request, response, PageRequests.messages())).isEqualTo("none");
+            DeclaredMethods.refuse(newController(AssociateCodesController.class), "execute", request, response);
             assertThat(response.getStatus()).isEqualTo(405); assertThat(persistence.constructed()).isEmpty();
         }
     }

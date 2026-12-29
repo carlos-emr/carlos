@@ -94,7 +94,7 @@ class DbManageProviderControllerIntegrationTest extends CarlosWebTestBase {
 
         assertThatThrownBy(() -> executeAction(action))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.reporting)");
+                .hasMessage("missing required sec object (_admin)");
         verify(mockReportProviderDao, never()).findByAction(anyString());
         verify(mockReportProviderDao, never()).persist(any(ReportProvider.class));
     }

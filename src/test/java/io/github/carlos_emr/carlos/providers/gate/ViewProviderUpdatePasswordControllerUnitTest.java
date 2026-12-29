@@ -47,6 +47,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -228,12 +229,12 @@ class ViewProviderUpdatePasswordControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute() throws Exception {
-        return new ViewProviderUpdatePasswordController(securityInfoManager) {
+        return PageRequests.answer(new ViewProviderUpdatePasswordController(securityInfoManager) {
             @Override
             CarlosProperties properties() {
                 return properties;
             }
-        }.execute(request, response);
+        }, securityInfoManager, request, response);
     }
 
     private void submitPassword(String candidate) {

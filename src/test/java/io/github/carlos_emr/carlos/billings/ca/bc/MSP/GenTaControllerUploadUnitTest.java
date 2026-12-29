@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanRemittanceLocks;
@@ -287,6 +288,7 @@ class GenTaControllerUploadUnitTest extends CarlosUnitTestBase {
     private String upload(String... lines) throws Exception {
         Files.writeString(documentDir.resolve(FILE_NAME), String.join("\r\n", lines) + "\r\n", StandardCharsets.US_ASCII);
         request.setAttribute("filename", FILE_NAME);
+        DeclaredRights.check(newController(GenTaController.class), "execute", securityInfoManager, request);
         return newController(GenTaController.class).execute(request, response);
     }
 

@@ -51,7 +51,7 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
              var lists = mockConstruction(dxQuickListItemsHandler.class)) {
             var action = action(items);
 
-            assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class)
+            assertThatThrownBy(() -> PageRequests.answer(action, "execute", security, request, response)).isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_dxresearch)");
             verify(security).hasPrivilege(login, "_dxresearch", "r", null);
             assertThat(searches.constructed()).isEmpty();
@@ -77,7 +77,7 @@ class DxResearchSiblingAuthorizationUnitTest extends CarlosUnitTestBase {
         try (var searches = mockConstruction(dxCodeSearchBeanHandler.class);
              var lists = mockConstruction(dxQuickListItemsHandler.class);
              var systems = mockConstruction(dxResearchCodingSystem.class)) {
-            assertThat(PageRequests.call(action(items), "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(PageRequests.answer(action(items), "execute", security, request, response)).isEqualTo(PageSupport.SUCCESS);
             if (items) {
                 assertThat(lists.constructed()).hasSize(1);
                 assertThat(request.getSession().getAttribute("allQuickListItems")).isSameAs(lists.constructed().getFirst());

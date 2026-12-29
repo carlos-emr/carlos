@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -111,7 +113,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         grantBillingWrite(true);
         codeUpdate();
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response, new BillingEditCodeForm(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(BillingEditCodeController.class), "execute", request, response);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -126,7 +128,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         codeUpdate();
 
         BillingEditCodeController action = newController(BillingEditCodeController.class);
-        assertThatThrownBy(() -> action.execute(request, response, new BillingEditCodeForm(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(billingServices);
     }
 
@@ -219,7 +221,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().removeAttribute("user");
         codeUpdate();
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response, new BillingEditCodeForm(), PageRequests.messages())).isEqualTo("Logout");
+        assertThat(PageRequests.answer(newController(BillingEditCodeController.class), "execute", security, request, response, new BillingEditCodeForm())).isEqualTo("Logout");
         verifyNoInteractions(billingServices);
     }
 

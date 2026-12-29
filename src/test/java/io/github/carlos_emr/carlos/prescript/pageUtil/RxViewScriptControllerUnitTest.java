@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
@@ -419,7 +420,7 @@ class RxViewScriptControllerUnitTest extends CarlosUnitTestBase {
         liveBean.getStashList().add(savedItem(5, "789"));
 
         RxViewScriptController action = newAction();
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> PageRequests.answer(action, securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_rx)");
         verifyNoInteractions(stampService, prescriptionDao);

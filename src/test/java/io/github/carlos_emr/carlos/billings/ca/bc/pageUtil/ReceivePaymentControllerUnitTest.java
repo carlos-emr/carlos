@@ -23,6 +23,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -596,9 +598,8 @@ class ReceivePaymentControllerUnitTest extends CarlosUnitTestBase {
         RecordingAction action = postAction("77", "55", "25", "3");
         request.setMethod(method);
 
-        String result = action.execute(request, response, form, PageRequests.messages());
+        DeclaredMethods.refuse(action, "execute", request, response);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         assertThat(action.payments.saves).isZero();
@@ -611,7 +612,7 @@ class ReceivePaymentControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         RecordingAction action = postAction("77", "55", "25", "3");
 
-        assertThatThrownBy(() -> action.execute(request, response, form, PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_billing)");
         assertThat(action.payments.saves).isZero();

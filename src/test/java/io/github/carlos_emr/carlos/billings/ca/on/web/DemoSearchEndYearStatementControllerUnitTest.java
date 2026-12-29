@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -141,7 +142,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         DemoSearchEndYearStatementController action =
                 new DemoSearchEndYearStatementController(mockService);
-        assertThatThrownBy(() -> action.execute(mockRequest, null, null, PageRequests.messages()))
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

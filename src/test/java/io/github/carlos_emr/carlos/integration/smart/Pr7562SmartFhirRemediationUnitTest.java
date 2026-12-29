@@ -50,6 +50,8 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.admin.service.ProviderPrivilegeService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -729,7 +731,7 @@ class Pr7562SmartFhirRemediationUnitTest {
         MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/carlos/admin/smart/saveConfig");
         getReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
         MockHttpServletResponse getResp = new MockHttpServletResponse();
-        new SaveSmartConfigController(sec, providerOf(adminSvc)).execute(getReq, getResp, false, null);
+        DeclaredMethods.refuse(new SaveSmartConfigController(sec, providerOf(adminSvc)), "execute", getReq, getResp);
         assertThat(getResp.getStatus()).isEqualTo(405);
 
         // M-6: Blank clientId rejected with 400 in CreateSmartLaunchController & SmartEhrLaunchService, and valid clientId audited!
@@ -1171,7 +1173,7 @@ class Pr7562SmartFhirRemediationUnitTest {
 
         when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(false);
         RotateSmartSigningKeyController noPriv = new RotateSmartSigningKeyController(sec, providerOf(adminSvc));
-        assertThatThrownBy(() -> noPriv.execute(rotReq, badAlgResp, null, null, null)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(noPriv, "execute", sec, rotReq)).isInstanceOf(SecurityException.class);
 
         // FhirSmartProtocolFilter: POST /fhir/r4/Patient/_search with Transfer-Encoding -> 400; 410/415/500 FHIR error mapping.
         SmartAuthorizationService mockAuth = mock(SmartAuthorizationService.class);

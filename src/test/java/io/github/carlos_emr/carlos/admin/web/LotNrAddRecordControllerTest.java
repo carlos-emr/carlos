@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PreventionsLotNrsDao;
 import io.github.carlos_emr.carlos.commn.model.PreventionsLotNrs;
@@ -102,7 +104,7 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
                 .thenReturn(false);
 
             LotNrAddRecordController action = newController(LotNrAddRecordController.class);
-            assertThatThrownBy(() -> action.execute(/*response:mockResponse*/ mockRequest)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
         }
     }
 
@@ -118,9 +120,8 @@ class LotNrAddRecordControllerTest extends CarlosUnitTestBase {
             mockRequest.setMethod("GET");
 
             LotNrAddRecordController action = newController(LotNrAddRecordController.class);
-            String result = action.execute(/*response:mockResponse*/ mockRequest);
+            DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(405);
         }
     }

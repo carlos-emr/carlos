@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -53,7 +55,7 @@ class ProviderRxInteractionWarningLevelControllerUnitTest extends CarlosUnitTest
         request.setMethod(verb);
         request.addParameter("value", "4");
 
-        assertThat(newController(ProviderRxInteractionWarningLevelController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        DeclaredMethods.refuse(newController(ProviderRxInteractionWarningLevelController.class), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
@@ -93,7 +95,7 @@ class ProviderRxInteractionWarningLevelControllerUnitTest extends CarlosUnitTest
         request.addParameter("value", "4");
         request.getSession().invalidate();
 
-        assertThatThrownBy(() -> newController(ProviderRxInteractionWarningLevelController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ProviderRxInteractionWarningLevelController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(dao);
@@ -105,7 +107,7 @@ class ProviderRxInteractionWarningLevelControllerUnitTest extends CarlosUnitTest
         request.addParameter("value", "4");
         when(security.hasPrivilege(info, "_pref", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ProviderRxInteractionWarningLevelController.class).execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(ProviderRxInteractionWarningLevelController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(dao);
     }

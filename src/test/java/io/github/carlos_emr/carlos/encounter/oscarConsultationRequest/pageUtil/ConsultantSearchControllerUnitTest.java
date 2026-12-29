@@ -27,6 +27,8 @@ import java.util.List;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.consultation.dto.ConsultantOptionDto;
@@ -113,7 +115,7 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         request.setParameter("keyword", "smith");
 
-        assertThatThrownBy(() -> newAction().execute(request, response))
+        assertThatThrownBy(() -> DeclaredRights.check(newAction(), "execute", securityInfoManager, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_con)");
         verifyNoInteractions(consultationRequestDao);
@@ -121,11 +123,11 @@ class ConsultantSearchControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should answer 401 without querying when there is no session")
-    void shouldReturnUnauthorized_whenNotLoggedIn() {
+    void shouldReturnUnauthorized_whenNotLoggedIn() throws Exception {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        String result = newAction().execute(request, response);
+        String result = PageRequests.answer(newAction(), "execute", securityInfoManager, request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(401);
