@@ -327,6 +327,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     // migration to a versioned AES-GCM format is coordinated in issue #3413 (which names a
     // local replacement as an explicit non-goal). The finding is accepted and tracked there,
     // not dismissed: remove this suppression together with the legacy format.
+    @SuppressWarnings("java:S5542") // the format in which outside lab senders encrypt; a new one is planned in issue #3413
     @SuppressFBWarnings(value = {"ECB_MODE", "CIPHER_INTEGRITY"}, justification = "legacy lab upload transport format dictated by external senders; decrypt-only receiver, authenticated-encryption migration tracked in issue #3413")
     public InputStream decryptMessage(InputStream is, String skey, PublicKey pkey) {
 
@@ -366,6 +367,7 @@ public class LabUploadController extends PageSupport implements UploadReceiver {
     /*
      * Check that the signature 'sigString' matches the message InputStream 'msgIS' thus verifying that the message has not been altered.
      */
+    @SuppressWarnings("java:S4790") // outside lab senders sign with MD5WithRSA; a new format is planned in issue #3413
     public static boolean validateSignature(PublicKey key, String sigString, File input) {
         byte[] buf = new byte[1024];
 

@@ -52,7 +52,7 @@ public final class EctSetupDisplayMeasurementTypesController extends PageSupport
 
         EctMeasurementTypesBeanHandler hd = new EctMeasurementTypesBeanHandler();
         HttpSession session = request.getSession();
-        session.setAttribute("measurementTypes", hd); // nosemgrep: tainted-session-from-http-request -- DAO result bean from EctMeasurementTypesBeanHandler
+        session.setAttribute("measurementTypes", hd); // nosemgrep: tainted-session-from-http-request -- DAO result bean from EctMeasurementTypesBeanHandler // NOSONAR java:S2441 -- the class can also hold the last values of a patient, which must not be written to disk; sessions are kept in memory only (META-INF/context.xml)
 
         return "continue";
     }

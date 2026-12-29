@@ -379,7 +379,7 @@ public class ProviderSignatureStampController extends PageSupport implements Upl
      */
     private static BufferedImage readValidatedImage(InputStream inputStream) throws IOException {
         ImageInputStream iis = ImageIO.createImageInputStream(inputStream);
-        if (iis == null) {
+        if (iis == null) { // NOSONAR java:S2583 -- ImageIO answers null when nothing registered can read the stream
             return null;
         }
         try {

@@ -101,7 +101,7 @@ public class UpdateController extends PageSupport implements UploadReceiver {
             for (DetailData d : details.getData()) {
                 d.setModifyTimestamp(null);
             }
-            request.getSession().setAttribute(SESSION_KEY_UPLOAD_DETAILS, details); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- MCEDT resource list from EDT service response
+            request.getSession().setAttribute(SESSION_KEY_UPLOAD_DETAILS, details); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- MCEDT resource list from EDT service response // NOSONAR java:S2441 -- its dates are of a type that is not Serializable; sessions are kept in memory only (META-INF/context.xml)
         }
         return "initial";
     }

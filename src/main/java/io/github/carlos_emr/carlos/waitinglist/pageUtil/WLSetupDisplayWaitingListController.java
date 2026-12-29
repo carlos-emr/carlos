@@ -371,7 +371,7 @@ public final class WLSetupDisplayWaitingListController extends PageSupport {
         today = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
 
         request.setAttribute("WLId", waitingListId);
-        session.setAttribute("waitingList", hd); // nosemgrep: tainted-session-from-http-request -- DAO-sourced WLWaitingListBeanHandler built from validated waitingListId
+        session.setAttribute("waitingList", hd); // nosemgrep: tainted-session-from-http-request -- DAO-sourced WLWaitingListBeanHandler built from validated waitingListId // NOSONAR java:S2441 -- names and phone numbers of patients, which must not be written to disk; sessions are kept in memory only (META-INF/context.xml)
         session.setAttribute("waitingListName", hd.getWaitingListName()); // nosemgrep: tainted-session-from-http-request -- getter on DAO-sourced waiting list bean
         if (wlNameHd != null) {
             session.setAttribute("waitingListNames", wlNameHd.getWaitingListNames()); // nosemgrep: tainted-session-from-http-request -- DAO-sourced list from WLWaitingListNameBeanHandler

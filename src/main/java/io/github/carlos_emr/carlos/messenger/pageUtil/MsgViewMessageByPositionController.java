@@ -153,6 +153,7 @@ public class MsgViewMessageByPositionController extends PageSupport {
         EntityManager em = formsDao.getEntityManager();
 
         try {
+            @SuppressWarnings("java:S2077") // the sort text comes from the closed table of getOrderBy; the patient number is bound
             Query query = em.createNativeQuery(sql); // nosemgrep: jpa-sqli, formatted-sql-string // codeql[java/sql-injection] — demographic_no bound via setParameter; orderBy from MsgDisplayMessagesBean allowlist
             query.setParameter("demographic_no", form.getDemographic_no());
             int firstResult = 0;

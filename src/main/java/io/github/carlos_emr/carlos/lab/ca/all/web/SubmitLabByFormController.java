@@ -243,7 +243,7 @@ public class SubmitLabByFormController extends PageSupport {
         }
 
         //save file
-        String filename = "Lab" + providerNo + ((int) (Math.random() * 1000)) + ".hl7";
+        String filename = "Lab" + providerNo + ((int) (Math.random() * 1000)) + ".hl7"; // NOSONAR java:S2245 -- only a part of the name of a stored file
         ByteArrayInputStream is = new ByteArrayInputStream(hl7.getBytes());
         String filePath = Utilities.saveFile(is, filename);
         is.close();
@@ -342,7 +342,7 @@ public class SubmitLabByFormController extends PageSupport {
 		labType = labType == null ? "" : labType.trim().toUpperCase();
 		logger.info("Generating HL7 for lab type: [{}]", LogSafe.sanitize(labType)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
 
-		switch (labType) {
+		switch (labType) { // NOSONAR javabugs:S2259 -- a missing lab name has been replaced by an empty text above
 			case "MDS":
 				return MDSLabHL7Generator.generate(lab);
 			case "GDML":
