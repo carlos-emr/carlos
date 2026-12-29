@@ -167,14 +167,13 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldCountCrlfInReplyLineLimit_whenCheckingFinalAcceptance() throws Exception {
-        String longest = "250 " + "x".repeat(506);
-        try (var server = FakeService.smtp("250 OK", longest)) {
-            assertThat(sendBySmtp(server.port()).getStatus()).isEqualTo(EmailStatus.SUCCESS);
-        }
-        try (var server = FakeService.smtp("250 OK", longest + "x")) {
-            assertAsksToCheckFirst(sendBySmtp(server.port()));
+    @ParameterizedTest
+    @CsvSource({"512, SUCCESS", "513, UNCONFIRMED"})
+    void shouldCountCrlfInReplyLineLimit_whenCheckingFinalAcceptance(int octets, EmailStatus expected) throws Exception {
+        String reply = "250 " + "x".repeat(octets - "250 \r\n".length());
+        try (var server = FakeService.smtp("250 OK", reply)) {
+            assertThat(sendBySmtp(server.port()).getStatus()).isEqualTo(expected);
+            assertThat(server.messages()).isOne();
         }
     }
 
