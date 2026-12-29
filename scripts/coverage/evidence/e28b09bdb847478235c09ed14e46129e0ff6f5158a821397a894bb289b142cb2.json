@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "916b630aeaa90087f78ef63b5ce3b051f2e859ea",
+  "comparisonSha256": "77dfd79d8b40a1341cb2515f945965bd0e9e226c651ccbd08ef5393ebb2685a8",
+  "baselineCommit": "747392dcfc971d117e4d2b4515a15df8a5e99db0",
+  "baselineSourceTree": "916b630aeaa90087f78ef63b5ce3b051f2e859ea",
+  "baselineReportSha256": "afc2a8181e254482a59a9bc314f1c7caef2c728d9d5d0f532729037a6897f1fc",
+  "baselineLane": "Focused JDK 25.0.5.1 and JaCoCo 0.8.16 measurement. JUnit Platform 6.1.3 ran 3 XML test classes, BoundedXmlInputFactoryUnitTest, BoundedXmlStreamReaderUnitTest and CompatibilityJaxbProviderUnitTest. 97 tests passed with no failures, aborts or skips. Measured the Maven application classes. Full release union runs separately.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/BoundedXmlReader.java": {
+      "executableLines": 68,
+      "lines": 98.52941176470588,
+      "instructions": 97.50623441396509,
+      "branches": 91.89189189189189,
+      "sourceBlob": "01940d33d6e6ac49961475fbe6b5060ea0c6f30e"
+    }
+  }
+}

@@ -99,13 +99,10 @@ final class SoapEndpoint implements HttpRequestHandler {
     private Element readPayload(HttpServletRequest request) throws IOException, XMLStreamException, SOAPException {
         // SAAJ's byte-stream reader probes the first tag with a 4 KiB pushback buffer.
         // A StAX source also handles byte-order marks exactly as the servlet preflight does.
-        var reader = SoapServlet.envelopeReader(request.getInputStream(), request.getCharacterEncoding());
-        try {
+        try (var reader = SoapServlet.envelopeReader(request.getInputStream(), request.getCharacterEncoding())) {
             var message = MessageFactory.newInstance().createMessage();
             message.getSOAPPart().setContent(new StAXSource(reader));
             return policy.payload(message);
-        } finally {
-            reader.close();
         }
     }
 
