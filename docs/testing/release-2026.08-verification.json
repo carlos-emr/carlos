@@ -28472,9 +28472,10 @@
       ]
     },
     "src/main/resources/oscar/form/prop/bcNB2008PrintCfgPg1.txt": {
-      "reason": "Render both 2008 BC Newborn report copies with each combination of checked and blank answers. Check each Yes and No mark against the printed Section 7 columns.",
+      "reason": "Keep the retired BC Newborn print layout out of CARLOS. The legacy servlet requires a form package, and the original pages retain their newborn field labels.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java",
         "scripts/native-form-integrity.test.js"
       ],
       "checks": [
@@ -28486,9 +28487,10 @@
       ]
     },
     "src/main/resources/oscar/form/prop/bcnb2PrintCfgPg1.txt": {
-      "reason": "Verify that a single marker maps the deferred test on this BC Newborn continuation and that a second caption cannot overwrite its selection.",
+      "reason": "Keep the retired BC Newborn print layout out of CARLOS. The legacy servlet requires a form package, and the original pages retain their newborn field labels.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java",
         "scripts/native-form-integrity.test.js"
       ],
       "checks": [
@@ -28500,9 +28502,10 @@
       ]
     },
     "src/main/resources/oscar/form/prop/bcnb2PrintCfgPg2.txt": {
-      "reason": "Verify that a single marker maps the deferred test on this BC Newborn continuation and that a second caption cannot overwrite its selection.",
+      "reason": "Keep the retired BC Newborn print layout out of CARLOS. The legacy servlet requires a form package, and the original pages retain their newborn field labels.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/LicensedFormContentPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java",
         "scripts/native-form-integrity.test.js"
       ],
       "checks": [
@@ -28941,11 +28944,11 @@
       "reason": "Print the guides only from an approved installed package and refuse the PDF by name without one. Hand over the saved identity, dates, notes and raw tick codes unchanged. Reject a wrong edition, patient or visit."
     },
     "src/main/java/io/github/carlos_emr/carlos/form/ShownTicks.java": {
-      "reason": "On the original BC forms a tick that was taken away does not return from the last saved record, neither at a save nor on a print. A tick of another page, or of a page that does not name its shown boxes, stays, and the identity of the record can never be cleared.",
+      "reason": "Saving an original BC form clears only the unchecked boxes shown on that page. Other pages and record identifiers stay intact. Legacy print requests cannot fall back to printing saved answers.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/ShownTicksUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/OriginalBcFormSaveIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletWholeAnswersUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -28956,9 +28959,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/PrintedAnswers.java": {
-      "reason": "A print of an original form keeps the size and place of an answer that fits, uses smaller letters for one that almost fits, and otherwise refers to an added page with the whole answer. No added page appears when every answer fits.",
+      "reason": "The legacy servlet no longer renders answers. It requires an installed package. The package renderer shrinks text to fit or continues the complete answer on an added page.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletWholeAnswersUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/engine/report/PdfReportRendererUnitTest.java"
       ],
       "checks": [
         "java-all"
