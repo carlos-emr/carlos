@@ -4,25 +4,27 @@ A clinic's eForms are its own data: HTML and script written for OSCAR 19, stored
 the database and the eForm image library, and imported unchanged. CARLOS does not
 edit them. Where such a form asks for something by its OSCAR 19 name, CARLOS answers
 on the server. This page lists those answers and where each one is decided, using the
-Rourke Baby Record 2014 eForm (`release/rbr2014.zip`) as the worked example.
+Rourke Baby Record 2014 eForm as the worked example.
 
 ## Installing the Rourke form
 
+The Rourke Baby Record is licensed work, so CARLOS does not contain it. The files are in
+`legacy-eforms/` of [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke).
 Either of these works on a fresh CARLOS; a clinic migrated from OSCAR 19 already has
 the form and its files.
 
-- **Import tab.** Administration > Forms/eForms > Import, with `release/rbr2014.zip`.
+- **Import tab.** Administration > Forms/eForms > Import, with `rbr2014.zip`.
   This registers the form (its April 2016 HTML) and puts its script, images, chart
   PDFs and chart layouts in the eForm image library in one step.
-- **SQL plus files.** `sudo carlos-ctl db < release/RourkeEform.sql` loads the later
+- **SQL plus files.** `sudo carlos-ctl db < RourkeEform.sql` loads the later
   "2020 v6" HTML. Upload the supporting files from `rbr2014.zip` or import the ZIP
   before loading the SQL.
 
 The Nipissing (NDDS) follow-up forms are `release/ndss.sql`, with their images in
 `release/ndss.zip`.
 
-`EFormReleaseBundleUnitTest` imports the shipped zip and reads the shipped SQL, so a
-package that stops being loadable fails the build. An archive whose
+`EFormReleaseBundleUnitTest` imports a synthetic package of the same shape and reads the
+shipped SQL, so SQL that stops being loadable fails the build. An archive whose
 `eform.properties` names an HTML file it does not hold is refused before anything is
 registered or published, and the Import tab says which form and which file
 (`EFormImportHtmlMissingException`, `eform.importHtmlMissing`).
@@ -266,13 +268,11 @@ in the eForm image library. `EFormPDFServlet` reads them from that directory onl
   notice page, with advice to upload it (Administration > Forms/eForms > Upload an
   Image accepts `.pdf` and `.txt`). A `__cfgfile` layout that is in the library but has no
   entries is taken as meant: its page prints without text.
-- `EFormPDFServlet.BUNDLED_TEMPLATES` is a closed list of chart PDFs CARLOS supplies
-  when the library has no file of that name. A file in the library always wins.
-  It holds the two charts the Rourke form's first button asks for,
-  `GrowthChartRourke2009Boys0_24m.pdf` and `GrowthChartRourke2009Girls0_24m.pdf`:
-  no package of the form ever included them. They resolve to the two-page WHO chart
-  CARLOS ships for its own Rourke 2009 form, which the form's layouts
-  (`…Graphic`, `…Graphic2`, `…Graphic5`, `…Graphic6`) were measured against.
+- CARLOS supplies no chart of its own. The first button of the Rourke form asks for
+  `GrowthChartRourke2009Boys0_24m.pdf` or `GrowthChartRourke2009Girls0_24m.pdf`, which no
+  package of the form ever included. Upload the two-page charts that its layouts were
+  measured against under these names: `growth-boys.pdf` and `growth-girls.pdf` in
+  `authoring/rourke-2009/media/print/` of [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke).
 
 ## jQuery
 

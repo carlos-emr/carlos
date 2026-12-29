@@ -13,7 +13,7 @@ import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
-import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
+import io.github.carlos_emr.carlos.form.RourkeVisitWriter;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -97,7 +97,7 @@ class Rourke2020PersistenceIntegrationTest {
              var session = factory.openSession();
              var spring = Mockito.mockStatic(SpringUtils.class)) {
             var dao = registerDao(session, spring);
-            var editor = new FrmRourke2020Record();
+            var editor = RourkeVisitWriter.edition(2020);
             session.beginTransaction();
             session.createNativeMutationQuery("CREATE TABLE demographic (demographic_no INT PRIMARY KEY)").executeUpdate();
             session.createNativeMutationQuery("INSERT INTO demographic VALUES (7), (8)").executeUpdate();

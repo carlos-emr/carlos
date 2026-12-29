@@ -9,7 +9,7 @@ const { runWorkflow } = require('./lib/workflow-session');
 async function workflow(s) {
   const routes = [
     ['/close.html', 200],
-    [`/form/formrourke2017complete?demographic_no=${s.patient}&formId=0`, 200],
+    [`/form/formmmse?demographic_no=${s.patient}&formId=0`, 200],
     ['/popup-policy-missing-page', 404],
     ['/ws/popup-policy-missing-resource', 404],
   ];

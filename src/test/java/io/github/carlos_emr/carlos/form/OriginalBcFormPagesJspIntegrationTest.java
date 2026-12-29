@@ -26,14 +26,8 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import javax.sql.DataSource;
-import net.sf.jasperreports.engine.JREmptyDataSource;
-import net.sf.jasperreports.engine.JRPrintText;
-import net.sf.jasperreports.engine.JasperCompileManager;
-import net.sf.jasperreports.engine.JasperFillManager;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -258,29 +252,5 @@ class OriginalBcFormPagesJspIntegrationTest {
         assertThat(boxes).hasSize(5);
         assertThat(boxes.eachAttr("maxlength")).containsOnly("30");
         assertThat(offered).allSatisfy(type -> assertThat(type).hasSizeLessThanOrEqualTo(30));
-    }
-
-    @Test
-    void shouldPrintNoHospital_whenTheWordNullIsStored() throws Exception {
-        assertThat(printedHospital("null")).isBlank();
-        assertThat(printedHospital("BCWH")).isEqualTo("BCWH");
-        assertThat(printedHospital("FAKE General")).isEqualTo("See above");
-    }
-
-    private static String printedHospital(String stored) throws Exception {
-        try (var template = OriginalBcFormPagesJspIntegrationTest.class.getResourceAsStream("/oscar/form/bcar2020/BCAR2020_pg2.jrxml")) {
-            var report = JasperCompileManager.compileReport(template);
-            var values = new HashMap<String, Object>();
-            for (var parameter : report.getParameters()) if (!parameter.isSystemDefined()) values.put(parameter.getName(), "");
-            for (String image : List.of("background_image", "check_image", "cross_image")) {
-                String file = image.equals("background_image") ? "BCAR2020_pg2.png" : image.replace("_image", ".png");
-                values.computeIfPresent(image, (name, empty) -> OriginalBcFormPagesJspIntegrationTest.class.getResource("/oscar/form/bcar2020/" + file).toString());
-            }
-            values.putAll(Map.of("t_plannedBirthReferralHospital", stored));
-            var page = JasperFillManager.fillReport(report, values, new JREmptyDataSource()).getPages().getFirst();
-            // The box of the hospital in the row of the planned place of birth.
-            return page.getElements().stream().filter(element -> element.getX() == 308 && element.getY() == 43)
-                    .map(element -> ((JRPrintText) element).getFullText()).findFirst().orElse("");
-        }
     }
 }

@@ -57,7 +57,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
  * would submit, and requires every one of those values in the stored form (issue #6988).
  *
  * <p>These are the real forms a clinic loads: the FIT requisition, the thirteen Nipissing
- * developmental screens, the Ontario lab requisition and the Rourke Baby Record. Before the fix
+ * developmental screens and the Ontario lab requisition. Before the fix
  * the lab requisition lost four of 185 submitted values this way; small synthetic forms lose far
  * more (see {@link EFormSubmittedValueSaveUnitTest}), but this is the check that says whether a
  * form in use is affected.</p>
@@ -82,8 +82,7 @@ class EFormShippedTemplateRoundTripUnitTest extends CarlosUnitTestBase {
 
     /** Each loader with the number of templates it holds, so that a failed read cannot pass. */
     static Stream<Arguments> shippedLoaders() {
-        return Stream.of(arguments("FIT.sql", 1), arguments("ndss.sql", 13), arguments("ontarioLab.sql", 1),
-                arguments("RourkeEform.sql", 1));
+        return Stream.of(arguments("FIT.sql", 1), arguments("ndss.sql", 13), arguments("ontarioLab.sql", 1));
     }
 
     @ParameterizedTest(name = "{0}")

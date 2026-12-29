@@ -725,7 +725,11 @@ final class FakeClinic {
 
         @Override
         public Map<String, FormOperation.Port> link(String target) {
-            return target.equals("fakeOrders") ? Map.of("name", port(ValueType.TEXT, false)) : Map.of();
+            return switch (target) {
+                case "fakeOrders" -> Map.of("name", port(ValueType.TEXT, false));
+                case "asset" -> Map.of("path", port(ValueType.TEXT, true));
+                default -> Map.of();
+            };
         }
 
         @Override

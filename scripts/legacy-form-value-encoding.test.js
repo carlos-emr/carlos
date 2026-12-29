@@ -17,7 +17,7 @@ test('every BC form page the issue names exists', () => {
   for (const page of lib.BC_LEGACY_FORM_PAGES) assert.ok(fs.existsSync(path.join(lib.FORM_DIR, page)), page);
 });
 
-const CORRECTED_PAGES = [...lib.BC_LEGACY_FORM_PAGES, ...lib.ROURKE_FORM_PAGES, ...lib.REMAINING_FORM_PAGES];
+const CORRECTED_PAGES = [...lib.BC_LEGACY_FORM_PAGES, ...lib.REMAINING_FORM_PAGES];
 
 /** The boxes whose tag is still open when the next box begins. A browser takes that box for attributes of the first one. */
 function swallowing(src) {
@@ -75,19 +75,15 @@ test('no original form page prints a saved value without the encoder of its plac
   assert.deepEqual(open, []);
 });
 
-test('a picture or a number that a function of the page makes of a value stays as it is', () => {
+test('a tick or a number that a function of the page makes of a value stays as it is', () => {
   const print = read('formannualfemaleprint.jsp');
   const kept = src => lib.classify(src).kept.map(o => o.reason);
-  assert.equal(kept(print).filter(reason => reason === 'picture').length, 64);
-  // An encoder would show the tag of the picture as text on paper.
+  assert.equal(kept(print).filter(reason => reason === 'tick').length, 64);
+  // An encoder would show the entity of the tick as text on paper.
   assert.doesNotMatch(print, /SafeEncode\.for\w+\(\s*checkMarks/);
-  const changed = print.replace("graphics/notChecked.gif'>\"", "graphics/notChecked.gif'>\" + val");
+  const changed = print.replace('"&#9744;"', '"&#9744;" + val');
   assert.notEqual(changed, print);
-  assert.equal(lib.classify(changed).encode.length, 64, 'a function that gives the value back is not a picture');
-  for (const chart of ['graphHeadCirc.jsp', 'graphLengthWeight.jsp']) {
-    assert.ok(kept(read(chart)).includes('number'), chart);
-    assert.ok(!kept(read(chart).replace('double age(String dob, String today)', 'String age(String dob, String today)')).includes('number'), chart);
-  }
+  assert.equal(lib.classify(changed).encode.length, 64, 'a function that gives the value back is not a tick');
 });
 
 test('a value that is encoded only in part is reported', () => {
@@ -101,18 +97,6 @@ test('a value that is encoded only in part is reported', () => {
     assert.deepEqual(reasons(`${encoded} + ${open}`), partly, `${encoder} first`);
     assert.deepEqual(reasons(`${open} + ${encoded}`), partly, `${encoder} last`);
     assert.deepEqual(reasons(`${encoded} + " " + ${encoded}`), [], `${encoder} twice`);
-  }
-});
-
-test('the growth charts write the name and the values of the record as text, and their dots as pictures', () => {
-  for (const [page, writers] of [['graphHeadCirc.jsp', ['fPercent']], ['graphLengthWeight.jsp', ['fPercent', 'fData']]]) {
-    const src = read(page);
-    const body = name => src.slice(src.indexOf(`function ${name}(`), src.indexOf('\n        }\n', src.indexOf(`function ${name}(`)) + 11);
-    const asHtml = new Function(`${body('asHtml')}; return asHtml;`)();
-    assert.equal(asHtml('FAKE <b>"A" & \'B\'</b>'), 'FAKE &lt;b&gt;"A" &amp; \'B\'&lt;/b&gt;');
-    const functions = [...src.matchAll(/function (f[A-Z]\w*)\(/g)].map(found => found[1]);
-    assert.deepEqual(functions.filter(name => body(name).includes('+ asHtml(name)')).sort(), [...writers].sort(), page);
-    assert.ok(functions.filter(name => /\+ name\b/.test(body(name))).length > 0, `${page} draws its dots`);
   }
 });
 

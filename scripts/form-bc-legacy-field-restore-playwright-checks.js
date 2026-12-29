@@ -29,6 +29,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { savedFormAddress } = require('./lib/saved-form-link');
 
 const NAME = 'form-bc-legacy-field-restore';
 const FORMS = [
@@ -100,7 +101,7 @@ async function workflow(s) {
     s.cleanup(() => chart.close().catch(() => {}));
     await chart.goto(first.url(), { waitUntil: 'domcontentloaded' });
     await waitForNavbars(chart, 20000);
-    const opener = `a[onclick*="/form/forwardshortcutname?formname=${entry.name}&"]`;
+    const opener = `a[onclick*="${savedFormAddress(sql, entry.form.table)}"]`;
     const saved = chart.locator('#leftNavBar li, #rightNavBar li').filter({ has: chart.locator(opener) });
     await saved.first().waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
     h.assert(await saved.count() === 1, `the chart should list the saved ${entry.form.title} once (listed ${await saved.count()} times)`);

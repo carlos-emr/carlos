@@ -95,18 +95,6 @@ class FormCatalogPagesJspRegressionTest {
         assertThat(read("formCESD.jsp")).contains("String formLink = \"formCESD.jsp\"").doesNotContain("formCDSD");
     }
 
-    @ParameterizedTest(name = "formrourke2006{0}.jsp")
-    @ValueSource(strings = {"p1", "p2", "p3", "p4"})
-    @DisplayName("should quote the stored page on every Rourke 2006 page")
-    void shouldQuoteLastVisitedPage_onEveryRourke2006Page(String page) throws IOException {
-        // value=p1/> posted "p1/", and the reopen included formrourke2006p1/.jsp (HTTP 500, issue #4595).
-        String source = read("formrourke2006" + page + ".jsp");
-        assertThat(source)
-                .contains("value=\"<carlos:encode value='<%= props.getProperty(\"c_lastVisited\", \"" + page
-                        + "\") %>' context=\"htmlAttribute\"/>\"")
-                .doesNotContainPattern("value=<%=\\s*props\\.getProperty\\(\"c_lastVisited\"");
-    }
-
     @Test
     @DisplayName("should encode every saved ALPHA text value")
     void shouldEncodeSavedText_onAlphaPage() throws IOException {

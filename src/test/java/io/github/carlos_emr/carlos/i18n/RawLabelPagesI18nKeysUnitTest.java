@@ -85,8 +85,8 @@ class RawLabelPagesI18nKeysUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"admin/providerupdateprovider.jsp", "form/formannualfemaleV2.jsp", "form/formhomefalls.jsp",
-            "form/formlatelifeFDIfunction.jsp", "form/formrourke2006p1.jsp", "form/formrourke2006p2.jsp", "form/formrourke2006p3.jsp",
-            "form/formrourke2006p4.jsp", "form/formintakeinfo.jsp", "form/formPositionHazard.jsp", "form/formselfefficacy.jsp",
+            "form/formlatelifeFDIfunction.jsp",
+            "form/formintakeinfo.jsp", "form/formPositionHazard.jsp", "form/formselfefficacy.jsp",
             "form/formMentalHealthForm1.jsp", "form/formMentalHealthForm14.jsp", "form/formMentalHealthForm42.jsp",
             "form/formmhreferral.jsp", "form/formmhassessment.jsp", "form/formmhoutcome.jsp", "form/formmhreferralprint.jsp",
             "form/formmhassessmentprint.jsp", "form/formmhoutcomeprint.jsp"})

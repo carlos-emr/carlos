@@ -106,23 +106,6 @@
                                                 </td>
                                             </tr>
                                             <tr bgcolor="white">
-                                                <td width="11%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/none.jpg" align="center"
-                                                        border='0'/></td>
-                                                <td width="20%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/little.jpg" align="center"
-                                                        border='0'/></td>
-                                                <td width="25%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/some.jpg" align="center"
-                                                        border='0'/></td>
-                                                <td width="30%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/quitealot.jpg" align="center"
-                                                        border='0'/></td>
-                                                <td width="34%" align="center"><img
-                                                        src="form/graphics/functionVisualAid/cannotdo.jpg" align="center"
-                                                        border='0'/></td>
-                                            </tr>
-                                            <tr bgcolor="white">
                                                 <td align="center" valign="top" width="10%">You have no
                                                     difficulty doing the activity alone
                                                 </td>

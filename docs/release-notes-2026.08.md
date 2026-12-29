@@ -122,6 +122,22 @@ one row of a custom prevention selection, so check compatibility before rollback
 - **Corrections from the review.** The rewritten parts were reviewed, and the
   faults found there are corrected. Some corrections need a step from you: see
   [After the corrections from the review](#after-the-corrections-from-the-review).
+- **Rourke Baby Record.** The Rourke is licensed work, so CARLOS no longer
+  contains its pages, growth charts or notes. Install the edition your clinic
+  uses from [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke)
+  with `carlos-ctl forms install` before you upgrade a clinic that records
+  Rourke visits. Ontario's Forms menu shows Rourke 2017 by default, and without
+  the package that entry explains that the form is not installed. Saved visits
+  stay in the database, and open and print once the package is installed.
+- **Pictures and printed pages of forms.** The pictures and the printed pages of
+  all other forms now come with their packages too, from
+  [carlos-forms](https://github.com/carlos-emr/carlos-forms). Install the package
+  of each form that your clinic prints: laboratory requisitions, BC antenatal and
+  newborn records, growth charts, mental health forms, medication history
+  (BPMH), invoices and the others. Without the package the form still opens and
+  saves, but Print answers that the printed page is not installed. A clinic that
+  keeps its own PDF in the folder of `pdfFORMDIR` still prints on it. The BC
+  Antenatal Record 2020 and the medication history print only from the package.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 
@@ -1481,8 +1497,8 @@ After the upgrade, every clinic:
 - **College Type.** Choose the College Type in each physician's provider record. Without it, letters no longer print
   "MD". See [Rich Text Letter](rich-text-letter-eform.md).
 - **eForms.** Generate forms made with "Strict User Signatures" again. For the Ontario lab requisition, reload
-  `release/ontarioLab.sql`. For the Rourke eForm, reload `release/RourkeEform.sql` once, including for clinics
-  that previously used the national loader.
+  `release/ontarioLab.sql`. For the Rourke eForm, reload `legacy-eforms/RourkeEform.sql` of
+  [carlos-forms-rourke](https://github.com/carlos-emr/carlos-forms-rourke) once, including for clinics that previously used the national loader.
 - **Automatic eForm follow-ups.** The visual editor now marks the attachments it creates for follow-up reminders.
   Earlier attachments do not distinguish automatic reminders from manual ones. The first resave of an older form may create
   another reminder for the same order. Check for an existing follow-up before acting on both.

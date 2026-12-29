@@ -2,8 +2,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC-NewBorn 2008 browser check (BC installs only): the British Columbia Newborn Record 2008, three pages
- * (formBCNewBorn2008pg1-3, FrmBCNewBorn2008Record), saved through form/formname and printed through
- * form/createpdf.
+ * (formBCNewBorn2008pg1-3, FrmBCNewBorn2008Record), saved through form/formname. Print
+ * asks form/createpdf.
  *
  * The BC seed puts the form on the encounter's form list (encounterForm.hidden=2; hidden is the display order,
  * 0 means not shown), so the check opens it from there and changes no clinic-wide setting. It still records
@@ -14,7 +14,7 @@
  *   2. It opens from the list as a new form with the mother's name filled in from the chart.
  *   3. Save (after its confirmation) stores a page 1 field and shows the saved form.
  *   4. The chart lists the saved form, and reopening it shows the field.
- *   5. Print of page 1 is a PDF carrying the saved field and the mother's name, and stores nothing.
+ *   5. Print of page 1 says that the printed page is not installed (it comes with the form's package), and stores nothing.
  *   6. The Part 2 page links open pages 2 and 3 of the same form.
  *
  * Rows: formBCNewBorn2008 rows belong to the owned FAKE patient and are removed with it. form/createpdf writes
@@ -26,8 +26,8 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 const { waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
-const { requirePoppler, squash } = require('./lib/export-content-helpers');
-const { pageText } = require('./lib/pdf-graph');
+const { assertPageNotInstalled, passOn } = require('./lib/form-print-refusal');
+const { savedFormAddress } = require('./lib/saved-form-link');
 
 const FORM = 'BC-NewBorn 2008';
 
@@ -46,10 +46,10 @@ async function createPdfAnswer(s, press) {
     try {
       const response = await route.fetch({ maxRedirects: 0 });
       const body = await response.body();
-      await route.fulfill({ response, body });
-      seen.push({ status: response.status(), type: response.headers()['content-type'] || '', body });
+      await passOn(route, response, body);
+      seen.push({ status: response.status(), headers: response.headers(), body });
     } catch (error) {
-      seen.push({ status: 0, type: '', body: Buffer.alloc(0), error: error.message.split('\n')[0] });
+      seen.push({ status: 0, headers: {}, body: Buffer.alloc(0), error: error.message.split('\n')[0] });
       await route.abort().catch(() => {});
     }
   };
@@ -73,7 +73,6 @@ async function createPdfAnswer(s, press) {
 }
 
 async function workflow(s) {
-  requirePoppler('pdftotext');
   const before = encounterForms(s.sql);
   const row = before.find(r => r[0] === FORM);
   if (!row) throw new h.SkipCheck(`This BC check needs the BC encounter form seed (${FORM})`);
@@ -88,7 +87,6 @@ async function workflow(s) {
   });
   const stored = () => s.sql.rows(`SELECT ID, MothersHospitalID FROM formBCNewBorn2008
     WHERE demographic_no=${s.patient} ORDER BY ID`);
-  // The printout's hospital number box is narrow: one short word.
   const hospitalId = `N${s.marker.slice(-7)}`;
   const mother = `${s.marker}, Workflow`;
   let chart;
@@ -134,7 +132,7 @@ async function workflow(s) {
     chart = refreshed;
     // The entry's title and its date are two links to the same form. The old BC-NewBorn form shares the
     // "BC-NewBorn" prefix, so the entry is matched by its exact form name.
-    const opener = `a[onclick*="/form/forwardshortcutname?formname=${FORM}&"]`;
+    const opener = `a[onclick*="${savedFormAddress(s.sql, 'formBCNewBorn2008')}"]`;
     const entry = chart.locator('#leftNavBar li, #rightNavBar li').filter({ has: chart.locator(opener) });
     await entry.first().waitFor({ state: 'attached', timeout: 20000 }).catch(() => {});
     h.assert(await entry.count() === 1, `The chart should list exactly one saved ${FORM}`);
@@ -144,14 +142,8 @@ async function workflow(s) {
     h.assert(await form.locator('[name="MothersHospitalID"]').inputValue() === hospitalId, 'The reopened form lost the field');
   });
 
-  await s.step("print of page 1 is a PDF with the saved field and the mother's name", async () => {
-    const answer = await createPdfAnswer(s, () => form.getByRole('button', { name: 'Print', exact: true }).first().click());
-    h.assert(answer.status === 200 && /application\/pdf/.test(answer.type), `Print answered ${answer.status} ${answer.type}, not a PDF`);
-    h.assert(answer.body.subarray(0, 5).toString('latin1') === '%PDF-', 'Print did not return a PDF document');
-    const printed = squash(pageText(answer.body, 1));
-    h.assert(printed.includes(squash(hospitalId)), 'The printed page does not carry the saved field');
-    // The baby's surname (c_surname) is printed too, so the mother's name is matched whole ("<surname>, <given>").
-    h.assert(printed.includes(squash(mother)), "The printed page does not carry the mother's name");
+  await s.step('print of page 1 says that the printed page is not installed and stores nothing', async () => {
+    assertPageNotInstalled(await createPdfAnswer(s, () => form.getByRole('button', { name: 'Print', exact: true }).first().click()));
     h.assert(JSON.stringify(stored().map(r => r[0])) === JSON.stringify([formId]), 'Printing stored a new version of the form');
   });
 

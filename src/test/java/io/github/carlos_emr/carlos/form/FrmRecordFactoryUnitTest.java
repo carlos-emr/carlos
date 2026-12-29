@@ -75,7 +75,6 @@ class FrmRecordFactoryUnitTest {
                             "MentalHealthForm14", "MentalHealthForm42",
                             "PalliativeCare", "PeriMenopausal",
                             "PositionHazard", "ReceptionAssessment", "RhImmuneGlobulin",
-                            "Rourke", "Rourke2006", "Rourke2009", "Rourke2017", "Rourke2020",
                             "SF36", "SF36Caregiver", "SatisfactionScale",
                             "SelfAdministered", "SelfAssessment", "SelfEfficacy",
                             "SelfManagement", "TreatmentPref", "chf"

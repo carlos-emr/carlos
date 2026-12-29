@@ -15,6 +15,7 @@ import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +37,9 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("report")
 class FrmPDFServletUnicodeUnitTest {
+    @RegisterExtension
+    final EmptyFormPages pages = new EmptyFormPages("CounselingNoteForm");
+
     private static final float FIT_RIGHT_EDGE = 150f;
 
     private static final class ConfiguredServlet extends FrmPDFServlet {

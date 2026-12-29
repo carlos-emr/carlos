@@ -38,7 +38,14 @@
  * WHY IT READS THE RESPONSE RATHER THAN THE PAGE. A PDF delivered to a popup
  * leaves an empty DOM, and so does an error page that has been sanitized. Only
  * the response tells them apart, so the check asserts the status and the
- * Content-Type of the POST the button makes, not what the window looks like.
+ * content of the answer to the POST the button makes, not what the window looks like.
+ *
+ * WHAT PRINT ANSWERS. The printed page of a form travels with the form's package, and this check
+ * runs without one. Print then saves the order and CARLOS says that the page is not installed
+ * (HTTP 422). That answer still crosses all three breaks: each of them ended in a 500 or a 404
+ * before the servlet could answer. On a server where the clinic keeps its own PDF of the
+ * requisition (the folder of pdfFORMDIR), set FORM_PRINT_PAGE=installed: the check then asserts the
+ * PDF itself, with the typed text and the number of the saved record on it.
  *
  * WHY A LAB REQUISITION. It is the form the issue was reported against, and it
  * is one of the seven that send the lowercase token, so it exercises all three
@@ -73,6 +80,7 @@
  *                                     that never shipped
  *   FORM_PRINT_NAME=Lab Req 2007      the Forms menu entry to open (one of the lab requisitions
  *                                     in FORM_TABLES; printing saves, so the table has to be known)
+ *   FORM_PRINT_PAGE=installed         the server has a PDF of this form, so Print has to answer a PDF
  *   FORM_PRINT_TIMEOUT_MS=45000       per-step allowance
  */
 
@@ -81,6 +89,7 @@ const {
   runCheck,
 } = require('./lib/playwright-harness');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
+const { assertPageNotInstalled } = require('./lib/form-print-refusal');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 
 /** The action every encounter form posts to, whatever the button. */
@@ -269,11 +278,14 @@ async function printAndRead(context, config, url, { timeout, posts, pdfBodies })
 }
 
 async function main() {
-  require('./lib/export-content-helpers').requirePoppler('pdftotext');
   const config = readConfig({ require: ['MYSQL_PASSWORD'] });
   const searchTerm = process.env.FORM_PRINT_SEARCH || 'FAKE-';
   const preferredDemographicNo = process.env.FORM_PRINT_DEMOGRAPHIC_NO || '2';
   const formName = process.env.FORM_PRINT_NAME || 'Lab Req 2007';
+  const page = process.env.FORM_PRINT_PAGE || '';
+  assert(page === '' || page === 'installed', 'FORM_PRINT_PAGE is "installed" or not set');
+  const pageInstalled = page === 'installed';
+  if (pageInstalled) require('./lib/export-content-helpers').requirePoppler('pdftotext');
   const timeout = Number(process.env.FORM_PRINT_TIMEOUT_MS || '45000');
 
   const table = FORM_TABLES[formName];
@@ -342,6 +354,7 @@ async function main() {
         posts.push({
           status: response.status(),
           contentType: (response.headers()['content-type'] || '').toLowerCase(),
+          headers: response.headers(),
         });
       }
     };
@@ -366,8 +379,8 @@ async function main() {
     });
     context.on('page', (page) => page.on('response', record));
 
+    // The listener above covers this page too. A second one would count its request twice.
     const formPage = await context.newPage();
-    formPage.on('response', record);
     await formPage.goto(new URL(menuUrl, config.baseUrl).toString(), { waitUntil: 'domcontentloaded', timeout }); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- the URL comes from the application's own rendered Forms menu, resolved against the validated base URL
     await formPage.waitForLoadState('networkidle', { timeout: 60000 }).catch(() => {});
 
@@ -397,6 +410,21 @@ async function main() {
 
     assert(posts.length > 0,
       `pressing Print posted no answer within ${timeout}ms, so the print path was never exercised`);
+    // Print saves the record before it prints, so the stamped row must exist whatever the answer is.
+    const savedIds = sql.rows(
+      `SELECT ID FROM ${table} WHERE ${STAMP_FIELD} = '${fixture.stamp}' `
+      + `AND demographic_no = ${sqlNumber(fixture.demographicNo, 'the patient key')}`,
+    ).map((row) => row[0]);
+    assert(savedIds.length > 0,
+      'Print answered but saved no form row, so the record it was asked to print was never stored');
+    if (!pageInstalled) {
+      assert(posts.length === 1 && pdfBodies.length === 1, `Print made ${posts.length} requests, not one`);
+      assertPageNotInstalled({ ...posts[0], body: pdfBodies[0] }, 'Print Pdf');
+      console.log(`  ${formName}: Print saved the order and answered that its printed page is not installed`);
+      await formPage.close().catch(() => {});
+      await chartPage.close().catch(() => {});
+      return { posts: posts.length };
+    }
     const failed = posts.filter((post) => post.status >= 400);
     assert(failed.length === 0,
       `Print answered HTTP ${(failed[0] || {}).status} instead of a PDF. A 500 is the submit token `
@@ -416,14 +444,6 @@ async function main() {
     assert(drawn.includes(fixture.stamp),
       'the PDF came back but carries none of the text this run typed into the form, so the print '
       + 'lost the parameters that place the fields (__cfgfile/__template) on the way to the servlet');
-
-    // Print saves the record before it renders, so the stamped row must exist.
-    const savedIds = sql.rows(
-      `SELECT ID FROM ${table} WHERE ${STAMP_FIELD} = '${fixture.stamp}' `
-      + `AND demographic_no = ${sqlNumber(fixture.demographicNo, 'the patient key')}`,
-    ).map((row) => row[0]);
-    assert(savedIds.length > 0,
-      'Print returned a PDF but saved no form row, so the record it printed was never stored');
 
     // THE ID THE SAVE PRODUCED, PROVEN ON THE PAGE. The page posts formId=0 for a brand-new
     // record; only the forwarded ?formId=${savedFormId} tells FrmPDFServlet which row was just

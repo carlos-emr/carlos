@@ -49,6 +49,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -214,12 +215,17 @@ public class FormPageAssembler {
         urls.put("window", context + FormUrls.address("/form/nativeWindow", form, null, patient, null));
         urls.put("report", context + FormUrls.address("/form/nativeReport", form, source, patient, null));
         // The page appends the encoded path of the asset.
-        urls.put("asset", context + FormUrls.add("/form/nativeAsset", "manifest", plan.manifest()) + "&path=");
+        urls.put("asset", context + asset(plan) + "&path=");
         urls.put("history", context + FormUrls.address(FormUrls.HISTORY, form, null, patient, null));
         urls.put("form", context + FormUrls.address(FormUrls.FORM, form, source, patient, id));
         urls.put("latest", context + FormUrls.address(FormUrls.FORM, form, null, patient, "latest"));
         urls.put("export", id == null ? null : context + FormUrls.address("/form/nativeExport", form, source, patient, id));
         return urls;
+    }
+
+    /** Files of this release. The path of one file follows. */
+    private static String asset(FormPlan plan) {
+        return FormUrls.add("/form/nativeAsset", "manifest", plan.manifest());
     }
 
     private static ObjectNode questions(FormPlan plan) {
@@ -289,10 +295,14 @@ public class FormPageAssembler {
         if (type != null && type != ValueType.TEXT) target.put(name, type.name().toLowerCase(Locale.ROOT));
     }
 
-    /** @param addresses address by link name, as the engine gives it for this user and record */
+    /** @param addresses address by link name, as the engine gives it for this user and record. A link to a file of the package gets its address here. */
     static ObjectNode links(FormPlan plan, Map<String, String> addresses, String context) {
         ObjectNode links = JSON.objectNode();
-        addresses.forEach((name, url) -> {
+        var all = new LinkedHashMap<>(addresses);
+        plan.behaviour().links().forEach((name, link) -> {
+            if (link.asset() != null) all.put(name, FormUrls.add(asset(plan), "path", link.asset()));
+        });
+        all.forEach((name, url) -> {
             String address = address(url, context);
             if (address == null) return;
             ObjectNode node = links.putObject(name).put("url", address);

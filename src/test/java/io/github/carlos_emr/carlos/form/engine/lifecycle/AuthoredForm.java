@@ -60,7 +60,7 @@ final class AuthoredForm {
 
     /**
      * @param json one object with the members {@code id} and {@code pages}, and as needed {@code layoutPages}, {@code controls},
-     *     {@code behaviour}, {@code registration}, {@code storage}, {@code reports} and {@code messages}
+     *     {@code behaviour}, {@code registration}, {@code storage}, {@code reports}, {@code messages} and {@code documents}, a list of paths of PDF files
      */
     static FormPlan compile(String json, FactSource facts, OperationCatalogue catalogue) {
         Path directory = null;
@@ -114,6 +114,7 @@ final class AuthoredForm {
         companion(companions.putObject("registration"), "registration", registration(id, title));
         companion(companions.putObject("behaviour"), "behaviour", part("behaviour"));
         companion(companions.putObject("storage"), "storage", source.has("storage") ? part("storage") : part("storage").put("backend", "generic"));
+        for (JsonNode document : source.path("documents")) files.file(document.textValue(), "%PDF-1.4\n% FAKE document\n%%EOF\n".getBytes(StandardCharsets.US_ASCII));
         if (source.has("reports")) companion(companions.putObject("reports"), "reports", reports());
         if (source.has("messages")) {
             var locales = companions.putObject("locales");
