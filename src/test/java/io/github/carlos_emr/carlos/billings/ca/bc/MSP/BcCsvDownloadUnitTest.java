@@ -157,6 +157,44 @@ class BcCsvDownloadUnitTest extends CarlosWebTestBase {
         assertThat(getMockRequest().getAttribute(ReportBusyNotice.ATTRIBUTE)).isEqualTo(true);
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"REP_MSPREM,200", "REP_MSPREMSUM,500"})
+    void shouldGiveTheReportSessionBack_whenARemittanceExportSucceedsOrFails(String reportType, int status) throws Exception {
+        try (var database = java.sql.DriverManager.getConnection("jdbc:h2:mem:" + java.util.UUID.randomUUID() + ";MODE=MySQL");
+             var jdbc = mockStatic(LegacyJdbcQuery.class)) {
+            // Only the claim list has its tables here, so the summary fails while the session is open.
+            try (var tables = database.createStatement()) {
+                tables.execute("CREATE TABLE teleplanS00(s21_id int, t_officeno int, t_practitionerno varchar, t_payeeno varchar,"
+                        + " t_s00type varchar, t_payment varchar, t_datacenter varchar, t_paidamt varchar, t_exp1 varchar, t_dataseq varchar)");
+                tables.execute("INSERT INTO teleplanS00 VALUES(7,20,'91234','81234','S01','20261016','001','0001234','AA','0000001'),"
+                        + "(8,20,'91234','81234','S01','20261016','001','0001234','AA','0000002'),"
+                        + "(7,20,'91234','85678','S01','20261016','001','0001234','AA','0000003')");
+                tables.execute("CREATE TABLE billingmaster(billingmaster_no int, billing_no int, service_date varchar, billing_code varchar)");
+                tables.execute("INSERT INTO billingmaster VALUES(20,10,'20261015','00100')");
+                tables.execute("CREATE TABLE billing(billing_no int, demographic_name varchar, demographic_no int)");
+                tables.execute("INSERT INTO billing VALUES(10,'FAKE,BC',1)");
+                tables.execute("CREATE TABLE provider(ohip_no varchar, first_name varchar, last_name varchar)");
+                tables.execute("INSERT INTO provider VALUES('91234','FAKE','Provider')");
+            }
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(anyLong())).thenReturn(database);
+            var action = new CreateBillingReport2Action();
+            action.setDocFormat("csv");
+            action.setRepType(reportType);
+            action.setSelPayee("81234");
+            getMockRequest().setParameter("rano", "7");
+            assertThat(executeAction(action)).isEqualTo("none");
+            jdbc.verify(() -> LegacyJdbcQuery.openReportConnection(anyLong()));
+            assertThat(database.isClosed()).isTrue();
+        }
+        assertThat(getMockResponse().getStatus()).isEqualTo(status);
+        if (status == 200) {
+            assertThat(getMockResponse().getContentAsString()).contains("\"0000001\"", "\"12.34\"")
+                    .doesNotContain("0000002", "0000003");
+        } else {
+            assertThat(getMockResponse().getContentAsByteArray()).isEmpty();
+        }
+    }
+
     @Test
     void shouldSendCompleteFile_whenGenerationSucceeds() throws Exception {
         var action = new CreateBillingReport2Action() {
