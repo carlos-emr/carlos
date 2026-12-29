@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.managers.FaxManager;
@@ -104,7 +105,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         action.setTransactionType("CONSULTATION");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
-        assertThatThrownBy(() -> action.cancel(request, response))
+        assertThatThrownBy(() -> action.cancel(request, response, new ExtendedModelMap()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing required sec object (_fax)");
         // The privilege gate fires before any flush/deletion side effect.
@@ -125,7 +126,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         claim(55, 10, "999998").replaceAll((path, claim) -> new FaxController.FaxPreviewClaim(
                 FaxManager.TransactionType.CONSULTATION, 55, 10, "999998", false));
 
-        String result = action.cancel(request, response);
+        String result = action.cancel(request, response, new ExtendedModelMap());
 
         assertThat(result).isEqualTo("preview");
         assertThat(request.getAttribute("faxCleanupFailed")).isEqualTo(Boolean.TRUE);
@@ -148,7 +149,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         claim(55, 10, "999998").replaceAll((path, claim) -> new FaxController.FaxPreviewClaim(
                 FaxManager.TransactionType.CONSULTATION, 55, 10, "999998", false));
 
-        String result = action.cancel(request, response);
+        String result = action.cancel(request, response, new ExtendedModelMap());
 
         assertThat(result).isEqualTo(FaxController.NONE);
         assertThat(request.getAttribute("faxCleanupFailed")).isNull();
@@ -168,7 +169,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         action.setDemographicNo(10);
         claim(77, 10, "999998");
 
-        String result = action.cancel(request, response);
+        String result = action.cancel(request, response, new ExtendedModelMap());
 
         assertThat(result).isEqualTo(FaxController.NONE);
         assertThat(request.getAttribute("faxCleanupFailed")).isNull();
@@ -187,7 +188,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         action.setTransactionType(type);
         action.setTransactionId(55);
 
-        assertThat(action.cancel(request, response)).isEqualTo(FaxController.NONE);
+        assertThat(action.cancel(request, response, new ExtendedModelMap())).isEqualTo(FaxController.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getErrorMessage()).isEqualTo("Unknown transaction type");
         assertThat(response.getRedirectedUrl()).isNull();
@@ -206,7 +207,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         action.setDemographicNo(10);
         claim(77, 10, "999998");
 
-        String result = action.cancel(request, response);
+        String result = action.cancel(request, response, new ExtendedModelMap());
 
         assertThat(result).isEqualTo("preview");
         assertThat(request.getAttribute("faxCleanupFailed")).isEqualTo(Boolean.TRUE);
@@ -226,7 +227,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         var claims = claim(eform, patient, provider);
         var action = eformCancel();
-        assertThat(action.cancel(request, response)).isEqualTo(FaxController.NONE);
+        assertThat(action.cancel(request, response, new ExtendedModelMap())).isEqualTo(FaxController.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(claims.get(APP_TEMP_ROOT + "/fax.pdf").cancelled()).isFalse();
         org.mockito.Mockito.verifyNoInteractions(faxManager);
@@ -240,7 +241,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         var claims = claim(77, 10, "999998");
         var action = eformCancel();
         action.setFaxFilePath(path);
-        assertThat(action.cancel(request, response)).isEqualTo(FaxController.NONE);
+        assertThat(action.cancel(request, response, new ExtendedModelMap())).isEqualTo(FaxController.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(claims).hasSize(1);
         org.mockito.Mockito.verifyNoInteractions(faxManager);
@@ -260,11 +261,11 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         }
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxController.class)) {
             var action = eformCancel();
-            assertThat(action.cancel(request, response)).isEqualTo("preview");
+            assertThat(action.cancel(request, response, new ExtendedModelMap())).isEqualTo("preview");
             assertThat(claims.get(APP_TEMP_ROOT + "/fax.pdf").cancelled()).isTrue();
             assertThat((Object) org.springframework.test.util.ReflectionTestUtils.invokeMethod(
                     action, "consumeClaimedFaxFilePathFromSession", request)).isNull();
-            assertThat(action.cancel(request, response)).isEqualTo(FaxController.NONE);
+            assertThat(action.cancel(request, response, new ExtendedModelMap())).isEqualTo(FaxController.NONE);
             assertThat(claims).containsOnlyKeys("other-owned-preview");
             assertThat(logs.events()).allSatisfy(event -> {
                 assertThat(event.getMessage().getFormattedMessage()).doesNotContain("PRIVATE_CLINICAL_TEXT");
@@ -281,7 +282,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
         var action = eformCancel();
         assertThat((String) org.springframework.test.util.ReflectionTestUtils.invokeMethod(
                 action, "consumeClaimedFaxFilePathFromSession", request)).isEqualTo(APP_TEMP_ROOT + "/fax.pdf");
-        assertThat(action.cancel(request, response)).isEqualTo(FaxController.NONE);
+        assertThat(action.cancel(request, response, new ExtendedModelMap())).isEqualTo(FaxController.NONE);
         assertThat(response.getStatus()).isEqualTo(403);
         org.mockito.Mockito.verifyNoInteractions(faxManager);
     }

@@ -36,7 +36,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -46,6 +45,7 @@ import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -62,7 +62,7 @@ public class EctConAddDepartmentController extends PageSupport {
     @RequestMapping(path = "/encounter/AddDepartment", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditDepartments.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -92,6 +92,7 @@ public class EctConAddDepartmentController extends PageSupport {
         if (getName() == null || getName().isBlank()) {
             messages.addErrorText(ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("encounter.oscarConsultationRequest.config.msgNameRequired"));
+            showForm(model);
             return SUCCESS;
         }
         populateFields(Department);
@@ -104,7 +105,15 @@ public class EctConAddDepartmentController extends PageSupport {
 
         String added = "" + Department.getName();
         request.setAttribute("Added", added);
+        showForm(model);
         return SUCCESS;
+    }
+
+    /** What the form of the page shows. */
+    private void showForm(Model model) {
+        model.addAttribute("name", getName());
+        model.addAttribute("id", getId());
+        model.addAttribute("annotation", getAnnotation());
     }
 
     private void populateFields(Department Department) {
@@ -139,7 +148,6 @@ public class EctConAddDepartmentController extends PageSupport {
     @FormField
     private String annotation;
 
-    @PageAttribute
     public String getName() {
         return name;
     }
@@ -228,7 +236,6 @@ public class EctConAddDepartmentController extends PageSupport {
         this.whichType = whichType;
     }
 
-    @PageAttribute
     public String getId() {
         return id;
     }
@@ -237,7 +244,6 @@ public class EctConAddDepartmentController extends PageSupport {
         this.id = id;
     }
 
-    @PageAttribute
     public String getAnnotation() {
         return annotation;
     }

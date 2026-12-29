@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -91,7 +92,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "queue");
 
-        String result = newController(FaxController.class).execute(request, response, PageRequests.messages());
+        String result = newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -107,7 +108,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
             request.setMethod(verb);
             if (!method.isEmpty()) request.setParameter("method", method);
             if ("prepareFax".equals(method)) request.setParameter("renderApproval", "fixture-token");
-            assertThat(newController(FaxController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(faxManager, documentAttachmentManager, securityInfoManager);
@@ -132,7 +133,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("HEAD");
         request.setParameter("method", "queue");
 
-        String result = newController(FaxController.class).execute(request, response, PageRequests.messages());
+        String result = newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -145,7 +146,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         request.setMethod("GET"); // no method param -- execute() falls through to cancel()
 
-        String result = newController(FaxController.class).execute(request, response, PageRequests.messages());
+        String result = newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -158,7 +159,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         request.setMethod("HEAD"); // no method param -- execute() falls through to cancel()
 
-        String result = newController(FaxController.class).execute(request, response, PageRequests.messages());
+        String result = newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -177,7 +178,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("method", "queue");
 
-        assertThatThrownBy(() -> newController(FaxController.class).execute(request, response, PageRequests.messages()))
+        assertThatThrownBy(() -> newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class);
 
         assertThat(response.getStatus())
@@ -196,7 +197,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         request.setMethod("POST"); // no method param -- execute() falls through to cancel()
 
-        String result = newController(FaxController.class).execute(request, response, PageRequests.messages());
+        String result = newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(response.getStatus())
                 .as("POST must not be rejected by the verb gate with a 405")
@@ -215,7 +216,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "getPreview");
 
-        String result = newController(FaxController.class).execute(request, response, PageRequests.messages());
+        String result = newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages());
 
         // getPreview streams directly to the response and always returns NONE; the gate must
         // not have short-circuited it with a 405 (the missing-privilege 403 below proves
@@ -234,7 +235,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         request.setParameter("method", "getPageCount");
 
-        String result = newController(FaxController.class).execute(request, response, PageRequests.messages());
+        String result = newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus())
@@ -251,7 +252,7 @@ class FaxControllerMethodGateUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "prepareFax");
 
         // The eForm handoff now preserves POST through a 307 redirect.
-        String result = newController(FaxController.class).execute(request, response, PageRequests.messages());
+        String result = newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus())

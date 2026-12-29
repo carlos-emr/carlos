@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -50,6 +49,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -81,7 +81,7 @@ public class EctConAddSpecialistController extends PageSupport {
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditSpecialists.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -107,16 +107,16 @@ public class EctConAddSpecialistController extends PageSupport {
             if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
             if (lastNameMissing(request, messages) || anyValueTooLong(request, messages,
-                    professionalSpecialist)) return showFormAgain(request, messages);
+                    professionalSpecialist)) return showFormAgain(request, model, messages);
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo())) {
                         request.setAttribute("refnoinuse", true);
-                        return showFormAgain(request, messages);
+                        return showFormAgain(request, model, messages);
                     }
                 } else {
                     request.setAttribute("refnoinvalid", true);
-                    return showFormAgain(request, messages);
+                    return showFormAgain(request, model, messages);
                 }
             }
             if (!saveSpecialist(request, response, professionalSpecialist, phones, checked)) return NONE;
@@ -137,16 +137,16 @@ public class EctConAddSpecialistController extends PageSupport {
             if (checked.refused()) return phones.refuse(checked, response);
             populateFields(professionalSpecialist);
             if (lastNameMissing(request, messages) || anyValueTooLong(request, messages,
-                    professionalSpecialist)) return showFormAgain(request, messages);
+                    professionalSpecialist)) return showFormAgain(request, model, messages);
             if (professionalSpecialist.getReferralNo() != null && professionalSpecialist.getReferralNo().length() > 0) {
                 if (referralNoValid(professionalSpecialist.getReferralNo())) {
                     if (referralNoInUse(professionalSpecialist.getReferralNo(), specId)) {
                         request.setAttribute("refnoinuse", true);
-                        return showFormAgain(request, messages);
+                        return showFormAgain(request, model, messages);
                     }
                 } else {
                     request.setAttribute("refnoinvalid", true);
-                    return showFormAgain(request, messages);
+                    return showFormAgain(request, model, messages);
                 }
             }
             if (!saveSpecialist(request, response, professionalSpecialist, phones, checked)) return NONE;
@@ -162,13 +162,38 @@ public class EctConAddSpecialistController extends PageSupport {
                 + professionalSpecialist.getLastName()).trim();
         request.setAttribute("Added", added);
         // An emptied form in update mode names no specialist, so its next Update could only fail.
-        return editing ? "edited" : SUCCESS;
+        if (editing) return "edited";
+        showForm(model);
+        return SUCCESS;
+    }
+
+    /** What the form of the page shows. */
+    private void showForm(Model model) {
+        model.addAttribute("proLetters", getProLetters());
+        model.addAttribute("address", getAddress());
+        model.addAttribute("phone", getPhone());
+        model.addAttribute("fax", getFax());
+        model.addAttribute("website", getWebsite());
+        model.addAttribute("email", getEmail());
+        model.addAttribute("specType", getSpecType());
+        model.addAttribute("specId", getSpecId());
+        model.addAttribute("annotation", getAnnotation());
+        model.addAttribute("referralNo", getReferralNo());
+        model.addAttribute("institution", getInstitution());
+        model.addAttribute("department", getDepartment());
+        model.addAttribute("privatePhoneNumber", getPrivatePhoneNumber());
+        model.addAttribute("cellPhoneNumber", getCellPhoneNumber());
+        model.addAttribute("pagerNumber", getPagerNumber());
+        model.addAttribute("salutation", getSalutation());
+        model.addAttribute("hideFromView", getHideFromView());
+        model.addAttribute("eformId", getEformId());
     }
 
     /** The form keeps what was typed. It reads these two names here and every other entry from this action. */
-    private String showFormAgain(HttpServletRequest request, PageMessages messages) {
+    private String showFormAgain(HttpServletRequest request, Model model, PageMessages messages) {
         request.setAttribute("fName", getFirstName());
         request.setAttribute("lName", getLastName());
+        showForm(model);
         return SUCCESS;
     }
 
@@ -357,7 +382,6 @@ public class EctConAddSpecialistController extends PageSupport {
         lName = str;
     }
 
-    @PageAttribute
     public String getProLetters() {
         if (proLetters == null) proLetters = new String();
         return proLetters;
@@ -367,7 +391,6 @@ public class EctConAddSpecialistController extends PageSupport {
         proLetters = str;
     }
 
-    @PageAttribute
     public String getAddress() {
         if (address == null) address = new String();
         return address;
@@ -377,7 +400,6 @@ public class EctConAddSpecialistController extends PageSupport {
         address = str;
     }
 
-    @PageAttribute
     public String getPhone() {
         if (phone == null) phone = new String();
         return phone;
@@ -387,7 +409,6 @@ public class EctConAddSpecialistController extends PageSupport {
         phone = str;
     }
 
-    @PageAttribute
     public String getFax() {
         if (fax == null) fax = new String();
         return fax;
@@ -397,7 +418,6 @@ public class EctConAddSpecialistController extends PageSupport {
         fax = str;
     }
 
-    @PageAttribute
     public String getWebsite() {
         if (website == null) website = new String();
         return website;
@@ -407,7 +427,6 @@ public class EctConAddSpecialistController extends PageSupport {
         website = str;
     }
 
-    @PageAttribute
     public String getEmail() {
         if (email == null) email = new String();
         return email;
@@ -417,7 +436,6 @@ public class EctConAddSpecialistController extends PageSupport {
         email = str;
     }
 
-    @PageAttribute
     public String getSpecType() {
         if (specType == null) specType = new String();
         return specType;
@@ -427,7 +445,6 @@ public class EctConAddSpecialistController extends PageSupport {
         specType = str;
     }
 
-    @PageAttribute
     public String getSpecId() {
         if (specId == null) specId = new String();
         return specId;
@@ -480,7 +497,6 @@ public class EctConAddSpecialistController extends PageSupport {
         this.whichType = whichType;
     }
 
-    @PageAttribute
     public String getAnnotation() {
         return annotation;
     }
@@ -493,12 +509,10 @@ public class EctConAddSpecialistController extends PageSupport {
         this.referralNo = referralNo;
     }
 
-    @PageAttribute
     public String getReferralNo() {
         return referralNo;
     }
 
-    @PageAttribute
     public String getInstitution() {
         return institution;
     }
@@ -507,7 +521,6 @@ public class EctConAddSpecialistController extends PageSupport {
         this.institution = institution;
     }
 
-    @PageAttribute
     public String getDepartment() {
         return department;
     }
@@ -516,7 +529,6 @@ public class EctConAddSpecialistController extends PageSupport {
         this.department = department;
     }
 
-    @PageAttribute
     public String getPrivatePhoneNumber() {
         return privatePhoneNumber;
     }
@@ -525,7 +537,6 @@ public class EctConAddSpecialistController extends PageSupport {
         this.privatePhoneNumber = privatePhoneNumber;
     }
 
-    @PageAttribute
     public String getCellPhoneNumber() {
         return cellPhoneNumber;
     }
@@ -534,7 +545,6 @@ public class EctConAddSpecialistController extends PageSupport {
         this.cellPhoneNumber = cellPhoneNumber;
     }
 
-    @PageAttribute
     public String getPagerNumber() {
         return pagerNumber;
     }
@@ -543,7 +553,6 @@ public class EctConAddSpecialistController extends PageSupport {
         this.pagerNumber = pagerNumber;
     }
 
-    @PageAttribute
     public String getSalutation() {
         return salutation;
     }
@@ -552,7 +561,6 @@ public class EctConAddSpecialistController extends PageSupport {
         this.salutation = salutation;
     }
 
-    @PageAttribute
     public Boolean getHideFromView() {
         return hideFromView;
     }
@@ -561,7 +569,6 @@ public class EctConAddSpecialistController extends PageSupport {
         this.hideFromView = hideFromView;
     }
 
-    @PageAttribute
     public Integer getEformId() {
         return eformId;
     }

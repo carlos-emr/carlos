@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -510,6 +509,9 @@ public class MsgCreateMessageController extends PageSupport {
         request.setAttribute("archiveMessageId", archiveMessageId(request));
         if (demographicNo > 0) {
             request.setAttribute("demographic_no", Integer.toString(demographicNo));
+        } else if (demographic_no != null && !demographic_no.isBlank() && !"null".equals(demographic_no)) {
+            // An unreadable number is shown again as it was sent.
+            request.setAttribute("demographic_no", demographic_no);
         }
         return ERROR;
     }
@@ -679,7 +681,6 @@ public class MsgCreateMessageController extends PageSupport {
     }
 
     /** @return String the demographic number to associate with this message, or null */
-    @PageAttribute
     public String getDemographic_no() {
         return demographic_no;
     }

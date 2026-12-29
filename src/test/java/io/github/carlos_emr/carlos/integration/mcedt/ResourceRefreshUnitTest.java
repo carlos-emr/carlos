@@ -15,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -41,7 +42,7 @@ class ResourceRefreshUnitTest extends CarlosUnitTestBase {
             factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(delegate);
             var action = new ResourceController();
 
-            assertThat(action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("success");
+            assertThat(action.execute(request, new MockHttpServletResponse(), new ExtendedModelMap(), PageRequests.messages())).isEqualTo("success");
 
             verify(delegate, times("submit".equals(method) ? 1 : 0)).submit(List.of(resource));
             verify(delegate, times("delete".equals(method) ? 1 : 0)).delete(List.of(resource));

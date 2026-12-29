@@ -15,12 +15,14 @@ import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
+import java.util.Map;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -72,18 +74,14 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldExplainMissingSelection_whenDocIdIsBlank() {
         request.removeParameter("docId");
 
-        AnnotateDocumentController action = execute();
-
-        assertThat(action.getMessage()).contains("must be selected");
-        assertThat(action.getDocId()).isZero();
+        assertThat(execute()).containsOnlyKeys("message").extractingByKey("message").asString().contains("must be selected");
     }
 
     @Test
     void shouldExplainMalformedId_whenDocIdCannotParse() {
         request.setParameter("docId", "abc");
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
-            AnnotateDocumentController action = execute();
-            assertThat(action.getMessage()).contains("could not be opened");
+            assertThat(message()).contains("could not be opened");
             documents.verifyNoInteractions();
         }
     }
@@ -92,7 +90,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
     void shouldExplainUnknownDocument_whenLookupHasNoFilename() {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(new EDoc());
-            assertThat(execute().getMessage()).contains("could not be found");
+            assertThat(message()).contains("could not be found");
         }
     }
 
@@ -102,7 +100,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class);
              MockedStatic<AnnotatedDocumentService> annotations = mockStatic(AnnotatedDocumentService.class)) {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
-            assertThat(execute().getMessage()).contains("Only PDF documents");
+            assertThat(message()).contains("Only PDF documents");
             annotations.verifyNoInteractions();
         }
     }
@@ -164,14 +162,8 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
             annotations.when(() -> AnnotatedDocumentService.sourceDigest(document)).thenReturn("digest-fixture");
             annotations.when(() -> AnnotatedDocumentService.pageCountOf(document)).thenReturn(2);
 
-            AnnotateDocumentController action = execute();
-
-            assertThat(action.getDocId()).isEqualTo(42);
-            assertThat(action.getPageCount()).isEqualTo(2);
-            assertThat(action.getSourceDigest()).isEqualTo("digest-fixture");
-            assertThat(action.getDocumentTitle()).isEqualTo("Referral");
-            assertThat(action.getDemographicNo()).isZero();
-            assertThat(action.getMessage()).isNull();
+            assertThat(execute()).isEqualTo(Map.of("docId", 42, "pageCount", 2, "sourceDigest", "digest-fixture",
+                    "documentTitle", "Referral", "demographicNo", 0));
             verify(security, never()).isAllowedAccessToPatientRecord(info, 770001);
         }
     }
@@ -184,7 +176,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
             annotations.when(() -> AnnotatedDocumentService.sourceDigest(document)).thenReturn("digest-fixture");
             annotations.when(() -> AnnotatedDocumentService.pageCountOf(document)).thenReturn(0);
-            assertThat(execute().getMessage()).contains("no pages");
+            assertThat(message()).contains("no pages");
         }
     }
 
@@ -197,7 +189,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
             annotations.when(() -> AnnotatedDocumentService.sourceDigest(document)).thenReturn("digest-fixture");
             annotations.when(() -> AnnotatedDocumentService.pageCountOf(document))
                     .thenReturn(AnnotatedDocumentService.MAX_ANNOTATABLE_PAGES + 1);
-            assertThat(execute().getMessage()).contains("Documents longer than");
+            assertThat(message()).contains("Documents longer than");
         }
     }
 
@@ -209,7 +201,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
             documents.when(() -> EDocUtil.getDoc("42")).thenReturn(document);
             annotations.when(() -> AnnotatedDocumentService.sourceDigest(document))
                     .thenThrow(new IOException("fixture read failure"));
-            assertThat(execute().getMessage()).contains("could not be opened for annotation");
+            assertThat(message()).contains("could not be opened for annotation");
         }
     }
 
@@ -222,7 +214,7 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
             annotations.when(() -> AnnotatedDocumentService.sourceDigest(document)).thenReturn("digest");
             annotations.when(() -> AnnotatedDocumentService.pageCountOf(document))
                     .thenThrow(new BoundedPdfTask.BusyException());
-            assertThat(execute().getMessage()).contains("busy");
+            assertThat(message()).contains("busy");
             assertThat(response.getStatus()).isEqualTo(503);
             assertThat(response.getHeader("Retry-After")).isEqualTo("1");
         }
@@ -246,12 +238,16 @@ class AnnotateDocumentControllerUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private AnnotateDocumentController execute() {
-        AnnotateDocumentController action = new AnnotateDocumentController(security, links);
-        // The result is represented by the message (for noAnnotate) or populated viewer fields.
-        String result = action.execute(request, response);
-        assertThat(result).isEqualTo(action.getMessage() == null ? PageSupport.SUCCESS : "noAnnotate");
-        return action;
+    /** What the page gets: the values of the editor, or the message that says why there is none. */
+    private Map<String, Object> execute() {
+        ExtendedModelMap model = new ExtendedModelMap();
+        String result = new AnnotateDocumentController(security, links).execute(request, response, model);
+        assertThat(result).isEqualTo(model.containsAttribute("message") ? "noAnnotate" : PageSupport.SUCCESS);
+        return model;
+    }
+
+    private String message() {
+        return (String) execute().get("message");
     }
 
     private static EDoc document(String contentType) {

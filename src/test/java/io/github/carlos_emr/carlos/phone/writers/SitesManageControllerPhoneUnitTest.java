@@ -9,6 +9,7 @@ import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.web.SitesManageController;
 import org.junit.jupiter.api.Tag;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.ui.ExtendedModelMap;
 import static org.mockito.Mockito.*;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -32,6 +33,6 @@ class SitesManageControllerPhoneUnitTest extends DirectoryPhoneWriterTestBase {
         bound.setPhone(typed);
         action.setSite(bound);
         request.setParameter("method", "save"); request.setParameter(input(), typed);
-        return action.execute(request, response);
+        return action.execute(request, response, new ExtendedModelMap());
     }
 }

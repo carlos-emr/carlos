@@ -35,13 +35,13 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -65,8 +65,19 @@ public class ResourceController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp")
     @Outcome(name = "successUserDownload", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
     @Outcome(name = "successUserSent", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
-    public String kaimcedt(HttpServletRequest request, PageMessages messages) throws Exception {
-        return execute(request, messages);
+    public String kaimcedt(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
+        String outcome = execute(request, messages);
+        showFilter(model);
+        return outcome;
+    }
+
+    /** What the lists of the page are filtered by. */
+    private void showFilter(Model model) {
+        model.addAttribute("pageNo", pageNo);
+        model.addAttribute("resourceStatusValues", getResourceStatusValues());
+        model.addAttribute("resourceType", resourceType);
+        model.addAttribute("serviceIdSent", serviceIdSent);
+        model.addAttribute("status", status);
     }
 
     @RequestMapping(path = "/mcedt/openAutoUpload", method = {RequestMethod.GET, RequestMethod.POST})
@@ -239,7 +250,6 @@ public class ResourceController extends PageSupport {
         this.detail = detail;
     }
 
-    @PageAttribute
     public String getResourceType() {
         return resourceType;
     }
@@ -248,7 +258,6 @@ public class ResourceController extends PageSupport {
         this.resourceType = resourceType;
     }
 
-    @PageAttribute
     public String getStatus() {
         return status;
     }
@@ -257,7 +266,6 @@ public class ResourceController extends PageSupport {
         this.status = status;
     }
 
-    @PageAttribute
     public Integer getPageNo() {
         return pageNo;
     }
@@ -266,7 +274,6 @@ public class ResourceController extends PageSupport {
         this.pageNo = pageNo;
     }
 
-    @PageAttribute
     public List<String> getResourceStatusValues() {
         List<String> result = new ArrayList<String>();
         for (ResourceStatus r : ResourceStatus.values()) {
@@ -300,7 +307,6 @@ public class ResourceController extends PageSupport {
         return BigInteger.valueOf(getPageNo().longValue());
     }
 
-    @PageAttribute
     public String getServiceIdSent() {
         return serviceIdSent;
     }

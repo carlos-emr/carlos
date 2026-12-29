@@ -40,6 +40,7 @@ import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import java.util.Collections;
 import java.util.List;
@@ -126,14 +127,14 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     void shouldSend405_onGet() throws Exception {
         mockRequest.setMethod("GET");
 
-        assertThat(action.execute(mockRequest, mockResponse, messages)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
     @Test
     @DisplayName("should return failure and expose action errors when code validation fails")
     void shouldReturnFailureAndExposeActionErrors_whenCodeValidationFails() throws Exception {
-        String result = action.execute(mockRequest, mockResponse, messages);
+        String result = action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages);
 
         assertThat(result).isEqualTo("failure");
         assertThat(mockResponse.getRedirectedUrl()).isNull();
@@ -152,7 +153,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
             return null;
         }).when(mockDxresearchDao).persist(any());
 
-        action.execute(mockRequest, mockResponse, messages);
+        action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages);
 
         logActionMock.verify(() -> LogAction.addLog("999998", LogConst.ADD, "DX", "501", mockRequest.getRemoteAddr(), "12345"));
         logActionMock.verifyNoMoreInteractions();
@@ -168,7 +169,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         when(mockDxresearchDao.findByDemographicNoResearchCodeAndCodingSystem(12345, "250", "icd9"))
                 .thenReturn(List.of(resolved));
 
-        action.execute(mockRequest, mockResponse, messages);
+        action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages);
 
         assertThat(resolved.getStatus()).isEqualTo('A');
         logActionMock.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, "DX", "502", mockRequest.getRemoteAddr(), "12345"));
@@ -182,7 +183,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         mockRequest.getSession().setAttribute("demographicNo", "67890");
         mockRequest.getSession().setAttribute("allDiagnostics", "patient 67890's diagnoses");
 
-        assertThat(action.execute(mockRequest, mockResponse, messages)).isEqualTo("failure");
+        assertThat(action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo("failure");
 
         assertThat(mockRequest.getAttribute("demographicNo")).isEqualTo("12345");
         assertThat(mockRequest.getAttribute("allDiagnostics")).isInstanceOf(dxResearchBeanHandler.class);
@@ -194,7 +195,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     void shouldNotPublishAPatient_whenTheFormsPatientIsNotANumber() throws Exception {
         action.setDemographicNo("12345<script>");
 
-        assertThat(action.execute(mockRequest, mockResponse, messages)).isEqualTo("none");
+        assertThat(action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockDxresearchDao, never()).persist(any());
 
@@ -208,7 +209,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         action.setDemographicNo(patient);
         String canonicalPatient = Integer.toString(Integer.parseInt(patient));
 
-        assertThat(action.execute(mockRequest, mockResponse, messages)).isEqualTo("failure");
+        assertThat(action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo("failure");
 
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_dxresearch", "w", canonicalPatient);
         verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_demographic", "r", canonicalPatient);
@@ -223,7 +224,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     void shouldRejectPatient_beforeRegistryAccessForInvalidIdentifier(String patient) throws Exception {
         action.setDemographicNo(patient);
 
-        assertThat(action.execute(mockRequest, mockResponse, messages)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(mockDxresearchDao, mockIcd9Dao);
         assertThat(mockRequest.getAttribute("demographicNo")).isNull();
@@ -235,7 +236,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, object,
                 "_dxresearch".equals(object) ? "w" : "r", "12345")).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, messages)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockDxresearchDao, mockIcd9Dao);
         assertThat(mockRequest.getAttribute("demographicNo")).isNull();
     }
@@ -245,7 +246,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_dxresearch", "w", (String) null))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, messages)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockDxresearchDao, mockIcd9Dao);
         assertThat(mockRequest.getAttribute("demographicNo")).isNull();
     }
@@ -254,7 +255,7 @@ class DxResearchControllerTest extends CarlosUnitTestBase {
     void shouldDenyMutation_whenPatientRecordIsRestricted() {
         when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 12345)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, messages)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(mockDxresearchDao, mockIcd9Dao);
         assertThat(mockRequest.getAttribute("demographicNo")).isNull();
     }

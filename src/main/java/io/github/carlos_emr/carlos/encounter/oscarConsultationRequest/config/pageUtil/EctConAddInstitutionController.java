@@ -29,7 +29,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -47,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -64,7 +64,7 @@ public class EctConAddInstitutionController extends PageSupport {
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditInstitutions.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -94,6 +94,7 @@ public class EctConAddInstitutionController extends PageSupport {
         if (getName() == null || getName().isBlank()) {
             messages.addErrorText(ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("encounter.oscarConsultationRequest.config.msgNameRequired"));
+            showForm(model);
             return SUCCESS;
         }
         var phones = new PhoneColumnForm(request, "Institution",
@@ -116,9 +117,24 @@ public class EctConAddInstitutionController extends PageSupport {
 
         String added = "" + institution.getName();
         request.setAttribute("Added", added);
+        showForm(model);
         return SUCCESS;
     }
 
+    /** What the form of the page shows. */
+    private void showForm(Model model) {
+        model.addAttribute("name", getName());
+        model.addAttribute("address", getAddress());
+        model.addAttribute("city", getCity());
+        model.addAttribute("province", getProvince());
+        model.addAttribute("postal", getPostal());
+        model.addAttribute("phone", getPhone());
+        model.addAttribute("fax", getFax());
+        model.addAttribute("website", getWebsite());
+        model.addAttribute("email", getEmail());
+        model.addAttribute("annotation", getAnnotation());
+        model.addAttribute("id", getId());
+    }
 
     private void populateFields(Institution institution) {
         institution.setName(this.getName());
@@ -160,7 +176,6 @@ public class EctConAddInstitutionController extends PageSupport {
     @FormField
     private String annotation;
 
-    @PageAttribute
     public String getName() {
         return name;
     }
@@ -169,7 +184,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.name = name;
     }
 
-    @PageAttribute
     public String getAddress() {
         return address;
     }
@@ -178,7 +192,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.address = address;
     }
 
-    @PageAttribute
     public String getCity() {
         return city;
     }
@@ -187,7 +200,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.city = city;
     }
 
-    @PageAttribute
     public String getProvince() {
         return province;
     }
@@ -204,7 +216,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.country = country;
     }
 
-    @PageAttribute
     public String getPostal() {
         return postal;
     }
@@ -213,7 +224,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.postal = postal;
     }
 
-    @PageAttribute
     public String getPhone() {
         return phone;
     }
@@ -222,7 +232,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.phone = phone;
     }
 
-    @PageAttribute
     public String getFax() {
         return fax;
     }
@@ -231,7 +240,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.fax = fax;
     }
 
-    @PageAttribute
     public String getWebsite() {
         return website;
     }
@@ -240,7 +248,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.website = website;
     }
 
-    @PageAttribute
     public String getEmail() {
         return email;
     }
@@ -257,7 +264,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.whichType = whichType;
     }
 
-    @PageAttribute
     public String getId() {
         return id;
     }
@@ -266,7 +272,6 @@ public class EctConAddInstitutionController extends PageSupport {
         this.id = id;
     }
 
-    @PageAttribute
     public String getAnnotation() {
         return annotation;
     }

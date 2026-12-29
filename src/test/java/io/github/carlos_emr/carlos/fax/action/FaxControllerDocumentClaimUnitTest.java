@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -190,7 +191,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                         DEMOGRAPHIC_NO, "999998", false)));
         request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
         try {
-            assertThatThrownBy(() -> documentFaxAction(staged.toString()).queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> documentFaxAction(staged.toString()).queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
             assertThat(Files.exists(staged)).isFalse();
             assertThat(claims).isEmpty();
             org.mockito.Mockito.verifyNoInteractions(metadata);
@@ -211,7 +212,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         try {
             FaxController action = documentFaxAction(unclaimed.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages()))
+            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Unclaimed fax file path");
         } finally {
@@ -238,7 +239,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         try {
             FaxController action = documentFaxAction(substituted.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
             Files.deleteIfExists(substituted);
@@ -262,7 +263,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
                                 DEMOGRAPHIC_NO, "999998", false))));
 
         try {
-            documentFaxAction(staged.toString()).queue(request, response, PageRequests.messages());
+            documentFaxAction(staged.toString()).queue(request, response, new ExtendedModelMap(), PageRequests.messages());
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -296,7 +297,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         try {
             FaxController action = documentFaxAction(staged.toString(), DEMOGRAPHIC_NO + 1);
 
-            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages()))
+            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Unclaimed fax file path");
         } finally {
@@ -330,7 +331,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -359,7 +360,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -395,7 +396,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages()))
+            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages()))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Unclaimed fax file path");
         } finally {
@@ -423,7 +424,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(stored.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(stored);
             Files.deleteIfExists(documentDir);

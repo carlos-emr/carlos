@@ -42,13 +42,13 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import ca.ontario.health.edt.*;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -60,42 +60,44 @@ public class ResourceController extends PageSupport {
 
     @RequestMapping(path = "/mcedt/mcedt", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/index.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model,
+            PageMessages messages) throws Exception {
         McedtSecurity.requireRead(request);
+        model.addAttribute("resourceStatusValues", getResourceStatusValues());
         String method = request.getParameter("method");
         if ("delete".equals(method) || "submit".equals(method) || "download".equals(method)) {
             McedtSecurity.requireWrite(request);
             McedtSecurity.requirePost(request);
         }
         if ("changeDisplay".equals(method)) {
-            return changeDisplay(request, messages);
+            return changeDisplay(request, model, messages);
         } else if ("reset".equals(method)) {
-            return reset(request, messages);
+            return reset(request, model, messages);
         } else if ("delete".equals(method)) {
-            return delete(request, messages);
+            return delete(request, model, messages);
         } else if ("submit".equals(method)) {
-            return submit(request, messages);
+            return submit(request, model, messages);
         } else if ("download".equals(method)) {
             return download(request, response, messages);
         }
-        return showList(request, messages);
+        return showList(request, model, messages);
     }
 
-    private String showList(HttpServletRequest request, PageMessages messages) throws Exception {
+    private String showList(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
         EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-        this.setTypeListResult(getTypeList(request, messages, delegate));
-        this.setDetail(getResourceList(request, messages, delegate));
+        getTypeList(request, messages, delegate);
+        model.addAttribute("detail", getResourceList(request, messages, delegate));
 
         return SUCCESS;
     }
 
-    public String changeDisplay(HttpServletRequest request, PageMessages messages) throws Exception {
-        return reset(request, messages);
+    public String changeDisplay(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
+        return reset(request, model, messages);
     }
 
-    private String reset(HttpServletRequest request, PageMessages messages) throws Exception {
+    private String reset(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
         ActionUtils.removeDetails(request);
-        return showList(request, messages);
+        return showList(request, model, messages);
     }
 
     private Detail getResourceList(HttpServletRequest request, PageMessages messages, EDTDelegate delegate) {
@@ -130,7 +132,7 @@ public class ResourceController extends PageSupport {
         return result;
     }
 
-    public String delete(HttpServletRequest request, PageMessages messages) throws Exception {
+    public String delete(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
 
         ResourceResult result = null;
@@ -142,7 +144,7 @@ public class ResourceController extends PageSupport {
             messages.addError("resourceAction.delete.fault", McedtMessageCreator.exceptionToString(e));
 
         }
-        reset(request, messages);
+        reset(request, model, messages);
 
         if (result != null) {
             for (ResponseResult r : result.getResponse()) {
@@ -152,14 +154,14 @@ public class ResourceController extends PageSupport {
         return SUCCESS;
     }
 
-    public String submit(HttpServletRequest request, PageMessages messages) {
+    public String submit(HttpServletRequest request, Model model, PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
 
         try {
             EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
             ResourceResult result = delegate.submit(ids);
 
-            reset(request, messages);
+            reset(request, model, messages);
             messages.addNote("resourceAction.submit.success", McedtMessageCreator.resourceResultToString(result));
         } catch (Exception e) {
             logger.error("Unable to submit", e);
@@ -212,27 +214,8 @@ public class ResourceController extends PageSupport {
     @FormField
     private Integer pageNo;
 
-    private TypeListResult typeListResult;
-    private Detail detail;
     @FormField
     private String serviceIdSent;
-
-    public TypeListResult getTypeListResult() {
-        return typeListResult;
-    }
-
-    public void setTypeListResult(TypeListResult typeListResult) {
-        this.typeListResult = typeListResult;
-    }
-
-    @PageAttribute
-    public Detail getDetail() {
-        return detail;
-    }
-
-    public void setDetail(Detail detail) {
-        this.detail = detail;
-    }
 
     public String getResourceType() {
         return resourceType;
@@ -258,7 +241,6 @@ public class ResourceController extends PageSupport {
         this.pageNo = pageNo;
     }
 
-    @PageAttribute
     public List<String> getResourceStatusValues() {
         List<String> result = new ArrayList<String>();
         for (ResourceStatus r : ResourceStatus.values()) {
@@ -299,5 +281,4 @@ public class ResourceController extends PageSupport {
     public void setServiceIdSent(String serviceId) {
         this.serviceIdSent = serviceId;
     }
-
 }

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -214,7 +215,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        assertThat(eFormAction().execute(request, response, PageRequests.messages())).isEqualTo(FaxController.NONE);
+        assertThat(eFormAction().execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(FaxController.NONE);
 
         verify(approvalService).cancelStagedFaxPreview(
                 request, loggedInInfo, 42, "123", "cancel-token");

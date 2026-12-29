@@ -41,13 +41,13 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import ca.ontario.health.edt.*;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -62,15 +62,15 @@ public class InfoController extends PageSupport {
 
     @RequestMapping(path = "/mcedt/resourceInfo", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
-    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
+    public String execute(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("deleteFiles".equals(method)) {
             McedtSecurity.requireWrite(request);
             McedtSecurity.requirePost(request);
-            return deleteFiles(request, messages);
+            return deleteFiles(request, model, messages);
         } else if ("changeDisplay".equals(method)) {
-            return changeDisplay(request, messages);
+            return changeDisplay(request, model, messages);
         }
 
         List<BigInteger> resourceIds = getResourceIds(request);
@@ -98,17 +98,28 @@ public class InfoController extends PageSupport {
             request.setAttribute("detail", detail);
             request.getSession().setAttribute("info", "true"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
 
+            showFilter(model);
             return SUCCESS;
         } catch (Exception e) {
             logger.error("Unable to load resource info ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
             messages.addError("updateAction.unspecified.errorLoading", errorMessage);
             request.getSession().setAttribute("info", "false"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
+            showFilter(model);
             return SUCCESS;
         }
     }
 
-    public String deleteFiles(HttpServletRequest request, PageMessages messages) throws Exception {
+    /** What the lists of the page are filtered by. */
+    private void showFilter(Model model) {
+        model.addAttribute("pageNo", pageNo);
+        model.addAttribute("resourceStatusValues", getResourceStatusValues());
+        model.addAttribute("resourceType", resourceType);
+        model.addAttribute("serviceIdSent", serviceIdSent);
+        model.addAttribute("status", status);
+    }
+
+    public String deleteFiles(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
         String serviceId = getServiceId(request);
         if (serviceId == null || serviceId.trim().equals("")) serviceId = getDefaultServiceId();
@@ -129,7 +140,7 @@ public class InfoController extends PageSupport {
                 messages.addNote("resourceAction.delete.success", McedtMessageCreator.responseResultToString(r));
             }
         }
-        loadSentPage(request, messages, filter());
+        loadSentPage(request, model, messages, filter());
         return SUCCESS;
     }
 
@@ -146,7 +157,7 @@ public class InfoController extends PageSupport {
                 selected == null ? "" : selected.name());
     }
 
-    private void loadSentPage(HttpServletRequest request, PageMessages messages, SentFilter selected) {
+    private void loadSentPage(HttpServletRequest request, Model model, PageMessages messages, SentFilter selected) {
         resultSize = BigInteger.ZERO;
         List<DetailDataCustom> rows = getResourceList(request, messages);
         // The JSP renders this request's page even when another tab completes concurrently.
@@ -159,6 +170,7 @@ public class InfoController extends PageSupport {
             session.setAttribute("resultSize", resultSize);
             session.setAttribute("resourceListSent", rows);
         }
+        showFilter(model);
     }
 
     private BigInteger resultSize;
@@ -204,7 +216,7 @@ public class InfoController extends PageSupport {
         return resourceList;
     }
 
-    public String changeDisplay(HttpServletRequest request, PageMessages messages) throws Exception {
+    public String changeDisplay(HttpServletRequest request, Model model, PageMessages messages) throws Exception {
         var session = request.getSession();
         SentFilter current = filter();
         SentFilter previous;
@@ -216,7 +228,7 @@ public class InfoController extends PageSupport {
         }
         if (!current.equals(previous) || pageNo == null || pageNo < 1) setPageNo(1);
         setStatus(current.status());
-        loadSentPage(request, messages, current);
+        loadSentPage(request, model, messages, current);
         return SUCCESS;
     }
 
@@ -248,7 +260,6 @@ public class InfoController extends PageSupport {
         this.detail = detail;
     }
 
-    @PageAttribute
     public String getResourceType() {
         return resourceType;
     }
@@ -257,7 +268,6 @@ public class InfoController extends PageSupport {
         this.resourceType = resourceType;
     }
 
-    @PageAttribute
     public String getStatus() {
         return status;
     }
@@ -266,7 +276,6 @@ public class InfoController extends PageSupport {
         this.status = status;
     }
 
-    @PageAttribute
     public Integer getPageNo() {
         return pageNo;
     }
@@ -275,7 +284,6 @@ public class InfoController extends PageSupport {
         this.pageNo = pageNo;
     }
 
-    @PageAttribute
     public List<String> getResourceStatusValues() {
         List<String> result = new ArrayList<String>();
         for (ResourceStatus r : ResourceStatus.values()) {
@@ -309,7 +317,6 @@ public class InfoController extends PageSupport {
         return BigInteger.valueOf(getPageNo().longValue());
     }
 
-    @PageAttribute
     public String getServiceIdSent() {
         return serviceIdSent;
     }

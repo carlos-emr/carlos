@@ -28,7 +28,6 @@
 package io.github.carlos_emr.carlos.appt.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,6 +50,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -119,7 +119,7 @@ public class AppointmentTypeController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "redirect", redirect = "/appointment/appointmentTypeAction")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)
@@ -152,7 +152,7 @@ public class AppointmentTypeController extends PageSupport {
             messages.addError("appointment.type.number.error");
         }
         if (!messages.errors().isEmpty()) {
-            return failure(request);
+            return failure(request, model);
         }
 
         if (sOper != null) {
@@ -170,13 +170,13 @@ public class AppointmentTypeController extends PageSupport {
                     this.setResources(dbBean.getResources());
                 } else {
                     messages.addError("appointment.type.notfound.error");
-                    return failure(request);
+                    return failure(request, model);
                 }
             } else if (SAVE.equals(sOper)) {
                 AppointmentType existing = typeNo > 0 ? appDao.find(typeNo) : null;
                 if (typeNo > 0 && existing == null) {
                     messages.addError("appointment.type.notfound.error");
-                    return failure(request);
+                    return failure(request, model);
                 }
 
                 // The record is loaded before validation so the multisite location check can
@@ -196,7 +196,7 @@ public class AppointmentTypeController extends PageSupport {
                 // coupling, so adding an error-free early return to validateSave cannot turn this
                 // into a null dereference.
                 if (!messages.errors().isEmpty() || parsedDuration == null) {
-                    return failure(request);
+                    return failure(request, model);
                 }
 
                 if (existing == null) {
@@ -221,7 +221,7 @@ public class AppointmentTypeController extends PageSupport {
                 } catch (Exception e) {
                     MiscUtils.getLogger().error("Could not delete appointment type {}", typeNo, e);
                     messages.addError("appointment.type.delete.error");
-                    return failure(request);
+                    return failure(request, model);
                 }
 
                 // remove(id) returns false for an already-deleted record instead of throwing, so a
@@ -229,17 +229,18 @@ public class AppointmentTypeController extends PageSupport {
                 // that never happened.
                 if (!removed) {
                     messages.addError("appointment.type.notfound.error");
-                    return failure(request);
+                    return failure(request, model);
                 }
                 setFlashMessage(request, "appointment.type.deleted.message");
                 return "redirect";
             } else {
                 messages.addError("appointment.type.oper.error");
-                return failure(request);
+                return failure(request, model);
             }
         }
 
         populateLocations(request);
+        showForm(model);
 
         return SUCCESS;
     }
@@ -256,9 +257,21 @@ public class AppointmentTypeController extends PageSupport {
         }
     }
 
-    private String failure(HttpServletRequest request) {
+    private String failure(HttpServletRequest request, Model model) {
         populateLocations(request);
+        showForm(model);
         return "failure";
+    }
+
+    /** What the form shows: the record that was loaded, or the values as they were sent. */
+    private void showForm(Model model) {
+        model.addAttribute("id", id);
+        model.addAttribute("name", name);
+        model.addAttribute("duration", duration);
+        model.addAttribute("location", location);
+        model.addAttribute("notes", notes);
+        model.addAttribute("reason", reason);
+        model.addAttribute("resources", resources);
     }
 
     private void populateLocations(HttpServletRequest request) {
@@ -415,7 +428,6 @@ public class AppointmentTypeController extends PageSupport {
     @FormField
     private String duration;
 
-    @PageAttribute
     public Integer getId() {
         return id;
     }
@@ -424,7 +436,6 @@ public class AppointmentTypeController extends PageSupport {
         this.id = id;
     }
 
-    @PageAttribute
     public String getName() {
         return name;
     }
@@ -433,7 +444,6 @@ public class AppointmentTypeController extends PageSupport {
         this.name = name;
     }
 
-    @PageAttribute
     public String getNotes() {
         return notes;
     }
@@ -442,7 +452,6 @@ public class AppointmentTypeController extends PageSupport {
         this.notes = notes;
     }
 
-    @PageAttribute
     public String getReason() {
         return reason;
     }
@@ -451,7 +460,6 @@ public class AppointmentTypeController extends PageSupport {
         this.reason = reason;
     }
 
-    @PageAttribute
     public String getLocation() {
         return location;
     }
@@ -460,7 +468,6 @@ public class AppointmentTypeController extends PageSupport {
         this.location = location;
     }
 
-    @PageAttribute
     public String getResources() {
         return resources;
     }
@@ -469,7 +476,6 @@ public class AppointmentTypeController extends PageSupport {
         this.resources = resources;
     }
 
-    @PageAttribute
     public String getDuration() {
         return duration;
     }

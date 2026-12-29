@@ -100,7 +100,7 @@ class AddSpecialistJspIntegrationTest {
     @Test
     void shouldShowTheReasonAndKeepTheEntries_whenTheActionRefusesALongValue() throws Exception {
         Document html = page(request -> {
-            // What the action leaves: attributes it sets itself, and its getters marked @PageAttribute.
+            // What the action leaves: attributes of the request and the values of its model.
             request.setAttribute("fName", "FAKE-First");
             request.setAttribute("lName", "FAKE-Last");
             request.setAttribute("actionErrors", List.of("FAKE reason <b>"));

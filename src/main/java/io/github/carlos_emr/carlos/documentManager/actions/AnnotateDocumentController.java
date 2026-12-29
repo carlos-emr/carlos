@@ -23,7 +23,6 @@ package io.github.carlos_emr.carlos.documentManager.actions;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
@@ -39,6 +38,7 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -73,13 +73,6 @@ public class AnnotateDocumentController extends PageSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient CtlDocumentDao ctlDocumentDao;
 
-    private int docId;
-    private int pageCount;
-    private String documentTitle;
-    private String sourceDigest;
-    private int demographicNo;
-    private String message;
-
     AnnotateDocumentController(SecurityInfoManager securityInfoManager, CtlDocumentDao ctlDocumentDao) {
         this.securityInfoManager = securityInfoManager;
         this.ctlDocumentDao = ctlDocumentDao;
@@ -92,7 +85,7 @@ public class AnnotateDocumentController extends PageSupport {
     // constant. String.equalsIgnoreCase is locale-independent, and the detector fires on the
     // call shape regardless of Locale, so it cannot be cleared in code.
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an ASCII protocol/domain constant; equalsIgnoreCase is locale-independent")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null)) {
@@ -101,12 +94,13 @@ public class AnnotateDocumentController extends PageSupport {
 
         String raw = StringUtils.trimToNull(request.getParameter("docId"));
         if (raw == null) {
-            return unavailable("A document must be selected before it can be annotated.");
+            return unavailable(model, "A document must be selected before it can be annotated.");
         }
+        int docId;
         try {
             docId = Integer.parseInt(raw);
         } catch (NumberFormatException e) {
-            return unavailable("That document could not be opened for annotation.");
+            return unavailable(model, "That document could not be opened for annotation.");
         }
 
         response.setHeader("Cache-Control", "no-store");
@@ -118,30 +112,32 @@ public class AnnotateDocumentController extends PageSupport {
         }
         EDoc doc = EDocUtil.getDoc(String.valueOf(docId));
         if (doc == null) {
-            return unavailable("The document could not be found.");
+            return unavailable(model, "The document could not be found.");
         }
 
         // module_id is only a demographic number when module is "demographic"; on a
         // provider-scoped document it is a provider number, and treating it as a patient would
         // check and audit-log against an unrelated chart.
-        demographicNo = DocumentPatientLink.demographicNoOf(doc);
+        int demographicNo = DocumentPatientLink.demographicNoOf(doc);
         if (demographicNo > 0
                 && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
             throw new SecurityException("Unauthorized access to patient record");
         }
 
         if (StringUtils.isBlank(doc.getFileName())) {
-            return unavailable("The document could not be found.");
+            return unavailable(model, "The document could not be found.");
         }
 
         if (!"application/pdf".equalsIgnoreCase(StringUtils.trimToEmpty(doc.getContentType()))) {
-            return unavailable("Only PDF documents can be annotated.");
+            return unavailable(model, "Only PDF documents can be annotated.");
         }
 
         // The stored count is metadata: legacy rows carry zero and a row can drift from the file
         // it names. Defaulting a zero to 1 rendered a single page of a multi-page document and,
         // worse, let a document past the page ceiling that the save path then had to refuse. The
         // count is read from the file instead, under a deadline because it is untrusted input.
+        String sourceDigest;
+        int pageCount;
         try {
             sourceDigest = AnnotatedDocumentService.sourceDigest(doc);
             pageCount = AnnotatedDocumentService.pageCountOf(doc);
@@ -150,61 +146,36 @@ public class AnnotateDocumentController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             response.setHeader("Retry-After", String.valueOf(BoundedPdfTask.RETRY_AFTER_SECONDS));
             response.setHeader("Cache-Control", "no-store");
-            return unavailable(e.getMessage());
+            return unavailable(model, e.getMessage());
         } catch (IOException | RuntimeException e) {
             logger.warn("Could not read the page count for document {}", LogSafe.sanitizeObject(docId));
-            return unavailable("This document could not be opened for annotation. "
+            return unavailable(model, "This document could not be opened for annotation. "
                     + "It can still be faxed as it is.");
         }
         if (pageCount < 1) {
-            return unavailable("This document has no pages to annotate. "
+            return unavailable(model, "This document has no pages to annotate. "
                     + "It can still be faxed as it is.");
         }
         if (pageCount > AnnotatedDocumentService.MAX_ANNOTATABLE_PAGES) {
-            return unavailable("Documents longer than "
+            return unavailable(model, "Documents longer than "
                     + AnnotatedDocumentService.MAX_ANNOTATABLE_PAGES
                     + " pages cannot be annotated. It can still be faxed as it is.");
         }
-
-        documentTitle = StringUtils.defaultIfBlank(doc.getDescription(), "Document");
 
         LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DOCUMENT,
                 String.valueOf(docId), request.getRemoteAddr(),
                 demographicNo > 0 ? String.valueOf(demographicNo) : null);
 
+        model.addAttribute("docId", docId);
+        model.addAttribute("pageCount", pageCount);
+        model.addAttribute("sourceDigest", sourceDigest);
+        model.addAttribute("documentTitle", StringUtils.defaultIfBlank(doc.getDescription(), "Document"));
+        model.addAttribute("demographicNo", demographicNo);
         return SUCCESS;
     }
 
-    private String unavailable(String reason) {
-        this.message = reason;
+    private String unavailable(Model model, String reason) {
+        model.addAttribute("message", reason);
         return "noAnnotate";
-    }
-
-    @PageAttribute
-    public int getDocId() {
-        return docId;
-    }
-
-    @PageAttribute
-    public int getPageCount() {
-        return pageCount;
-    }
-
-    @PageAttribute
-    public String getSourceDigest() { return sourceDigest; }
-
-    @PageAttribute
-    public String getDocumentTitle() {
-        return documentTitle;
-    }
-
-    @PageAttribute
-    public int getDemographicNo() {
-        return demographicNo;
-    }
-
-    @PageAttribute
-    public String getMessage() {
-        return message;
     }
 }

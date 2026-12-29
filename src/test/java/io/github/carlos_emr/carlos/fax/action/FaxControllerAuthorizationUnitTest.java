@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.carlos.commn.model.FaxJob;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -277,12 +278,12 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
         // Direct-response contract: streaming methods must resolve to NONE, never a named
         // result, whose page would be written into the binary download.
-        assertThat(newController(FaxController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FaxController.class).execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         // Fresh response per dispatch: the first sendError commits the mock response.
         MockHttpServletResponse secondResponse = new MockHttpServletResponse();
         request.setParameter("method", "getPageCount");
-        assertThat(newController(FaxController.class).execute(request, secondResponse, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FaxController.class).execute(request, secondResponse, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
     }
 
     @Test
@@ -657,7 +658,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
-        String result = action.queue(request, response, PageRequests.messages());
+        String result = action.queue(request, response, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);

@@ -25,7 +25,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -41,6 +40,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -68,7 +68,8 @@ public class ManageCssController extends PageSupport {
     /** Dispatch the legacy style-management screen to render, save, or delete flows. */
     @RequestMapping(path = "/admin/manageCSSStyles", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "init", view = "/WEB-INF/jsp/admin/manageCSSStyles.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model,
+            PageMessages messages) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing session");
@@ -76,9 +77,9 @@ public class ManageCssController extends PageSupport {
 
         String method = request.getParameter("method");
         if ("save".equals(method)) {
-            return save(request, response, messages);
+            return save(request, response, model, messages);
         } else if ("delete".equals(method)) {
-            return delete(request, response, messages);
+            return delete(request, response, model, messages);
         }
         // Default render path: gate on _admin/r before any DAO read. The
         // per-method save()/delete() paths still gate independently on
@@ -86,12 +87,11 @@ public class ManageCssController extends PageSupport {
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
-        styles = cssStylesDao.findAll();
-        return "init";
+        return showEditor(model, cssStylesDao.findAll());
     }
 
     /** Persist a new or edited CSS style after privilege and POST checks succeed. */
-    public String save(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String save(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
@@ -113,8 +113,7 @@ public class ManageCssController extends PageSupport {
             messages.addError("admin.manageCodeStyles.invalidDeclarations");
         }
         if (!messages.errors().isEmpty()) {
-            this.setStyles(styles);
-            return "init";
+            return showEditor(model, styles);
         }
 
         if ("-1".equals(selectedStyle)) {
@@ -128,8 +127,7 @@ public class ManageCssController extends PageSupport {
             if (cssStyle == null) {
                 warnMissingStyle("save");
                 messages.addErrorText("CSS style not found.");
-                this.setStyles(styles);
-                return "init";
+                return showEditor(model, styles);
             }
         }
 
@@ -143,7 +141,6 @@ public class ManageCssController extends PageSupport {
             cssStylesDao.merge(cssStyle);
         }
 
-        this.setStyles(styles);
         request.setAttribute("success", "true");
         // Keep submitted fields only on validation errors; a successful save starts a fresh editor.
         styleText = "";
@@ -151,12 +148,20 @@ public class ManageCssController extends PageSupport {
         editStyle = "-1";
         selectedStyle = "-1";
 
+        return showEditor(model, styles);
+    }
+
+    /** The page with these styles and the values of its editor. */
+    private String showEditor(Model model, List<CssStyle> styles) {
+        model.addAttribute("styles", styles);
+        model.addAttribute("styleText", styleText);
+        model.addAttribute("selectedStyle", selectedStyle);
+        model.addAttribute("styleName", styleName);
         return "init";
     }
 
-
     /** Soft-delete a CSS style and clear any billing-service rows still pointing at it. */
-    public String delete(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String delete(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages) {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -175,14 +180,11 @@ public class ManageCssController extends PageSupport {
         if (!deleted) {
             warnMissingStyle("delete");
             messages.addErrorText("CSS style not found.");
-            this.setStyles(cssStylesDao.findAll());
-            return "init";
+            return showEditor(model, cssStylesDao.findAll());
         }
 
-        this.setStyles(cssStylesDao.findAll());
         request.setAttribute("success", "true");
-
-        return "init";
+        return showEditor(model, cssStylesDao.findAll());
     }
 
     /** Find only the database identity selected by the editor, including duplicate CSS values. */
@@ -202,7 +204,6 @@ public class ManageCssController extends PageSupport {
         }
     }
 
-    private List<CssStyle> styles;
     @FormField
     private String styleText = "";
     @FormField
@@ -212,16 +213,6 @@ public class ManageCssController extends PageSupport {
     @FormField
     private String styleName = "";
 
-    @PageAttribute
-    public List<CssStyle> getStyles() {
-        return styles;
-    }
-
-    public void setStyles(List<CssStyle> styles) {
-        this.styles = styles;
-    }
-
-    @PageAttribute
     public String getStyleText() {
         return styleText;
     }
@@ -230,7 +221,6 @@ public class ManageCssController extends PageSupport {
         this.styleText = styleText;
     }
 
-    @PageAttribute
     public String getSelectedStyle() {
         return selectedStyle;
     }
@@ -248,7 +238,6 @@ public class ManageCssController extends PageSupport {
         this.editStyle = editStyle;
     }
 
-    @PageAttribute
     public String getStyleName() {
         return styleName;
     }

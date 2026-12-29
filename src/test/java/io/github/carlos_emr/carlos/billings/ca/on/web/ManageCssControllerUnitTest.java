@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -106,7 +107,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        assertThat(newController(ManageCssController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("init");
+        assertThat(newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("init");
     }
 
     @Test
@@ -114,7 +115,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -125,7 +126,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -135,7 +136,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
@@ -149,7 +150,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin");
     }
@@ -165,7 +166,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ManageCssController.class).execute(mockRequest, mockResponse, PageRequests.messages());
+        String result = newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -182,7 +183,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurity.hasPrivilege(any(LoggedInInfo.class), eq("_admin"), eq("w"), isNull()))
                 .thenReturn(true);
 
-        String result = newController(ManageCssController.class).execute(mockRequest, mockResponse, PageRequests.messages());
+        String result = newController(ManageCssController.class).execute(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -202,7 +203,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         String typed = " color:ReBeccaPurple; background-color:#abc; text-decoration:underline ";
         action.setStyleText(typed);
         action.setEditStyle("color:black;");
-        assertThat(action.save(mockRequest, mockResponse, PageRequests.messageKeys())).isEqualTo("init");
+        assertThat(action.save(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messageKeys())).isEqualTo("init");
         ArgumentCaptor<CssStyle> captor = ArgumentCaptor.forClass(CssStyle.class);
         verify(stylesDao).persist(captor.capture());
         assertThat(captor.getValue().getStyle()).isEqualTo(typed);
@@ -222,7 +223,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         action.setSelectedStyle(saved.getId().toString());
         action.setEditStyle(saved.getStyle());
         action.setStyleText("color:#abcdef;text-decoration:underline;");
-        assertThat(action.save(mockRequest, mockResponse, PageRequests.messageKeys())).isEqualTo("init");
+        assertThat(action.save(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messageKeys())).isEqualTo("init");
         verify(stylesDao).merge(saved);
         verify(stylesDao, never()).persist(any(CssStyle.class));
         assertThat(saved.getId()).isEqualTo(27);
@@ -239,7 +240,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         ManageCssController action = writableAction();
         PageMessages messages = PageRequests.messageKeys();
         action.setStyleText(typed);
-        assertThat(action.save(mockRequest, mockResponse, messages)).isEqualTo("init");
+        assertThat(action.save(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo("init");
         assertThat(messages.errors()).contains("admin.manageCodeStyles.invalidDeclarations");
         assertThat(action.getStyleText()).isEqualTo(typed);
         verify(stylesDao, never()).persist(any(CssStyle.class));
@@ -258,7 +259,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         action.setSelectedStyle(saved.getId().toString());
         action.setEditStyle(saved.getStyle());
         action.setStyleText("color:blue;position:fixed;");
-        action.save(mockRequest, mockResponse, messages);
+        action.save(mockRequest, mockResponse, new ExtendedModelMap(), messages);
         assertThat(!messages.errors().isEmpty()).isTrue();
         assertThat(saved.getStyle()).isEqualTo("color:red;");
         assertThat(saved.getName()).isEqualTo("Original");
@@ -272,7 +273,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
             PageMessages messages = PageRequests.messageKeys();
             action.setStyleName(name);
             action.setStyleText("color:red;");
-            action.save(mockRequest, mockResponse, messages);
+            action.save(mockRequest, mockResponse, new ExtendedModelMap(), messages);
             assertThat(messages.errors()).contains("admin.manageCodeStyles.invalidName");
         }
         verify(stylesDao, never()).persist(any(CssStyle.class));
@@ -293,7 +294,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         action.setSelectedStyle("28");
         action.setEditStyle("color:red;");
         action.setStyleText("color:blue;");
-        action.save(mockRequest, mockResponse, PageRequests.messageKeys());
+        action.save(mockRequest, mockResponse, new ExtendedModelMap(), PageRequests.messageKeys());
         assertThat(first.getName()).isEqualTo("First");
         assertThat(first.getStyle()).isEqualTo("color:red;");
         assertThat(selected.getStyle()).isEqualTo("color:blue;");
@@ -314,7 +315,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         action.setSelectedStyle(identity);
         action.setEditStyle("color:red;");
         action.setStyleText("color:blue;");
-        assertThat(action.save(mockRequest, mockResponse, messages)).isEqualTo("init");
+        assertThat(action.save(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo("init");
         assertThat(!messages.errors().isEmpty()).isTrue();
         assertThat(saved.getStyle()).isEqualTo("color:red;");
         verify(stylesDao, never()).merge(any(CssStyle.class));
@@ -330,7 +331,7 @@ class ManageCssControllerUnitTest extends CarlosUnitTestBase {
         PageMessages messages = PageRequests.messageKeys();
         action.setSelectedStyle("28");
         action.setEditStyle("27");
-        assertThat(action.delete(mockRequest, mockResponse, messages)).isEqualTo("init");
+        assertThat(action.delete(mockRequest, mockResponse, new ExtendedModelMap(), messages)).isEqualTo("init");
         assertThat(!messages.errors().isEmpty()).isFalse();
         assertThat(mockRequest.getAttribute("success")).isEqualTo("true");
         verify(deletion).deleteByStyleId("28");

@@ -48,6 +48,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -105,7 +106,8 @@ public class ManageFaxesController extends FaxController {
     @RequestMapping(path = "/admin/ManageFaxes", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "faxstatus", view = "/WEB-INF/jsp/admin/faxStatusResults.jspf")
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model,
+            PageMessages messages) {
         String method = request.getParameter("method");
         // Fax actions mutate jobs (and CancelFax reaches the provider);
         // they require exact POST. This gate has to run HERE because these methods
@@ -137,7 +139,7 @@ public class ManageFaxesController extends FaxController {
         }
 
         // Delegate to parent for getPageCount, getPreview, etc.
-        return super.execute(request, response, messages);
+        return super.execute(request, response, model, messages);
 
     }
 

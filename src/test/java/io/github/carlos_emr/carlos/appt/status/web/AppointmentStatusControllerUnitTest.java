@@ -67,10 +67,10 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
 
         assertThat(executeAction(action, messages)).isEqualTo("edit");
         assertThat(action.getId()).isEqualTo(13);
-        assertThat(action.getApptStatus()).isEqualTo("N");
+        assertThat(mockRequest.getAttribute("apptStatus")).isEqualTo("N");
         assertThat(action.getApptDesc()).isEqualTo("No Show");
         assertThat(action.getApptColor()).isEqualTo("#cccccc");
-        assertThat(action.isLegacyColor()).isFalse();
+        assertThat(mockRequest.getAttribute("legacyColor")).isEqualTo(false);
     }
 
     @Test
@@ -142,9 +142,9 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setId(14);
 
         assertThat(executeAction(action, messages)).isEqualTo("edit");
-        assertThat(action.getApptOldColor()).isEqualTo(legacyColour);
+        assertThat(mockRequest.getAttribute("apptOldColor")).isEqualTo(legacyColour);
         assertThat(action.getApptColor()).isEqualTo("#FFFFFF");
-        assertThat(action.isLegacyColor()).isTrue();
+        assertThat(mockRequest.getAttribute("legacyColor")).isEqualTo(true);
     }
 
     @Test

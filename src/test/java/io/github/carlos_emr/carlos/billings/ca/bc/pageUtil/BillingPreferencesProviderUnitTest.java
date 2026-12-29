@@ -48,6 +48,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -189,13 +190,13 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             signedIn.setFirstName("FAKE");
             signedIn.setLastName("Provider");
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
-            ViewBillingPreferencesController view = newController(ViewBillingPreferencesController.class);
+            ExtendedModelMap model = new ExtendedModelMap();
 
-            view.execute(request);
+            newController(ViewBillingPreferencesController.class).execute(request, model);
 
             // The selects otherwise fall to their first option, a real provider, which a Save then stores.
-            assertThat(view.getDefaultBillingProvider()).isEqualTo("clinicdefault");
-            assertThat(view.getPayeeProviderNo()).isEqualTo("NONE");
+            assertThat(model.get("defaultBillingProvider")).isEqualTo("clinicdefault");
+            assertThat(model.get("payeeProviderNo")).isEqualTo("NONE");
         }
     }
 
@@ -209,17 +210,17 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             signedIn.setFirstName("FAKE");
             signedIn.setLastName("Provider");
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
-            ViewBillingPreferencesController view = newController(ViewBillingPreferencesController.class);
+            ExtendedModelMap model = new ExtendedModelMap();
 
-            assertThat(view.execute(request)).isEqualTo("success");
+            assertThat(newController(ViewBillingPreferencesController.class).execute(request, model)).isEqualTo("success");
 
             // A stored record switches on a referral type for every later bill of this provider.
             verify(preferencesDao, never()).saveUserPreferences(any());
             verify(preferencesDao, never()).persist(any());
             verify(propertyDao, never()).persist(any());
             // Without a record the bill form preselects no type; 3 is "Neither".
-            assertThat(view.getReferral()).isEqualTo("3");
-            assertThat(view.getPayeeProviderNo()).isEqualTo("NONE");
+            assertThat(model.get("referral")).isEqualTo("3");
+            assertThat(model.get("payeeProviderNo")).isEqualTo("NONE");
         }
     }
 
@@ -238,10 +239,9 @@ class BillingPreferencesProviderUnitTest extends CarlosUnitTestBase {
             signedIn.setFirstName("FAKE");
             signedIn.setLastName("Provider");
             when(providerDao.getProvider(SIGNED_IN)).thenReturn(signedIn);
-            ViewBillingPreferencesController view = newController(ViewBillingPreferencesController.class);
-            view.setProviderNo(requestedProviderNo);
+            when(request.getParameter("providerNo")).thenReturn(requestedProviderNo);
 
-            view.execute(request);
+            newController(ViewBillingPreferencesController.class).execute(request, new ExtendedModelMap());
 
             verify(preferencesDao).getUserBillingPreference(SIGNED_IN);
             verify(preferencesDao, never()).getUserBillingPreference(requestedProviderNo);

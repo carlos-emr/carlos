@@ -30,13 +30,13 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -75,7 +75,8 @@ public class AppointmentStatusController extends PageSupport {
     @RequestMapping(path = "/appointment/apptStatusSetting", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentstatussetting.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/appointment/appointmentstatusedit.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model,
+            PageMessages messages) {
         String dispatch = request.getParameter("dispatch");
         boolean mutation = isMutation(dispatch);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -98,9 +99,9 @@ public class AppointmentStatusController extends PageSupport {
         } else if ("changestatus".equals(dispatch)) {
             return changestatus(request, messages);
         } else if ("modify".equals(dispatch)) {
-            return modify(request, messages);
+            return modify(request, model, messages);
         } else if ("update".equals(dispatch)) {
-            return update(request, messages);
+            return update(request, model, messages);
         }
         return view(request);
     }
@@ -142,7 +143,7 @@ public class AppointmentStatusController extends PageSupport {
         return SUCCESS;
     }
 
-    public String modify(HttpServletRequest request, PageMessages messages) {
+    public String modify(HttpServletRequest request, Model model, PageMessages messages) {
         logger.warn("modify");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
         AppointmentStatus appt = getExistingStatus(messages, apptStatusMgr);
@@ -151,12 +152,12 @@ public class AppointmentStatusController extends PageSupport {
             return SUCCESS;
         }
 
-        populateEditFields(appt, true);
+        populateEditFields(model, appt, true);
 
         return EDIT;
     }
 
-    public String update(HttpServletRequest request, PageMessages messages) {
+    public String update(HttpServletRequest request, Model model, PageMessages messages) {
         logger.warn("update");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
         AppointmentStatus appointmentStatus = getExistingStatus(messages, apptStatusMgr);
@@ -167,7 +168,7 @@ public class AppointmentStatusController extends PageSupport {
 
         validateUpdate(messages);
         if (!messages.errors().isEmpty()) {
-            populateEditFields(appointmentStatus, false);
+            populateEditFields(model, appointmentStatus, false);
             return EDIT;
         }
 
@@ -215,15 +216,19 @@ public class AppointmentStatusController extends PageSupport {
         return color != null && color.matches(HEX_COLOR_PATTERN);
     }
 
-    private void populateEditFields(AppointmentStatus appointmentStatus, boolean includeEditableFields) {
+    private void populateEditFields(Model model, AppointmentStatus appointmentStatus, boolean includeEditableFields) {
         id = appointmentStatus.getId();
-        apptStatus = appointmentStatus.getStatus();
-        apptOldColor = appointmentStatus.getColor();
         if (includeEditableFields) {
             apptDesc = appointmentStatus.getDescription();
             apptColor = isValidColor(appointmentStatus.getColor())
                     ? appointmentStatus.getColor() : DEFAULT_COLOR;
         }
+        model.addAttribute("id", id);
+        model.addAttribute("apptStatus", appointmentStatus.getStatus());
+        model.addAttribute("apptDesc", apptDesc);
+        model.addAttribute("apptOldColor", appointmentStatus.getColor());
+        model.addAttribute("apptColor", apptColor);
+        model.addAttribute("legacyColor", !isValidColor(appointmentStatus.getColor()));
     }
 
     public AppointmentStatusMgr getApptStatusMgr() {
@@ -244,16 +249,13 @@ public class AppointmentStatusController extends PageSupport {
     private Integer id;
     @FormField
     private Integer active;
-    private String apptStatus;
     @FormField
     private String apptDesc;
-    private String apptOldColor;
     @FormField
     private String apptColor;
     @FormField
     private boolean replaceLegacyColor;
 
-    @PageAttribute
     public Integer getId() {
         return id;
     }
@@ -270,12 +272,6 @@ public class AppointmentStatusController extends PageSupport {
         this.active = active;
     }
 
-    @PageAttribute
-    public String getApptStatus() {
-        return apptStatus;
-    }
-
-    @PageAttribute
     public String getApptDesc() {
         return apptDesc;
     }
@@ -284,23 +280,12 @@ public class AppointmentStatusController extends PageSupport {
         this.apptDesc = apptDesc;
     }
 
-    @PageAttribute
-    public String getApptOldColor() {
-        return apptOldColor;
-    }
-
-    @PageAttribute
     public String getApptColor() {
         return apptColor;
     }
 
     public void setApptColor(String apptColor) {
         this.apptColor = apptColor;
-    }
-
-    @PageAttribute
-    public boolean isLegacyColor() {
-        return !isValidColor(apptOldColor);
     }
 
     public boolean isReplaceLegacyColor() {

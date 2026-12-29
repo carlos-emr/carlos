@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -52,7 +53,7 @@ class InfoMailboxPagingUnitTest extends CarlosUnitTestBase {
             action.setServiceIdSent("sent");
             action.setPageNo(page);
             action.setStatus(submitted);
-            action.changeDisplay(request, PageRequests.messages());
+            action.changeDisplay(request, new ExtendedModelMap(), PageRequests.messages());
             verify(delegate).list(null, status, BigInteger.valueOf(expected));
             assertThat(action.getPageNo()).isEqualTo(expected);
             assertThat(session.getAttribute("resourceStatus")).isEqualTo(status == null ? "" : status.name());
@@ -87,13 +88,13 @@ class InfoMailboxPagingUnitTest extends CarlosUnitTestBase {
             byType.setServiceIdSent("sent");
             byType.setResourceType("X");
             byType.setStatus("UPLOADED");
-            byType.changeDisplay(first, PageRequests.messages());
+            byType.changeDisplay(first, new ExtendedModelMap(), PageRequests.messages());
             var byService = new InfoController();
             byService.setPageNo(4);
             byService.setServiceIdSent("other");
             byService.setResourceType("X");
             byService.setStatus("UPLOADED");
-            byService.changeDisplay(second, PageRequests.messages());
+            byService.changeDisplay(second, new ExtendedModelMap(), PageRequests.messages());
             verify(initial).list("X", ResourceStatus.UPLOADED, BigInteger.ONE);
             verify(next).list("X", ResourceStatus.UPLOADED, BigInteger.ONE);
             assertThat(first.getAttribute("mcedtSentPages")).isEqualTo(BigInteger.TEN);

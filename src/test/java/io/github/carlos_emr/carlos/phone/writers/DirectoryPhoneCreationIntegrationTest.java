@@ -41,6 +41,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.ui.ExtendedModelMap;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -152,7 +153,7 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
             req.setParameter("site.phone", TYPED);
             var action = newController(SitesManageController.class);
             action.setSite(site);
-            assertThat(action.execute(req, res)).isEqualTo("list");
+            assertThat(action.execute(req, res, new ExtendedModelMap())).isEqualTo("list");
         }
     }
 }

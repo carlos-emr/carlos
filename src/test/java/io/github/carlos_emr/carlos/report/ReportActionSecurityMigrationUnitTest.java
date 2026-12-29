@@ -61,6 +61,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -292,7 +293,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         RptByExamplesFavoriteController getAction = spy(newController(RptByExamplesFavoriteController.class));
         getAction.setQuery("select demographic_no from demographic");
 
-        assertThat(getAction.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(getAction.execute(request, response, new ExtendedModelMap())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(getAction, never()).write2Database(any(), any(), any());
@@ -302,7 +303,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         RptByExamplesFavoriteController headAction = spy(newController(RptByExamplesFavoriteController.class));
         headAction.setQuery("select demographic_no from demographic");
 
-        assertThat(headAction.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(headAction.execute(request, response, new ExtendedModelMap())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verify(headAction, never()).write2Database(any(), any(), any());
@@ -322,7 +323,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.doNothing().when(action).write2Database(
                 "999998", "Active patients", "select demographic_no from demographic");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
 
         verify(action).write2Database("999998", "Active patients", "select demographic_no from demographic");
         verify(favoritesDao).findByProvider("999998");
@@ -340,7 +341,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         action.setToDelete("true");
         action.setId("42");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
         verify(favoritesDao).remove((Object) 42);
         verify(favoritesDao, never()).remove(favorite);
         verify(favoritesDao).findByProvider("999998");
@@ -354,7 +355,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         action.setToDelete("true");
         action.setId(id);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response, new ExtendedModelMap())).isInstanceOf(SecurityException.class)
                 .hasMessage("Invalid favorite selection");
         verifyNoInteractions(favoritesDao);
     }
@@ -370,7 +371,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         action.setToDelete("true");
         action.setId("42");
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(request, response, new ExtendedModelMap()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("Favorite does not belong to the current provider");
         verify(favoritesDao, never()).remove(favorite);
@@ -389,7 +390,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         action.setNewName("Spoofed name");
         action.setNewQuery("select 2");
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(request, response, new ExtendedModelMap()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("Favorite does not belong to the current provider");
         verify(favoritesDao, never()).merge(favorite);
@@ -407,7 +408,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         action.setFavoriteName("New name");
         action.setQuery("select 2");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(favorite.getName()).isEqualTo("New name");
         assertThat(favorite.getQuery()).isEqualTo("select 2");
@@ -427,7 +428,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
         action.setFavoriteName("New name");
         action.setQuery("");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(favorite.getName()).isEqualTo("New name");
         assertThat(favorite.getQuery()).isEqualTo("select 1");
@@ -744,7 +745,7 @@ class ReportActionSecurityMigrationUnitTest extends CarlosUnitTestBase {
 
     private void assertAuthorizedMigrationGateAllowsActionBody() throws Exception {
         assertThat(newController(RptByExampleController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(newController(RptViewAllQueryByExamplesController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(RptViewAllQueryByExamplesController.class).execute(request, new ExtendedModelMap())).isEqualTo(PageSupport.SUCCESS);
         assertThat(newController(RptByExamplesAllFavoritesController.class).execute(request)).isEqualTo(PageSupport.SUCCESS);
 
         request.setParameter("templateid", "template-1");

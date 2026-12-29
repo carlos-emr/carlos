@@ -30,7 +30,6 @@
 package io.github.carlos_emr.carlos.fax.action;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -93,6 +92,7 @@ import java.util.Map;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.pdfbox.Loader;
 import org.springframework.http.ContentDisposition;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -190,7 +190,8 @@ public class FaxController extends PageSupport {
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
     @Outcome(name = "eFormError", view = "/WEB-INF/jsp/fax/EFormFaxError.jsp")
     @Outcome(name = "eFormMissingContent", view = "/WEB-INF/jsp/fax/EFormMissingContent.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model,
+            PageMessages messages) {
         String method = request.getParameter("method");
         boolean readOnly = "getPreview".equals(method) || "getPageCount".equals(method);
         String httpMethod = request.getMethod();
@@ -204,7 +205,7 @@ public class FaxController extends PageSupport {
             return NONE;
         }
         if ("queue".equals(method)) {
-            return queue(request, response, messages);
+            return queue(request, response, model, messages);
         } else if ("cancelStagedEFormFax".equals(method)) {
             cancelStagedEFormFax(request, response);
             return NONE;
@@ -219,14 +220,14 @@ public class FaxController extends PageSupport {
             getPageCount(request, response);
             return NONE;
         }
-        return cancel(request, response);
+        return cancel(request, response, model);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     @SuppressWarnings("unused")
-    public String cancel(HttpServletRequest request, HttpServletResponse response) {
+    public String cancel(HttpServletRequest request, HttpServletResponse response, Model model) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         // Direct gate (2Action convention): cancel deletes temp files and PHI preview caches, so
         // it must not rely solely on flush()'s internal _fax gate — and the empty-path redirect
@@ -256,6 +257,9 @@ public class FaxController extends PageSupport {
                 // Do not redirect: a redirect discards the action error and the user believes the
                 // cancel (and PHI cleanup) succeeded. Render the preview page with the failure.
                 request.setAttribute("faxCleanupFailed", Boolean.TRUE);
+                model.addAttribute("faxFilePath", getFaxFilePath());
+                model.addAttribute("transactionId", getTransactionId());
+                model.addAttribute("transactionType", getTransactionType());
                 return "preview";
             }
             // Keep a failed cleanup claim retryable but never queueable. Only confirmed
@@ -435,7 +439,7 @@ public class FaxController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     @SuppressWarnings("unused")
-    public String queue(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+    public String queue(HttpServletRequest request, HttpServletResponse response, Model model, PageMessages messages) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -533,7 +537,9 @@ public class FaxController extends PageSupport {
         request.setAttribute("faxSuccessful", success);
         request.setAttribute("faxJobList", faxJobList);
         // No database-backed UI enrichment after the sendable jobs have committed.
-
+        model.addAttribute("faxFilePath", getFaxFilePath());
+        model.addAttribute("transactionId", getTransactionId());
+        model.addAttribute("transactionType", getTransactionType());
         return "preview";
     }
 
@@ -1549,7 +1555,6 @@ public class FaxController extends PageSupport {
     @FormField
     private String[] copyToRecipients;
 
-    @PageAttribute
     public String getFaxFilePath() {
         return faxFilePath;
     }
@@ -1558,7 +1563,6 @@ public class FaxController extends PageSupport {
         this.faxFilePath = faxFilePath;
     }
 
-    @PageAttribute
     public Integer getTransactionId() {
         return transactionId;
     }
@@ -1575,7 +1579,6 @@ public class FaxController extends PageSupport {
         this.demographicNo = demographicNo;
     }
 
-    @PageAttribute
     public String getTransactionType() {
         return transactionType;
     }

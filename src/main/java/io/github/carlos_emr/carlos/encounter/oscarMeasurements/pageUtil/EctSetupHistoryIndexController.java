@@ -34,7 +34,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
@@ -44,13 +43,12 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctSetupHistoryIndexController extends PageSupport {
-    private EctMeasurementsDataBeanHandler measurementsData;
-
     private final SecurityInfoManager securityInfoManager;
 
     public EctSetupHistoryIndexController(SecurityInfoManager securityInfoManager) {
@@ -60,7 +58,7 @@ public final class EctSetupHistoryIndexController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupHistoryIndex",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/HistoryIndex.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model) throws Exception {
 
         String demographicNo;
         try {
@@ -74,13 +72,7 @@ public final class EctSetupHistoryIndexController extends PageSupport {
 
         Integer demo = Integer.valueOf(demographicNo);
         request.setAttribute("demographicNo", demo);
-        measurementsData = new EctMeasurementsDataBeanHandler(demo);
+        model.addAttribute("measurementsData", new EctMeasurementsDataBeanHandler(demo));
         return "continue";
     }
-
-    @PageAttribute
-    public EctMeasurementsDataBeanHandler getMeasurementsData() {
-        return measurementsData;
-    }
-
 }

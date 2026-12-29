@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -64,9 +65,6 @@ public class SitesManageController extends PageSupport {
     /** The result that renders the site form (sitesAdminDetail.jsp). */
     private static final String DETAILS = "details";
 
-    /** Bundle keys of the labels of the required fields a save found empty; the form names each one. */
-    private final List<String> missingFields = new ArrayList<>();
-
     public SitesManageController(SecurityInfoManager securityInfoManager, SiteDao siteDao) {
         this.securityInfoManager = securityInfoManager;
         this.siteDao = siteDao;
@@ -76,7 +74,7 @@ public class SitesManageController extends PageSupport {
     @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/sitesAdmin.jsp")
     @Outcome(name = "details", view = "/WEB-INF/jsp/admin/sitesAdminDetail.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -87,7 +85,7 @@ public class SitesManageController extends PageSupport {
             return add();
         }
         if ("save".equals(method)) {
-            return save(request, response);
+            return save(request, response, model);
         }
         // "edit" is the list's GET link; "update" is the older name, which the GET guard only lets through on POST.
         if ("edit".equals(method) || "update".equals(method)) {
@@ -115,7 +113,7 @@ public class SitesManageController extends PageSupport {
      * Stores the posted site: a new one, or the one whose id the form carries. A missing name, short name or
      * theme colour returns to the form with the posted values and stores nothing.
      */
-    public String save(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String save(HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
@@ -127,7 +125,8 @@ public class SitesManageController extends PageSupport {
             this.setSite(s);
         }
 
-        // verify mandatories
+        // verify mandatories: the keys of the labels the form names
+        List<String> missingFields = new ArrayList<>();
         if (StringUtils.isBlank(s.getName())) {
             missingFields.add("admin.sitesAdminDetail.label.siteName");
         }
@@ -138,6 +137,7 @@ public class SitesManageController extends PageSupport {
             missingFields.add("admin.sitesAdminDetail.label.themeColor");
         }
         if (!missingFields.isEmpty()) {
+            model.addAttribute("missingFields", missingFields);
             return DETAILS;
         }
 
@@ -194,11 +194,6 @@ public class SitesManageController extends PageSupport {
 
         this.setSite(s);
         return DETAILS;
-    }
-
-    @PageAttribute
-    public List<String> getMissingFields() {
-        return missingFields;
     }
 
     @FormField

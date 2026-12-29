@@ -30,6 +30,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -199,7 +200,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostCreatesInstitution() throws Exception {
         EctConAddInstitutionController action = newController(EctConAddInstitutionController.class);
         action.setWhichType(1); action.setName("Owned institution");
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Institution> stored = ArgumentCaptor.forClass(Institution.class);
         verify(institutions).persist(stored.capture());
         assertThat(stored.getValue().getName()).isEqualTo("Owned institution");
@@ -213,7 +214,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         EctConAddInstitutionController action = newController(EctConAddInstitutionController.class);
         action.setWhichType(2); action.setId("42"); action.setName("After");
         // The list, not the emptied form: a second Update on that form stored its empty boxes.
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("edited");
+        assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("edited");
         verify(institutions).find(Integer.valueOf(42)); verify(institutions).merge(saved);
         assertThat(saved.getName()).isEqualTo("After"); verifyNoMoreInteractions(institutions);
     }
@@ -222,7 +223,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void adminPostCreatesDepartment() throws Exception {
         EctConAddDepartmentController action = newController(EctConAddDepartmentController.class);
         action.setWhichType(1); action.setName("Owned department");
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
         ArgumentCaptor<Department> stored = ArgumentCaptor.forClass(Department.class);
         verify(departments).persist(stored.capture());
         assertThat(stored.getValue().getName()).isEqualTo("Owned department");
@@ -235,7 +236,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         when(departments.find(Integer.valueOf(43))).thenReturn(saved);
         EctConAddDepartmentController action = newController(EctConAddDepartmentController.class);
         action.setWhichType(2); action.setId("43"); action.setName("After");
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("edited");
+        assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo("edited");
         verify(departments).find(Integer.valueOf(43)); verify(departments).merge(saved);
         assertThat(saved.getName()).isEqualTo("After"); verifyNoMoreInteractions(departments);
     }
@@ -248,7 +249,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         EctConAddDepartmentController action = newController(EctConAddDepartmentController.class);
         PageMessages messages = PageRequests.messages();
         action.setWhichType(whichType); action.setId("43"); action.setName(name); action.setAnnotation("Second floor");
-        assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.SUCCESS);
         assertThat(messages.errors()).containsExactly("Please enter a name. Nothing was saved.");
         assertThat(action.getAnnotation()).isEqualTo("Second floor");
         assertThat(action.getId()).isEqualTo("43");
@@ -266,7 +267,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
         EctConAddInstitutionController action = newController(EctConAddInstitutionController.class);
         PageMessages messages = PageRequests.messages();
         action.setWhichType(whichType); action.setId("42"); action.setName(name); action.setAddress("123 Synthetic Street");
-        assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, response, new ExtendedModelMap(), messages)).isEqualTo(PageSupport.SUCCESS);
         assertThat(messages.errors()).containsExactly("Please enter a name. Nothing was saved.");
         assertThat(action.getAddress()).isEqualTo("123 Synthetic Street");
         assertThat(action.getId()).isEqualTo("42");
@@ -280,7 +281,7 @@ class EctConConfigurationGuardsUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenDepartmentToEditIsGone() throws Exception {
         EctConAddDepartmentController action = newController(EctConAddDepartmentController.class);
         action.setWhichType(2); action.setId("43"); action.setName("After");
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, new ExtendedModelMap(), PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(404);
         verify(departments, never()).merge(any());
     }

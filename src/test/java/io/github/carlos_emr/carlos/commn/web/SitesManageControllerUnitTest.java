@@ -38,6 +38,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -129,7 +131,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         action.setSite(posted);
         when(siteDao.getAllSites()).thenReturn(java.util.List.of(posted));
 
-        assertThat(action.execute(request, response)).isEqualTo("list");
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("list");
 
         verify(siteDao).save(posted);
         verify(siteDao, never()).getById(any());
@@ -141,11 +143,12 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
     void shouldReturnToForm_whenRequiredFieldsMissing() throws Exception {
         request.setParameter("method", "save");
         action.setSite(site(7, " ", "", null));
+        ExtendedModelMap model = new ExtendedModelMap();
 
-        assertThat(action.execute(request, response)).isEqualTo("details");
+        assertThat(action.execute(request, response, model)).isEqualTo("details");
 
-        assertThat(action.getMissingFields()).containsExactly("admin.sitesAdminDetail.label.siteName",
-                "admin.sitesAdminDetail.label.shortName", "admin.sitesAdminDetail.label.themeColor");
+        assertThat(model.get("missingFields")).isEqualTo(List.of("admin.sitesAdminDetail.label.siteName",
+                "admin.sitesAdminDetail.label.shortName", "admin.sitesAdminDetail.label.themeColor"));
         assertThat(action.getSite().getSiteId()).isEqualTo(7);
         verify(siteDao, never()).save(any());
     }
@@ -154,11 +157,12 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should return to an empty form when a save posts no site fields")
     void shouldReturnToForm_whenNoSiteFieldsPosted() throws Exception {
         request.setParameter("method", "save");
+        ExtendedModelMap model = new ExtendedModelMap();
 
-        assertThat(action.execute(request, response)).isEqualTo("details");
+        assertThat(action.execute(request, response, model)).isEqualTo("details");
 
         assertThat(action.getSite()).isNotNull();
-        assertThat(action.getMissingFields()).hasSize(3);
+        assertThat((List<?>) model.get("missingFields")).hasSize(3);
         verify(siteDao, never()).save(any());
     }
 
@@ -172,7 +176,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         posted.setPhone(request.getParameter("site.phone"));
         action.setSite(posted);
 
-        assertThat(action.execute(request, response)).isEqualTo("list");
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("list");
 
         ArgumentCaptor<Site> saved = ArgumentCaptor.forClass(Site.class);
         verify(siteDao).save(saved.capture());
@@ -198,7 +202,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         posted.setProviderIdTo(899);
         action.setSite(posted);
 
-        assertThat(action.execute(request, response)).isEqualTo("list");
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("list");
 
         ArgumentCaptor<Site> saved = ArgumentCaptor.forClass(Site.class);
         verify(siteDao).save(saved.capture());
@@ -213,7 +217,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "save");
         action.setSite(site(99, "FAKE West", "FWEST", "#123456"));
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(404);
         verify(siteDao, never()).save(any());
@@ -227,7 +231,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "save");
         action.setSite(site(null, "FAKE East", "FEAST", "#ABCDEF"));
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -244,7 +248,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         Site stored = stored();
         when(siteDao.getById(7)).thenReturn(stored);
 
-        assertThat(action.execute(request, response)).isEqualTo("details");
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("details");
 
         assertThat(action.getSite()).isSameAs(stored);
         verify(siteDao, never()).save(any());
@@ -258,7 +262,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "edit");
         request.setParameter("siteId", siteId);
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(siteDao);
@@ -271,7 +275,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "edit");
         request.setParameter("siteId", "99");
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(action.getSite()).isNull();
@@ -282,7 +286,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
     void shouldOpenEmptyForm_whenAddRequested() throws Exception {
         request.setParameter("method", "add");
 
-        assertThat(action.execute(request, response)).isEqualTo("details");
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("details");
 
         assertThat(action.getSite()).isNotNull();
         assertThat(action.getSite().getSiteId()).isNull();
@@ -296,7 +300,7 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "save");
         action.setSite(site(null, "FAKE East", "FEAST", "#ABCDEF"));
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response, new ExtendedModelMap())).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin)");
         verifyNoInteractions(siteDao);
     }

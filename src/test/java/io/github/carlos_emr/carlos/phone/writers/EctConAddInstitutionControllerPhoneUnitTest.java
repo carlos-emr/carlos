@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddInstitutionController;
 import org.junit.jupiter.api.Tag;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.ui.ExtendedModelMap;
 import static org.mockito.Mockito.*;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -29,6 +30,6 @@ class EctConAddInstitutionControllerPhoneUnitTest extends DirectoryPhoneWriterTe
         var action = newController(EctConAddInstitutionController.class);
         action.setWhichType(2); action.setId("37"); action.setName("FAKE Institution"); action.setPhone(typed);
         request.setParameter(input(), typed);
-        return action.execute(request, response, PageRequests.messages());
+        return action.execute(request, response, new ExtendedModelMap(), PageRequests.messages());
     }
 }

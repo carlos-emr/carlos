@@ -39,10 +39,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.ReportByExamplesFavoriteDao;
@@ -82,7 +82,7 @@ public class RptByExamplesFavoriteController extends PageSupport {
     @Outcome(name = "edit", view = "/WEB-INF/jsp/oscarReport/RptByExamplesFavorite.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExamplesAllFavorites.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
@@ -106,6 +106,9 @@ public class RptByExamplesFavoriteController extends PageSupport {
             } else {
                 prepareNewFavorite(providerNo);
             }
+            model.addAttribute("favoriteName", favoriteName);
+            model.addAttribute("id", id);
+            model.addAttribute("query", query);
             return "edit";
         } else if ("true".equalsIgnoreCase(this.getToDelete())) {
             // Deletion case
@@ -225,7 +228,6 @@ public class RptByExamplesFavoriteController extends PageSupport {
     @FormField
     String id;
 
-    @PageAttribute
     public String getFavoriteName() {
         return favoriteName;
     }
@@ -234,7 +236,6 @@ public class RptByExamplesFavoriteController extends PageSupport {
         this.favoriteName = favoriteName;
     }
 
-    @PageAttribute
     public String getQuery() {
         return query;
     }
@@ -267,7 +268,6 @@ public class RptByExamplesFavoriteController extends PageSupport {
         this.toDelete = toDelete;
     }
 
-    @PageAttribute
     public String getId() {
         return id;
     }

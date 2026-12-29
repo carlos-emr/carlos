@@ -39,7 +39,6 @@ import jakarta.servlet.http.HttpServletRequest;
 
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -49,6 +48,7 @@ import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
@@ -63,7 +63,7 @@ public class RptViewAllQueryByExamplesController extends PageSupport {
 
     @RequestMapping(path = "/oscarReport/RptViewAllQueryByExamples", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptViewAllQueryByExamples.jsp")
-    public String execute(HttpServletRequest request)
+    public String execute(HttpServletRequest request, Model model)
             throws ServletException, IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.READ, null)
@@ -73,6 +73,8 @@ public class RptViewAllQueryByExamplesController extends PageSupport {
 
         RptByExampleQueryBeanHandler hd = new RptByExampleQueryBeanHandler(startDate, endDate);
         request.setAttribute("allQueries", hd);
+        model.addAttribute("startDate", startDate);
+        model.addAttribute("endDate", endDate);
 
         return SUCCESS;
     }
@@ -99,7 +101,6 @@ public class RptViewAllQueryByExamplesController extends PageSupport {
         this.sql = sql;
     }
 
-    @PageAttribute
     public String getStartDate() {
         return startDate;
     }
@@ -108,7 +109,6 @@ public class RptViewAllQueryByExamplesController extends PageSupport {
         this.startDate = startDate;
     }
 
-    @PageAttribute
     public String getEndDate() {
         return endDate;
     }

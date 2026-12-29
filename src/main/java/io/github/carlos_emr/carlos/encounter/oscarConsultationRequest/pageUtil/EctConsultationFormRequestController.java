@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -683,6 +682,8 @@ public class EctConsultationFormRequestController extends PageSupport {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        // for every outcome, an exception included: the form selects the consultant again
+        request.setAttribute("specialist", getSpecialist());
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         String submission = this.getSubmission();
@@ -1586,7 +1587,6 @@ public class EctConsultationFormRequestController extends PageSupport {
         this.patientAge = patientAge;
     }
 
-    @PageAttribute
     public String getAllergies() {
         return (StringUtils.trimToEmpty(allergies));
     }
@@ -1659,7 +1659,6 @@ public class EctConsultationFormRequestController extends PageSupport {
         return (StringUtils.trimToEmpty(service));
     }
 
-    @PageAttribute
     public String getSpecialist() {
         return (StringUtils.trimToEmpty(specialist));
     }

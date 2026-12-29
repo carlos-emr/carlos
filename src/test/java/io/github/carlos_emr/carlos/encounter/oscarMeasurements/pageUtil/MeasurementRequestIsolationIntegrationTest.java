@@ -19,6 +19,7 @@ import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -45,6 +46,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -408,15 +410,15 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
     }
 
     private Collection<EctMeasurementsDataBean> history(Demographic patient) throws Exception {
-        EctSetupDisplayHistoryController action = newController(EctSetupDisplayHistoryController.class);
-        assertThat(action.execute(request(patient), new MockHttpServletResponse())).isEqualTo("continue");
-        return action.getMeasurementsData().getMeasurementsDataVector();
+        ExtendedModelMap model = new ExtendedModelMap();
+        assertThat(newController(EctSetupDisplayHistoryController.class).execute(request(patient), new MockHttpServletResponse(), model)).isEqualTo("continue");
+        return ((EctMeasurementsDataBeanHandler) model.get("measurementsData")).getMeasurementsDataVector();
     }
 
     private Collection<EctMeasurementsDataBean> index(Demographic patient) throws Exception {
-        EctSetupHistoryIndexController action = newController(EctSetupHistoryIndexController.class);
-        assertThat(action.execute(request(patient), new MockHttpServletResponse())).isEqualTo("continue");
-        return action.getMeasurementsData().getMeasurementsDataVector();
+        ExtendedModelMap model = new ExtendedModelMap();
+        assertThat(newController(EctSetupHistoryIndexController.class).execute(request(patient), new MockHttpServletResponse(), model)).isEqualTo("continue");
+        return ((EctMeasurementsDataBeanHandler) model.get("measurementsData")).getMeasurementsDataVector();
     }
 
     private String delete(Demographic patient, MockHttpServletResponse response, Integer... ids) throws Exception {

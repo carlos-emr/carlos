@@ -34,7 +34,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -47,13 +46,12 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public final class EctSetupDisplayHistoryController extends PageSupport {
-    private EctMeasurementsDataBeanHandler measurementsData;
-
     private final transient SecurityInfoManager securityInfoManager;
     private final transient MeasurementTypeDao measurementTypeDao;
 
@@ -73,7 +71,7 @@ public final class EctSetupDisplayHistoryController extends PageSupport {
     @RequestMapping(path = "/encounter/oscarMeasurements/SetupDisplayHistory",
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/DisplayHistory.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, Model model)
             throws Exception {
 
         String demographicNo;
@@ -107,15 +105,10 @@ public final class EctSetupDisplayHistoryController extends PageSupport {
                 return NONE;
             }
             int offset = page * EctMeasurementsDataBeanHandler.HISTORY_PAGE_SIZE;
-            measurementsData = new EctMeasurementsDataBeanHandler(demo, type, offset, false);
+            model.addAttribute("measurementsData", new EctMeasurementsDataBeanHandler(demo, type, offset, false));
             request.setAttribute("historyPage", page);
             request.setAttribute("type", type);
         }
         return "continue";
-    }
-
-    @PageAttribute
-    public EctMeasurementsDataBeanHandler getMeasurementsData() {
-        return measurementsData;
     }
 }
