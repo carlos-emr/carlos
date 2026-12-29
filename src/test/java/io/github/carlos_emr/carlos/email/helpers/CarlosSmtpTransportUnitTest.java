@@ -64,10 +64,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.mail.SimpleMailMessage;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdCleanupScheduler;
 import io.github.carlos_emr.carlos.utility.EmailSendingException.Reason;
@@ -228,6 +229,29 @@ class CarlosSmtpTransportUnitTest {
                 assertThat(peer.commands).noneMatch(line -> line.startsWith("AUTH"));
             }
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void boundsSilentGreetingOrImplicitHandshake(boolean implicit) throws Exception {
+        // TCP connects but no peer sends the greeting or TLS ServerHello.
+        try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName(HOST))) {
+            var sender = new JavaMailSenderImpl();
+            sender.setHost(HOST);
+            sender.setPort(server.getLocalPort());
+            sender.setProtocol(implicit ? "smtps" : "smtp");
+            sender.getJavaMailProperties().setProperty("mail." + sender.getProtocol() + ".timeout", "300");
+            var failure = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> assertThrows(jakarta.mail.MessagingException.class, sender::testConnection));
+            assertThat(SMTPEmailSender.deliveryFailure(failure).getReason()).isEqualTo(Reason.UNREACHABLE);
+        }
+    }
+
+    @Test
+    void handlesSpringFailureWithoutPerMessageExceptions() {
+        var cause = new CarlosSmtpTransport.Failure(Reason.UNREACHABLE, 0);
+        var failure = new MailSendException("Connection failed", cause);
+        assertThat(SMTPEmailSender.deliveryFailure(failure).getReason()).isEqualTo(Reason.UNREACHABLE);
     }
 
     @Test
