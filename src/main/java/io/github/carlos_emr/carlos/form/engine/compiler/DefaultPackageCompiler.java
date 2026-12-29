@@ -86,7 +86,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
     }
 
     /** One presentation with the files that belong to it, the locale files by language. */
-    private record Source(Cursor questionnaire, Definition definition, Cursor layout, Cursor registration, Cursor behaviour, Cursor storage, Cursor reports,
+    private record Source(Cursor questionnaire, Definition definition, Cursor layout, Cursor registration, Cursor behaviour, Cursor storage, Cursor reports, Cursor exports,
                           Map<String, Cursor> locales) {
         Map<String, Map<String, String>> wordings() {
             var result = new LinkedHashMap<String, Map<String, String>>();
@@ -201,13 +201,15 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var storage = findings.get(() -> files.companion(companions.at("storage"), "storage"));
             var reports = companions.at("reports").exists() ? findings.get(() -> files.companion(companions.at("reports"), "reports"))
                     : Cursor.root("reports.json", MissingNode.getInstance());
+            var exports = companions.at("exports").exists() ? findings.get(() -> files.companion(companions.at("exports"), "exports"))
+                    : Cursor.root("exports.json", MissingNode.getInstance());
             // A file that breaks its schema cannot be read any further.
             findings.stop();
             var layout = definition.attachment().at("layout");
             var complete = DefaultPages.complete((ObjectNode) layout.node(), definition.questions(), definition.groups());
             var kept = KeptLanguage.of(behaviour, storage, definition.language());
             return new Source(questionnaire, definition, new Cursor(layout.file(), layout.parent(), layout.key(), complete), registration, kept.getFirst(), kept.getLast(),
-                    reports, Collections.unmodifiableMap(locales));
+                    reports, exports, Collections.unmodifiableMap(locales));
         }
 
         private FormPlan plan(Source source, String alternateKey, Set<String> linkIds, Map<String, FormPlan> alternatePlans) throws SpecException {
@@ -263,7 +265,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
                     Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules.with(commands.lookups(rules), commands.targets()),
                     storage, forPrinting(source, reports, derived), source.wordings(), alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
                     Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("settings"))),
-                    Collections.unmodifiableMap(files.media()), alternateKey);
+                    Collections.unmodifiableMap(files.media()), alternateKey, ExportCompiler.compile(source.exports, definition.questions()));
         }
 
         /**

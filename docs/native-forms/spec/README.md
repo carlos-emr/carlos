@@ -433,3 +433,34 @@ carlos-ctl forms install --dry-run "$OUT/my-form.zip"
 `node scripts/native-form-browser/server.js <authoring directory>` shows the form in a browser, with the scripts and styles of CARLOS and a FAKE patient. Nothing is kept, checks of the server are not made, operations give nothing, and a report is a stand-in: the paper and the scenarios of a form are tried in a test installation.
 
 There are no shared lists and no includes. A long table, or two sheets that repeat each other, is best written with a script that prints the JSON.
+
+### Outside formats
+
+An optional `exports.json` describes flat XML documents. Only install packages using this companion
+on a reader supporting it. The authoring directory, package checksums and verification include it as
+they do the other companions. The format name is local to a package.
+
+```json
+{"format":1,"exports":{"visit-summary":{
+  "title":"Visit summary","type":"xml","element":"visit","records":"latestOfEach",
+  "fields":[
+    {"name":"DOB","patient":"birthDate"},
+    {"name":"ONSET","answer":"onset","date":"iso"},
+    {"name":"DISTANCE","answer":"distance","number":"whole"},
+    {"name":"MODE","firstTicked":[{"answer":"walking","code":"W"},{"answer":"running","code":"R"}]},
+    {"name":"DETAILS","answer":"details"}
+  ]
+}}}
+```
+
+Each saved record yields a UTF-8 document in field order. Use `namespace` for a default XML namespace.
+`latestOfEach` includes the current record of each history and `all` includes earlier records too.
+An `answer` copies a scalar response. ISO dates require a date question and rounding to a whole
+number (nearest, ties away from zero) requires a decimal. The first marked boolean wins in array
+order. An unanswered field produces no element. The only patient facts are `name`, `birthDate`,
+`healthNumber`, `sex` and `postalPrefix` (first three characters). The standalone export reads
+these from the authorized chart at export time. No scripting, templates or external references
+are supported. The compiler rejects unknown questions, repeating answers, duplicate destinations
+and incompatible conversions. The reconciliation list identifies recorded answers with no
+destination, including additional ticks, repeating answers and retained columns. Keep the complete
+record alongside lossy formats.

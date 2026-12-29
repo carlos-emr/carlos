@@ -86,6 +86,21 @@ class PackageTool(unittest.TestCase):
             if error:
                 self.assertIn(error, self.errors.getvalue())
 
+    def test_outside_format_is_checked_and_bound_to_the_questionnaire(self):
+        form = self.copy(AUTHORING / 'first-form')
+        field = {'name': 'Distance', 'answer': 'weight', 'number': 'whole'}
+        document = {'format': 1, 'exports': {'trail': {'title': 'Route', 'type': 'xml', 'element': 'walk',
+                                                        'records': 'latestOfEach', 'fields': [field]}}}
+        path = form / 'exports.json'
+        path.write_text(json.dumps(document), encoding='utf-8')
+        self.assertEqual(0, self.run_tool('pack', form, self.root / 'made'), self.errors.getvalue())
+        self.assertEqual(0, self.run_tool('unpack', self.root / 'made', self.root / 'restored'))
+        self.assertEqual(document, json.loads((self.root / 'restored/exports.json').read_text()))
+        field['answer'] = 'hasPain'
+        path.write_text(json.dumps(document), encoding='utf-8')
+        self.assertEqual(1, self.run_tool('pack', form, self.root / 'broken'))
+        self.assertIn('incompatible question', self.errors.getvalue())
+
     def test_the_stored_packages_are_what_the_tool_makes(self):
         self.assertEqual(['episode-note', 'first-form', 'partly-stored', 'shape-map', 'visit-check'], NAMES)
         for name in NAMES:

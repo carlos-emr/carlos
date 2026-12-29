@@ -18,6 +18,7 @@
         "behaviour": {"$ref": "#/$defs/link"},
         "storage": {"$ref": "#/$defs/link"},
         "reports": {"$ref": "#/$defs/link"},
+        "exports": {"$ref": "#/$defs/link"},
         "locales": {"type": "object", "maxProperties": 16,
                     "propertyNames": {"$ref": "common.schema.json#/$defs/language"},
                     "additionalProperties": {"$ref": "#/$defs/link"}}

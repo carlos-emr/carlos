@@ -55,7 +55,17 @@ public record FormPlan(String id, String edition, String release, String specifi
                        String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
                        Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
                        Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
-                       Set<String> operations, Set<String> settings, Map<String, Asset> assets, String alternate) {
+                       Set<String> operations, Set<String> settings, Map<String, Asset> assets, String alternate,
+                       Map<String, ExportFormat> exports) {
+
+    public FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
+                    String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
+                    Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
+                    Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
+                    Set<String> operations, Set<String> settings, Map<String, Asset> assets, String alternate) {
+        this(id, edition, release, specification, title, language, region, manifest, questions, groups, pages, layout, layoutExpressions,
+                registration, behaviour, storage, reports, locales, alternates, operations, settings, assets, alternate, Map.of());
+    }
 
     /** Primary presentation plan (with {@code alternate == null}). */
     public FormPlan(String id, String edition, String release, String specification, String title, String language, String region,

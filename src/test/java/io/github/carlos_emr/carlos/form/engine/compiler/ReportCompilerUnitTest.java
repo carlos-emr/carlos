@@ -52,6 +52,45 @@ class ReportCompilerUnitTest {
         return catchThrowableOfType(SpecException.class, () -> compile(form));
     }
 
+    private SamplePackage outside() {
+        return SamplePackage.of("first-form").attachment(SamplePackage.QUESTIONNAIRE, file ->
+                ((com.fasterxml.jackson.databind.node.ObjectNode) file.get("companions")).putObject("exports")
+                        .put("path", "assets/exports.json").put("sha256", "0".repeat(64)))
+                .file("assets/exports.json", """
+                        {"format":1,"exports":{"trail":{"title":"Fictional walk","type":"xml","element":"trip",
+                        "records":"latestOfEach","fields":[{"name":"who","patient":"name"},
+                        {"name":"distance","answer":"weight","number":"whole"},
+                        {"name":"date","answer":"visitDate","date":"iso"},
+                        {"name":"rest","firstTicked":[{"answer":"hasPain","code":"Y"}]}]}}}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldExportAFictionalFormat_withEscapedTextAndExplicitOmissions() throws Exception {
+        outside().write(folder);
+        var plan = SamplePackage.compiler().compile(folder);
+        var answers = new io.github.carlos_emr.carlos.form.engine.store.Answers(java.util.Map.of(
+                "weight", io.github.carlos_emr.carlos.form.engine.store.Answer.of("5.5"),
+                "hasPain", io.github.carlos_emr.carlos.form.engine.store.Answer.YES,
+                "visitDate", io.github.carlos_emr.carlos.form.engine.store.Answer.of("2026-05-01"),
+                "remarks", io.github.carlos_emr.carlos.form.engine.store.Answer.of("Not mapped")), java.util.Map.of());
+        var record = new io.github.carlos_emr.carlos.form.engine.store.StoredRecord(
+                new io.github.carlos_emr.carlos.form.engine.store.RecordRef(plan.numbering(), 1), 7, "5", null, null,
+                plan.manifest(), "unknown", answers, java.util.List.of(), "fake", true, true, true);
+        var exported = new io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm(plan, record, java.time.ZoneOffset.UTC);
+        var file = io.github.carlos_emr.carlos.form.engine.lifecycle.OutsideFormExport.write(exported, "trail", java.util.Map.of("name", "A & B"));
+        assertThat(new String(file.content(), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("<trip><who>A &amp; B</who><distance>6</distance><date>2026-05-01</date><rest>Y</rest></trip>");
+        assertThat(file.omitted()).containsExactly("remarks");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"unknown", "hasPain", "walkDay"})
+    void shouldRejectOutsideReferences_toMissingRepeatedOrWronglyTypedQuestions(String id) {
+        var form = outside().set("exports", "/exports/trail/fields/1/answer", "'" + id + "'");
+        assertThat(refused(form)).extracting(SpecException::pointer).asString().startsWith("/exports/trail/fields/1");
+    }
+
     private static SamplePackage plot(String type, String min, String max, String corner) {
         String x = type.equals("date") ? "{'item': 'measuredOn'}" : "5";
         return SamplePackage.of("shape-map").set("reports", "/plots", PLOT.formatted(type, min, max, corner, corner, corner, x))

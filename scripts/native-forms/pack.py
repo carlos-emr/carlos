@@ -24,7 +24,7 @@
   pack.py toolkit TOOLKIT_DIR_OR_ZIP
 
 An authoring directory holds readable JSON: form.json (identity and questions by page), layout.json, behaviour.json,
-registration.json, storage.json, reports.json, locale/<language>.json, media/ and LICENSE.md. Only form.json and
+registration.json, storage.json, reports.json, exports.json, locale/<language>.json, media/ and LICENSE.md. Only form.json and
 LICENSE.md are required. alternates/<name>/ holds another presentation of the same answers, with only the files that differ.
 A package is what CARLOS installs: the FHIR Questionnaire with its layout, companions, media and a manifest with every digest.
 The same input always gives the same bytes. CARLOS checks references, types and rules again when it installs a package.
@@ -51,8 +51,8 @@ CRITICAL = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-critica
 ALGORITHM = {'url': 'http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm',
              'valueCoding': {'system': 'http://hl7.org/fhir/version-algorithm', 'code': 'semver'}}
 MAX_OCCURS = 'http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs'
-COMPANIONS = ('registration', 'behaviour', 'storage', 'reports')
-AUTHORED = re.compile(r'(?:alternates/[^/]+/)?(?:(form|layout|registration|behaviour|storage|reports)[.]json|(locale)/[^/]+[.]json)')
+COMPANIONS = ('registration', 'behaviour', 'storage', 'reports', 'exports')
+AUTHORED = re.compile(r'(?:alternates/[^/]+/)?(?:(form|layout|registration|behaviour|storage|reports|exports)[.]json|(locale)/[^/]+[.]json)')
 STANDARD = {'type': 'carlos-modular', 'version': '1.0.0'}
 IDENTITY = ('id', 'edition', 'release', 'title', 'language', 'region', 'license')
 RIGHTS = ('LICENSE.md', 'NOTICE.md')
@@ -326,6 +326,8 @@ def parts(package):
             if role in ('reports', 'behaviour'):
                 use_media(content, package, used, link['path'])
             used.add(link['path'])
+        if 'exports' in companions:
+            check_exports(resource, *companions['exports'])
         registration, settings = companions.get('registration', (None, {}))
         if 'chartExport' in settings:
             export = settings['chartExport']
@@ -357,6 +359,26 @@ def use_media(node, package, used, file, pointer=''):
     elif isinstance(node, list):
         for index, child in enumerate(node):
             use_media(child, package, used, file, f'{pointer}/{index}')
+
+
+def check_exports(resource, path, settings):
+    """Validate scalar references against this presentation's FHIR Questionnaire."""
+    questions = {item['linkId']: item['type'] for page in resource.get('item', [])
+                 for item in page.get('item', []) if item['type'] != 'group'}
+    for name, spec in settings['exports'].items():
+        seen = set()
+        for index, field in enumerate(spec['fields']):
+            pointer = f'/exports/{name}/fields/{index}'
+            if field['name'] in seen:
+                raise Refused(path, pointer, 'duplicate XML field')
+            seen.add(field['name'])
+            if 'answer' in field:
+                kind = questions.get(field['answer'])
+                if not kind or 'date' in field and kind != 'date' or 'number' in field and kind not in ('decimal', 'integer'):
+                    raise Refused(path, pointer, 'unknown or incompatible question')
+            for tick in field.get('firstTicked', []):
+                if questions.get(tick['answer']) != 'boolean':
+                    raise Refused(path, pointer, 'expected a boolean question')
 
 
 def companion_links(attachment):
