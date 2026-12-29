@@ -45,7 +45,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Regression coverage for the release's eager {@code Prevention.preventionExts} mapping as seen by
+ * Regression coverage for the lazy {@code Prevention.preventionExts} mapping as seen by
  * consumers that receive entities <em>after</em> the DAO transaction has ended.
  *
  * <p>Runs without a test-managed transaction so that every DAO call opens and closes its own
@@ -77,6 +77,7 @@ class PreventionDaoDetachedExtensionsIntegrationTest extends CarlosTestBase {
     private PreventionExtDao preventionExtDao;
 
     private TransactionTemplate transactions;
+    private Integer preventionId;
 
     @BeforeEach
     void seedPreventionWithExtensions() {
@@ -91,6 +92,7 @@ class PreventionDaoDetachedExtensionsIntegrationTest extends CarlosTestBase {
             prevention.setDeleted(false);
             prevention.setRefused(false);
             preventionDao.persist(prevention);
+            preventionId = prevention.getId();
 
             persistExt(prevention.getId(), ImmunizationProperty.lot.name(), "LOT-001");
             persistExt(prevention.getId(), ImmunizationProperty.providerName.name(), "External Clinic");
@@ -107,6 +109,41 @@ class PreventionDaoDetachedExtensionsIntegrationTest extends CarlosTestBase {
             entityManager.createQuery("delete from Prevention p where p.demographicId = :demo")
                     .setParameter("demo", DEMOGRAPHIC).executeUpdate();
         });
+    }
+
+    @Test
+    @Tag("query")
+    void shouldLoadExtensionsOnlyForClinicalDetail_whenReadingById() {
+        Prevention metadata = preventionDao.find(preventionId);
+        assertThat(Hibernate.isInitialized(metadata.getPreventionExts())).isFalse();
+        Prevention detail = preventionDao.findWithExtensions(preventionId);
+        assertThat(detail.isCdsImported()).isTrue();
+        assertThat(detail.getPreventionExts()).hasSize(3);
+        detail.setPreventionExtendedProperties();
+        assertThat(detail.getLotNo()).isEqualTo("LOT-001");
+        assertThat(preventionDao.findWithExtensions(-1)).isNull();
+    }
+
+    @Test
+    @Tag("query")
+    void shouldPreserveDetachedImportMetadata_whenPagingSyncAndPatientHistory() {
+        // Isolate this row in the global sync feed without relying on the wall clock.
+        Date updated = Date.from(java.time.Instant.parse("2035-01-15T12:00:00Z"));
+        Date after = new Date(updated.getTime() - 1_000L);
+        transactions.executeWithoutResult(status -> entityManager.createQuery(
+                "update Prevention p set p.lastUpdateDate = :updated where p.id = :id")
+                .setParameter("updated", updated).setParameter("id", preventionId).executeUpdate());
+
+        for (List<Prevention> rows : List.of(
+                preventionDao.findByUpdateDate(after, 1),
+                preventionDao.findByUpdateDateAndId(after, 0, 1),
+                preventionDao.findByProviderDemographicLastUpdateDate("-1", DEMOGRAPHIC, after, 1),
+                preventionDao.findByDemographicIdAfterDatetime(DEMOGRAPHIC, updated),
+                preventionDao.findByDemographicIdAfterDatetimeExclusive(DEMOGRAPHIC, after))) {
+            assertThat(rows).extracting(Prevention::getId).containsExactly(preventionId);
+            assertThat(rows.getFirst().isCdsImported()).isTrue();
+            assertThat(rows.getFirst().getPreventionExts()).hasSize(3);
+        }
     }
 
     @Test
@@ -132,15 +169,13 @@ class PreventionDaoDetachedExtensionsIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("query")
-    @DisplayName("the generic list query retains usable detached extensions on the release mapping")
+    @DisplayName("the generic list query retains usable detached extensions")
     void shouldInitializePreventionExts_whenLoadedViaListQuery() {
         List<Prevention> results = preventionDao.findByDemographicId(DEMOGRAPHIC);
 
         assertThat(results).hasSize(1);
         Prevention detached = results.get(0);
 
-        // release/2026.08 already uses EAGER here. Preserve its detached-consumer
-        // contract; the owning clinical list queries also fetch in one distinct join.
         assertThat(Hibernate.isInitialized(detached.getPreventionExts())).isTrue();
         assertThat(detached.getPreventionExts()).hasSize(3);
         detached.setPreventionExtendedProperties();
@@ -151,7 +186,7 @@ class PreventionDaoDetachedExtensionsIntegrationTest extends CarlosTestBase {
 
     @Test
     @Tag("query")
-    @DisplayName("single extension lookup agrees with the complete detached release collection")
+    @DisplayName("single extension lookup agrees with the complete detached collection")
     void shouldResolveSingleExtension_withoutChangingDetachedMetadata() {
         Prevention detached = preventionDao.findByDemographicId(DEMOGRAPHIC).get(0);
         assertThat(Hibernate.isInitialized(detached.getPreventionExts())).isTrue();

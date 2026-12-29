@@ -488,3 +488,13 @@ test('stopping and starting the poll is idempotent and never leaks a timer', () 
   assert.equal(s.timers.cleared, 2);
   assert.ok(!s.pollArmed());
 });
+
+test('only the initial notes request carries the page opening', () => {
+  const s = setup();
+  s.context.document = { body: { dataset: {timelineOpening: 'page', sidebarOpening: 'page'} } };
+  s.context.notesLoader(0, 20, 1);
+  s.context.notesLoader(0, 20, 1);
+  assert.equal(new URLSearchParams(s.requests[0].options.postBody).get('formOpening'), 'page');
+  assert.equal(new URLSearchParams(s.requests[1].options.postBody).has('formOpening'), false);
+  assert.equal(s.context.document.body.dataset.sidebarOpening, 'page');
+});

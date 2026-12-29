@@ -56,6 +56,7 @@ import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.TicklerDocs;
+import io.github.carlos_emr.carlos.commn.model.TicklerComment;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerCommentDTO;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerLinkDTO;
 import io.github.carlos_emr.carlos.tickler.dto.TicklerListDTO;
@@ -173,6 +174,7 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
         if (tickler != null) {
             // Load updates separately to avoid fetching two Tickler collections in the same detail query.
             Hibernate.initialize(tickler.getUpdates());
+            if (!tickler.getComments().isEmpty()) loadCommentAuthors(List.of(id));
         }
         return tickler;
     }
@@ -536,6 +538,19 @@ public class TicklerDaoImpl extends AbstractDaoImpl<Tickler> implements TicklerD
         for (Tickler tickler : ticklers) {
             // Low-level DAO code intentionally uses Hibernate.initialize; no CARLOS wrapper exists.
             Hibernate.initialize(tickler.getComments());
+        }
+        loadCommentAuthors(ticklers.stream().filter(t -> !t.getComments().isEmpty()).map(Tickler::getId).toList());
+    }
+
+    /** Match authors in SQL using the database collation. Projection rows reuse the managed comments. */
+    private void loadCommentAuthors(List<Integer> ids) {
+        for (int start = 0; start < ids.size(); start += IN_CLAUSE_BATCH_SIZE) {
+            entityManager.createQuery("""
+                    select c, p from TicklerComment c left join Provider p on p.providerNo = c.providerNo
+                    where c.ticklerNo in :ids
+                    """, jakarta.persistence.Tuple.class)
+                    .setParameter("ids", ids.subList(start, Math.min(start + IN_CLAUSE_BATCH_SIZE, ids.size())))
+                    .getResultList().forEach(row -> row.get(0, TicklerComment.class).setProvider(row.get(1, Provider.class)));
         }
     }
 

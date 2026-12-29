@@ -25,6 +25,7 @@
  * Modifications made by Magenta Health in 2024.
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -95,6 +96,14 @@ public class ConsultationServiceDaoImpl extends AbstractDaoImpl<ConsultationServ
         return results;
     }
 
+    @Override
+    public List<ConsultationServices> findActiveWithSpecialists() {
+        return entityManager.createQuery("""
+                select s from ConsultationServices s left join fetch s.specialists
+                where s.active = :active order by s.serviceDesc
+                """, ConsultationServices.class).setParameter("active", ACTIVE).getResultList();
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     @Transactional(readOnly = true)
     @Override
@@ -149,13 +158,27 @@ public class ConsultationServiceDaoImpl extends AbstractDaoImpl<ConsultationServ
         return this.getSingleResultOrNull(query);
     }
 
-    public ConsultationServices findReferringDoctorService(boolean activeOnly) {
-        String sql = "select x from ConsultationServices x where x.serviceDesc=?1";
-        if (activeOnly) sql += " and x.active=?2";
+    @Override
+    public ConsultationServices findByDescriptionWithSpecialists(String description) {
+        // Descriptions need not be unique. Choose one root before fetching its collection.
+        return entityManager.createQuery("""
+                select s from ConsultationServices s left join fetch s.specialists
+                where s.serviceId = (
+                    select min(a.serviceId) from ConsultationServices a
+                    where a.active = :active and a.serviceDesc = :description
+                )
+                """, ConsultationServices.class)
+                .setParameter("active", ACTIVE).setParameter("description", description)
+                .getSingleResultOrNull();
+    }
 
+    public ConsultationServices findReferringDoctorService(boolean activeOnly) {
+        if (activeOnly) {
+            return findByDescriptionWithSpecialists(REFERRING_DOCTOR);
+        }
+        String sql = "select x from ConsultationServices x where x.serviceDesc=?1";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, REFERRING_DOCTOR);
-        if (activeOnly) query.setParameter(2, ACTIVE);
 
         @SuppressWarnings("unchecked")
         List<ConsultationServices> results = query.getResultList();

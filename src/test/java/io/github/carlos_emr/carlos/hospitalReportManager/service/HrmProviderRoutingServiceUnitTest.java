@@ -149,7 +149,7 @@ class HrmProviderRoutingServiceUnitTest {
     @Test
     @DisplayName("should delete every unclaimed (-1) row in bulk once a provider holds the report")
     void shouldBulkDeleteUnclaimedRows_whenProviderIsAssigned() {
-        // Bulk, not EntityManager.remove(): the caller's report lock has these rows loaded in
+        // Bulk, not EntityManager.remove(): the caller may have loaded these rows in
         // HRMDocument.matchedProviders, and removing one of them fails the next flush.
         service.assignProvider(REPORT, "101", null);
 

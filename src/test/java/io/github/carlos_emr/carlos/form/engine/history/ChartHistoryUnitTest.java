@@ -54,6 +54,49 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ChartHistoryUnitTest {
     private final FakeForms site = new FakeForms();
 
+    @ParameterizedTest
+    @EnumSource(ChartOpening.class)
+    void shouldScanOnceAndRefreshIndependently_whenBothPanelsOpen(ChartOpening first) {
+        var second = first == ChartOpening.TIMELINE ? ChartOpening.SIDEBAR : ChartOpening.TIMELINE;
+        var history = site.history();
+        site.user.setSession(new org.springframework.mock.web.MockHttpSession());
+        String opening = java.util.UUID.randomUUID().toString();
+        for (String source : List.of("form", "formGrowth0_36")) {
+            site.describe(source);
+            site.row(source, 99, "2020-01-01");
+            site.row(source, 5, "2020-01-02");
+            site.row(source, 7, "2020-01-02");
+        }
+        ChartForms one = first.read(opening, () -> history.chart(site.user, CHART));
+        ChartForms two = second.read(opening, () -> history.chart(site.user, CHART));
+        assertThat(site.asked).containsExactly(Set.of("form", "formGrowth0_36"));
+        assertThat(refs(two)).isEqualTo(refs(one)).hasSize(6);
+        assertThat(two.started()).extracting(entry -> entry.ref().id()).containsExactly(7, 7);
+
+        site.row("form", 1, "2020-01-03");
+        assertThat(history.chart(site.user, CHART).records().getFirst().ref().id()).isEqualTo(1);
+        second.read(opening, () -> history.chart(site.user, CHART));
+        assertThat(site.asked).hasSize(3);
+    }
+
+    @Test
+    void shouldRecheckAccessAndIsolateReads_whenOpeningIsReused() {
+        var history = site.history();
+        String opening = java.util.UUID.randomUUID().toString();
+        site.user.setSession(new org.springframework.mock.web.MockHttpSession());
+        site.describe("visit");
+        site.row("visit", 1, "2020-01-01");
+        ChartOpening.TIMELINE.read(opening, () -> history.chart(site.user, CHART));
+        site.locked.add(CHART);
+        assertThatThrownBy(() -> ChartOpening.SIDEBAR.read(opening, () -> history.chart(site.user, CHART)))
+                .isInstanceOf(SecurityException.class);
+        site.locked.clear();
+        assertThat(ChartOpening.SIDEBAR.read(opening, () -> history.chart(site.user, 88)).records()).isEmpty();
+        site.user.setSession(new org.springframework.mock.web.MockHttpSession());
+        ChartOpening.SIDEBAR.read(opening, () -> history.chart(site.user, CHART));
+        assertThat(site.asked).hasSize(3);
+    }
+
     private static List<String> refs(ChartForms forms) {
         return forms.records().stream().map(entry -> entry.ref().source() + ' ' + entry.ref().id()).toList();
     }

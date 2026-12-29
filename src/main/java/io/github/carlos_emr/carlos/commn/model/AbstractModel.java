@@ -20,6 +20,7 @@
  * Toronto, Ontario, Canada
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -103,8 +104,13 @@ public abstract class AbstractModel<T> implements java.io.Serializable {
         return proxy == null ? value.getClass() : proxy.getPersistentClass();
     }
 
-    /** The identifier of {@code value}; a proxy answers from its metadata instead of loading. */
-    private static Object persistentId(AbstractModel<?> value) {
+    /**
+     * Reads a proxy identifier from Hibernate metadata without initializing the entity.
+     *
+     * @param value entity or proxy, including detached proxies
+     * @return identifier, or null for an unsaved entity without an assigned ID
+     */
+    public static Object persistentId(AbstractModel<?> value) {
         LazyInitializer proxy = HibernateProxy.extractLazyInitializer(value);
         return proxy == null ? value.getId() : proxy.getInternalIdentifier();
     }

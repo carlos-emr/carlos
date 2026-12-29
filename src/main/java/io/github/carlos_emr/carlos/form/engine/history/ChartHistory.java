@@ -73,6 +73,7 @@ public class ChartHistory implements FormHistory {
             .thenComparing(entry -> entry.ref().source())
             .thenComparing(entry -> entry.ref().id(), Comparator.reverseOrder());
 
+    private final ChartOpening.Scans scans = new ChartOpening.Scans();
     private final FormCatalog catalog;
     private final FormAvailability availability;
     private final RecordDirectory directory;
@@ -249,7 +250,9 @@ public class ChartHistory implements FormHistory {
                     .filter(source -> only == null ? listed(source) : only.sources().contains(source.key()))
                     .filter(source -> withheld != null || mayList(source, chartRights) || mayList(source, rights))
                     .toList();
-            attempt("form relations", () -> directory.chartRecords(readable, chart), Map.<String, RecordDirectory.SourceRecords>of()).forEach((key, records) -> {
+            attempt("form relations", () -> only == null
+                    ? scans.read(user, demographicNo, chart, readable, directory)
+                    : directory.chartRecords(readable, chart), Map.<String, RecordDirectory.SourceRecords>of()).forEach((key, records) -> {
                 HistorySource source = sources.get(key);
                 if (records.latestUnclear()) unclear.add(List.of(chart, key));
                 records.records().forEach(record -> add(record, source, chart, chartRights));

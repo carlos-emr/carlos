@@ -25,6 +25,7 @@
  * Modifications made by Magenta Health in 2024.
  
  * <p>
+ * Modifications by CARLOS Contributors, 2026.
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
@@ -46,9 +47,18 @@ public interface ConsultationServiceDao extends AbstractDao<ConsultationServices
 
     public List<ConsultationServices> findActive();
 
+    /** @return active services with complete specialist lists for detached REST conversion */
+    List<ConsultationServices> findActiveWithSpecialists();
+
     public List<ConsultationServices> findActiveNames();
 
     public ConsultationServices findByDescription(String description);
+
+    /**
+     * @param description service name
+     * @return the active service with its full specialist list, or null if absent
+     */
+    ConsultationServices findByDescriptionWithSpecialists(String description);
 
     public ConsultationServices findReferringDoctorService(boolean activeOnly);
 }

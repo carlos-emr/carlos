@@ -587,9 +587,9 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
     }
 
     private Collection<HRMDocumentToDemographic> resolveDemographicLinks(HRMDocument doc) {
-        Set<HRMDocumentToDemographic> eagerLinks = doc.getMatchedDemographics();
-        if (eagerLinks != null && !eagerLinks.isEmpty()) {
-            return eagerLinks;
+        Set<HRMDocumentToDemographic> pageLinks = doc.getMatchedDemographics();
+        if (pageLinks != null && !pageLinks.isEmpty()) {
+            return pageLinks;
         }
         if (doc.getId() == null || hrmDocumentToDemographicDao == null) {
             return List.of();
