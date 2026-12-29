@@ -56,8 +56,10 @@ class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefusePreferenceAccess_whenNobodyIsSignedIn() {
         when(security.hasPrivilege(null, "_pref", "w", null)).thenReturn(true);
-        assertThatThrownBy(() -> action.execute(new MockHttpServletRequest())).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(properties);
+        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, new MockHttpServletRequest()))
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_pref");
+        verifyNoInteractions(security, properties);
     }
 
     @Test
