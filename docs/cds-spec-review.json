@@ -4413,12 +4413,13 @@
     "Reviewed note batching (#7541). CaseManagementNote still loads extensions eagerly by note ID. CaseManagementNoteDAOImpl batches issue lookups. Chart printing checks the patient on the latest revision and ignores historical issue links after a transfer. Appointment lookups follow revisions within the same patient chart. The note body, author, observation date and precision, CPP issue links and extension values retain their existing mappings.",
     "Reviewed CaseManagementNoteDAOImpl after merging #7541 with #7545. The issue-filtered chart query from #7545 and the note, print and appointment batching from #7541 change separate methods, and the merged file contains both without further edits. Batch loading of note extensions also applies to the extensions that #7545 joins. The note body, author, observation date and precision, CPP issue links and extension values retain their existing mappings.",
     "Reviewed CdsRulesetFingerprint for the SQL parsing changes in #7629. It adds utility/MariaDbSqlParser, which CdsJdbcAdmissionGuard now uses to parse statements, to its fingerprinted class list. Field mappings, conversions and the CDS wire contract are unchanged.",
-    "Reviewed CdsRulesetFingerprint after merging #7646 with #7671. The merged class list holds utility/MariaDbSqlParser and the three converters from #7646. Field mappings, conversions and the CDS wire contract are unchanged."
+    "Reviewed CdsRulesetFingerprint after merging #7646 with #7671. The merged class list holds utility/MariaDbSqlParser and the three converters from #7646. Field mappings, conversions and the CDS wire contract are unchanged.",
+    "Reviewed CaseManagementNoteDAOImpl for #7705. The eChart issue usage queries check for existing links by patient and code. Clinical note and history observation dates, source precision and CPP extension values retain their existing CDS mappings."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAOImpl.java": "cea0394ca31617e6e812d0a6603a5d21963e59d633674040ab320b662779647c",
-    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "787f2a36c50d7e6ae2a36db2427bb2437f20d559be831af8b775031bcf77ad10",
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementNoteDAOImpl.java": "0ba0be03467163cbcb30e3f75da9b3069a2e2704a3495939707c3f57c153d582",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": "f3b7bb120020fd714642d14a6c34ec3a35b4fa6f5ad572198c9efc5748bafdb7",
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNoteExt.java": "a1fa6312b7ad88d02e86f05a8818463af47a45219fee0f17d411c4ea67fa43b4",
     "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": "b11b90e27ac38263ac036fc9be4945a929c2943038dc783ae3b6a2df0ebfbb4f",
