@@ -2,7 +2,8 @@
 
 > **Clean-room functional specification** · Juno · J and B
 >
-> Draft for independent implementation. See [scope and conventions](README.md).
+> Draft for independent implementation. See [scope and conventions](README.md)
+> and the [Alberta public documentation comparison](alberta-providers.md).
 
 <!-- SPDX-FileCopyrightText: 2026 CARLOS Contributors -->
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
