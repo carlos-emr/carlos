@@ -180,16 +180,16 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldReportAStaleSaveAndPrintEvenWhenPackageAdviceIsUnavailable(boolean advisoryAvailable) throws Exception {
+    @ValueSource(strings = {"unavailable", "unsent", "unexplained"})
+    void shouldReportAStaleSaveAndPrintEvenWhenPackageAdviceIsUnavailable(String scenario) throws Exception {
         request.setMethod("POST");
         request.setParameter("submit", "printall");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
                 .thenThrow(new StaleFormRevisionException());
-        if (advisoryAvailable) {
+        if ("unsent".equals(scenario)) {
             when(removedForms.explainUnsaved(request, response, "Rourke2017"))
                     .thenThrow(new IOException("Unable to show the explanation"));
-        } else {
+        } else if ("unavailable".equals(scenario)) {
             springUtilsMock.when(() -> SpringUtils.getBean(RemovedForms.class)).thenReturn(null);
         }
 
