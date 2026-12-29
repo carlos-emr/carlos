@@ -36,6 +36,8 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfoHandlerMapping;
 import org.springframework.web.util.ServletRequestPathUtils;
 
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 
@@ -59,6 +61,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
     private final RequestMappingInfo.BuilderConfiguration options = new RequestMappingInfo.BuilderConfiguration();
     private final Map<Method, PageRoute> routes =
             new ConcurrentHashMap<>(Map.of(AddressAnswer.HANDLER, PageRoute.of(AddressAnswer.HANDLER)));
+    private final Map<RequestMappingInfo, Province> provinces = new ConcurrentHashMap<>();
     private Set<String> exactAddresses = Set.of();
 
     @Override
@@ -123,8 +126,13 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         // Without a method Spring's condition would let everything through, TRACE as well.
         RequestMethod[] methods = declared.method().length == 0
                 ? ANY_METHOD.toArray(RequestMethod[]::new) : declared.method();
-        return RequestMappingInfo.paths(declared.path()).methods(methods).params(declared.params())
-                .options(options).build();
+        RequestMappingInfo address = RequestMappingInfo.paths(declared.path()).methods(methods)
+                .params(declared.params()).options(options).build();
+        OnlyInProvince only = handlerType.getAnnotation(OnlyInProvince.class);
+        if (only != null) {
+            provinces.put(address, only.value());
+        }
+        return address;
     }
 
     @Override
@@ -240,7 +248,13 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
     }
 
     private boolean isCandidate(RequestMappingInfo info, String path) {
-        return !exactAddresses.contains(path) || info.getDirectPaths().contains(path);
+        return (!exactAddresses.contains(path) || info.getDirectPaths().contains(path)) && existsHere(info);
+    }
+
+    /** An address of another province is a 404 for every HTTP method, before anybody asks for a right. */
+    private boolean existsHere(RequestMappingInfo info) {
+        Province only = provinces.get(info);
+        return only == null || only.isHere();
     }
 
     /** The methods a declaration covers; a declared GET also answers HEAD, as Spring does it. */

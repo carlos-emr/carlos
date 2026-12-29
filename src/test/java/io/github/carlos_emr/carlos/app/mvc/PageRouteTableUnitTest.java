@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
@@ -149,6 +150,10 @@ class PageRouteTableUnitTest {
     private static String flags(HandlerMethod handler) {
         List<String> flags = new ArrayList<>();
         AccessInterceptor.mark(handler.getMethod(), handler.getBeanType()).ifPresent(mark -> flags.add(access(mark)));
+        OnlyInProvince province = handler.getBeanType().getAnnotation(OnlyInProvince.class);
+        if (province != null) {
+            flags.add("only:" + province.value());
+        }
         if (handler.hasMethodAnnotation(BarePage.class)) {
             flags.add("bare");
         }

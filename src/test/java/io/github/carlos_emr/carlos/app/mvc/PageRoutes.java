@@ -84,7 +84,7 @@ public final class PageRoutes {
      * @param controller the name of the controller class
      * @param handler the name of the method that answers
      * @param flags who may use it ({@code right:<object>,<object>:<level>}, {@code sign-in} or {@code public}),
-     *              {@code bare}, {@code uploads} and {@code on-failure:<outcome>}
+     *              {@code only:<province>}, {@code bare}, {@code uploads} and {@code on-failure:<outcome>}
      * @param outcomes where the declared outcomes lead, for example {@code success} to
      *                 {@code view:/WEB-INF/jsp/x.jsp}
      * @param answers where a controller without declared outcomes leads, in the same form

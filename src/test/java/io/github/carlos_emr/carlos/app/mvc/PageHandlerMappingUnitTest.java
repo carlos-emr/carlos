@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.app.mvc;
 import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -15,17 +16,27 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.MockedStatic;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 /** Which handler answers an address, and which declarations stop the start. */
 @Tag("unit")
@@ -93,6 +104,34 @@ class PageHandlerMappingUnitTest {
     void shouldAllowBothMethods_forSharedAddress() throws Exception {
         try (PageServletFixture pages = new PageServletFixture(Addresses.class)) {
             assertThat(pages.send(pages.request("PUT", "/both")).getHeader("Allow")).isEqualTo("GET, HEAD, POST");
+        }
+    }
+
+    /** What only Ontario has. */
+    @Controller
+    @OnlyInProvince(Province.ONTARIO)
+    @RequiresPrivilege("_admin")
+    public static class OntarioPages {
+
+        @PostMapping("/ontario/save")
+        public void save(HttpServletResponse response) {
+        }
+    }
+
+    /** The user has no right. So 403 is the answer of an address that exists. */
+    @ParameterizedTest
+    @CsvSource({"ON,POST,403", "' on ',POST,403", "BC,POST,404", "'',POST,404",
+            "ON,GET,405", "BC,GET,404", "ON,OPTIONS,200", "BC,OPTIONS,404"})
+    @DisplayName("should know an address of one province only there, whoever asks and with whatever method")
+    void shouldFindAddressOfOneProvince_onlyThere(String region, String method, int status) throws Exception {
+        CarlosProperties settings = mock(CarlosProperties.class);
+        when(settings.getProperty("billregion", "")).thenReturn(region);
+        try (PageServletFixture pages = PageServletFixture.with(
+                mock(SecurityInfoManager.class), OntarioPages.class, OntarioPages::new);
+             MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
+            configuration.when(CarlosProperties::getInstance).thenReturn(settings);
+
+            assertThat(pages.send(pages.signedIn(method, "/ontario/save")).getStatus()).isEqualTo(status);
         }
     }
 

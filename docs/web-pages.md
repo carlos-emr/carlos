@@ -69,7 +69,8 @@ Two rules for a new filter:
 The page servlet goes through these steps for each request, and again for each forward or include to another address:
 
 1. It sets UTF-8 and the language of the user. A posted form with files gets a wrapper, but nothing of it is read yet.
-2. It looks for the handler. An address that no handler declares is a 404.
+2. It looks for the handler. An address that no handler declares is a 404, and so is one of
+   [another province](#pages-of-one-province).
 3. An address of the BC billing pages is a 404 outside British Columbia.
 4. It refuses a request that another web site sent with 403, unless the user followed a plain link.
 5. It checks [the declared right](#who-may-use-a-page): 403.
@@ -459,6 +460,12 @@ the patient and is left out.
 `LoginFilter` is asked before the page servlet. Its list `EXEMPT_URLS` is the one place that says which addresses need no
 session. A public page has the mark `@PublicPage` and is on that list. The mark alone opens nothing, and an address on the
 list without the mark is refused.
+
+### Pages of one province
+
+`@OnlyInProvince(Province.ONTARIO)` on a class says that its pages need tables or services that only this province has. An
+installation of another province, by its setting `billregion`, answers 404 for each of its addresses and every HTTP method,
+before the right is checked. The class has one of the marks above as well.
 
 ### How the check works
 

@@ -19,5 +19,8 @@
  * them before the handler is called and before its arguments and its form object are made, which a
  * proxy around the controller could not do. The filters have read the text fields of an upload by
  * then, but its files are stored only afterwards.</p>
+ *
+ * <p>{@link io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince} stands beside them on the classes
+ * whose addresses exist in one province only.</p>
  */
 package io.github.carlos_emr.carlos.app.mvc.access;
