@@ -18,10 +18,13 @@ import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.core.ResolvableType;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.ReflectionUtils;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -75,32 +78,49 @@ final class PageDeclaration {
 
     private final Method method;
     private final Class<?> controller;
-    private final RequestMapping declared;
     private final boolean standard;
     private final List<String> mistakes = new ArrayList<>();
 
-    private PageDeclaration(Method method, Class<?> controller, RequestMapping declared) {
+    private PageDeclaration(Method method, Class<?> controller, boolean standard) {
         this.method = method;
         this.controller = controller;
-        this.declared = declared;
-        this.standard = controller.isAnnotationPresent(Controller.class);
+        this.standard = standard;
     }
 
     /** @throws InvalidPageException with every mistake that was found */
     static void check(Method method, Class<?> controller, RequestMapping declared) {
-        PageDeclaration declaration = new PageDeclaration(method, controller, declared);
-        declaration.checkAddress();
+        PageDeclaration declaration =
+                new PageDeclaration(method, controller, controller.isAnnotationPresent(Controller.class));
+        declaration.checkAddress(declared);
         declaration.checkMethod();
         declaration.checkAnnotations();
         declaration.checkArguments();
         declaration.checkAccess();
-        if (!declaration.mistakes.isEmpty()) {
-            throw new InvalidPageException(controller.getName() + "." + method.getName(),
-                    String.join("; ", declaration.mistakes));
+        declaration.report();
+    }
+
+    /**
+     * Checks that every {@code @ExceptionHandler} of a class answers. Otherwise an exception would end as an empty page.
+     *
+     * @throws InvalidPageException for the first one that does not
+     */
+    static void checkExceptionHandlers(Class<?> owner) {
+        for (Method method : ReflectionUtils.getUniqueDeclaredMethods(owner,
+                candidate -> AnnotatedElementUtils.hasAnnotation(candidate, ExceptionHandler.class))) {
+            PageDeclaration declaration = new PageDeclaration(method, owner, true);
+            declaration.checkMethod();
+            declaration.report();
         }
     }
 
-    private void checkAddress() {
+    private void report() {
+        if (!mistakes.isEmpty()) {
+            throw new InvalidPageException(controller.getName() + "." + method.getName(),
+                    String.join("; ", mistakes));
+        }
+    }
+
+    private void checkAddress(RequestMapping declared) {
         if (MergedAnnotations.from(controller).isPresent(RequestMapping.class)) {
             mistakes.add("write the whole address on the method, not a part of it on the class");
         }

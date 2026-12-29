@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.MethodParameter;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.annotation.ErrorsMethodArgumentResolver;
 import org.springframework.web.method.annotation.InitBinderDataBinderFactory;
@@ -20,6 +21,7 @@ import org.springframework.web.method.annotation.RequestParamMethodArgumentResol
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
 import org.springframework.web.method.support.InvocableHandlerMethod;
+import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.servlet.FlashMap;
 import org.springframework.web.servlet.FlashMapManager;
 import org.springframework.web.servlet.RequestToViewNameTranslator;
@@ -101,12 +103,25 @@ class PageServletConfiguration {
 
     /** What a handler can answer with: the name of a page or address, for {@link PageViewResolver}. */
     private static List<HandlerMethodReturnValueHandler> answers(PageHandlerMapping mapping) {
-        return List.of(new OutcomeReturnValueHandler(mapping), new ViewNameMethodReturnValueHandler());
+        return List.of(new OutcomeReturnValueHandler(mapping), new ViewNameMethodReturnValueHandler() {
+            /** Spring would take an exception for answered when its handler names no page. */
+            @Override
+            public void handleReturnValue(Object name, MethodParameter returnType, ModelAndViewContainer answer,
+                                          NativeWebRequest request) throws Exception {
+                if (name == null) {
+                    throw new IllegalStateException("A handler ended without an answer");
+                }
+                super.handleReturnValue(name, returnType, answer, request);
+            }
+        });
     }
 
     @Bean
     PageExceptionResolver handlerExceptionResolver(PageHandlerMapping handlerMapping, MessageSource messageSource,
                                                    ApplicationContext pages) {
+        for (String bean : pages.getBeanDefinitionNames()) {
+            PageDeclaration.checkExceptionHandlers(pages.getType(bean));
+        }
         // Finds the @ExceptionHandler methods of the controller itself and of each @ControllerAdvice.
         ExceptionHandlerExceptionResolver declared = new ExceptionHandlerExceptionResolver();
         declared.setApplicationContext(pages);
@@ -132,11 +147,10 @@ class PageServletConfiguration {
         return new PageViewResolver();
     }
 
+    /** Spring insists on one. No page is ever chosen by the address, because every handler names its own. */
     @Bean
     RequestToViewNameTranslator viewNameTranslator() {
-        return request -> {
-            throw new IllegalStateException("A handler ended without an answer");
-        };
+        return request -> null;
     }
 
     @Bean

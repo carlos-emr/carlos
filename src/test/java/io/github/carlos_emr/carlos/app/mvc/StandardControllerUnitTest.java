@@ -29,12 +29,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -176,6 +178,53 @@ class StandardControllerUnitTest {
         public String failed(IllegalStateException failure, PageMessages messages) {
             messages.addErrorText("It did not work.");
             return "admin/clinicAdmin";
+        }
+    }
+
+    /** Answers its exceptions, one in each way. */
+    @Controller
+    @PublicPage
+    public static class Failing {
+
+        @GetMapping("/fails/with-page")
+        public String withPage() {
+            throw new IllegalStateException("not for the page");
+        }
+
+        @GetMapping("/fails/with-text")
+        public String withText() {
+            throw new UnsupportedOperationException();
+        }
+
+        @GetMapping("/fails/forgotten")
+        public String forgotten() {
+            throw new ArithmeticException();
+        }
+
+        @GetMapping("/fails/forgotten-after-message")
+        public String forgottenAfterMessage() {
+            throw new IllegalArgumentException();
+        }
+
+        @ExceptionHandler
+        public String page(IllegalStateException failure) {
+            return "admin/clinicAdmin";
+        }
+
+        @ExceptionHandler
+        public void text(UnsupportedOperationException failure, HttpServletResponse response) throws IOException {
+            response.getWriter().write("done");
+        }
+
+        @ExceptionHandler
+        public String nothing(ArithmeticException failure) {
+            return null;
+        }
+
+        @ExceptionHandler
+        public String nothing(IllegalArgumentException failure, PageMessages messages) {
+            messages.addErrorText("It did not work.");
+            return null;
         }
     }
 
@@ -341,6 +390,21 @@ class StandardControllerUnitTest {
     }
 
     @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"with-page, 200, /WEB-INF/jsp/admin/clinicAdmin.jsp, ''", "with-text, 200, -, done",
+            "forgotten, 500, /WEB-INF/jsp/error/errorpage.jsp, ''",
+            "forgotten-after-message, 500, /WEB-INF/jsp/error/errorpage.jsp, ''"})
+    @DisplayName("should give the answer of a method for exceptions, and the error page when it has none")
+    void shouldAnswer_asMethodForExceptionsSays(String address, int status, String page, String text) throws Exception {
+        try (PageServletFixture failing = new PageServletFixture(Failing.class)) {
+            MockHttpServletResponse response = failing.send(failing.request("GET", "/fails/" + address));
+
+            assertThat(response.getStatus()).isEqualTo(status);
+            assertThat(response.getForwardedUrl()).isEqualTo(page);
+            assertThat(response.getContentAsString()).isEqualTo(text);
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource(nullValues = "-", value = {
             "POST, /no-longer, -, 200, -", "POST, /no-longer, method, 400, -", "POST, /no-longer, action, 400, -",
             "GET, /no-longer, -, 405, POST", "GET, /no-longer, method, 405, POST",
@@ -397,6 +461,8 @@ class StandardControllerUnitTest {
                 Arguments.of(MissingNumber.class, "there is no int for that"),
                 Arguments.of(StrangeParameter.class, "cannot be read from a request as Clinic"),
                 Arguments.of(Silent.class, "needs the response to write its answer to"),
+                Arguments.of(SilentAboutException.class, "failed: a handler that returns nothing needs the response"),
+                Arguments.of(DataAboutException.class, "failed: a handler returns the name of its answer, or nothing"),
                 Arguments.of(Data.class, "nothing acts on @ResponseBody"),
                 Arguments.of(InTransaction.class, "nothing acts on @Transactional"),
                 Arguments.of(Mixed.class, "nothing acts on @Outcome"),
@@ -570,6 +636,30 @@ class StandardControllerUnitTest {
     public static class Silent {
         @GetMapping("/mistake")
         public void page() {
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class SilentAboutException {
+
+        @GetMapping("/mistake")
+        public String page() {
+            return "admin/clinicAdmin";
+        }
+
+        @ExceptionHandler
+        public void failed(IllegalStateException failure) {
+            // Says nothing to the user.
+        }
+    }
+
+    @ControllerAdvice
+    public static class DataAboutException {
+
+        @ExceptionHandler
+        public ResponseEntity<String> failed(IllegalStateException failure) {
+            return ResponseEntity.ok("");
         }
     }
 

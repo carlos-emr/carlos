@@ -487,6 +487,8 @@ contain anything, a patient's name included. So write what you need for a diagno
 
 A module with an error page of its own has a class with `@ControllerAdvice` for its package. `OntarioBillingFailures` and
 `McedtFailures` are examples. Their methods call `IncidentLog.expected(…)`, so that these cases get a number as well.
+An `@ExceptionHandler` answers like any other handler: it returns the name of a page, or takes the response and writes to
+it.
 
 ## Language
 
