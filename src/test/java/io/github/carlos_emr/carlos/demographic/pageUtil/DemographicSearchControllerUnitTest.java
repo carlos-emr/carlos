@@ -87,6 +87,16 @@ class DemographicSearchControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"Search", "FAKE other word"})
+    @DisplayName("should show the list of the schedule for a form that still names another display mode")
+    void shouldShowTheGeneralList_forAnyOtherDisplaymode(String displaymode) throws Exception {
+        MockHttpServletRequest request = pages.signedIn("POST", SEARCH);
+        request.setParameter("displaymode", displaymode);
+
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/demographicsearchresults.jsp");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {SEARCH, CHOOSE_PATIENT})
     void shouldRefuse_withoutTheRightToReadPatients(String address) throws Exception {
         mayReadPatients(false);

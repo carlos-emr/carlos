@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController;
 import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardController;
 import io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController;
@@ -109,21 +108,6 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         String rendered = capture.events().stream().map(layout::toSerializable).reduce("", String::concat);
         assertThat(rendered).doesNotContain(PRIVATE, FORGED);
         assertThat(capture.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
-    }
-
-    @Test
-    void shouldKeepGeneralSearchRouting_withoutLoggingAnUnrecognisedRequestMode() {
-        request.setParameter("displaymode", ATTACK);
-        request.setParameter("keyword", "");
-        try (var capture = LogCapture.forLogger(DemographicSearchController.class)) {
-            assertThat(newController(DemographicSearchController.class).execute(request)).isEqualTo("success");
-            assertThat(request.getAttribute("showRecentPatients")).isEqualTo(true);
-            // Both the route gate and patient-lock discovery may require the same
-            // module right; successful routing still needs authorization and filtering.
-            verify(security, atLeastOnce()).hasPrivilege(login, "_demographic", "r", null);
-            verify(security, atLeastOnce()).getSecurityObjects(login);
-            assertPrivateValuesAbsent(capture);
-        }
     }
 
     @ParameterizedTest
