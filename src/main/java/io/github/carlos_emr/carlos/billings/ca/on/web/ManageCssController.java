@@ -27,6 +27,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.on.service.CssStyleDeletionService;
@@ -67,7 +68,7 @@ public class ManageCssController extends PageSupport {
     /** Dispatch the legacy style-management screen to render, save, or delete flows. */
     @RequestMapping(path = "/admin/manageCSSStyles", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "init", view = "/WEB-INF/jsp/admin/manageCSSStyles.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing session");
@@ -75,9 +76,9 @@ public class ManageCssController extends PageSupport {
 
         String method = request.getParameter("method");
         if ("save".equals(method)) {
-            return save(request, response);
+            return save(request, response, messages);
         } else if ("delete".equals(method)) {
-            return delete(request, response);
+            return delete(request, response, messages);
         }
         // Default render path: gate on _admin/r before any DAO read. The
         // per-method save()/delete() paths still gate independently on
@@ -90,7 +91,7 @@ public class ManageCssController extends PageSupport {
     }
 
     /** Persist a new or edited CSS style after privilege and POST checks succeed. */
-    public String save(HttpServletRequest request, HttpServletResponse response) {
+    public String save(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
         }
@@ -106,12 +107,12 @@ public class ManageCssController extends PageSupport {
         List<CssStyle> styles = cssStylesDao.findAll();
 
         if (styleName == null || styleName.isBlank() || styleName.length() > 255) {
-            addActionError(getText("admin.manageCodeStyles.invalidName"));
+            messages.addError("admin.manageCodeStyles.invalidName");
         }
         if (!BillingCodeStyleValidator.isSupported(styleText)) {
-            addActionError(getText("admin.manageCodeStyles.invalidDeclarations"));
+            messages.addError("admin.manageCodeStyles.invalidDeclarations");
         }
-        if (hasActionErrors()) {
+        if (!messages.errors().isEmpty()) {
             this.setStyles(styles);
             return "init";
         }
@@ -126,7 +127,7 @@ public class ManageCssController extends PageSupport {
             // of letting the next field-set NPE without an operator signal.
             if (cssStyle == null) {
                 warnMissingStyle("save");
-                addActionError("CSS style not found.");
+                messages.addErrorText("CSS style not found.");
                 this.setStyles(styles);
                 return "init";
             }
@@ -155,7 +156,7 @@ public class ManageCssController extends PageSupport {
 
 
     /** Soft-delete a CSS style and clear any billing-service rows still pointing at it. */
-    public String delete(HttpServletRequest request, HttpServletResponse response) {
+    public String delete(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin", "w", null)) {
             throw new SecurityException("missing required sec object (_admin)");
@@ -173,7 +174,7 @@ public class ManageCssController extends PageSupport {
         boolean deleted = cssStyleDeletionService.deleteByStyleId(selectedStyle);
         if (!deleted) {
             warnMissingStyle("delete");
-            addActionError("CSS style not found.");
+            messages.addErrorText("CSS style not found.");
             this.setStyles(cssStylesDao.findAll());
             return "init";
         }

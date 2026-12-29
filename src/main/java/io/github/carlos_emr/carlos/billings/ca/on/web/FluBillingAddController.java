@@ -31,6 +31,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
@@ -100,7 +101,7 @@ public class FluBillingAddController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/specialtyBilling/fluBilling/dbAddFluBilling.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/specialtyBilling/fluBilling/dbAddFluBilling.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         // Explicit null-session guard matches the sibling 2Actions in this module.
         // hasPrivilege(null, ...) reaches SecurityInfoManagerImpl and emits a
@@ -145,7 +146,7 @@ public class FluBillingAddController extends PageSupport {
                     "FluBillingAddController: ambiguous fee — {} BillingService rows for svcCode={}",
                     bsList.size(),
                     LogSafe.sanitize(request.getParameter("svcCode")));
-            addActionError("Service code is ambiguous — multiple fee rows match. Resolve the duplicate before billing.");
+            messages.addErrorText("Service code is ambiguous — multiple fee rows match. Resolve the duplicate before billing.");
             return ERROR;
         }
         BillingService bs = (bsList == null || bsList.isEmpty()) ? null : bsList.get(0);
@@ -154,7 +155,7 @@ public class FluBillingAddController extends PageSupport {
 
         if (svcPrice == null || !svcPrice.contains(".")) {
             MiscUtils.getLogger().error("FluBillingAddController: svcPrice is null or has no decimal for svcCode={}", LogSafe.sanitize(request.getParameter("svcCode"))); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            addActionError("Service code price could not be resolved.");
+            messages.addErrorText("Service code price could not be resolved.");
             return ERROR;
         }
 
@@ -170,14 +171,14 @@ public class FluBillingAddController extends PageSupport {
         String providerNo = "";
         if (providers == null || !providers.matches("[A-Za-z0-9]{6}##.+")) {
             MiscUtils.getLogger().error("FluBillingAddController: invalid providers format: {}", LogSafe.sanitize(providers)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            addActionError("Invalid provider selection. Expected format: OHIP##providerNo.");
+            messages.addErrorText("Invalid provider selection. Expected format: OHIP##providerNo.");
             return ERROR;
         }
         providerOhipNo = providers.substring(0, 6);
         providerNo = providers.substring(8); // skip the "##" delimiter
 
         if (demoNo == null || demoNo.trim().isEmpty()) {
-            addActionError("Missing demographic number (functionid).");
+            messages.addErrorText("Missing demographic number (functionid).");
             return ERROR;
         }
 
@@ -190,7 +191,7 @@ public class FluBillingAddController extends PageSupport {
             appointmentNoInt = Integer.parseInt(request.getParameter("appointment_no"));
         } catch (NumberFormatException | NullPointerException e) {
             MiscUtils.getLogger().error("FluBillingAddController: invalid numeric parameter", e);
-            addActionError("Invalid numeric parameter (clinicNo, functionid, or appointment_no).");
+            messages.addErrorText("Invalid numeric parameter (clinicNo, functionid, or appointment_no).");
             return ERROR;
         }
 

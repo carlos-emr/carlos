@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
@@ -126,7 +127,7 @@ class EctDeleteMeasurementStyleSheetControllerIntegrationTest extends CarlosTest
             loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
             EctDeleteMeasurementStyleSheetController action = newController(EctDeleteMeasurementStyleSheetController.class);
             action.setDeleteCheckbox(new String[]{String.valueOf(cssId)});
-            return action.execute(request, response);
+            return action.execute(request, response, PageRequests.messages());
         }
     }
 }

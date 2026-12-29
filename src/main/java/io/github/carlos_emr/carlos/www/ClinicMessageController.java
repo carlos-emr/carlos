@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.www;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -77,13 +78,13 @@ public class ClinicMessageController extends PageSupport {
     @Outcome(name = "list", view = "/WEB-INF/jsp/admin/messages/clinicMessageList.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/admin/messages/clinicMessageForm.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         String method = StringUtils.trimToEmpty(request.getParameter("method"));
         return switch (method) {
-            case "edit" -> edit(request);
-            case "save" -> save(request, response);
-            case "expire" -> expire(request, response);
-            case "delete" -> delete(request, response);
+            case "edit" -> edit(request, messages);
+            case "save" -> save(request, response, messages);
+            case "expire" -> expire(request, response, messages);
+            case "delete" -> delete(request, response, messages);
             default -> list(request);
         };
     }
@@ -121,7 +122,7 @@ public class ClinicMessageController extends PageSupport {
      *
      * @return String Struts result name ({@code "edit"} or {@code "list"})
      */
-    public String edit(HttpServletRequest request) {
+    public String edit(HttpServletRequest request, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         requirePrivilege(loggedInInfo, "w");
 
@@ -129,12 +130,12 @@ public class ClinicMessageController extends PageSupport {
         if (rawId != null) {
             Integer id = parsePositiveInt(rawId);
             if (id == null) {
-                addActionError("Invalid clinic message ID.");
+                messages.addErrorText("Invalid clinic message ID.");
                 return list(request);
             }
             SystemMessage existing = clinicMessageManager.getMessageForEdit(loggedInInfo, id);
             if (existing == null) {
-                addActionError("Clinic message was not found.");
+                messages.addErrorText("Clinic message was not found.");
                 return list(request);
             }
             this.clinicMessage = ClinicMessageFormDto.from(existing);
@@ -151,7 +152,7 @@ public class ClinicMessageController extends PageSupport {
      *
      * @return String Struts result name
      */
-    public String save(HttpServletRequest request, HttpServletResponse response) {
+    public String save(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         requirePrivilege(loggedInInfo, "w");
         if (!requirePost(request, response)) {
@@ -163,17 +164,17 @@ public class ClinicMessageController extends PageSupport {
         try {
             expiryDate = parseExpiry(dto.getExpiryDate(), dto.getExpiryTime());
         } catch (IllegalArgumentException e) {
-            addActionError(e.getMessage());
+            messages.addErrorText(e.getMessage());
             populateFormContext(request, loggedInInfo, false);
             return RESULT_EDIT;
         }
 
         try {
             clinicMessageManager.saveMessage(loggedInInfo, dto.getId(), dto.getMessage(), dto.getSiteId(), expiryDate);
-            addActionMessage("Clinic message saved.");
+            messages.addNoteText("Clinic message saved.");
             return list(request);
         } catch (IllegalArgumentException e) {
-            addActionError(e.getMessage());
+            messages.addErrorText(e.getMessage());
             populateFormContext(request, loggedInInfo, false);
             return RESULT_EDIT;
         }
@@ -184,7 +185,7 @@ public class ClinicMessageController extends PageSupport {
      *
      * @return String Struts result name
      */
-    public String expire(HttpServletRequest request, HttpServletResponse response) {
+    public String expire(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         requirePrivilege(loggedInInfo, "w");
         if (!requirePost(request, response)) {
@@ -193,9 +194,9 @@ public class ClinicMessageController extends PageSupport {
 
         Integer id = parsePositiveInt(request.getParameter("id"));
         if (id == null || !clinicMessageManager.expireMessage(loggedInInfo, id)) {
-            addActionError("Clinic message was not found.");
+            messages.addErrorText("Clinic message was not found.");
         } else {
-            addActionMessage("Clinic message expired.");
+            messages.addNoteText("Clinic message expired.");
         }
         return list(request);
     }
@@ -205,7 +206,7 @@ public class ClinicMessageController extends PageSupport {
      *
      * @return String Struts result name
      */
-    public String delete(HttpServletRequest request, HttpServletResponse response) {
+    public String delete(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         requirePrivilege(loggedInInfo, "w");
         if (!requirePost(request, response)) {
@@ -214,9 +215,9 @@ public class ClinicMessageController extends PageSupport {
 
         Integer id = parsePositiveInt(request.getParameter("id"));
         if (id == null || !clinicMessageManager.deleteMessage(loggedInInfo, id)) {
-            addActionError("Clinic message was not found.");
+            messages.addErrorText("Clinic message was not found.");
         } else {
-            addActionMessage("Clinic message deleted.");
+            messages.addNoteText("Clinic message deleted.");
         }
         return list(request);
     }

@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -135,6 +137,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
 
         FaxController action = newController(FaxController.class);
+        PageMessages messages = PageRequests.messages();
         action.setTransactionType("EFORM");
         action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
@@ -142,11 +145,11 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
 
         // The deliberate rejection must propagate with its own honest message — not get
         // swallowed by the JSON-parse catch and re-labeled "Invalid copy-to recipient format".
-        assertThatThrownBy(() -> action.queue(request, response))
+        assertThatThrownBy(() -> action.queue(request, response, messages))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Copy-to recipient fax number is required");
 
-        assertThat(action.getActionErrors()).contains("Copy-to recipient fax number is required");
+        assertThat(messages.errors()).contains("Copy-to recipient fax number is required");
         // queue() bridges the action errors onto the request attribute securityError.jsp
         // actually renders, so the user sees the specific reason on the mapped error page.
         assertThat(request.getAttribute("actionErrors"))
@@ -161,16 +164,17 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
 
         FaxController action = newController(FaxController.class);
+        PageMessages messages = PageRequests.messages();
         action.setTransactionType("EFORM");
         action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
         action.setCopyToRecipients(new String[] {"\"name\":\"Jane Doe\""});
 
-        assertThatThrownBy(() -> action.queue(request, response))
+        assertThatThrownBy(() -> action.queue(request, response, messages))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Copy-to recipient fax number is required");
 
-        assertThat(action.getActionErrors()).contains("Copy-to recipient fax number is required");
+        assertThat(messages.errors()).contains("Copy-to recipient fax number is required");
         verify(faxManager, never()).createAndSaveFaxJob(any(LoggedInInfo.class), anyMap());
     }
 
@@ -180,6 +184,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
 
         FaxController action = newController(FaxController.class);
+        PageMessages messages = PageRequests.messages();
         action.setTransactionType("EFORM");
         action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
@@ -187,11 +192,11 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
 
         // A blank entry used to skip validation entirely and then fail inside
         // createAndSaveFaxJob — after the preview had been destructively promoted.
-        assertThatThrownBy(() -> action.queue(request, response))
+        assertThatThrownBy(() -> action.queue(request, response, messages))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("blank");
 
-        assertThat(action.getActionErrors()).contains("Copy-to recipient entry 1 is empty");
+        assertThat(messages.errors()).contains("Copy-to recipient entry 1 is empty");
         verify(faxManager, never()).createAndSaveFaxJob(any(LoggedInInfo.class), anyMap());
     }
 
@@ -201,6 +206,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
 
         FaxController action = newController(FaxController.class);
+        PageMessages messages = PageRequests.messages();
         action.setTransactionType("EFORM");
         action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
@@ -209,7 +215,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         // Only a genuine parse failure gets the format label, without raw recipient diagnostics.
         try (io.github.carlos_emr.carlos.test.logging.LogCapture capture =
                 io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxController.class)) {
-            assertThatThrownBy(() -> action.queue(request, response))
+            assertThatThrownBy(() -> action.queue(request, response, messages))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("Invalid copy-to recipient format")
                     .hasMessageNotContaining("Jane Doe");
@@ -218,7 +224,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             assertThat(capture.events()).allMatch(event -> event.getThrown() == null);
         }
 
-        assertThat(action.getActionErrors())
+        assertThat(messages.errors())
                 .contains("Copy-to recipient entry 1 is not in a valid format");
         verify(faxManager, never()).createAndSaveFaxJob(any(LoggedInInfo.class), anyMap());
     }
@@ -240,6 +246,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
                 .thenReturn(java.util.List.of());
 
         FaxController action = newController(FaxController.class);
+        PageMessages messages = PageRequests.messages();
         action.setTransactionType("EFORM");
         action.setTransactionId(7);
         action.setDemographicNo(42);
@@ -247,10 +254,10 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
         action.setCopyToRecipients(new String[] {"\"name\":\"Jane Doe\",\"fax\":\"9876543210\""});
 
-        String result = action.queue(request, response);
+        String result = action.queue(request, response, messages);
 
         assertThat(result).isEqualTo("preview");
-        assertThat(action.getActionErrors()).isEmpty();
+        assertThat(messages.errors()).isEmpty();
         verify(faxManager).persistAndLogFaxJobs(any(), org.mockito.ArgumentMatchers.argThat(map ->
                 map.get("recipientFaxNumber") instanceof io.github.carlos_emr.carlos.phone.PhoneNumber number
                 && "+16045550101".equals(number.e164())
@@ -276,16 +283,16 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         action.setDemographicNo(42);
         action.setFaxFilePath(path);
         action.setRecipientFaxNumber(typed);
-        assertThat(action.queue(request, response)).isEqualTo("preview");
+        assertThat(action.queue(request, response, PageRequests.messages())).isEqualTo("preview");
         assertThat(request.getAttribute("phoneFaxError")).isEqualTo("phone.error." + reason);
         action.setRecipientFaxNumber("604-555-0101");
         request.setParameter("additionalRecipient_fax", typed);
         request.removeAttribute("phoneFaxError");
-        assertThat(action.queue(request, response)).isEqualTo("preview");
+        assertThat(action.queue(request, response, PageRequests.messages())).isEqualTo("preview");
         assertThat(request.getAttribute("phoneFaxError")).isEqualTo("phone.error." + reason);
         verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
         request.setParameter("additionalRecipient_fax", "604-555-0102");
-        assertThat(action.queue(request, response)).isEqualTo("preview");
+        assertThat(action.queue(request, response, PageRequests.messages())).isEqualTo("preview");
         verify(faxManager).persistAndLogFaxJobs(any(), org.mockito.ArgumentMatchers.argThat(map -> {
             var copies = (io.github.carlos_emr.carlos.fax.core.FaxRecipient[]) map.get("copyToRecipients");
             return copies.length == 1 && "+16045550102".equals(copies[0].getTypedNumber().e164());
@@ -316,19 +323,19 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         action.setFaxFilePath(path);
         action.setSenderFaxNumber(config.getFaxNumber());
         action.setRecipientFaxNumber("+44 20 7946 0101");
-        assertThat(action.queue(request, response)).isEqualTo("preview");
+        assertThat(action.queue(request, response, PageRequests.messages())).isEqualTo("preview");
         assertThat(request.getAttribute("faxCorrection")).asString().contains("cannot dial");
         assertThat(request.getAttribute("faxFilePath")).isEqualTo(path);
         assertThat(request.getAttribute("faxAccount")).isEqualTo(config.getFaxNumber());
         assertThat(claims).containsKey(path);
         verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
         action.setRecipientFaxNumber("604-555-0101");
-        assertThat(action.queue(request, response)).isEqualTo("preview");
+        assertThat(action.queue(request, response, PageRequests.messages())).isEqualTo("preview");
         assertThat(claims).containsKey(path);
         verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
         config.setProviderType(io.github.carlos_emr.carlos.commn.model.FaxConfig.ProviderType.SRFAX);
         request.setParameter("additionalRecipient_fax", "604-555-0102");
-        assertThat(action.queue(request, response)).isEqualTo("preview");
+        assertThat(action.queue(request, response, PageRequests.messages())).isEqualTo("preview");
         assertThat(claims).isEmpty();
         verify(faxManager).persistAndLogFaxJobs(any(), anyMap(), any(), any());
     }
@@ -355,14 +362,14 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         action.setCoverpage("true");
         action.setComments(longComments);
 
-        assertThat(action.queue(request, response)).isEqualTo("preview");
+        assertThat(action.queue(request, response, PageRequests.messages())).isEqualTo("preview");
         assertThat(request.getAttribute("faxCorrection")).asString().contains("cover page");
         assertThat(claims).containsKey(path);
         verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
 
         // Without a cover page the comments are not faxed, so their length does not matter.
         action.setCoverpage("false");
-        assertThat(action.queue(request, response)).isEqualTo("preview");
+        assertThat(action.queue(request, response, PageRequests.messages())).isEqualTo("preview");
         verify(faxManager).persistAndLogFaxJobs(any(), anyMap(), any(), any());
     }
 
@@ -381,7 +388,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         action.setDemographicNo(42);
         action.setFaxFilePath(path);
         action.setRecipientFaxNumber("604-555-0101");
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messages());
         verify(faxManager).flush(any(), eq(path));
         verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
     }
@@ -411,19 +418,20 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
 
         try {
             FaxController action = newController(FaxController.class);
+            PageMessages messages = PageRequests.messages();
             action.setTransactionType("EFORM");
             action.setTransactionId(7);
             action.setDemographicNo(42);
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(stagedFile.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response))
+            assertThatThrownBy(() -> action.queue(request, response, messages))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("no longer belongs to this patient");
 
             verify(faxManager, never()).persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any());
             // The clinician must see why the fax was not sent, not just the generic security page.
-            assertThat(action.getActionErrors()).contains("The eForm no longer belongs to this patient");
+            assertThat(messages.errors()).contains("The eForm no longer belongs to this patient");
             assertThat(request.getAttribute("actionErrors"))
                     .asInstanceOf(LIST)
                     .contains("The eForm no longer belongs to this patient");
@@ -466,7 +474,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(firstPreview.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
 
             // The first (older) submission's own claimed file is cleaned up...
             assertThat(java.nio.file.Files.exists(firstPreview)).isFalse();
@@ -515,7 +523,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(stagedFile.toString());
 
-            String result = action.queue(request, response);
+            String result = action.queue(request, response, PageRequests.messages());
 
             assertThat(result).isEqualTo("preview");
             @SuppressWarnings("unchecked")
@@ -564,14 +572,14 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(staged.toString());
             if (!claimed) {
-                assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("not owned");
+                assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class).hasMessageContaining("not owned");
                 verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
                 assertThat(staged).exists();
                 assertThat(unrelated).exists();
                 assertThat(claims.keySet()).containsExactly(unrelated.toString());
                 return;
             }
-            String result = action.queue(request, response);
+            String result = action.queue(request, response, PageRequests.messages());
             boolean unknown = "unknown".equals(outcome);
             boolean definiteResponse = !unknown && (claimed || "invalid".equals(outcome));
             assertThat(result).isEqualTo(unknown ? "faxUncertain" : definiteResponse ? PageSupport.NONE : "preview");
@@ -615,7 +623,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(unrelatedFile.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
 
             // The unrelated file must survive: this session never claimed it, so nothing proves it
             // is safe to delete merely because it lies under the app temp directory.
@@ -650,13 +658,13 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
-        String result = action.queue(request, response);
+        String result = action.queue(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo("preview");
         verify(faxManager).persistAndLogFaxJobs(any(LoggedInInfo.class), anyMap(), any(), any());
         verify(faxManager, never()).getFaxGatewayAccounts(any());
         assertThat(request.getAttribute("faxSuccessful")).isEqualTo(true);
-        assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("not owned");
+        assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class).hasMessageContaining("not owned");
         verify(faxManager, org.mockito.Mockito.times(1)).persistAndLogFaxJobs(any(), anyMap(), any(), any());
     }
 
@@ -686,7 +694,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             action.setDemographicNo(42);
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(source.toString());
-            assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("not owned");
+            assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class).hasMessageContaining("not owned");
             verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
             assertThat(source).exists();
             assertThat(claims).hasSize(originalClaims);
@@ -708,7 +716,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         action.setTransactionId(7);
         action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
-        assertThatThrownBy(() -> action.queue(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("DOCUMENT".equals(type) ? "Unclaimed fax file path" : "does not accept");
+        assertThatThrownBy(() -> action.queue(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class).hasMessageContaining("DOCUMENT".equals(type) ? "Unclaimed fax file path" : "does not accept");
         verify(faxManager, never()).persistAndLogFaxJobs(any(), anyMap(), any(), any());
         assertThat(claims).hasSize(1);
     }
@@ -732,7 +740,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         action.setDemographicNo(42);
         action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
-        assertThat(action.queue(request, response)).isEqualTo("faxUncertain");
+        assertThat(action.queue(request, response, PageRequests.messages())).isEqualTo("faxUncertain");
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(request.getAttribute("faxSuccessful")).isNull();
         assertThat(request.getAttribute("faxJobList")).isNull();
@@ -770,7 +778,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
             action.setRecipientFaxNumber("6045550101");
             action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
-            action.queue(request, response);
+            action.queue(request, response, PageRequests.messages());
 
             // A dedicated lock was registered for THIS session -- not a single shared lock object
             // that every unrelated session's fax requests would also contend on.

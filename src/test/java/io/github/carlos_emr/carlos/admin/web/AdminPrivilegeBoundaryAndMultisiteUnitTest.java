@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProviderController;
 import io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurityController;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
@@ -806,9 +807,9 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             // execute() with unknown method (non-mutating fallback to view) and null method
             request.setMethod("GET");
             request.setParameter("method", "unknownMethod");
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
             request.removeParameter("method");
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
             // Site-scoped saveTicklerTaskAssignee: blank, -1, out-of-site -> error; shared -> success
             request.setMethod("POST");

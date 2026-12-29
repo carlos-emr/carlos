@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -140,6 +141,6 @@ class EctMeasurementsRequestIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     private String submit(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
-        return newController(EctMeasurementsController.class).execute(request, response);
+        return newController(EctMeasurementsController.class).execute(request, response, PageRequests.messages());
     }
 }

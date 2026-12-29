@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.github.carlos_emr.CarlosProperties;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -189,7 +190,7 @@ class EctDisplayMeasurementsControllerPreviewUnitTest extends CarlosUnitTestBase
             var action = org.mockito.Mockito.spy(newController(EctDisplayMeasurementsController.class, security, flowsheetDao));
             org.mockito.Mockito.doAnswer(call -> "encounter.LeftNavBar.Tracker".equals(call.getArgument(0))
                     ? "Health Tracker" : "Measurements").when(action).getText(org.mockito.ArgumentMatchers.anyString());
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
         }
 
         org.mockito.Mockito.verify(flowsheetDao, org.mockito.Mockito.never()).findAll();

@@ -2576,8 +2576,6 @@ public class CaseManagementEntryController extends PageSupport {
         long noteId = noteSave(request, response);
         if (noteId < 0) return rejectedFullFormSave(request, response, unsavedNoteText, "view");
 
-        /* prepare the message */
-        addActionMessage(getText("note.saved"));
         String chain = request.getParameter("chain");
         String chainResult = sanitizeChainResultName(chain);
 
@@ -3068,8 +3066,6 @@ public class CaseManagementEntryController extends PageSupport {
         if (session.getAttribute("userrole") == null) return "expired";
 
         request.setAttribute("change_flag", "false");
-
-        addActionMessage(getText("note.saved"));
 
         String priorNote = this.getNoteId();
         // Full form posts replace the editor page; retain the raw draft before noteSave normalizes it.

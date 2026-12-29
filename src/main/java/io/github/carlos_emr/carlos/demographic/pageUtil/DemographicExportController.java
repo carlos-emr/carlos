@@ -77,6 +77,7 @@ import org.apache.xmlbeans.XmlOptions;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
@@ -415,7 +416,7 @@ public class DemographicExportController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/demographic/demographicExport.jsp")
     @Outcome(name = "fail", view = "/WEB-INF/jsp/demographic/demographicExport.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         boolean statusEditable = oscarProperties.isAppointmentStatusEditingEnabled();
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -2049,7 +2050,7 @@ public class DemographicExportController extends PageSupport {
                                     if (statusEditable)
                                         msg = asd.getTitle();
                                     else
-                                        msg = getText(asd.getTitle());
+                                        msg = messages.text(asd.getTitle());
 
                                     if (StringUtils.filled(msg)) {
                                         aptm.setAppointmentStatus(msg);

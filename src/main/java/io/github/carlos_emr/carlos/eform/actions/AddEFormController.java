@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
@@ -200,7 +201,7 @@ public class AddEFormController extends PageSupport {
     @Outcome(name = "download", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/eform/efmshowform_data.jsp")
     @Outcome(name = "missingContent", view = "/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
 
         String method = request.getMethod();
         if (!"POST".equals(method)) {
@@ -217,18 +218,18 @@ public class AddEFormController extends PageSupport {
         }
 
         String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter(DEMOGRAPHIC_NO_PARAMETER));
-        if (patient == null) return invalidSubmissionIdentity(response);
+        if (patient == null) return invalidSubmissionIdentity(response, messages);
         PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient, "_eform", "w");
         String fid = request.getParameter(FORM_ID_PARAMETER);
         EFormSubmissionGuard.Attempt attempt = EFormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(EFormSubmissionGuard.PARAMETER), fid, patient);
         EFormSubmissionGuard.Claim claim = attempt.claim();
         if (claim == null) {
-            return rejectSubmission(response, attempt.stale());
+            return rejectSubmission(response, messages, attempt.stale());
         }
         try (claim) {
             try {
-                return executeSubmission(request, response, claim, loggedInInfo, fid, patient);
+                return executeSubmission(request, response, messages, claim, loggedInInfo, fid, patient);
             } catch (RuntimeException e) {
                 if (claim.canRetry()) throw e;
                 // A commit acknowledgement or later clinical side effect failed. The token stays
@@ -236,17 +237,17 @@ public class AddEFormController extends PageSupport {
                 // and requests its template writes, a second time. Never tell the clinician "not
                 // saved", and never answer with the replay refusal either (#4424): this was the
                 // first submission, and that text hides that a step did not complete.
-                return reportFailureAfterStorage(request, response, claim.storageCommitted(), e);
+                return reportFailureAfterStorage(request, response, messages, claim.storageCommitted(), e);
             }
         }
     }
 
-    private String invalidSubmissionIdentity(HttpServletResponse response) {
-        return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitInvalidIdentity"));
+    private String invalidSubmissionIdentity(HttpServletResponse response, PageMessages messages) {
+        return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, messages.text("eform.submitInvalidIdentity"));
     }
 
-    private String rejectSubmission(HttpServletResponse response, boolean stale) {
-        return answerConflict(response, getText(stale ? "eform.submitStale" : "eform.submitUnavailable"));
+    private String rejectSubmission(HttpServletResponse response, PageMessages messages, boolean stale) {
+        return answerConflict(response, messages.text(stale ? "eform.submitStale" : "eform.submitUnavailable"));
     }
 
     /**
@@ -261,14 +262,14 @@ public class AddEFormController extends PageSupport {
      * causes. No patient or eForm id is logged either.</p>
      */
     private String reportFailureAfterStorage(HttpServletRequest request, HttpServletResponse response,
-            boolean saved, RuntimeException failure) {
+            PageMessages messages, boolean saved, RuntimeException failure) {
         logger.error("eForm submission did not finish after storage started (saved={}, step={}):{}",
                 saved ? "yes" : "unconfirmed", followOnStep, LogSafe.exceptionTrace(failure));
         if (!saved) {
-            return answerConflict(response, getText("eform.submitOutcomeUnknown"));
+            return answerConflict(response, messages.text("eform.submitOutcomeUnknown"));
         }
-        String message = getText("eform.submitSavedStepIncomplete",
-                new String[] {getText(followOnStep.labelKey)});
+        String message = messages.text("eform.submitSavedStepIncomplete",
+                messages.text(followOnStep.labelKey));
         // This answer replaces the page that would have shown an earlier step's warning.
         Object warning = request.getAttribute(WARNING_MESSAGE_ATTRIBUTE);
         return answerConflict(response, warning == null ? message : message + "\n\n" + warning);
@@ -331,7 +332,7 @@ public class AddEFormController extends PageSupport {
     // Refactoring that workflow belongs in a separate change.
     @SuppressWarnings("java:S3776")
     private String executeSubmission(HttpServletRequest request, HttpServletResponse response,
-            EFormSubmissionGuard.Claim claim, LoggedInInfo loggedInInfo,
+            PageMessages messages, EFormSubmissionGuard.Claim claim, LoggedInInfo loggedInInfo,
                                      String fid, String demographicNo) {
         // Reuse the exact identifiers checked against the rendered form, before any template work or writes.
         final int formId;
@@ -340,7 +341,7 @@ public class AddEFormController extends PageSupport {
             formId = Integer.parseInt(fid);
             patientId = Integer.parseInt(demographicNo);
         } catch (NumberFormatException invalid) {
-            return invalidSubmissionIdentity(response);
+            return invalidSubmissionIdentity(response, messages);
         }
 
         logger.debug("==================SAVING ==============");
@@ -465,7 +466,7 @@ public class AddEFormController extends PageSupport {
             // only; the value is a signature and is never logged. Answered directly, not through the
             // error result: efmshowform_data.jsp renders a SAVED eForm and fails without an fdid.
             logger.warn("Rejected eForm submission: {}", e.getMessage());
-            return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
+            return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, messages.text("eform.submitDataUriRefused"));
         }
 
         // Restore carried prose after data URIs so carried prose can never forge a data-URI reference
@@ -474,7 +475,7 @@ public class AddEFormController extends PageSupport {
             EFormProseCarrier.restore(paramNames, paramValues, submittedValues, carriedProse, carriedProseNonce);
         } catch (EFormProseCarrier.InvalidCarriedProseException e) {
             logger.warn("Rejected eForm submission: {}", e.getMessage());
-            return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
+            return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, messages.text("eform.submitProseRefused"));
         }
 
         int letterIndex = paramNames.indexOf("Letter");
@@ -487,7 +488,7 @@ public class AddEFormController extends PageSupport {
             shownChoices = EFormChoiceState.read(postedChoiceState);
         } catch (EFormChoiceState.InvalidChoiceStateException e) {
             logger.warn("Rejected eForm submission: {}", e.getMessage());
-            return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitProseRefused"));
+            return answerPlainText(response, HttpServletResponse.SC_BAD_REQUEST, messages.text("eform.submitProseRefused"));
         }
 
         // A pad stores one local signature reference. Validate the restored field before any template writes.
@@ -497,7 +498,7 @@ public class AddEFormController extends PageSupport {
             if (submittedValues.containsKey("signatureValue")
                     || (value != null && !value.isBlank() && !isLocalSignatureReference(value, request.getContextPath()))) {
                 return answerPlainText(response,
-                        HttpServletResponse.SC_BAD_REQUEST, getText("eform.submitDataUriRefused"));
+                        HttpServletResponse.SC_BAD_REQUEST, messages.text("eform.submitDataUriRefused"));
             }
         }
 

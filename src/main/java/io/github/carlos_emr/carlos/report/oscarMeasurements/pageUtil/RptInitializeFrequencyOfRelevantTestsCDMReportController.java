@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -70,14 +71,14 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
     @Outcome(name = "input",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
         }
         if (!CdmReportContexts.bind(request)) {
-            CdmReportContexts.refuse(response, this);
+            CdmReportContexts.refuse(response, messages);
             return NONE;
         }
 
@@ -90,38 +91,37 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
         String endDateA = this.getEndDateA();
         int nbPatient = 0;
 
-        if (!validateForm(request)) {
-            request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
+        if (!validateForm(request, messages)) {
             return INPUT;
         }
 
-        addHeading(headings, request);
+        addHeading(headings, request, messages);
         if (patientSeenCheckbox != null) {
             nbPatient = mData.getNbPatientSeen(startDateA, endDateA);
-            String msg = getText("oscarReport.CDMReport.msgPatientSeen", new String[]{Integer.toString(nbPatient), startDateA, endDateA});
+            String msg = messages.text("oscarReport.CDMReport.msgPatientSeen", Integer.toString(nbPatient), startDateA, endDateA);
             MiscUtils.getLogger().debug(msg);
             reportMsg.add(msg);
             reportMsg.add("");
         }
-        getFrequenceOfTestPerformed(request, reportMsg);
+        getFrequenceOfTestPerformed(request, messages, reportMsg);
 
-        String title = getText("oscarReport.CDMReport.msgFrequencyOfRelevantTestsBeingPerformed");
+        String title = messages.text("oscarReport.CDMReport.msgFrequencyOfRelevantTestsBeingPerformed");
         request.setAttribute("title", title);
         request.setAttribute("messages", reportMsg);
         return SUCCESS;
     }
 
-    private ArrayList<String> addHeading(ArrayList<String> headings, HttpServletRequest request) {
-        String hd = getText("oscarReport.CDMReport.msgFrequency");
+    private ArrayList<String> addHeading(ArrayList<String> headings, HttpServletRequest request, PageMessages messages) {
+        String hd = messages.text("oscarReport.CDMReport.msgFrequency");
         MiscUtils.getLogger().debug(hd);
         headings.add(hd);
-        hd = getText("oscarReport.CDMReport.msgPercentage");
+        hd = messages.text("oscarReport.CDMReport.msgPercentage");
         MiscUtils.getLogger().debug(hd);
         headings.add(hd);
         return headings;
     }
 
-    private boolean validateForm(HttpServletRequest request) {
+    private boolean validateForm(HttpServletRequest request, PageMessages messages) {
         EctValidation ectValidation = new EctValidation();
         String[] startDateD = this.getStartDateD();
         String[] endDateD = this.getEndDateD();
@@ -152,24 +152,24 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
                         || ctr >= CdmReportSelectionValidator.length(getMoreThan())
                         || ctr >= CdmReportSelectionValidator.length(getLessThan())
                         || getExactly()[ctr] < 0 || getMoreThan()[ctr] < 0 || getLessThan()[ctr] < 0) {
-                    addActionError(getText("oscarReport.CDMReport.msgInvalidValue", new String[]{measurementType}));
+                    messages.addError("oscarReport.CDMReport.msgInvalidValue", measurementType);
                     valid = false;
                 }
 
                 if (!ectValidation.isDate(startDate)) {
-                    addActionError(getText("oscarReport.CDMReport.msgInvalidDate", new String[]{measurementType}));
+                    messages.addError("oscarReport.CDMReport.msgInvalidDate", measurementType);
 
                     valid = false;
                 }
                 if (!ectValidation.isDate(endDate)) {
-                    addActionError(getText("oscarReport.CDMReport.msgInvalidDate", new String[]{measurementType}));
+                    messages.addError("oscarReport.CDMReport.msgInvalidDate", measurementType);
 
                     valid = false;
                 }
             }
         }
         if (!selection.isValid()) {
-            addActionError(getText("oscarReport.CDMReport.msgInvalidSelection"));
+            messages.addError("oscarReport.CDMReport.msgInvalidSelection");
         }
         return valid && selection.isValid();
     }
@@ -179,7 +179,8 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
      *
      * @return ArrayList which contain the result in String format
      */
-    private ArrayList<String> getFrequenceOfTestPerformed(HttpServletRequest request, ArrayList<String> percentageMsg) {
+    private ArrayList<String> getFrequenceOfTestPerformed(HttpServletRequest request, PageMessages messages,
+            ArrayList<String> percentageMsg) {
         String[] startDateD = this.getStartDateD();
         String[] endDateD = this.getEndDateD();
         int[] exactly = this.getExactly();
@@ -256,15 +257,15 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReportController extends Pa
                             }
 
                             String[] param0 = {startDate, endDate, measurementType, mInstrc, Double.toString(nbExact) + "/" + Double.toString(nbPatients) + " (" + Double.toString(exactPercentage) + "%)", Integer.toString(exact)};
-                            String msg = getText("oscarReport.CDMReport.msgFrequencyOfRelevantTestsExact", param0);
+                            String msg = messages.text("oscarReport.CDMReport.msgFrequencyOfRelevantTestsExact", (Object[]) param0);
                             MiscUtils.getLogger().debug(msg);
                             percentageMsg.add(msg);
                             String[] param1 = {startDate, endDate, measurementType, mInstrc, Double.toString(nbMore) + "/" + Double.toString(nbPatients) + " (" + Double.toString(morePercentage) + "%)", Integer.toString(more)};
-                            msg = getText("oscarReport.CDMReport.msgFrequencyOfRelevantTestsMoreThan", param1);
+                            msg = messages.text("oscarReport.CDMReport.msgFrequencyOfRelevantTestsMoreThan", (Object[]) param1);
                             MiscUtils.getLogger().debug(msg);
                             percentageMsg.add(msg);
                             String[] param2 = {startDate, endDate, measurementType, mInstrc, Double.toString(nbLess) + "/" + Double.toString(nbPatients) + " (" + Double.toString(lessPercentage) + "%)", Integer.toString(less)};
-                            msg = getText("oscarReport.CDMReport.msgFrequencyOfRelevantTestsLessThan", param2);
+                            msg = messages.text("oscarReport.CDMReport.msgFrequencyOfRelevantTestsLessThan", (Object[]) param2);
                             MiscUtils.getLogger().debug(msg);
                             percentageMsg.add(msg);
                             percentageMsg.add("");

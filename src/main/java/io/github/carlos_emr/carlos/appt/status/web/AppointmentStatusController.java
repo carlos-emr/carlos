@@ -32,6 +32,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
@@ -74,7 +75,7 @@ public class AppointmentStatusController extends PageSupport {
     @RequestMapping(path = "/appointment/apptStatusSetting", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentstatussetting.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/appointment/appointmentstatusedit.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         String dispatch = request.getParameter("dispatch");
         boolean mutation = isMutation(dispatch);
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -93,13 +94,13 @@ public class AppointmentStatusController extends PageSupport {
         if ("view".equals(dispatch)) {
             return view(request);
         } else if ("reset".equals(dispatch)) {
-            return reset(request);
+            return reset(request, messages);
         } else if ("changestatus".equals(dispatch)) {
-            return changestatus(request);
+            return changestatus(request, messages);
         } else if ("modify".equals(dispatch)) {
-            return modify(request);
+            return modify(request, messages);
         } else if ("update".equals(dispatch)) {
-            return update(request);
+            return update(request, messages);
         }
         return view(request);
     }
@@ -110,41 +111,41 @@ public class AppointmentStatusController extends PageSupport {
         return SUCCESS;
     }
 
-    public String reset(HttpServletRequest request) {
+    public String reset(HttpServletRequest request, PageMessages messages) {
         logger.warn("reset");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
         apptStatusMgr.reset();
-        addActionMessage(getText("admin.appt.status.mgr.message.reset"));
+        messages.addNote("admin.appt.status.mgr.message.reset");
         populateAllStatus(request);
         return SUCCESS;
     }
 
     @SuppressWarnings("java:S3516") // Struts actions must return a configured result name on every branch.
-    public String changestatus(HttpServletRequest request) {
+    public String changestatus(HttpServletRequest request, PageMessages messages) {
         logger.warn("changestatus");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
-        AppointmentStatus appointmentStatus = getExistingStatus(apptStatusMgr);
+        AppointmentStatus appointmentStatus = getExistingStatus(messages, apptStatusMgr);
         if (appointmentStatus == null || appointmentStatus.getEditable() != 1
                 || (active == null || (active != 0 && active != 1))) {
             if (appointmentStatus != null && appointmentStatus.getEditable() != 1) {
-                addActionError(getText("admin.appt.status.mgr.error.notEditable"));
+                messages.addError("admin.appt.status.mgr.error.notEditable");
             } else if (appointmentStatus != null) {
-                addActionError(getText("admin.appt.status.mgr.error.invalidActive"));
+                messages.addError("admin.appt.status.mgr.error.invalidActive");
             }
             populateAllStatus(request);
             return SUCCESS;
         }
 
         apptStatusMgr.changeStatus(id, active);
-        addActionMessage(getText("admin.appt.status.mgr.message.activationUpdated"));
+        messages.addNote("admin.appt.status.mgr.message.activationUpdated");
         populateAllStatus(request);
         return SUCCESS;
     }
 
-    public String modify(HttpServletRequest request) {
+    public String modify(HttpServletRequest request, PageMessages messages) {
         logger.warn("modify");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
-        AppointmentStatus appt = getExistingStatus(apptStatusMgr);
+        AppointmentStatus appt = getExistingStatus(messages, apptStatusMgr);
         if (appt == null) {
             populateAllStatus(request);
             return SUCCESS;
@@ -155,17 +156,17 @@ public class AppointmentStatusController extends PageSupport {
         return EDIT;
     }
 
-    public String update(HttpServletRequest request) {
+    public String update(HttpServletRequest request, PageMessages messages) {
         logger.warn("update");
         AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
-        AppointmentStatus appointmentStatus = getExistingStatus(apptStatusMgr);
+        AppointmentStatus appointmentStatus = getExistingStatus(messages, apptStatusMgr);
         if (appointmentStatus == null) {
             populateAllStatus(request);
             return SUCCESS;
         }
 
-        validateUpdate();
-        if (hasActionErrors()) {
+        validateUpdate(messages);
+        if (!messages.errors().isEmpty()) {
             populateEditFields(appointmentStatus, false);
             return EDIT;
         }
@@ -176,7 +177,7 @@ public class AppointmentStatusController extends PageSupport {
             colorToPersist = appointmentStatus.getColor();
         }
         apptStatusMgr.modifyStatus(id, apptDesc.trim(), colorToPersist);
-        addActionMessage(getText("admin.appt.status.mgr.message.updated"));
+        messages.addNote("admin.appt.status.mgr.message.updated");
         populateAllStatus(request);
         return SUCCESS;
     }
@@ -185,28 +186,28 @@ public class AppointmentStatusController extends PageSupport {
         return "reset".equals(dispatch) || "changestatus".equals(dispatch) || "update".equals(dispatch);
     }
 
-    private AppointmentStatus getExistingStatus(AppointmentStatusMgr apptStatusMgr) {
+    private AppointmentStatus getExistingStatus(PageMessages messages, AppointmentStatusMgr apptStatusMgr) {
         if (id == null || id <= 0) {
-            addActionError(getText("admin.appt.status.mgr.error.invalidId"));
+            messages.addError("admin.appt.status.mgr.error.invalidId");
             return null;
         }
 
         AppointmentStatus appointmentStatus = apptStatusMgr.getStatus(id);
         if (appointmentStatus == null) {
-            addActionError(getText("admin.appt.status.mgr.error.notFound"));
+            messages.addError("admin.appt.status.mgr.error.notFound");
         }
         return appointmentStatus;
     }
 
-    private void validateUpdate() {
+    private void validateUpdate(PageMessages messages) {
         if (apptDesc == null || apptDesc.trim().isEmpty()) {
-            addActionError(getText("admin.appt.status.mgr.error.descriptionRequired"));
+            messages.addError("admin.appt.status.mgr.error.descriptionRequired");
         } else if (apptDesc.trim().length() > DESCRIPTION_MAX_LENGTH) {
-            addActionError(getText("admin.appt.status.mgr.error.descriptionLength"));
+            messages.addError("admin.appt.status.mgr.error.descriptionLength");
         }
 
         if (!isValidColor(apptColor)) {
-            addActionError(getText("admin.appt.status.mgr.error.color"));
+            messages.addError("admin.appt.status.mgr.error.color");
         }
     }
 

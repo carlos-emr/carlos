@@ -268,16 +268,18 @@ public abstract class CarlosWebTestBase extends CarlosTestBase {
 
     /**
      * Calls a controller directly, without the page servlet
+     *
+     * @param more what the handler takes besides the request and the response, see {@link PageRequests#call}
      */
-    protected String executeAction(PageSupport action) throws Exception {
-        return executeActionMethod(action, "execute");
+    protected String executeAction(PageSupport action, Object... more) throws Exception {
+        return executeActionMethod(action, "execute", more);
     }
 
     /**
      * Calls one handler method of a controller directly, without the page servlet
      */
-    protected String executeActionMethod(PageSupport action, String methodName) throws Exception {
-        return PageRequests.call(action, methodName, mockRequest, mockResponse);
+    protected String executeActionMethod(PageSupport action, String methodName, Object... more) throws Exception {
+        return PageRequests.call(action, methodName, mockRequest, mockResponse, more);
     }
 
     /**

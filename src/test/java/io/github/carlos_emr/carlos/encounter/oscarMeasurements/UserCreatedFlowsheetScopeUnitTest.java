@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
@@ -77,11 +78,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -914,15 +913,14 @@ class UserCreatedFlowsheetScopeUnitTest extends CarlosUnitTestBase {
                 var _ = mockConstruction(EctMeasurementsDataBeanHandler.class, (readings, context) ->
                         when(readings.getMeasurementsDataVector()).thenReturn(new Vector<>()))) {
             config.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(configuration);
-            var action = spy(newController(EctDisplayMeasurementsController.class, security, settings));
-            doReturn("Measurements").when(action).getText(anyString());
-            assertThat(action.getInfo(chart, request, panel)).isTrue();
+            var action = newController(EctDisplayMeasurementsController.class, security, settings);
+            assertThat(action.getInfo(chart, request, PageRequests.messages(), panel)).isTrue();
         }
         List<String> titles = new ArrayList<>();
         for (int i = 0; i < panel.numItems(); i++) {
             titles.add(panel.getItem(i).getLinkTitle());
         }
-        titles.remove("Measurements");
+        titles.remove("Health Tracker");
         return titles;
     }
 

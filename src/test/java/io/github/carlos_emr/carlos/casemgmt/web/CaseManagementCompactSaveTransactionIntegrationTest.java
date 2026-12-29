@@ -2423,8 +2423,6 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         doReturn("Owned patient").when(action).getDemoName(anyString());
         doReturn("46").when(action).getDemoAge(anyString());
         doReturn("1980-01-02").when(action).getDemoDOB(anyString());
-        doReturn("Note saved").when(action).getText("note.saved");
-        doNothing().when(action).addActionMessage(anyString());
     }
 
     private void seedFullSaveDurations() {

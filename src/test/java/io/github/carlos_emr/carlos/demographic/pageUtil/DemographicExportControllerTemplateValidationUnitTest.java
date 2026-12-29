@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -103,7 +104,7 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
             action.setDemographicNo("123");
             action.setTemplate(String.valueOf(DemographicExportController.E2E));
 
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messages());
 
             // NONE, not "fail": a "fail" result forwards the export page into a 400 response, and
             // ResponseSanitizationFilter cannot replay a captured 4xx body of that size, which
@@ -124,7 +125,7 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
             action.setDemographicNo("123");
             action.setTemplate("not-a-template");
 
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messages());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -148,7 +149,7 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
             action.setDemographicNo("123");
             action.setTemplate(String.valueOf(template));
 
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messages());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             verify(response).setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -162,7 +163,7 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
             action.setDemographicNo("123");
             action.setTemplate(String.valueOf(DemographicExportController.E2E));
 
-            action.execute(request, response);
+            action.execute(request, response, PageRequests.messages());
 
             ArgumentCaptor<OscarLog> auditLogCaptor = ArgumentCaptor.forClass(OscarLog.class);
             logActionMock.verify(() -> LogAction.addLogSynchronous(auditLogCaptor.capture()));

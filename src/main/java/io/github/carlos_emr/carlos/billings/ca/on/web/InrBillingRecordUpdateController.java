@@ -33,6 +33,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingInrDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingInr;
@@ -82,7 +83,7 @@ public class InrBillingRecordUpdateController extends PageSupport {
     @RequestMapping(path = "/billing/CA/ON/inr/DbUpdateINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/inr/dbUpdateINRbilling.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/inr/dbUpdateINRbilling.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)) {
             throw new SecurityException("missing required security object: _admin.billing");
@@ -94,14 +95,14 @@ public class InrBillingRecordUpdateController extends PageSupport {
 
         String billinginrNo = request.getParameter("billinginr_no") != null ? request.getParameter("billinginr_no").trim() : null;
         if (billinginrNo == null || billinginrNo.trim().isEmpty()) {
-            addActionError("Missing billing INR number.");
+            messages.addErrorText("Missing billing INR number.");
             request.setAttribute("errorCode", "Missing billing INR number.");
             return ERROR;
         }
         try {
             Integer.parseInt(billinginrNo.trim());
         } catch (NumberFormatException e) {
-            addActionError("Invalid billing INR number.");
+            messages.addErrorText("Invalid billing INR number.");
             request.setAttribute("errorCode", "Invalid billing INR number.");
             return ERROR;
         }

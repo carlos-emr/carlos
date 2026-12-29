@@ -27,6 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -60,15 +62,11 @@ import org.springframework.mock.web.MockHttpSession;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -110,45 +108,39 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         items.add(new BillingBillingManager().new BillingItem("00100", "1"));
         List<String> errors = new ArrayList<>();
         Method validate = BillingCreateBillingController.class
-                .getDeclaredMethod("validateServiceCodeTimes", ArrayList.class, List.class);
+                .getDeclaredMethod("validateServiceCodeTimes", PageMessages.class, ArrayList.class, List.class);
         validate.setAccessible(true);
 
-        assertThatCode(() -> validate.invoke(action, items, errors)).doesNotThrowAnyException();
+        assertThatCode(() -> validate.invoke(action, PageRequests.messages(), items, errors)).doesNotThrowAnyException();
         assertThat(errors).isEmpty();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"MSP", "ICBC", "WCB"})
     void shouldRefuseAnUnknownDiagnosticCode_whenTheChosenBillTypeIsAnInsurer(String billingType) throws Exception {
-        BillingCreateBillingController action = dxCheckingAction();
+        BillingCreateBillingController action = newController(BillingCreateBillingController.class);
+        PageMessages messages = PageRequests.messages();
 
-        List<String> errors = validateDiagnosticCodes(action, billingType);
+        List<String> errors = validateDiagnosticCodes(action, messages, billingType);
 
         assertThat(errors).containsExactly("oscar.billing.CA.BC.billingBC.error.invaliddxcode");
-        assertThat(action.getActionErrors()).containsExactly("Diagnostic code: ZZZZ doesn't exist in database");
+        assertThat(messages.errors()).containsExactly("Diagnostic code: ZZZZ doesn't exist in database");
     }
 
     @Test
     void shouldNotCheckDiagnosticCodes_whenTheChosenBillTypeIsPrivate() throws Exception {
-        BillingCreateBillingController action = dxCheckingAction();
+        BillingCreateBillingController action = newController(BillingCreateBillingController.class);
+        PageMessages messages = PageRequests.messages();
 
-        assertThat(validateDiagnosticCodes(action, "Pri")).isEmpty();
-        assertThat(action.getActionErrors()).isEmpty();
-    }
-
-    /** An action that words the refusal of a diagnosis code the same in every language. */
-    private static BillingCreateBillingController dxCheckingAction() {
-        BillingCreateBillingController action = spy(newController(BillingCreateBillingController.class));
-        doReturn("Diagnostic code: ZZZZ doesn't exist in database").when(action)
-                .getText(eq("oscar.billing.CA.BC.billingBC.error.invaliddxcode"), any(String[].class));
-        return action;
+        assertThat(validateDiagnosticCodes(action, messages, "Pri")).isEmpty();
+        assertThat(messages.errors()).isEmpty();
     }
 
     /**
      * Checks a bill with one known and one unknown code. Its bill type holds the form's "Pri" default, as
      * billingBC.jsp leaves it; the type the clinician chose is the billing type Continue stores.
      */
-    private static List<String> validateDiagnosticCodes(BillingCreateBillingController action, String billingType)
+    private static List<String> validateDiagnosticCodes(BillingCreateBillingController action, PageMessages messages, String billingType)
             throws Exception {
         BillingSessionBean bill = new BillingSessionBean();
         bill.setBillType("Pri");
@@ -158,11 +150,11 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         bill.setDx3("");
         List<String> errors = new ArrayList<>();
         Method validate = BillingCreateBillingController.class
-                .getDeclaredMethod("validateDxCodeList", BillingSessionBean.class, List.class);
+                .getDeclaredMethod("validateDxCodeList", PageMessages.class, BillingSessionBean.class, List.class);
         validate.setAccessible(true);
         try (var codes = mockConstruction(BillingAssociationPersistence.class,
                 (lookup, context) -> when(lookup.dxcodeExists("250")).thenReturn(true))) {
-            validate.invoke(action, bill, errors);
+            validate.invoke(action, messages, bill, errors);
         }
         return errors;
     }
@@ -174,7 +166,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         // A well-formed key whose bill was dropped for newer ones (or never opened).
         request.setParameter(BcBillStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
 
-        assertThat(newController(BillingCreateBillingController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingCreateBillingController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentType()).isEqualTo("text/plain;charset=UTF-8");
@@ -222,7 +214,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("WCBid", wcbId);
         }
 
-        assertThat(continueBill("WCB").execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(continueBill("WCB").execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
@@ -242,19 +234,17 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         mistyped.setGstFlag(false);
         when(SpringUtils.getBean(BillingServiceDao.class).findByServiceCode("FAKE1")).thenReturn(List.of(mistyped));
         BillingCreateBillingController action = continueBill("MSP");
-        doAnswer(call -> call.getArgument(0) + ": " + String.join(",", call.<String[]>getArgument(1))).when(action)
-                .getText(anyString(), any(String[].class));
         action.setXml_other1("FAKE1");
         action.setXml_other1_unit("1");
         action.setXml_provider("999998");
         action.setXml_appointment_date("2026-12-01");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);
         BillingSessionBean staged = BcBillStaging.resume(request);
         assertThat(staged.takeRefusalMessages())
-                .containsExactly("oscar.billing.CA.BC.billingBC.error.codeWithoutPrice: FAKE1");
+                .containsExactly("oscar.billing.CA.BC.billingBC.error.codeWithoutPrice:FAKE1");
         // What the form shows again.
         assertThat(staged.getBillingProvider()).isEqualTo("999998");
         assertThat(staged.getServiceDate()).isEqualTo("2026-12-01");
@@ -265,7 +255,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotAskForAWcbForm_whenTheBillIsNotAWcbBill(String billType) throws Exception {
         openBillForPatient(patient("9000000001", ""));
 
-        assertThat(continueBill(billType).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(continueBill(billType).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(response.getRedirectedUrl()).isNull();
     }
@@ -278,7 +268,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
             throws Exception {
         openBillForPatient(patient(hin, version));
 
-        assertThat(continueBill("MSP").execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(continueBill("MSP").execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         assertThat(BcBillStaging.resume(request).getPatientPHN()).isEqualTo(billed);
     }
@@ -318,9 +308,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
 
     private BillingCreateBillingController continueBill(String billType) {
         billingmasterDao = createAndRegisterMock(BillingmasterDAO.class);
-        BillingCreateBillingController action = spy(newController(BillingCreateBillingController.class));
-        doReturn("A WCB Form must be selected.").when(action)
-                .getText("oscar.billing.CA.BC.billingBC.wcb.error.formRequired");
+        BillingCreateBillingController action = newController(BillingCreateBillingController.class);
         action.setXml_billtype(billType);
         action.setXml_encounter("O");
         return action;
@@ -334,10 +322,11 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         BillingSessionBean bill = new BillingSessionBean();
         String key = BcBillStaging.open(request, bill);
         BillingCreateBillingController action = newController(BillingCreateBillingController.class);
-        action.addActionError("Diagnostic code: 9999 doesn't exist in database");
-        action.addActionError("Service code: FAKE1 requires a start time");
+        PageMessages messages = PageRequests.messages();
+        messages.addErrorText("Diagnostic code: 9999 doesn't exist in database");
+        messages.addErrorText("Service code: FAKE1 requires a start time");
 
-        assertThat(action.refuse(request, response, bill, List.of("oscar.billing.CA.BC.billingBC.wcb.error.enterfee")))
+        assertThat(action.refuse(request, response, messages, bill, List.of("oscar.billing.CA.BC.billingBC.wcb.error.enterfee")))
                 .isEqualTo(PageSupport.NONE);
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing?billKey=" + key);

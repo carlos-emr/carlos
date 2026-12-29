@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt;
@@ -49,7 +50,7 @@ public final class ViewCreateLabController extends PageSupport {
      */
     @RequestMapping(path = "/oscarMDS/ViewCreateLab", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/oscarMDS/CreateLab.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
+    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null) {
             throw new SecurityException("missing LoggedInInfo");
@@ -63,11 +64,11 @@ public final class ViewCreateLabController extends PageSupport {
             ManualLabSubmissionReceipt.Outcome outcome = ManualLabSubmissionReceipt.consume(
                     request.getSession(false), request.getParameter("submission"));
             if (outcome == ManualLabSubmissionReceipt.Outcome.STORED) {
-                addActionMessage(getText("oscarMDS.createLab.submitSuccess"));
+                messages.addNote("oscarMDS.createLab.submitSuccess");
             } else if (outcome == ManualLabSubmissionReceipt.Outcome.ALREADY_RECORDED) {
-                addActionError(getText("oscarMDS.createLab.submitDuplicate"));
+                messages.addError("oscarMDS.createLab.submitDuplicate");
             } else if (outcome == ManualLabSubmissionReceipt.Outcome.UNKNOWN) {
-                addActionError(getText("oscarMDS.createLab.submitUnknown"));
+                messages.addError("oscarMDS.createLab.submitUnknown");
             }
         }
         return SUCCESS;

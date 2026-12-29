@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
@@ -335,7 +336,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("phone", posted);
             var action = newForm();
             action.setPhone(posted);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
             var specialist = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
             verify(manager).saveProfessionalSpecialist(any(), specialist.capture());
             assertThat(specialist.getValue().phoneNumberAsNumber().stored()).isEqualTo(stored);
@@ -349,7 +350,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             request.setParameter("fax", "604-555-0100 (mom)");
             request.setParameter("firstName", "FAKE-Posted");
             action.setFax(request.getParameter("fax"));
-            assertThat(action.execute(request, response)).isEqualTo("phoneError");
+            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("phoneError");
             assertThat(request.getAttribute("phoneFormErrors").toString()).contains("fax");
             assertThat(request.getParameter("firstName")).isEqualTo("FAKE-Posted");
             org.mockito.Mockito.verifyNoInteractions(manager, dao);
@@ -367,6 +368,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             when(dao.find(Integer.valueOf(7))).thenReturn(new ProfessionalSpecialist());
             for (int whichType : new int[]{1, 2}) {
                 var action = newForm();
+                PageMessages messages = PageRequests.messages();
                 action.setWhichType(whichType);
                 action.setSpecId(whichType == 2 ? "7" : "");
                 action.setFirstName("FAKE-First");
@@ -374,9 +376,9 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
                 var entry = new org.springframework.beans.BeanWrapperImpl(action);
                 entry.setPropertyValue(field, "1".repeat(width + 1));
 
-                assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+                assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.SUCCESS);
 
-                assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(label + " exceeds the maximum length of " + width
+                assertThat(messages.errors()).isEqualTo(List.of(label + " exceeds the maximum length of " + width
                         + " characters. Your entries have been kept; shorten the field and save again."));
                 assertThat(request.getAttribute("Added")).isNull();
                 org.mockito.Mockito.verifyNoInteractions(manager);
@@ -405,7 +407,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setFirstName("FAKE-First");
             action.setReferralNo(referralNo);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(request.getAttribute(reason)).isEqualTo(true);
             assertThat(request.getAttribute("fName")).isEqualTo("FAKE-First");
@@ -425,14 +427,15 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
             when(dao.find(Integer.valueOf(7))).thenReturn(stored);
             var action = newForm();
+            PageMessages messages = PageRequests.messages();
             action.setWhichType(whichType);
             action.setSpecId(whichType == 2 ? "7" : "");
             action.setFirstName("FAKE-First");
             action.setLastName(lastName);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.SUCCESS);
 
-            assertThat(request.getAttribute("actionErrors"))
+            assertThat(messages.errors())
                     .isEqualTo(List.of("Please enter a last name. Nothing was saved."));
             assertThat(request.getAttribute("fName")).isEqualTo("FAKE-First");
             assertThat(request.getAttribute("Added")).isNull();
@@ -456,7 +459,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setInstitution(institution);
             action.setDepartment(department);
 
-            assertThat(action.execute(request, response)).isEqualTo("edited");
+            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("edited");
 
             var saved = ArgumentCaptor.forClass(ProfessionalSpecialist.class);
             verify(manager).saveProfessionalSpecialist(any(), saved.capture());
@@ -471,13 +474,14 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             createAndRegisterMock(ProfessionalSpecialistDao.class);
             var manager = createAndRegisterMock(ProfessionalSpecialistsManager.class);
             var action = newForm();
+            PageMessages messages = PageRequests.messages();
             // Blanks around a value are not stored.
             new org.springframework.beans.BeanWrapperImpl(action)
                     .setPropertyValue(field, "referralNo".equals(field) ? "1".repeat(width) : " " + "1".repeat(width) + " ");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.SUCCESS);
 
-            assertThat(action.getActionErrors()).isEmpty();
+            assertThat(messages.errors()).isEmpty();
             verify(manager).saveProfessionalSpecialist(any(), any());
         }
 
@@ -494,7 +498,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setPhone("legacy");
             action.setWhichType(2);
             action.setSpecId("7");
-            assertThat(action.execute(request, response)).isEqualTo("edited");
+            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("edited");
             assertThat(request.getAttribute("Added")).isEqualTo("FAKE-Last");
             assertThat(existing.getFaxNumber()).isNull();
             verify(existing, never()).setPhoneNumber(any());
@@ -563,7 +567,7 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             action.setHideFromView(Boolean.FALSE);
 
             // An emptied form that no longer names the consultant would fail on the next Update.
-            assertThat(action.execute(request, response)).isEqualTo("edited");
+            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("edited");
 
             verify(specialists).find(Integer.valueOf(7));
             verify(specialists).detach(consultant);

@@ -42,6 +42,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -76,7 +77,8 @@ public class EctDisplayConsultController extends EctDisplayController {
         this.userPropertyDAO = userPropertyDAO;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         String appointmentNo = bean.appointmentNo;
@@ -87,7 +89,7 @@ public class EctDisplayConsultController extends EctDisplayController {
             //set lefthand module heading and link
             String winName = "Consultation" + bean.demographicNo;
             String consultPath = request.getContextPath() + "/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests?de=" + bean.demographicNo;
-            Dao.setLeftHeading(getText("encounter.LeftNavBar.Consult"));
+            Dao.setLeftHeading(messages.text("encounter.LeftNavBar.Consult"));
             Dao.setLeftPopup(700, 960, winName, consultPath);
 
             //set the right hand heading link\
@@ -225,8 +227,8 @@ public class EctDisplayConsultController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayConsultation", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayConsultation(HttpServletRequest request, HttpServletResponse response)
+    public String displayConsultation(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

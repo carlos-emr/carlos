@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.phone.PhoneFormErrors;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
@@ -197,9 +198,9 @@ public class DemographicUpdateController extends PageSupport {
     @Outcome(name = "conflict", view = "/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp")
     @Outcome(name = "methodNotAllowed", status = 405)
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         try {
-            return updateRecord(request, response);
+            return updateRecord(request, response, messages);
         } catch (DemographicConsentInput.InvalidChoiceException _) {
             request.setAttribute("invalidConsent", Boolean.TRUE);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -210,7 +211,7 @@ public class DemographicUpdateController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    private String updateRecord(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private String updateRecord(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             return "methodNotAllowed";
         }
@@ -251,7 +252,7 @@ public class DemographicUpdateController extends PageSupport {
         String proNo = (String) request.getSession().getAttribute("user");
         String demoNo = request.getParameter("demographic_no");
         if (demoNo == null || demoNo.trim().isEmpty()) {
-            addActionError("Missing patient record identifier");
+            messages.addErrorText("Missing patient record identifier");
             return ERROR;
         }
         int demographicNo;
@@ -259,7 +260,7 @@ public class DemographicUpdateController extends PageSupport {
             demographicNo = Integer.parseInt(demoNo);
         } catch (NumberFormatException e) {
             logger.warn("DemographicUpdateController: invalid patient record identifier");
-            addActionError("Invalid patient record identifier");
+            messages.addErrorText("Invalid patient record identifier");
             return ERROR;
         }
 
@@ -273,7 +274,7 @@ public class DemographicUpdateController extends PageSupport {
         Demographic demographic = demographicDao.getDemographic(demoNo);
         if (demographic == null) {
             logger.warn("DemographicUpdateController: patient record not found");
-            addActionError("Patient record not found");
+            messages.addErrorText("Patient record not found");
             return ERROR;
         }
 
@@ -477,7 +478,7 @@ public class DemographicUpdateController extends PageSupport {
 
         if (outcome == null || outcome.missing()) {
             logger.warn("DemographicUpdateController: the patient record was removed before the update could be saved");
-            addActionError("Patient record not found");
+            messages.addErrorText("Patient record not found");
             return ERROR;
         }
         if (outcome.phones() != null) {

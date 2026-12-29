@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.data;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -117,9 +118,9 @@ class RxPrescriptionDataImportedRefillsUnitTest extends CarlosUnitTestBase {
                 var preferences = mockConstruction(CppPreferencesUIBean.class, (mock, context) -> {
                     when(mock.getEnable()).thenReturn("on");
                 })) {
-            var action = spy(newController(EctDisplayRxController.class)); doReturn("Medications").when(action).getText(anyString());
+            var action = newController(EctDisplayRxController.class);
             var bean = new EctSessionBean(); bean.setDemographicNo("11"); bean.providerNo = "999998";
-            var display = new NavBarDisplayDAO(); assertThat(action.getInfo(bean, request, display)).isTrue();
+            var display = new NavBarDisplayDAO(); assertThat(action.getInfo(bean, request, PageRequests.messages(), display)).isTrue();
             assertThat(display.numItems()).isEqualTo(1);
             String cpp = display.getItem(0).getLinkTitle();
             var output = new ByteArrayOutputStream();

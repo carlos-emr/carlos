@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.measurements.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -34,14 +35,11 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import java.text.MessageFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.ResourceBundle;
 import java.util.TimeZone;
 import java.util.stream.Stream;
 
@@ -142,7 +140,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         measurement(action);
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -156,7 +154,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         measurement("saveMeasurement");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verify(measurements).persist(any(Measurement.class));
     }
@@ -169,7 +167,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("dateObserved", observed);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         var saved = ArgumentCaptor.forClass(Measurement.class);
         verify(measurements).persist(saved.capture());
@@ -194,7 +192,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         dates.forEach(date -> request.addParameter("dateObserved", date));
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verifyNoInteractions(measurements);
         assertThat(response.getStatus()).isEqualTo(400);
@@ -217,7 +215,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
             request.setParameter("dateObserved", "2011-12-30");
             when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-            assertThat(newController(MeasurementDataController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"dateObserved\"]");
             verifyNoInteractions(measurements);
@@ -232,7 +230,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("value", "");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString()).contains("\"success\":false");
         verifyNoInteractions(measurements);
     }
@@ -244,7 +242,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("action", "getLatestValues");
         request.setParameter("demographicNo", "1373");
 
-        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
 
         assertThat(response.getStatus()).isEqualTo(200);
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"));
@@ -276,7 +274,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         // A signed-in caller would be granted; the anonymous request still must not be.
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("1373"))).thenReturn(true);
 
-        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response))
+        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
@@ -291,7 +289,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     void shouldRefuseLookupByType_whenPatientReadIsDenied(String action) {
         lookupByType(action, "1373");
 
-        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response))
+        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
@@ -315,7 +313,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123"))).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response))
+        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
@@ -333,7 +331,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), any(String.class)))
                 .thenReturn(true);
 
-        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response))
+        assertThatThrownBy(() -> newController(MeasurementDataController.class).execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 
@@ -349,7 +347,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         weight.setDataField("70");
         when(measurements.findMeasurementByTypeAndDate(1373, "WT", null, null)).thenReturn(List.of(weight));
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isNull();
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isNull();
 
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).isEqualTo("{\"WT\":\"70\"}");
@@ -366,7 +364,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         weight.setDateObserved(new Date());
         when(measurements.findByType(1373, "WT")).thenReturn(List.of(weight));
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isNull();
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isNull();
 
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentAsString()).contains("\"41\"", "\"dataField\":\"70\"");
@@ -418,7 +416,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
     private String run(String action) throws Exception {
         MeasurementDataController dispatcher = newController(MeasurementDataController.class);
         return "getMeasurementsGroupByDate".equals(action) ? dispatcher.getMeasurementsGroupByDate(request, response)
-                : dispatcher.execute(request, response);
+                : dispatcher.execute(request, response, PageRequests.messageKeys());
     }
 
     @ParameterizedTest
@@ -661,13 +659,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
             request.setParameter("dateObserved", dateObserved);
         }
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
-        new MeasurementDataController(measurements, appointments, security, catalogue) {
-            @Override
-            public String getText(String key, List<?> arguments) {
-                return MessageFormat.format(ResourceBundle.getBundle("oscarResources", Locale.ENGLISH).getString(key),
-                        arguments.toArray());
-            }
-        }.execute(request, response);
+        new MeasurementDataController(measurements, appointments, security, catalogue).execute(request, response, PageRequests.messages());
         return response.getContentAsString();
     }
 
@@ -744,7 +736,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("type", "WT']\");alert(1);//");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verifyNoInteractions(measurements);
         assertThat(response.getContentAsString()).contains("\"success\":false");
@@ -763,7 +755,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("O2/SAT", "99");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("\"success\":false", "\"invalidKeys\":[\"O2/SAT\"]");
@@ -781,7 +773,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("HT", new String[0]);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        assertThat(newController(MeasurementDataController.class).execute(request, response)).isNull();
+        assertThat(newController(MeasurementDataController.class).execute(request, response, PageRequests.messages())).isNull();
 
         List<Measurement> batch = savedBatch();
         assertThat(batch).hasSize(1);
@@ -804,7 +796,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
         doThrow(new IllegalStateException("simulated rollback")).when(measurements).batchPersistAtomically(anyList());
 
-        newController(MeasurementDataController.class).execute(request, response);
+        newController(MeasurementDataController.class).execute(request, response, PageRequests.messages());
 
         assertThat(savedBatch()).extracting(Measurement::getType).containsExactly("WT", "HT");
         verify(measurements, never()).persist(any(Measurement.class));
@@ -821,7 +813,7 @@ class MeasurementDataControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("json", "true");
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("1373"))).thenReturn(true);
 
-        newController(MeasurementDataController.class).execute(request, response);
+        newController(MeasurementDataController.class).execute(request, response, PageRequests.messages());
 
         verify(measurements, never()).batchPersistAtomically(anyList());
         verify(measurements, never()).persist(any(Measurement.class));

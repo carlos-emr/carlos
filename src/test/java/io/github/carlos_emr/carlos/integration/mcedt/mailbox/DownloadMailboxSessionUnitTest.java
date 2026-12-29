@@ -7,6 +7,8 @@ import ca.ontario.health.edt.DetailData;
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.TypeListResult;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
@@ -24,12 +26,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -63,7 +61,7 @@ class DownloadMailboxSessionUnitTest extends CarlosUnitTestBase {
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
             var action = new DownloadController();
             action.setServiceId("000123");
-            assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action.execute(request, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
             security.verify(() -> McedtSecurity.requireRead(request));
         }
 
@@ -113,12 +111,11 @@ class DownloadMailboxSessionUnitTest extends CarlosUnitTestBase {
         when(delegate.getTypeList()).thenReturn(new TypeListResult());
         try (var factory = mockStatic(DelegateFactory.class)) {
             factory.when(() -> DelegateFactory.getEDTDelegateInstance("000123")).thenReturn(delegate);
-            var action = spy(new DownloadController());
+            var action = new DownloadController();
+            PageMessages messages = PageRequests.messages();
             action.setServiceId("000123");
-            doAnswer(call -> call.getArgument(1, String[].class)[0])
-                    .when(action).getText(eq("resourceAction.getResourceList.fault"), any(String[].class));
-            assertThat(action.changeDisplay(request)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(action.getActionErrors()).containsExactlyElementsOf(message.isEmpty() ? List.of() : List.of(message));
+            assertThat(action.changeDisplay(request, messages)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(messages.errors()).containsExactlyElementsOf(message.isEmpty() ? List.of() : List.of("Unable to load resource list: " + message));
         }
         assertThat((List<?>) session.getAttribute("resourceListDL")).isEmpty();
         assertThat(session.getAttribute("resultSize")).isNull();

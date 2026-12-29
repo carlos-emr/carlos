@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
@@ -96,7 +97,7 @@ public final class BillingBCSetupController extends PageSupport {
 
     @RequestMapping(path = "/billing/CA/BC/billingSetup", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingBC.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
@@ -187,7 +188,7 @@ public final class BillingBCSetupController extends PageSupport {
 
                 for (DSConsequence dscon : list) {
                     _log.debug("DSTEXT {}", LogSafe.sanitize(dscon.getText()));
-                    addActionError(getText("message.custom", new String[]{dscon.getText()}));
+                    messages.addError("message.custom", dscon.getText());
                 }
             } catch (Exception e) {
                 // Drools rule evaluation is best-effort guidance; failure must not block the
@@ -205,7 +206,7 @@ public final class BillingBCSetupController extends PageSupport {
                 BillingSaveBillingController.rejectExpiredBillingSession(request, response);
                 return NONE;
             }
-            showHeldRefusal(request, resumed);
+            showHeldRefusal(request, messages, resumed);
         }
         return SUCCESS;
     }
@@ -233,13 +234,13 @@ public final class BillingBCSetupController extends PageSupport {
      * item 10, finding 432). They are shown on this render and cleared, so a reload or a later Go
      * Back does not show them again.
      */
-    private void showHeldRefusal(HttpServletRequest request, BillingSessionBean bill) {
+    private void showHeldRefusal(HttpServletRequest request, PageMessages pageMessages, BillingSessionBean bill) {
         List<String> messages = bill.takeRefusalMessages();
         List<String> wcbFormNeeds = bill.takeWcbFormNeeds();
         if (messages.isEmpty() && wcbFormNeeds.isEmpty()) {
             return;
         }
-        messages.forEach(this::addActionError);
+        messages.forEach(pageMessages::addErrorText);
         if (!wcbFormNeeds.isEmpty()) {
             request.setAttribute("WCBFormNeeds", wcbFormNeeds);
         }

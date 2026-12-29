@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
@@ -87,7 +88,8 @@ public class EctDisplayEconsultController extends EctDisplayController {
     }
 
     @Override
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         if (loggedInInfo == null || bean == null) {
             return false;
@@ -107,7 +109,7 @@ public class EctDisplayEconsultController extends EctDisplayController {
         }
 
         String contextPath = request.getContextPath() != null ? request.getContextPath() : "";
-        dao.setLeftHeading(resolveHeading());
+        dao.setLeftHeading(resolveHeading(messages));
         if (isLaunchConfigured()) {
             dao.setLeftPopup(700, 960, "eConsult" + demoNo, contextPath + "/econsult?demographicNo=" + demoNo);
             dao.setRightPopup(700, 960, "newEconsult" + demoNo, contextPath + "/econsult?demographicNo=" + demoNo);
@@ -209,10 +211,10 @@ public class EctDisplayEconsultController extends EctDisplayController {
         }
     }
 
-    private String resolveHeading() {
+    private String resolveHeading(PageMessages messages) {
         String key = "encounter.LeftNavBar.eConsult";
         try {
-            String text = getText(key);
+            String text = messages.text(key);
             return (text == null || text.isBlank() || key.equals(text)) ? "eConsult" : text;
         } catch (RuntimeException ignored) {
             return "eConsult";
@@ -233,8 +235,8 @@ public class EctDisplayEconsultController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayEconsultation", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayEconsultation(HttpServletRequest request, HttpServletResponse response)
+    public String displayEconsultation(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

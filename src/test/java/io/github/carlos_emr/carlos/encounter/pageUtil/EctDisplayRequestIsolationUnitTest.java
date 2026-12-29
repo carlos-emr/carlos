@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.EChartDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
@@ -521,7 +523,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
                 default -> throw new AssertionError(command);
             };
 
-            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("success");
+            assertThat(action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("success");
             verify(security).hasPrivilege(login, object, "r", null);
             verify(security, never()).hasPrivilege(isNull(), eq(object), eq("r"), isNull());
             assertThat(LoggedInInfo.getLoggedInInfoFromSession(request)).isNull();
@@ -575,7 +577,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("cmd", "eConsult");
         MockHttpServletResponse response = new MockHttpServletResponse();
         try (var logs = LogCapture.forLogger(EctDisplayController.class)) {
-            assertThat(newController(EctDisplayEconsultController.class).execute(request, response)).isEqualTo(shown ? "success" : "none");
+            assertThat(newController(EctDisplayEconsultController.class).execute(request, response, PageRequests.messages())).isEqualTo(shown ? "success" : "none");
 
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getContentAsString()).isEmpty();
@@ -687,7 +689,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
 
     private RecordingDisplay execute(MockHttpServletRequest request, MockHttpServletResponse response) throws Exception {
         RecordingDisplay action = new RecordingDisplay();
-        action.result = action.execute(request, response);
+        action.result = action.execute(request, response, PageRequests.messages());
         return action;
     }
 
@@ -737,7 +739,7 @@ class EctDisplayRequestIsolationUnitTest extends CarlosUnitTestBase {
         String result;
 
         @Override public String getCmd() { return "measurements"; }
-        @Override public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+        @Override public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages, NavBarDisplayDAO dao) {
             loaded = bean;
             loadedLogin = getLoggedInInfo(request);
             loadedRoleNames = getRoleNames(request);

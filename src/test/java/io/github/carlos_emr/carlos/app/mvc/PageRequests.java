@@ -6,24 +6,59 @@ package io.github.carlos_emr.carlos.app.mvc;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.BeanUtils;
+import org.springframework.context.MessageSource;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.MethodParameter;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
+import org.springframework.validation.BeanPropertyBindingResult;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.method.annotation.ModelFactory;
 
 /**
- * Makes a request the current page request of a test, for page controllers that are called without the servlet.
- * End with {@link #clear()}.
+ * What a test of a page controller needs that calls it without the servlet: the arguments a handler takes besides
+ * the request and the response, and a request made the current page request. End the latter with {@link #clear()}.
  *
  * @since 2026-12-29
  */
 public final class PageRequests {
 
+    private static final MessageSource KEYS = new Keys();
+
     private PageRequests() {
+    }
+
+    /** What a handler says is added to this, in English. Read it when the handler has returned. */
+    public static PageMessages messages() {
+        return new PageMessages(PageTexts.TEXTS, Locale.ENGLISH);
+    }
+
+    /** The same in another language. */
+    public static PageMessages messages(Locale language) {
+        return new PageMessages(PageTexts.TEXTS, language);
+    }
+
+    /** Messages that show their keys instead of the texts: {@code key}, or {@code key:first,second} with values. */
+    public static PageMessages messageKeys() {
+        return new PageMessages(KEYS, Locale.ENGLISH);
+    }
+
+    /** What a handler gets beside a form whose values could all be read. */
+    public static BindingResult noProblems() {
+        return new BeanPropertyBindingResult(new Object(), "form");
     }
 
     /** Replaces both. Like the page servlet, this makes the request known to Spring as well. */
@@ -56,24 +91,59 @@ public final class PageRequests {
     }
 
     /**
-     * Calls a handler of a controller with what it takes of the two.
+     * Calls a handler of a controller with what it takes. What the handler hands to its page (the model with the
+     * messages and the form) is found in the attributes of the request afterwards, as the page finds it.
      *
      * @param handler the name of the method, usually {@code execute}
+     * @param more    messages, a form and the like that the test fills or reads; the handler gets an empty one of
+     *                its own for what is not here
      * @return the outcome
      */
     public static String call(Object controller, String handler, HttpServletRequest request,
-                              HttpServletResponse response) throws Exception {
+                              HttpServletResponse response, Object... more) throws Exception {
         Method method = handler(controller.getClass(), handler);
-        Object[] arguments = Arrays.stream(method.getParameterTypes())
-                .map(type -> type == HttpServletRequest.class ? request : response).toArray();
+        ExtendedModelMap model = Arrays.stream(more).filter(ExtendedModelMap.class::isInstance)
+                .map(ExtendedModelMap.class::cast).findFirst().orElseGet(ExtendedModelMap::new);
+        Object[] arguments = new Object[method.getParameterCount()];
+        for (int i = 0; i < arguments.length; i++) {
+            Parameter taken = method.getParameters()[i];
+            Class<?> type = taken.getType();
+            arguments[i] = type == HttpServletRequest.class ? request : type == HttpServletResponse.class ? response
+                    : type == Model.class ? model
+                    : Arrays.stream(more).filter(type::isInstance).findFirst().orElseGet(() -> empty(taken));
+            if (arguments[i] instanceof PageMessages messages) {
+                messages.publish(model);
+            } else if (taken.isAnnotationPresent(ModelAttribute.class)) {
+                model.addAttribute(ModelFactory.getNameForParameter(new MethodParameter(method, i)), arguments[i]);
+            }
+        }
+        String outcome;
         try {
-            return (String) method.invoke(controller, arguments);
+            outcome = (String) method.invoke(controller, arguments);
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof Error error) {
                 throw error;
             }
             throw (Exception) failure.getCause();
         }
+        if (outcome != null && !outcome.equals(PageSupport.NONE)) {
+            model.forEach(request::setAttribute);
+        }
+        return outcome;
+    }
+
+    private static Object empty(Parameter taken) {
+        Class<?> type = taken.getType();
+        if (type == PageMessages.class) {
+            return messages();
+        }
+        if (type == BindingResult.class) {
+            return noProblems();
+        }
+        if (taken.isAnnotationPresent(ModelAttribute.class)) {
+            return BeanUtils.instantiateClass(type);
+        }
+        throw new IllegalArgumentException("The test has to give the " + type.getSimpleName());
     }
 
     /** The only public method of this name. */
@@ -88,5 +158,26 @@ public final class PageRequests {
 
     private static ServletContext contextOf(HttpServletRequest request) {
         return request == null ? null : request.getServletContext();
+    }
+
+    private static final class Keys implements MessageSource {
+
+        @Override
+        public String getMessage(String key, Object[] values, String otherwise, Locale language) {
+            return getMessage(key, values, language);
+        }
+
+        @Override
+        public String getMessage(String key, Object[] values, Locale language) {
+            return values == null || values.length == 0 ? key
+                    : key + ":" + Arrays.stream(values).map(String::valueOf).collect(Collectors.joining(","));
+        }
+
+        @Override
+        public String getMessage(MessageSourceResolvable message, Locale language) {
+            String[] keys = message.getCodes();
+            return keys == null || keys.length == 0 ? message.getDefaultMessage()
+                    : getMessage(keys[keys.length - 1], message.getArguments(), language);
+        }
     }
 }

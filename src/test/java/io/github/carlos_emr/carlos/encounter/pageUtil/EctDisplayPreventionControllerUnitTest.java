@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -52,11 +53,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -318,7 +317,8 @@ class EctDisplayPreventionControllerUnitTest {
 
             // Never the rows that happened to be read before the failure, as if they were all.
             assertThat(panel.numItems()).isEqualTo(1);
-            assertThat(panel.getItem(0).getTitle()).startsWith("⚠ ").endsWith("Preventions");
+            assertThat(panel.getItem(0).getTitle())
+                    .isEqualTo("⚠ Preventions could not be read. Open Preventions or reload.");
             assertThat(panel.getItem(0).getURL()).isEqualTo(LIST_HANDLER);
         }
 
@@ -539,12 +539,11 @@ class EctDisplayPreventionControllerUnitTest {
                     data.when(() -> PreventionData.getPreventionData(loggedInInfo, null, 42)).thenReturn(combined);
                 }
 
-                EctDisplayPreventionController action = spy(
-                        newController(EctDisplayPreventionController.class, cvcMappingDao, patients, preventions));
-                doReturn("Preventions").when(action).getText(anyString());
+                EctDisplayPreventionController action =
+                        newController(EctDisplayPreventionController.class, cvcMappingDao, patients, preventions);
                 NavBarDisplayDAO panel = new NavBarDisplayDAO();
 
-                assertThat(action.getInfo(session, request, panel)).isTrue();
+                assertThat(action.getInfo(session, request, PageRequests.messages(), panel)).isTrue();
                 return panel;
             }
         }

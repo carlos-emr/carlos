@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
@@ -59,7 +60,8 @@ public class EctDisplayEpisodeController extends EctDisplayController {
         this.episodeDao = episodeDao;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(request), "_newCasemgmt.episode",
                 io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ, bean.demographicNo)) {
             return true;
@@ -76,7 +78,7 @@ public class EctDisplayEpisodeController extends EctDisplayController {
 
 
                 String url;
-                Dao.setLeftHeading(getText("global.episode"));
+                Dao.setLeftHeading(messages.text("global.episode"));
                 Dao.setLeftPopup(500, 900, winName, pathview);
 
                 //set right hand heading link
@@ -114,8 +116,8 @@ public class EctDisplayEpisodeController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayEpisodes", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayEpisodes(HttpServletRequest request, HttpServletResponse response)
+    public String displayEpisodes(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

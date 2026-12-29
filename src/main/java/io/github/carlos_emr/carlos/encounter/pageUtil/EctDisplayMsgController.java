@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
@@ -64,13 +65,14 @@ public class EctDisplayMsgController extends EctDisplayController {
         this.messagingManager = messagingManager;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_msg", "r", null)) {
             return true; //Oscar message link won't show up on new CME screen.
         } else {
             //set text for lefthand module title
-            Dao.setLeftHeading(getText("encounter.LeftNavBar.Messages"));
+            Dao.setLeftHeading(messages.text("encounter.LeftNavBar.Messages"));
 
             //set link for lefthand module title
             String winName = "ViewMsg" + bean.demographicNo;
@@ -124,8 +126,8 @@ public class EctDisplayMsgController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayMessages", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayMessages(HttpServletRequest request, HttpServletResponse response)
+    public String displayMessages(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

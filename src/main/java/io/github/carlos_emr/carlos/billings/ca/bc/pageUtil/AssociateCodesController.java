@@ -48,6 +48,7 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -76,7 +77,7 @@ public class AssociateCodesController extends SaveAssocController {
     @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
     @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "Redirect uses only the deployment context path and a fixed same-origin route; no request parameter enters the destination")
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         // Typed clients repeat this field for each diagnosis. Without it the association would look empty
         // below, and nothing would be saved.
         String[] diagnoses = request.getParameterValues("svcAssoc.dxCodes");
@@ -94,7 +95,7 @@ public class AssociateCodesController extends SaveAssocController {
             catch (java.io.IOException failure) { throw new IllegalStateException("Association response failed", failure); }
             return NONE;
         }
-        return super.execute(request, response);
+        return super.execute(request, response, messages);
     }
 
     @Override

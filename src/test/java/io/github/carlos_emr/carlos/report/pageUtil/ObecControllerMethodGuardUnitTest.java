@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -98,7 +99,7 @@ class ObecControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
 
         try (MockedConstruction<ObecData> obec = mockConstruction(ObecData.class)) {
-            assertThat(action("2026-10-01").execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(action("2026-10-01").execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
             assertThat(obec.constructed()).isEmpty();
         }
@@ -112,7 +113,7 @@ class ObecControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
 
         try (MockedConstruction<ObecData> obec = mockConstruction(ObecData.class)) {
-            assertThat(action(null).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action(null).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
         }
         assertThat(request.getSession().getAttribute("obecdownload")).isNull();
         assertThat(response.getStatus()).isEqualTo(200);
@@ -125,7 +126,7 @@ class ObecControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         try (var builder = mockConstruction(ObecData.class, (data, context) ->
                 when(data.generateOBEC(eq("2026-10-01"), any(), any())).thenReturn(filename))) {
-            assertThat(action("2026-10-01").execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action("2026-10-01").execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
             assertThat(builder.constructed()).hasSize(1);
         }
         assertThat(request.getSession().getAttribute("obecdownload")).isNull();
@@ -140,7 +141,7 @@ class ObecControllerMethodGuardUnitTest extends CarlosUnitTestBase {
 
         try (MockedConstruction<ObecData> obec = mockConstruction(ObecData.class,
                 (data, context) -> when(data.generateOBEC(eq("2026-10-01"), any(), any())).thenReturn("OBECE1.TXT"))) {
-            assertThat(action("2026-10-01").execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(action("2026-10-01").execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
             assertThat(obec.constructed()).hasSize(1);
         }

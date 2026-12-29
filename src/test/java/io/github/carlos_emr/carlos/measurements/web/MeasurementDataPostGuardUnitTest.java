@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.measurements.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -40,7 +41,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         addRequestParameter("demographicNo", "invalid"); addRequestParameter("appointmentNo", "invalid");
         addRequestParameter("dateObserved", "invalid"); addRequestParameter("type", "WT"); addRequestParameter("value", "5.5");
         withAction(action -> {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none");
+            assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
             assertThat(mockResponse.getStatus()).isEqualTo(405); assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
             // execute() refuses the verb first (release/2026.08, #5104): no authorization lookup either.
             verifyNoInteractions(mockSecurityInfoManager, measurements, appointments);
@@ -54,7 +55,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         addRequestParameter("appointmentNo", "invalid");
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("123"))).thenReturn(false);
         withAction(action -> {
-            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages())).isInstanceOf(SecurityException.class);
             assertThat(mockResponse.getHeader("Allow")).isNull(); verifyNoInteractions(measurements, appointments);
         });
     }
@@ -66,7 +67,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         addRequestParameter("appointmentNo", "17"); addRequestParameter("dateObserved", "2026-09-30");
         addRequestParameter("type", "WT"); addRequestParameter("value", "5.5");
         withAction(action -> {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(405);
+            assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(405);
             verifyNoInteractions(measurements, appointments);
         });
     }
@@ -78,7 +79,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         addRequestParameter("appointmentNo", "17"); addRequestParameter("dateObserved", "2026-09-30");
         addRequestParameter("type", "WT"); addRequestParameter("value", "5.5"); addRequestParameter("instruction", "kg");
         withAction(action -> {
-            assertThat(action.execute(mockRequest, mockResponse)).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(200);
+            assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none"); assertThat(mockResponse.getStatus()).isEqualTo(200);
             assertThat(mockResponse.getContentAsString()).contains("\"success\":true");
             ArgumentCaptor<Measurement> saved = ArgumentCaptor.forClass(Measurement.class); verify(measurements).persist(saved.capture());
             assertThat(saved.getValue().getDemographicId()).isEqualTo(123); assertThat(saved.getValue().getAppointmentNo()).isEqualTo(17);
@@ -94,7 +95,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("POST"); addRequestParameter("action", "saveValues"); addRequestParameter("demographicNo", "123");
         addRequestParameter("appointmentNo", "17"); addRequestParameter("WT", "5.5");
         withAction(action -> {
-            assertThat(action.execute(mockRequest, mockResponse)).isNull();
+            assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isNull();
             @SuppressWarnings("unchecked")
             ArgumentCaptor<java.util.List<Measurement>> saved = ArgumentCaptor.forClass(java.util.List.class);
             verify(measurements).batchPersistAtomically(saved.capture());
@@ -109,7 +110,7 @@ class MeasurementDataPostGuardUnitTest extends CarlosWebTestBase {
     void shouldPreserveReadOnlyMeasurementRequests(String method) throws Exception {
         mockRequest.setMethod(method); addRequestParameter("action", "getMeasurementsByType");
         addRequestParameter("demographicNo", "123"); addRequestParameter("measurementType", "WT");
-        withAction(action -> { action.execute(mockRequest, mockResponse); assertThat(mockResponse.getStatus()).isEqualTo(200); });
+        withAction(action -> { action.execute(mockRequest, mockResponse, PageRequests.messages()); assertThat(mockResponse.getStatus()).isEqualTo(200); });
         verify(measurements).findByType(123, "WT"); verify(measurements, never()).persist(any());
     }
 }

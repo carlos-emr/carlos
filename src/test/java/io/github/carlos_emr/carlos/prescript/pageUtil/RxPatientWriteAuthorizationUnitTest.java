@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -251,7 +252,7 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("reasonId", "3");
         request.setParameter("jsonDxSearch", "250");
 
-        String result = newController(RxReasonController.class).execute(request, response);
+        String result = newController(RxReasonController.class).execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
@@ -275,7 +276,7 @@ class RxPatientWriteAuthorizationUnitTest {
         when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq("w"), anyInt()))
                 .thenReturn(false);
 
-        String result = newController(RxReasonController.class).execute(request, response);
+        String result = newController(RxReasonController.class).execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute("drugId")).isEqualTo(5);
@@ -292,7 +293,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 .thenReturn(false);
 
         RxReasonController action = newController(RxReasonController.class);
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
         for (Object dependency : dependencies.values()) {
@@ -679,7 +680,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 request.setParameter("codingSystem", "icd9");
                 request.setParameter("jsonDxSearch", "250");
                 request.setParameter("method", "addDrugReason");
-                return () -> newController(RxReasonController.class).execute(request, response);
+                return () -> newController(RxReasonController.class).execute(request, response, PageRequests.messages());
             case "reason.archiveReason":
                 // Archiving must read the reason to learn its patient; only that read may happen.
                 io.github.carlos_emr.carlos.commn.model.DrugReason reason = new io.github.carlos_emr.carlos.commn.model.DrugReason();
@@ -688,7 +689,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 request.setParameter("reasonId", "3");
                 request.setParameter("archiveReason", "entered in error");
                 request.setParameter("method", "archiveReason");
-                return () -> newController(RxReasonController.class).execute(request, response);
+                return () -> newController(RxReasonController.class).execute(request, response, PageRequests.messages());
             default:
                 return writeScript(path.substring("writeScript.".length()), cardKey);
         }

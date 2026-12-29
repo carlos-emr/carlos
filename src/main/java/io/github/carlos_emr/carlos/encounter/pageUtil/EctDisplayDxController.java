@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
@@ -72,7 +73,8 @@ public class EctDisplayDxController extends EctDisplayController {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
 
         if (!securityInfoManager.hasPrivilege(getLoggedInInfo(request), "_dxresearch", "r", null)) {
             return true; //Dx link won't show up on new CME screen.
@@ -81,7 +83,7 @@ public class EctDisplayDxController extends EctDisplayController {
             //set lefthand module heading and link
             String winName = "Disease" + bean.demographicNo;
             String dxPath = request.getContextPath() + "/oscarResearch/dxresearch/setupDxResearch?demographicNo=" + bean.demographicNo + "&providerNo=" + bean.providerNo + "&quickList=";
-            Dao.setLeftHeading(getText("encounter.LeftNavBar.DxRegistry"));
+            Dao.setLeftHeading(messages.text("encounter.LeftNavBar.DxRegistry"));
             Dao.setLeftPopup(580, 900, winName, dxPath);
 
             //set righthand link to same as left so we have visual consistency with other modules
@@ -149,8 +151,8 @@ public class EctDisplayDxController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayDisease", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayDisease(HttpServletRequest request, HttpServletResponse response)
+    public String displayDisease(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

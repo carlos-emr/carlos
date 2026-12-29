@@ -26,6 +26,8 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
@@ -89,6 +91,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
 
     private static final String TEST_PROVIDER = "999998";
     private DemographicEditController action;
+    private final PageMessages messages = PageRequests.messages();
 
     @Mock
     private DemographicDao mockDemographicDao;
@@ -119,7 +122,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
             setSessionAttribute(key, null);
 
-            assertThatThrownBy(() -> executeAction(action))
+            assertThatThrownBy(() -> executeAction(action, messages))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("missing required session");
         }
@@ -129,7 +132,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldThrowSecurityException_whenUserLacksReadPrivilege() {
             denyPrivilege("_demographic", "r");
 
-            assertThatThrownBy(() -> executeAction(action))
+            assertThatThrownBy(() -> executeAction(action, messages))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("missing required sec object (_demographic)");
 
@@ -142,7 +145,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldRequireReadPrivilege_forDemographicEdit() {
             denyPrivilege("_demographic", "r");
 
-            assertThatThrownBy(() -> executeAction(action))
+            assertThatThrownBy(() -> executeAction(action, messages))
                     .isInstanceOf(SecurityException.class);
 
             verify(mockSecurityInfoManager).hasPrivilege(
@@ -161,7 +164,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
                     .thenReturn(false);
 
             try (MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-                assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class);
+                assertThatThrownBy(() -> executeAction(action, messages)).isInstanceOf(SecurityException.class);
 
                 // A refusal of access to a patient's record is itself an auditable event: the row is
                 // written with the refused user (provider, client address), names the patient and
@@ -180,7 +183,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             denyPrivilege("_demographic", "r");
 
             try (MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
-                assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class);
+                assertThatThrownBy(() -> executeAction(action, messages)).isInstanceOf(SecurityException.class);
 
                 // That refusal is about the role, not about this patient.
                 audit.verifyNoInteractions();
@@ -202,7 +205,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
                 audit.when(() -> LogAction.addLog(any(LoggedInInfo.class), anyString(), anyString(), anyString(),
                         anyString(), anyString())).thenThrow(new IllegalStateException("audit store unavailable"));
 
-                assertThatThrownBy(() -> executeAction(action))
+                assertThatThrownBy(() -> executeAction(action, messages))
                         .isInstanceOf(SecurityException.class)
                         .hasMessageContaining("missing required sec object (_demographic)");
             }
@@ -220,7 +223,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
                     any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("12345")))
                     .thenReturn(false);
 
-            assertThatThrownBy(() -> executeAction(action))
+            assertThatThrownBy(() -> executeAction(action, messages))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("missing required sec object (_demographic)");
 
@@ -234,7 +237,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             allowPrivilege("_demographic", "r");
             when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 12345)).thenReturn(false);
 
-            assertThatThrownBy(() -> executeAction(action))
+            assertThatThrownBy(() -> executeAction(action, messages))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("missing required sec object (_demographic)");
 
@@ -256,7 +259,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldReturnLogout_whenUserSessionAttributeIsNull() throws Exception {
             setSessionAttribute("user", null);
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo("logout");
         }
@@ -276,7 +279,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldReturnBadRequest_whenDemographicNoIsNull() throws Exception {
             // No demographic_no parameter set
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
@@ -287,7 +290,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldReturnBadRequest_whenDemographicNoIsEmpty() throws Exception {
             addRequestParameter("demographic_no", "");
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
@@ -298,7 +301,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldReturnBadRequest_whenDemographicNoIsWhitespace() throws Exception {
             addRequestParameter("demographic_no", "   ");
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
@@ -309,7 +312,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldReturnBadRequest_whenDemographicNoIsNonNumeric() throws Exception {
             addRequestParameter("demographic_no", "abc");
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(400);
@@ -320,7 +323,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldReturnBadRequest_whenDemographicNoIsNonCanonicalAlias() throws Exception {
             for (String candidate : List.of("00123", "+123", " 123", "123 ", "0", "-1", "42,_demographic")) {
                 addRequestParameter("demographic_no", candidate);
-                assertThat(executeAction(action)).as("candidate %s", candidate).isEqualTo(PageSupport.NONE);
+                assertThat(executeAction(action, messages)).as("candidate %s", candidate).isEqualTo(PageSupport.NONE);
                 assertThat(getMockResponse().getStatus()).as("candidate %s", candidate).isEqualTo(400);
             }
             verify(mockDemographicDao, never()).getDemographic(anyString());
@@ -342,7 +345,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             addRequestParameter("demographic_no", "99999");
             when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(getMockResponse().getStatus()).isEqualTo(404);
@@ -356,11 +359,11 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
             mockResponse.setCommitted(true);
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(200);
-            assertThat(action.getActionErrors()).containsExactly("Patient record not found");
+            assertThat(messages.errors()).containsExactly("Patient record not found");
         }
 
         @Test
@@ -372,10 +375,10 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             org.mockito.Mockito.doThrow(new java.io.IOException("synthetic client abort"))
                     .when(mockResponse).sendError(404, "Patient record not found");
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(action.getActionErrors()).containsExactly("Patient record not found");
+            assertThat(messages.errors()).containsExactly("Patient record not found");
         }
 
         @Test
@@ -385,10 +388,10 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             when(mockDemographicDao.getDemographic("99999")).thenReturn(null);
             mockResponse = null;
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(action.getActionErrors()).containsExactly("Patient record not found");
+            assertThat(messages.errors()).containsExactly("Patient record not found");
         }
     }
 
@@ -499,7 +502,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldOpenRecordUsingDefaultWindow_whenEncounterPreferenceIsUnavailable() throws Exception {
             when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB))
                     .thenThrow(new org.springframework.dao.DataRetrievalFailureException("preference unavailable"));
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
             MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
             assertThat(options.openEncounterInTab()).isFalse();
         }
@@ -510,7 +513,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             UserProperty property = new UserProperty();
             property.setValue(preference);
             when(mockUserPropertyDAO.getProp(TEST_PROVIDER, UserProperty.ENCOUNTER_OPEN_IN_TAB)).thenReturn(property);
-            assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
             MasterRecordScriptOptions options = (MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts");
             assertThat(options.openEncounterInTab()).isEqualTo("yes".equalsIgnoreCase(preference));
         }
@@ -518,7 +521,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should return SUCCESS when valid demographic record exists")
         void shouldReturnSuccess_whenDemographicExists() throws Exception {
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
         }
@@ -530,7 +533,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any()))
                     .thenThrow(new MasterRecordViewModelAssembler.UnresolvedChartException());
             action = newController(DemographicEditController.class, mockSecurityInfoManager, pages);
-            assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+            assertThat(executeAction(action, messages)).isEqualTo(PageSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockRequest.getAttribute("masterRecord")).isNull();
         }
@@ -542,7 +545,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             var model = mock(MasterRecordViewModel.class);
             when(pages.assemble(eq(mockLoggedInInfo), eq(testDemographic), any(), eq("1985-06-15"), anyBoolean(), any())).thenReturn(model);
             action = newController(DemographicEditController.class, mockSecurityInfoManager, pages);
-            executeAction(action);
+            executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("masterRecord")).isSameAs(model);
 
@@ -568,7 +571,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             cust.setResident("100");
             when(mockCustDao.find(12345)).thenReturn(cust);
 
-            executeAction(action);
+            executeAction(action, messages);
 
             for (String list : List.of("mrpOptions", "nurseOptions", "midwifeOptions", "residentOptions",
                     "enrolledToOptions")) {
@@ -587,7 +590,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             when(mockProviderDao.getActiveProvidersByRole(anyString()))
                     .thenReturn(List.of(careTeamProvider("200", "Current", "Casey", "1")));
 
-            executeAction(action);
+            executeAction(action, messages);
 
             for (String list : List.of("mrpOptions", "nurseOptions", "midwifeOptions", "residentOptions",
                     "enrolledToOptions")) {
@@ -608,7 +611,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             when(mockWaitingListAvailability.hasCurrentLists()).thenReturn(true);
             when(mockWaitingListAvailability.findSelectableLists(preference)).thenReturn(List.of(physio));
 
-            executeAction(action);
+            executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("waitingListLinkVisible")).isEqualTo(Boolean.TRUE);
             assertThat(mockRequest.getAttribute("selectableWaitingLists")).isEqualTo(List.of(physio));
@@ -620,7 +623,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             when(mockWaitingListAvailability.hasCurrentLists()).thenReturn(false);
             when(mockWaitingListAvailability.findSelectableLists(any())).thenReturn(List.of());
 
-            executeAction(action);
+            executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("waitingListLinkVisible")).isEqualTo(Boolean.FALSE);
             assertThat((List<?>) mockRequest.getAttribute("selectableWaitingLists")).isEmpty();
@@ -629,7 +632,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should set prov attribute from billregion configuration")
         void shouldSetProvAttribute_fromBillregionConfiguration() throws Exception {
-            executeAction(action);
+            executeAction(action, messages);
 
             // billregion=ON is set in the test carlos.properties
             assertThat(mockRequest.getAttribute("prov")).isEqualTo("ON");
@@ -638,7 +641,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should set birth date fields when demographic has populated dates")
         void shouldSetBirthDateFields_whenDatesProvided() throws Exception {
-            executeAction(action);
+            executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("birthYear")).isEqualTo("1985");
             assertThat(mockRequest.getAttribute("birthMonth")).isEqualTo("06");
@@ -652,7 +655,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             testDemographic.setMonthOfBirth(null);
             testDemographic.setDateOfBirth(null);
 
-            executeAction(action);
+            executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("birthYear")).isEqualTo("0000");
             assertThat(mockRequest.getAttribute("birthMonth")).isEqualTo("00");
@@ -666,7 +669,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             testDemographic.setMonthOfBirth("");
             testDemographic.setDateOfBirth("");
 
-            executeAction(action);
+            executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("birthYear")).isEqualTo("0000");
             assertThat(mockRequest.getAttribute("birthMonth")).isEqualTo("00");
@@ -679,7 +682,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             testDemographic.setFamilyDoctor(
                     "<rd>Dr Smith</rd><rdohip>12345</rdohip><family_doc>Dr Jones</family_doc>");
 
-            executeAction(action);
+            executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("rd")).isEqualTo("Dr Smith");
             assertThat(mockRequest.getAttribute("rdohip")).isEqualTo("12345");
@@ -691,7 +694,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldSetEmptyReferralDoctorFields_whenFamilyDoctorIsNull() throws Exception {
             testDemographic.setFamilyDoctor(null);
 
-            executeAction(action);
+            executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("rd")).isEqualTo("");
             assertThat(mockRequest.getAttribute("rdohip")).isEqualTo("");
@@ -703,7 +706,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             String submitted = "a".repeat(64);
             addRequestParameter(DemographicEditVersion.PARAMETER, submitted);
             mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
-            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(executeAction(action, messages)).isEqualTo("phonePostback");
             assertThat(mockRequest.getAttribute("patientPhoneEdit")).isEqualTo(true);
             assertThat(mockRequest.getAttribute("demographicEditVersion")).isEqualTo(submitted);
         }
@@ -711,7 +714,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         @Test
         void rejectedPhoneWithoutSubmittedVersionUsesTheLoadedVersion() throws Exception {
             mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
-            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(executeAction(action, messages)).isEqualTo("phonePostback");
             assertThat(mockRequest.getAttribute("demographicEditVersion").toString()).matches("[0-9a-f]{64}");
         }
 
@@ -723,7 +726,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
             testProgram.setName("Mental Health Program");
             when(mockProgramManager2.getProgram(any(LoggedInInfo.class), eq(42))).thenReturn(testProgram);
 
-            executeAction(action);
+            executeAction(action, messages);
 
             assertThat(mockRequest.getAttribute("currentProgram")).isEqualTo("Mental Health Program");
         }
@@ -733,7 +736,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldSetEmptyCurrentProgram_whenProgramIdIsNonNumeric() throws Exception {
             setSessionAttribute(SessionConstants.CURRENT_PROGRAM_ID, "not-a-number");
 
-            String result = executeAction(action);
+            String result = executeAction(action, messages);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(mockRequest.getAttribute("currentProgram")).isEqualTo("");
@@ -742,7 +745,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should invoke audit log with provider number and demographic_no on successful load")
         void shouldInvokeAuditLog_onSuccessfulLoad() throws Exception {
-            executeAction(action);
+            executeAction(action, messages);
 
             logActionMock.verify(() -> LogAction.addLog(
                     eq(TEST_PROVIDER),
@@ -757,7 +760,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         @DisplayName("should load consent types when USE_NEW_PATIENT_CONSENT_MODULE is enabled")
         void shouldLoadConsentTypes_whenConsentModuleEnabled() throws Exception {
             // USE_NEW_PATIENT_CONSENT_MODULE=true is set in the test carlos.properties
-            executeAction(action);
+            executeAction(action, messages);
 
             verify(mockPatientConsentManager).getActiveConsentTypes();
             verify(mockPatientConsentManager).getAllConsentsByDemographic(
@@ -769,7 +772,7 @@ class DemographicEditControllerTest extends CarlosWebTestBase {
         void shouldCoerceNullServiceAdmissions_toEmptyList() throws Exception {
             when(mockAdmissionManager.getCurrentServiceProgramAdmission(12345)).thenReturn(null);
 
-            executeAction(action);
+            executeAction(action, messages);
 
             @SuppressWarnings("unchecked")
             List<?> serviceAdmissions = (List<?>) mockRequest.getAttribute("serviceAdmissions");

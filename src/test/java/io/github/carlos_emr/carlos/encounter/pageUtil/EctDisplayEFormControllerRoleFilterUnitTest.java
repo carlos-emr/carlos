@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -68,8 +69,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {false, true})
     @DisplayName("should list a role-restricted copy only when the login's role holds its right")
     void shouldListRestrictedCopy_onlyWithTheRoleRight(boolean granted) {
-        var action = spy(newController(EctDisplayEFormController.class));
-        doReturn("eForms").when(action).getText(anyString());
+        var action = newController(EctDisplayEFormController.class);
         var open = storedForm(201, "FAKE open form", null);
         var restricted = storedForm(202, "FAKE restricted form", "FAKE_ROLE");
         var rights = new Vector<Object>(List.of(new Properties(), new Vector<String>()));
@@ -83,7 +83,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
                     eq(SecurityInfoManager.READ))).thenReturn(granted);
             var panel = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
 
             List<String> listed = new ArrayList<>();
             for (int i = 0; i < panel.numItems(); i++) {
@@ -121,8 +121,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
         when(security.getRoles(user)).thenReturn(List.of(doctorRole));
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
 
-        var action = spy(newController(EctDisplayEFormController.class));
-        doReturn("eForms").when(action).getText(anyString());
+        var action = newController(EctDisplayEFormController.class);
         var open = storedForm(201, "FAKE open form", null);
         var secret = storedForm(202, "FAKE secret form", "SECRET");
         try (var forms = mockStatic(EFormUtil.class)) {
@@ -130,7 +129,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
                     .thenReturn(new ArrayList<>());
             forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100)).thenReturn(List.of(open, secret));
             var panel = new NavBarDisplayDAO();
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
             assertThat(panel.numItems()).isEqualTo(1);
             assertThat(panel.getItem(0).getURL()).contains("fdid=201");
 
@@ -145,7 +144,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
             when(security.getRoles(allowed)).thenReturn(List.of(doctorRole));
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), allowed);
             var allowedPanel = new NavBarDisplayDAO();
-            assertThat(action.getInfo(bean, request, allowedPanel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), allowedPanel)).isTrue();
             List<String> allowedUrls = new ArrayList<>();
             for (int i = 0; i < allowedPanel.numItems(); i++) {
                 allowedUrls.add(allowedPanel.getItem(i).getURL());
@@ -158,14 +157,14 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), null);
             when(security.hasPrivilege(isNull(), eq("_eform"), eq("r"), isNull())).thenReturn(true);
             var fallbackPanel = new NavBarDisplayDAO();
-            assertThat(action.getInfo(bean, request, fallbackPanel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), fallbackPanel)).isTrue();
             assertThat(fallbackPanel.numItems()).isEqualTo(2);
 
             // Without a login, an alphanumeric session provider keeps its own deny: the CSV form
             // could not tell "HAR100" from a role name and would let the doctor grant win.
             request.getSession().setAttribute("user", "HAR100");
             var deniedFallbackPanel = new NavBarDisplayDAO();
-            assertThat(action.getInfo(bean, request, deniedFallbackPanel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), deniedFallbackPanel)).isTrue();
             assertThat(deniedFallbackPanel.numItems()).isEqualTo(1);
             assertThat(deniedFallbackPanel.getItem(0).getURL()).contains("fdid=201");
         }
@@ -202,8 +201,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.api.Test
     @DisplayName("should filter showLatestFormOnly eForms using batched winning ids and fall back when batch returns null")
     void shouldFilterShowLatestFormOnly_usingBatchedIdsAndFallback() {
-        var action = spy(newController(EctDisplayEFormController.class));
-        doReturn("eForms").when(action).getText(anyString());
+        var action = newController(EctDisplayEFormController.class);
         var winning = storedForm(301, "FAKE latest", null);
         winning.setShowLatestFormOnly(true);
         var superseded = storedForm(302, "FAKE older", null);
@@ -218,7 +216,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
                     .thenReturn(java.util.Set.of(301));
 
             var panel = new NavBarDisplayDAO();
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
             assertThat(panel.numItems()).isEqualTo(1);
             assertThat(panel.getItem(0).getURL()).contains("fdid=301");
 
@@ -228,7 +226,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
             forms.when(() -> EFormUtil.isLatestShowLatestFormOnlyPatientForm(302)).thenReturn(false);
 
             var fallbackPanel = new NavBarDisplayDAO();
-            assertThat(action.getInfo(bean, request, fallbackPanel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), fallbackPanel)).isTrue();
             assertThat(fallbackPanel.numItems()).isEqualTo(1);
             assertThat(fallbackPanel.getItem(0).getURL()).contains("fdid=301");
         }

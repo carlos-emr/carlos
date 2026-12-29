@@ -142,8 +142,6 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(AdmissionManager.class);
         action = spy(newController(CaseManagementEntryController.class, manager, permissions, locks));
         doReturn("Edited FAKE note").when(action).getCaseNote_note();
-        doReturn("Note saved").when(action).getText("note.saved");
-        doNothing().when(action).addActionMessage(anyString());
     }
 
     private static Date at(int year, int month, int day, int hour, int minute) {

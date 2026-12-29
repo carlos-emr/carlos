@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * How an apostrophe is written in a message depends on the code that shows the message, not on the message.
  *
  * <p>{@code fmt:message} without {@code fmt:param} shows the text as typed, so a doubled apostrophe stays doubled.
- * {@code fmt:message} with {@code fmt:param}, Struts {@code getText} (with or without arguments) and
+ * {@code fmt:message} with {@code fmt:param}, {@code PageMessages} and {@code getText} (with or without arguments) and
  * {@code MessageFormat} read a single apostrophe as the start of quoted text: it disappears and every value after it
  * is shown as {@code {0}}. The test therefore reads the callers and holds each message to the rule of its caller.</p>
  */
@@ -50,6 +50,9 @@ class MessageApostropheUnitTest {
     private static final Pattern FORMATTING_CALL = Pattern.compile(
             "(?:\\bgetText|\\bMessageFormat\\.format|new (?:java\\.text\\.)?MessageFormat|\\baddValidationError"
                     + "|new ValidationFailure)\\(");
+    /** A call of {@code PageMessages}. The key is its first argument, that of {@code addFieldError} its second. */
+    private static final Pattern PAGE_MESSAGES_CALL =
+            Pattern.compile("\\b(?:m|\\w*M)essages\\.(?:text|addError|addNote|(addFieldError))\\(");
     static final Pattern STRING_LITERAL = Pattern.compile("\"([\\w.\\-]+)\"");
 
     /** Keys the scan cannot see because the caller holds them in a variable. */
@@ -61,6 +64,7 @@ class MessageApostropheUnitTest {
 
     private static final Set<String> SHOWN_AS_TYPED = new TreeSet<>(SHOWN_AS_TYPED_THROUGH_A_VARIABLE);
     private static final Set<String> FORMATTED = new TreeSet<>(FORMATTED_THROUGH_A_VARIABLE);
+    private static final Set<String> GIVEN_TO_PAGE_MESSAGES = new TreeSet<>();
 
     @BeforeAll
     static void readTheCallers() throws IOException {
@@ -93,15 +97,26 @@ class MessageApostropheUnitTest {
         }
     }
 
-    /** The key is a literal in the first argument; a condition there can name two keys. */
     private static void readFormattingCalls(String source) {
         Matcher call = FORMATTING_CALL.matcher(source);
         while (call.find()) {
-            Matcher literal = STRING_LITERAL.matcher(firstArgument(source, call.end()));
-            while (literal.find()) {
-                FORMATTED.add(literal.group(1));
-            }
+            readKeys(firstArgument(source, call.end()));
         }
+        Matcher message = PAGE_MESSAGES_CALL.matcher(source);
+        while (message.find()) {
+            String key = firstArgument(source, message.end());
+            if (message.group(1) != null) {
+                key = firstArgument(source, message.end() + key.length() + 1);
+            }
+            GIVEN_TO_PAGE_MESSAGES.addAll(readKeys(key));
+        }
+    }
+
+    /** The key is a literal in the argument; a condition there can name two keys. */
+    private static List<String> readKeys(String argument) {
+        List<String> keys = STRING_LITERAL.matcher(argument).results().map(literal -> literal.group(1)).toList();
+        FORMATTED.addAll(keys);
+        return keys;
     }
 
     private static String firstArgument(String source, int start) {
@@ -159,6 +174,19 @@ class MessageApostropheUnitTest {
                 "encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded",
                 "oscarReport.CDMReport.msgNbOfPatientsIs");
         assertThat(FORMATTED).doesNotContain("smart.denied.msgPaused");
+    }
+
+    /** A missing text shows its key: a wrong blood pressure was answered with "error.bloodPressure". */
+    @Test
+    @DisplayName("every key a controller names has a text")
+    void shouldFindAText_forEveryKeyGivenToPageMessages() throws IOException {
+        Properties texts = messages("en");
+        try (InputStream in = Files.newInputStream(Path.of("src/main/resources/MessageResources_mcedt.properties"))) {
+            texts.load(in);
+        }
+
+        assertThat(GIVEN_TO_PAGE_MESSAGES).hasSizeGreaterThan(120);
+        assertThat(texts.stringPropertyNames()).containsAll(GIVEN_TO_PAGE_MESSAGES);
     }
 
     @ParameterizedTest

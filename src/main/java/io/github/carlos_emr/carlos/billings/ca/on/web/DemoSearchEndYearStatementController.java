@@ -25,6 +25,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
@@ -65,7 +66,7 @@ public class DemoSearchEndYearStatementController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
-    public String execute(HttpServletRequest request) {
+    public String execute(HttpServletRequest request, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -79,7 +80,7 @@ public class DemoSearchEndYearStatementController extends PageSupport {
                     loggedInInfo, request.getParameter("demographic_no"),
                     getFirstNameParam(), getLastNameParam());
         } catch (PatientEndYearStatementService.Failure ex) {
-            addActionError(getText(ex.reason().i18nKey()));
+            messages.addError(ex.reason().i18nKey());
             PatientEndYearStatements.logFailure(ex, request.getParameter("demographic_no"));
             return "failure";
         }

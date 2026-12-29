@@ -34,6 +34,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -59,7 +60,7 @@ public final class WLSetupDisplayPatientWaitingListController extends PageSuppor
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/waitinglist/DisplayPatientWaitingList.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute(HttpServletRequest request)
+    public String execute(HttpServletRequest request, PageMessages messages)
             throws Exception {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r", null)) {
@@ -69,7 +70,7 @@ public final class WLSetupDisplayPatientWaitingListController extends PageSuppor
         String rawDemographicNo = request.getParameter("demographic_no");
         if (rawDemographicNo == null || rawDemographicNo.trim().isEmpty()) {
             MiscUtils.getLogger().warn("WLSetupDisplayPatientWaitingListController: demographic_no parameter is missing");
-            addActionError("demographic_no is required");
+            messages.addErrorText("demographic_no is required");
             return ERROR;
         }
 
@@ -79,14 +80,14 @@ public final class WLSetupDisplayPatientWaitingListController extends PageSuppor
         } catch (NumberFormatException e) {
             MiscUtils.getLogger().warn("WLSetupDisplayPatientWaitingListController: non-numeric demographic_no='{}'",
                     LogSafe.sanitize(rawDemographicNo.trim()));
-            addActionError("Invalid demographic_no: must be numeric");
+            messages.addErrorText("Invalid demographic_no: must be numeric");
             return ERROR;
         }
 
         if (demographicNoInt <= 0) {
             MiscUtils.getLogger().warn("WLSetupDisplayPatientWaitingListController: non-positive demographic_no={}",
                     demographicNoInt);
-            addActionError("Invalid demographic_no: must be a positive integer");
+            messages.addErrorText("Invalid demographic_no: must be a positive integer");
             return ERROR;
         }
 
@@ -98,7 +99,7 @@ public final class WLSetupDisplayPatientWaitingListController extends PageSuppor
         if (demo == null) {
             MiscUtils.getLogger().warn("WLSetupDisplayPatientWaitingListController: demographic not found for demographicNo={}",
                     demographicNoInt);
-            addActionError("Demographic record not found");
+            messages.addErrorText("Demographic record not found");
             return ERROR;
         }
 

@@ -3,8 +3,6 @@ package io.github.carlos_emr.carlos.integration.mcedt.mailbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.carlos_emr.carlos.app.mvc.PageAttributes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.math.BigInteger;
 import java.nio.file.Path;
@@ -47,11 +45,7 @@ class AutoDownloadJspIntegrationTest {
     /** Opens the page as after a download that reported these errors and found these files. */
     private static Document page(List<DetailDataCustom> files, String... errors) throws Exception {
         return server.render(PAGE, request -> {
-            PageSupport download = new PageSupport();
-            for (String error : errors) {
-                download.addActionError(error);
-            }
-            PageAttributes.publish(download, request);
+            request.setAttribute("actionErrors", List.of(errors));
             request.getSession().setAttribute("resourceID", BigInteger.ZERO);
             request.getSession().setAttribute("resourceList", files);
         }).assertOk().document();

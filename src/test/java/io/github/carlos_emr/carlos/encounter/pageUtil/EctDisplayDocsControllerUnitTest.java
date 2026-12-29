@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -27,7 +28,6 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -72,11 +72,10 @@ class EctDisplayDocsControllerUnitTest {
             spring.when(() -> SpringUtils.getBean(SecObjPrivilegeDao.class)).thenReturn(mock(SecObjPrivilegeDao.class));
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
-            EctDisplayDocsController action = spy(newController(EctDisplayDocsController.class));
-            doAnswer(call -> call.getArgument(0)).when(action).getText(anyString());
+            EctDisplayDocsController action = newController(EctDisplayDocsController.class);
             NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(bean, request, dao)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), dao)).isTrue();
 
             boolean grouped = storedValue != null && "true".equals(storedValue.trim());
             assertThat(dao.isFiledInFolders()).isEqualTo(grouped);
@@ -87,7 +86,7 @@ class EctDisplayDocsControllerUnitTest {
             assertThat(dao.getItem(2).getLinkTitle()).isEqualTo("Undated");
             assertThat(dao.getItem(0).getFolder()).isEqualTo(grouped ? "lab" : "");
             assertThat(dao.getItem(1).getFolder()).isEqualTo(grouped ? "consult" : "");
-            assertThat(dao.getItem(2).getFolder()).isEqualTo(grouped ? "encounter.LeftNavBar.docs.otherFolder" : "");
+            assertThat(dao.getItem(2).getFolder()).isEqualTo(grouped ? "Other documents" : "");
             verify(preferences).getProp("viewer", UserProperty.ECHART_GROUP_DOCUMENTS_BY_TYPE);
         }
     }
@@ -113,11 +112,10 @@ class EctDisplayDocsControllerUnitTest {
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(mock(UserPropertyDAO.class));
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
-            EctDisplayDocsController action = spy(newController(EctDisplayDocsController.class));
-            doAnswer(call -> call.getArgument(0)).when(action).getText(anyString());
+            EctDisplayDocsController action = newController(EctDisplayDocsController.class);
             NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(bean, request, dao)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), dao)).isTrue();
 
             assertThat(dao.numItems()).isEqualTo(2);
             assertThat(dao.getItem(0).getTitle()).isEqualTo("FAKE eConsult reply");
@@ -166,11 +164,10 @@ class EctDisplayDocsControllerUnitTest {
             docs.when(() -> EDocUtil.listDocs(viewer, "demographic", "1", null,
                     EDocUtil.PRIVATE, EDocUtil.EDocSort.OBSERVATIONDATE, "active")).thenReturn(documents);
             docs.when(() -> EDocUtil.getDocUrgentFlag("1")).thenReturn(true);
-            EctDisplayDocsController action = spy(newController(EctDisplayDocsController.class));
-            doAnswer(call -> call.getArgument(0)).when(action).getText(anyString());
+            EctDisplayDocsController action = newController(EctDisplayDocsController.class);
             NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(bean, request, dao)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), dao)).isTrue();
 
             var rendered = org.jsoup.Jsoup.parseBodyFragment(dao.getItem(0).getTitle());
             assertThat(rendered.select("img")).isEmpty();

@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -57,7 +58,7 @@ public class UploadController extends PageSupport {
     @Outcome(name = "addNew", view = "/WEB-INF/jsp/mcedt/addUpload.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/mcedt")
     @Outcome(name = "done", forward = "/mcedt/mcedt")
-    public String execute(HttpServletRequest request) throws Exception {
+    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("cancelUpload".equals(method) || "removeSelected".equals(method) || "uploadToMcedt".equals(method)) {
@@ -65,21 +66,21 @@ public class UploadController extends PageSupport {
             McedtSecurity.requirePost(request);
         }
         if ("cancelUpload".equals(method)) {
-            return cancelUpload(request);
+            return cancelUpload(request, messages);
         } else if ("addNew".equals(method)) {
             return addNew();
         } else if ("removeSelected".equals(method)) {
             return removeSelected(request);
         } else if ("uploadToMcedt".equals(method)) {
-            return uploadToMcedt(request);
+            return uploadToMcedt(request, messages);
         }
         return SUCCESS;
     }
 
-    public String cancelUpload(HttpServletRequest request) {
+    public String cancelUpload(HttpServletRequest request, PageMessages messages) {
         clearSession(request);
 
-        addActionMessage(getText("global.cancel"));
+        messages.addNote("global.cancel");
 
         return "cancel";
     }
@@ -120,7 +121,7 @@ public class UploadController extends PageSupport {
         return result;
     }
 
-    public String uploadToMcedt(HttpServletRequest request) {
+    public String uploadToMcedt(HttpServletRequest request, PageMessages messages) {
 
         List<UploadData> uploads = ActionUtils.getUploadList(request.getSession());
 
@@ -130,12 +131,12 @@ public class UploadController extends PageSupport {
 
             clearSession(request);
 
-            addActionMessage(getText("resourceAction.submit.success", new String[]{McedtMessageCreator.resourceResultToString(result)}));
+            messages.addNote("resourceAction.submit.success", McedtMessageCreator.resourceResultToString(result));
 
             return "done";
         } catch (Exception e) {
             logger.error("Unable to upload to MCEDT", e);
-            addActionMessage(getText("resourceAction.submit.failure", new String[]{McedtMessageCreator.exceptionToString(e)}));
+            messages.addNote("resourceAction.submit.failure", McedtMessageCreator.exceptionToString(e));
         }
 
         return SUCCESS;

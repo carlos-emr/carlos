@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
@@ -68,7 +69,8 @@ public class EctDisplayRxController extends EctDisplayController {
         this.medicationDates = medicationDates;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
@@ -81,7 +83,7 @@ public class EctDisplayRxController extends EctDisplayController {
             String rxPath = request.getContextPath() + RxPageResolver.prescribe(loggedInInfo) + "?providerNo=" + bean.providerNo + "&demographicNo=" + bean.demographicNo;
             String chartContext = io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request);
             if (chartContext != null) rxPath += "&chartContext=" + SafeEncode.forUriComponent(chartContext);
-            Dao.setLeftHeading(getText("encounter.NavBar.Medications"));
+            Dao.setLeftHeading(messages.text("encounter.NavBar.Medications"));
             Dao.setLeftPopup(580, 1027, winName, rxPath);
 
             //set righthand link to same as left so we have visual consistency with other modules
@@ -295,8 +297,8 @@ public class EctDisplayRxController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayRx", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayRx(HttpServletRequest request, HttpServletResponse response)
+    public String displayRx(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

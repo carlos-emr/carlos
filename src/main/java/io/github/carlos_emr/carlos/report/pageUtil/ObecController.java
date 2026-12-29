@@ -41,6 +41,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -80,7 +81,7 @@ public class ObecController extends PageSupport {
    @RequestMapping(path = "/oscarReport/obec", method = {RequestMethod.GET, RequestMethod.POST})
    @Outcome(view = "/WEB-INF/jsp/oscarReport/obec.jsp")
    @Outcome(name = "input", view = "/WEB-INF/jsp/oscarReport/obec.jsp")
-   public String execute(HttpServletRequest request, HttpServletResponse response)
+   public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
    throws ServletException, IOException {
 	   
 	   if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
@@ -113,14 +114,14 @@ public class ObecController extends PageSupport {
       }
       if (!validation.isDate(startDate)) {
          MiscUtils.getLogger().debug("Invalid date format submitted to OBEC report: {}", startDate);
-         addActionError("Invalid date format. Please use YYYY-MM-DD format.");
+         messages.addErrorText("Invalid date format. Please use YYYY-MM-DD format.");
          return INPUT;
       }
 
       int numDays = this.getNumDays();
       if (numDays < 1 || numDays > MAX_NUM_DAYS) {
          response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-         addActionError("Number of days must be between 1 and " + MAX_NUM_DAYS + ".");
+         messages.addErrorText("Number of days must be between 1 and " + MAX_NUM_DAYS + ".");
          return INPUT;
       }
       int startYear;
@@ -134,7 +135,7 @@ public class ObecController extends PageSupport {
          startDay = parsed.getDayOfMonth();
       } catch (DateTimeParseException e) {
          MiscUtils.getLogger().debug("Failed to parse date for OBEC report: {}", startDate);
-         addActionError("Invalid date format. Please use YYYY-MM-DD format.");
+         messages.addErrorText("Invalid date format. Please use YYYY-MM-DD format.");
          return INPUT;
       }
       

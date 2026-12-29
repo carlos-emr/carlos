@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.appt.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -118,7 +119,7 @@ public class AppointmentTypeController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/appointment/appointmentTypeList.jsp")
     @Outcome(name = "redirect", redirect = "/appointment/appointmentTypeAction")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.schedule", "w", null)
@@ -140,17 +141,17 @@ public class AppointmentTypeController extends PageSupport {
         // delete sent by XHR that never follows the redirect, would surface the previous
         // operation's notice on this one's result.
         if (sOper == null || EDIT.equals(sOper)) {
-            restoreFlashMessage(request);
+            restoreFlashMessage(request, messages);
         }
 
         int typeNo = -1;
         if (EDIT.equals(sOper) || SAVE.equals(sOper) || DELETE.equals(sOper)) {
-            typeNo = resolveTypeNumber(request);
+            typeNo = resolveTypeNumber(request, messages);
         }
-        if ((EDIT.equals(sOper) || DELETE.equals(sOper)) && typeNo <= 0 && !hasActionErrors()) {
-            addActionError(getText("appointment.type.number.error"));
+        if ((EDIT.equals(sOper) || DELETE.equals(sOper)) && typeNo <= 0 && messages.errors().isEmpty()) {
+            messages.addError("appointment.type.number.error");
         }
-        if (hasActionErrors()) {
+        if (!messages.errors().isEmpty()) {
             return failure(request);
         }
 
@@ -168,13 +169,13 @@ public class AppointmentTypeController extends PageSupport {
                     this.setReason(dbBean.getReason());
                     this.setResources(dbBean.getResources());
                 } else {
-                    addActionError(getText("appointment.type.notfound.error"));
+                    messages.addError("appointment.type.notfound.error");
                     return failure(request);
                 }
             } else if (SAVE.equals(sOper)) {
                 AppointmentType existing = typeNo > 0 ? appDao.find(typeNo) : null;
                 if (typeNo > 0 && existing == null) {
-                    addActionError(getText("appointment.type.notfound.error"));
+                    messages.addError("appointment.type.notfound.error");
                     return failure(request);
                 }
 
@@ -182,7 +183,7 @@ public class AppointmentTypeController extends PageSupport {
                 // grandfather the value already stored on it: sites get renamed and deactivated,
                 // and an edit to an unrelated field must not be blocked by a location the user
                 // never touched.
-                Integer parsedDuration = validateSave(existing == null ? null : existing.getLocation());
+                Integer parsedDuration = validateSave(messages, existing == null ? null : existing.getLocation());
                 if (parsedDuration != null) {
                     // Canonical form for any re-render: padding this accepted ("  0030 ") comes
                     // back as "30", so the field shows what would be saved and the input's
@@ -194,7 +195,7 @@ public class AppointmentTypeController extends PageSupport {
                 // an int and would unbox it. Pair the two conditions rather than leaning on that
                 // coupling, so adding an error-free early return to validateSave cannot turn this
                 // into a null dereference.
-                if (hasActionErrors() || parsedDuration == null) {
+                if (!messages.errors().isEmpty() || parsedDuration == null) {
                     return failure(request);
                 }
 
@@ -219,7 +220,7 @@ public class AppointmentTypeController extends PageSupport {
                     removed = appDao.remove(typeNo);
                 } catch (Exception e) {
                     MiscUtils.getLogger().error("Could not delete appointment type {}", typeNo, e);
-                    addActionError(getText("appointment.type.delete.error"));
+                    messages.addError("appointment.type.delete.error");
                     return failure(request);
                 }
 
@@ -227,13 +228,13 @@ public class AppointmentTypeController extends PageSupport {
                 // stale list page or a double submit would otherwise report success for a delete
                 // that never happened.
                 if (!removed) {
-                    addActionError(getText("appointment.type.notfound.error"));
+                    messages.addError("appointment.type.notfound.error");
                     return failure(request);
                 }
                 setFlashMessage(request, "appointment.type.deleted.message");
                 return "redirect";
             } else {
-                addActionError(getText("appointment.type.oper.error"));
+                messages.addError("appointment.type.oper.error");
                 return failure(request);
             }
         }
@@ -247,11 +248,11 @@ public class AppointmentTypeController extends PageSupport {
         request.getSession().setAttribute(FLASH_MESSAGE_KEY, messageKey);
     }
 
-    private void restoreFlashMessage(HttpServletRequest request) {
+    private void restoreFlashMessage(HttpServletRequest request, PageMessages messages) {
         Object pending = request.getSession().getAttribute(FLASH_MESSAGE_KEY);
         if (pending instanceof String messageKey) {
             request.getSession().removeAttribute(FLASH_MESSAGE_KEY);
-            addActionMessage(getText(messageKey));
+            messages.addNote(messageKey);
         }
     }
 
@@ -278,7 +279,7 @@ public class AppointmentTypeController extends PageSupport {
         return SAVE.equals(operation) || DELETE.equals(operation);
     }
 
-    private int resolveTypeNumber(HttpServletRequest request) {
+    private int resolveTypeNumber(HttpServletRequest request, PageMessages messages) {
         String rawNumber = request.getParameter("id");
         if (rawNumber == null || rawNumber.isBlank()) {
             rawNumber = request.getParameter("no");
@@ -294,7 +295,7 @@ public class AppointmentTypeController extends PageSupport {
             }
             return parsed;
         } catch (NumberFormatException e) {
-            addActionError(getText("appointment.type.number.error"));
+            messages.addError("appointment.type.number.error");
             return -1;
         }
     }
@@ -309,42 +310,42 @@ public class AppointmentTypeController extends PageSupport {
      *         must consult {@link #hasActionErrors()} rather than this value alone, since a
      *         failure on another field still yields a parsed duration
      */
-    private Integer validateSave(String storedLocation) {
+    private Integer validateSave(PageMessages messages, String storedLocation) {
         if (name == null || name.trim().isEmpty() || name.trim().length() > NAME_MAX_LENGTH) {
-            addActionError(getText("appointment.type.name.error"));
+            messages.addError("appointment.type.name.error");
         }
-        validateLength(normalize(reason), TEXT_MAX_LENGTH, "appointment.type.reason.length.error");
-        validateLength(normalize(notes), TEXT_MAX_LENGTH, "appointment.type.notes.length.error");
-        validateLength(normalize(location), LOCATION_MAX_LENGTH, "appointment.type.location.length.error");
-        validateLength(normalize(resources), RESOURCES_MAX_LENGTH, "appointment.type.resources.length.error");
-        validateMultisiteLocation(storedLocation);
+        validateLength(messages, normalize(reason), TEXT_MAX_LENGTH, "appointment.type.reason.length.error");
+        validateLength(messages, normalize(notes), TEXT_MAX_LENGTH, "appointment.type.notes.length.error");
+        validateLength(messages, normalize(location), LOCATION_MAX_LENGTH, "appointment.type.location.length.error");
+        validateLength(messages, normalize(resources), RESOURCES_MAX_LENGTH, "appointment.type.resources.length.error");
+        validateMultisiteLocation(messages, storedLocation);
 
         String normalizedDuration = normalize(duration);
         if (normalizedDuration == null || normalizedDuration.isEmpty()
                 || !normalizedDuration.matches("\\d+")) {
-            addActionError(getText(DURATION_ERROR));
+            messages.addError(DURATION_ERROR);
             return null;
         }
         try {
             int parsed = Integer.parseInt(normalizedDuration);
             if (parsed <= 0 || parsed > DURATION_MAX_MINUTES) {
-                addActionError(getText(DURATION_ERROR));
+                messages.addError(DURATION_ERROR);
                 return null;
             }
             return parsed;
         } catch (NumberFormatException e) {
-            addActionError(getText(DURATION_ERROR));
+            messages.addError(DURATION_ERROR);
             return null;
         }
     }
 
-    private void validateLength(String value, int maximum, String messageKey) {
+    private void validateLength(PageMessages messages, String value, int maximum, String messageKey) {
         if (value != null && value.length() > maximum) {
-            addActionError(getText(messageKey));
+            messages.addError(messageKey);
         }
     }
 
-    private void validateMultisiteLocation(String storedLocation) {
+    private void validateMultisiteLocation(PageMessages messages, String storedLocation) {
         if (!isMultisitesEnabled()) {
             return;
         }
@@ -372,7 +373,7 @@ public class AppointmentTypeController extends PageSupport {
                 return;
             }
         }
-        addActionError(getText("appointment.type.location.error"));
+        messages.addError("appointment.type.location.error");
     }
 
     private List<Site> getActiveSites() {

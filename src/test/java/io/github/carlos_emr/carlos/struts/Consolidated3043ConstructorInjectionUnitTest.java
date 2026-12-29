@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.struts;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.appt.status.web.AppointmentStatusController;
@@ -191,7 +192,7 @@ class Consolidated3043ConstructorInjectionUnitTest extends CarlosUnitTestBase {
 
         EctDisplayPregnancyController action = new EctDisplayPregnancyController(secMock, episodeDao, mock(OscarAppointmentDao.class));
         NavBarDisplayDAO panel = new NavBarDisplayDAO();
-        boolean result = action.getInfo(new EctSessionBean(), request, panel);
+        boolean result = action.getInfo(new EctSessionBean(), request, PageRequests.messages(), panel);
 
         assertThat(result).isTrue();
         assertThat(panel.numItems()).isZero();

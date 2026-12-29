@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -33,6 +35,7 @@ import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.Vector;
 
@@ -50,6 +53,7 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.MessageSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -57,7 +61,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mockConstruction;
@@ -144,7 +147,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         EctDisplayEpisodeController action = newController(EctDisplayEpisodeController.class);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_eChart");
 
@@ -169,7 +172,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         String result;
         try (MockedConstruction<EctSessionBean> beans = mockConstruction(EctSessionBean.class)) {
-            result = action.execute(request, response);
+            result = action.execute(request, response, PageRequests.messages());
         }
 
         assertThat(result).isEqualTo("success");
@@ -188,7 +191,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         EctDisplayEpisodeController action = newController(EctDisplayEpisodeController.class);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
 
         verifyNoInteractions(securityInfoManager, episodeDao);
@@ -209,7 +212,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         String result;
         try (MockedConstruction<EctSessionBean> beans = mockConstruction(EctSessionBean.class)) {
-            result = action.execute(request, response);
+            result = action.execute(request, response, PageRequests.messages());
         }
 
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -226,7 +229,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(false);
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
-        boolean result = newController(EctDisplayEpisodeController.class).getInfo(encounterSession(), request, dao);
+        boolean result = newController(EctDisplayEpisodeController.class).getInfo(encounterSession(), request, PageRequests.messages(), dao);
 
         assertThat(result).isTrue();
         assertThat(dao.getLeftHeading()).isEmpty();
@@ -247,11 +250,10 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(episodeDao.findAll(123)).thenReturn(List.of());
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
-        EctDisplayEpisodeController action = org.mockito.Mockito.spy(newController(EctDisplayEpisodeController.class));
-        org.mockito.Mockito.doReturn("Episode").when(action).getText(org.mockito.ArgumentMatchers.anyString());
+        EctDisplayEpisodeController action = newController(EctDisplayEpisodeController.class);
 
-        assertThat(action.getInfo(encounterSession(), request, dao)).isTrue();
-        assertThat(dao.getLeftHeading()).isEqualTo("Episode");
+        assertThat(action.getInfo(encounterSession(), request, PageRequests.messages(), dao)).isTrue();
+        assertThat(dao.getLeftHeading()).isEqualTo("Episodes");
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_newCasemgmt.episode", SecurityInfoManager.READ, "123");
     }
 
@@ -262,7 +264,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 SecurityInfoManager.READ, "123")).thenReturn(false);
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
 
-        boolean result = newController(EctDisplayDecisionSupportAlertsController.class).getInfo(encounterSession(), request, dao);
+        boolean result = newController(EctDisplayDecisionSupportAlertsController.class).getInfo(encounterSession(), request, PageRequests.messages(), dao);
 
         assertThat(result).isTrue();
         assertThat(dao.getLeftHeading()).isEmpty();
@@ -286,7 +288,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         EctSessionBean staleSession = encounterSession();
         staleSession.demographicNo = "999";
 
-        boolean result = newController(EctDisplayPregnancyController.class).getInfo(staleSession, request, dao);
+        boolean result = newController(EctDisplayPregnancyController.class).getInfo(staleSession, request, PageRequests.messages(), dao);
 
         assertThat(result).isTrue();
         assertThat(dao.getLeftHeading()).isEmpty();
@@ -309,7 +311,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         EctDisplayPregnancyController action = newController(EctDisplayPregnancyController.class);
         EctSessionBean session = encounterSession();
 
-        assertThatThrownBy(() -> action.getInfo(session, request, dao))
+        assertThatThrownBy(() -> action.getInfo(session, request, PageRequests.messages(), dao))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Missing required demographicNo");
         assertThat(dao.numItems()).isZero();
@@ -344,9 +346,11 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 org.mockito.ArgumentMatchers.nullable(String.class))).thenReturn(true);
         // Stop at the real translation boundary, before unrelated database population.
         var observed = new HeadingObserved();
-        doThrow(observed).when(panel).getText(key);
-        assertThatThrownBy(() -> panel.getInfo(encounterSession(), request, new NavBarDisplayDAO())).isSameAs(observed);
-        verify(panel).getText(key);
+        MessageSource texts = mock(MessageSource.class);
+        when(texts.getMessage(org.mockito.ArgumentMatchers.eq(key), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(Locale.class))).thenThrow(observed);
+        PageMessages messages = new PageMessages(texts, Locale.ENGLISH);
+        assertThatThrownBy(() -> panel.getInfo(encounterSession(), request, messages, new NavBarDisplayDAO())).isSameAs(observed);
     }
 
     private static final class HeadingObserved extends AssertionError { }
@@ -361,7 +365,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
 
         @Override
         @SuppressWarnings("deprecation")
-        public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+        public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages, NavBarDisplayDAO dao) {
             invoked = true;
             dao.setRightHeadingID("episode");
             return true;
@@ -391,12 +395,12 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode", "doctor", "o", 0)));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(action.wasInvoked()).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(true);
-        assertThat(action.execute(request, response)).isEqualTo("success");
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("success");
         assertThat(action.wasInvoked()).isTrue();
     }
 
@@ -421,7 +425,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         // A nurse-only lock on this patient's episode module does not hide it from the doctor.
         rolePrivilegeMock.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_episode$123"))
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "nurse", "o", 0)));
-        assertThat(action.execute(request, response)).isEqualTo("success");
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("success");
         assertThat(action.wasInvoked()).isTrue();
         verify(securityInfoManager, org.mockito.Mockito.never()).hasPrivilege(loggedInInfo, "_episode", "r", "123");
 
@@ -430,7 +434,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "_all", "|or|", 0),
                         new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "nurse", "o", 0)));
         RecordingDisplayAction capped = new RecordingDisplayAction();
-        assertThat(capped.execute(request, response)).isEqualTo("success");
+        assertThat(capped.execute(request, response, PageRequests.messages())).isEqualTo("success");
         assertThat(capped.wasInvoked()).isTrue();
         verify(securityInfoManager, org.mockito.Mockito.never()).hasPrivilege(loggedInInfo, "_episode", "r", "123");
 
@@ -439,7 +443,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "_all", "o", 0)));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
         RecordingDisplayAction locked = new RecordingDisplayAction();
-        assertThat(locked.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(locked.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(locked.wasInvoked()).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
         org.mockito.Mockito.clearInvocations(securityInfoManager);
@@ -449,7 +453,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_episode$123", "Doctor", "o", 0)));
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_episode", "r", "123")).thenReturn(false);
         RecordingDisplayAction denied = new RecordingDisplayAction();
-        assertThat(denied.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(denied.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(denied.wasInvoked()).isFalse();
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_episode", "r", "123");
     }
@@ -528,15 +532,14 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                      (m, ctx) -> when(m.getMeasurementsDataVector()).thenReturn(new Vector<>()))) {
             cfgStatic.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
                     .thenReturn(config);
-            var spied = org.mockito.Mockito.spy(newController(EctDisplayMeasurementsController.class));
-            org.mockito.Mockito.doReturn("Tracker").when(spied).getText(org.mockito.ArgumentMatchers.anyString());
-            assertThat(spied.getInfo(bean, request, dao)).isTrue();
+            var spied = newController(EctDisplayMeasurementsController.class);
+            assertThat(spied.getInfo(bean, request, PageRequests.messages(), dao)).isTrue();
             List<String> titles = new java.util.ArrayList<>();
             for (int i = 0; i < dao.numItems(); i++) {
                 titles.add(dao.getItem(i).getTitle());
             }
             assertThat(titles)
-                    .contains("Tracker", "allowedUni", "allowedDx", "allowedProg")
+                    .contains("Health Tracker", "allowedUni", "allowedDx", "allowedProg")
                     .doesNotContain("deniedUni", "deniedDx", "deniedProg");
 
             // The same clinician sees a different set of flowsheets in the second chart.
@@ -546,7 +549,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
                     org.mockito.ArgumentMatchers.eq("_measurement"), org.mockito.ArgumentMatchers.eq("_flowsheet.allowedUni"),
                     org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("124"))).thenReturn(true);
             var secondChart = new NavBarDisplayDAO();
-            assertThat(spied.getInfo(bean, request, secondChart)).isTrue();
+            assertThat(spied.getInfo(bean, request, PageRequests.messages(), secondChart)).isTrue();
             List<String> deniedTitles = new java.util.ArrayList<>();
             for (int i = 0; i < secondChart.numItems(); i++) {
                 deniedTitles.add(secondChart.getItem(i).getTitle());
@@ -555,12 +558,12 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
             assertThat(deniedTitles).containsExactly("allowedUni");
             bean.demographicNo = "unknown";
             var invalidChart = new NavBarDisplayDAO();
-            assertThat(spied.getInfo(bean, request, invalidChart)).isTrue();
+            assertThat(spied.getInfo(bean, request, PageRequests.messages(), invalidChart)).isTrue();
             assertThat(invalidChart.numItems()).isZero();
             bean.demographicNo = "123";
             when(securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)).thenReturn(false);
             var deniedModule = new NavBarDisplayDAO();
-            assertThat(spied.getInfo(bean, request, deniedModule)).isTrue();
+            assertThat(spied.getInfo(bean, request, PageRequests.messages(), deniedModule)).isTrue();
             assertThat(deniedModule.numItems()).isZero();
         } finally {
             if (prevTracker == null) {
@@ -582,7 +585,7 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         var blankCmdAction = new EctDisplayController(registered(SecurityInfoManager.class), registered(OscarAppointmentDao.class)) {
             @Override
-            public boolean getInfo(EctSessionBean bean, HttpServletRequest req, NavBarDisplayDAO dao) {
+            public boolean getInfo(EctSessionBean bean, HttpServletRequest req, PageMessages messages, NavBarDisplayDAO dao) {
                 return true;
             }
 
@@ -595,6 +598,6 @@ class EncounterPanelPrivilegeRegressionUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographicNo", "123");
         request.getSession().setAttribute("EctSessionBean", encounterSession());
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", "123")).thenReturn(true);
-        assertThat(blankCmdAction.execute(request, response)).isEqualTo("success");
+        assertThat(blankCmdAction.execute(request, response, PageRequests.messages())).isEqualTo("success");
     }
 }

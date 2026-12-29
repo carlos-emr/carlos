@@ -42,6 +42,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.Lab;
 import io.github.carlos_emr.carlos.commn.model.LabTest;
@@ -89,9 +90,9 @@ public class SubmitLabByFormController extends PageSupport {
 
     @RequestMapping(path = "/oscarMDS/SubmitLab", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "manage", view = "/WEB-INF/jsp/oscarMDS/CreateLab.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         if ("saveManage".equals(request.getParameter("method"))) {
-            return saveManage(request, response);
+            return saveManage(request, response, messages);
         }
         return manage();
     }
@@ -117,7 +118,7 @@ public class SubmitLabByFormController extends PageSupport {
     // FindSecBugs PREDICTABLE_RANDOM: Math.random only adds a local HL7 filename suffix.
     // Do not use this suppression for secrets, tokens, authorization, or request-controlled random values.
     @SuppressFBWarnings(value = {"PATH_TRAVERSAL_IN", "PREDICTABLE_RANDOM"}, justification = "PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use. PREDICTABLE_RANDOM: Math.random only creates a local HL7 filename suffix, not a secret, token, or authorization decision")
-    public String saveManage(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String saveManage(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "w", null)) {
@@ -177,23 +178,23 @@ public class SubmitLabByFormController extends PageSupport {
         request.setAttribute("submittedLabRows", rowIds);
         request.setAttribute("lastSubmittedLabRow", rowIds.length == 0 ? 0 : rowIds[rowIds.length - 1]);
         if (rowIds.length == 0) {
-            addActionError(getText("oscarMDS.createLab.validation.requireTest"));
+            messages.addError("oscarMDS.createLab.validation.requireTest");
             return manage();
         }
         String formCount = request.getParameter("test_num");
         if (formCount != null && !Integer.toString(rowIds.length).equals(formCount)) {
-            addActionError(getText("oscarMDS.createLab.validation.invalidTest"));
+            messages.addError("oscarMDS.createLab.validation.invalidTest");
             return manage();
         }
         for (int x : rowIds) {
             if (!Integer.toString(x).equals(request.getParameter("test_" + x + ".id"))) {
-                addActionError(getText("oscarMDS.createLab.validation.invalidTest"));
+                messages.addError("oscarMDS.createLab.validation.invalidTest");
                 return manage();
             }
             String testDate = request.getParameter("test_" + x + ".valDate");
             String testName = request.getParameter("test_" + x + ".lab_test_name");
             if (testName == null || !TEST_NAME.matcher(testName).matches() || testDate == null || testDate.isBlank()) {
-                addActionError(getText("oscarMDS.createLab.validation.invalidTest"));
+                messages.addError("oscarMDS.createLab.validation.invalidTest");
                 return manage();
             }
             String testDescr = request.getParameter("test_" + x + ".test_descr");
@@ -234,14 +235,14 @@ public class SubmitLabByFormController extends PageSupport {
             logger.info("HL7 generated for lab submission");
         } else {
             logger.error("HL7 generation returned null for lab submission");
-            addActionError("Failed to generate lab result. Please verify all required fields and try again.");
+            messages.addErrorText("Failed to generate lab result. Please verify all required fields and try again.");
             return manage();
         }
 
         // The upload handlers accept a message that only the fallback parser can open, which shows an empty report.
         if (!ManualLabMessageValidator.isReadBack(lab, hl7)) {
             logger.error("The generated HL7 message does not read back every entered result; nothing was stored");
-            addActionError(getText("oscarMDS.createLab.validation.notReadBack"));
+            messages.addError("oscarMDS.createLab.validation.notReadBack");
             return manage();
         }
 
@@ -253,7 +254,7 @@ public class SubmitLabByFormController extends PageSupport {
         if (filePath == null) {
             // Utilities.saveFile returns null when the write failed and the partial file was removed.
             logger.error("Lab file save returned no path; aborting lab submission");
-            addActionError(getText("oscarMDS.createLab.submitError"));
+            messages.addError("oscarMDS.createLab.submitError");
             return manage();
         }
         File uploadDir = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
@@ -262,7 +263,7 @@ public class SubmitLabByFormController extends PageSupport {
         MessageHandler msgHandler = HandlerClassFactory.getHandler(labName);
         if (msgHandler == null) {
             FileUploadCheck.discardUnreferenced(file, uploadDir);
-            addActionError(getText("oscarMDS.createLab.submitError"));
+            messages.addError("oscarMDS.createLab.submitError");
             return manage();
         }
         FileUploadCheck.StoreOutcome outcome;
@@ -295,7 +296,7 @@ public class SubmitLabByFormController extends PageSupport {
             logger.error("Lab submission storage raised an exception: {}", LogSafe.exceptionTrace(e));
             int completion = storageCompletion.get();
             if (completion == STORAGE_NOT_STARTED || completion == TransactionSynchronization.STATUS_ROLLED_BACK) {
-                addActionError(getText("oscarMDS.createLab.submitError"));
+                messages.addError("oscarMDS.createLab.submitError");
                 return manage();
             }
             // A commit acknowledgement can fail after the lab was stored. A refresh of this
@@ -311,7 +312,7 @@ public class SubmitLabByFormController extends PageSupport {
             return redirectToForm(request, response, outcome == FileUploadCheck.StoreOutcome.STORED
                     ? ManualLabSubmissionReceipt.Outcome.STORED : ManualLabSubmissionReceipt.Outcome.ALREADY_RECORDED);
         }
-        addActionError(getText("oscarMDS.createLab.submitError"));
+        messages.addError("oscarMDS.createLab.submitError");
         return manage();
     }
 

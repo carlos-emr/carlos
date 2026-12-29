@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.programs.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ClinicalProgramDao;
@@ -215,15 +217,16 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
                 ProgramReferralController action = newController(ProgramReferralController.class);
+                PageMessages messages = PageRequests.messages();
                 action.setMethod("refer");
                 action.getReferralForm().setProgramId(10);
                 action.getReferralForm().setDemographicNo(100);
                 action.getReferralForm().setReason("Follow up");
 
-                assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("form");
+                assertThat(action.execute(request, new MockHttpServletResponse(), messages)).isEqualTo("form");
                 assertThat(request.getAttribute("referralSaved")).isNull();
-                assertThat(action.getActionMessages()).isEmpty();
-                assertThat(action.getActionErrors()).containsExactly("The referral could not be saved. Please try again.");
+                assertThat(messages.notes()).isEmpty();
+                assertThat(messages.errors()).containsExactly("The referral could not be saved. Please try again.");
                 assertThat(action.getReferralForm().getReason()).isEqualTo("Follow up");
                 verify(referralDao, never()).findActiveByProgramAndDemographic(any(), any());
                 logActionMock.verifyNoInteractions();
@@ -1204,7 +1207,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 MockHttpServletResponse resp = new MockHttpServletResponse();
                 ProgramAdminController action = newController(ProgramAdminController.class);
                 action.setMethod(method);
-                assertThat(action.execute(req, resp)).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(req, resp, PageRequests.messages())).isEqualTo(PageSupport.NONE);
                 assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             }
 
@@ -1214,7 +1217,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
             {
                 ProgramReferralController action = newController(ProgramReferralController.class);
                 action.setMethod("refer");
-                assertThat(action.execute(refReq, refResp)).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(refReq, refResp, PageRequests.messages())).isEqualTo(PageSupport.NONE);
                 assertThat(refResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             }
 
@@ -1224,7 +1227,7 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
                 MockHttpServletResponse wlResp = new MockHttpServletResponse();
                 ProgramWaitlistController action = newController(ProgramWaitlistController.class);
                 action.setMethod(method);
-                assertThat(action.execute(wlReq, wlResp)).isEqualTo(PageSupport.NONE);
+                assertThat(action.execute(wlReq, wlResp, PageRequests.messages())).isEqualTo(PageSupport.NONE);
                 assertThat(wlResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             }
         }

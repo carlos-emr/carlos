@@ -22,6 +22,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -143,7 +144,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("demographic_no", "111");
         request.addParameter("template", "tracker");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -159,7 +160,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("template", "tracker");
         grantPrivilege(false);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
 
@@ -179,7 +180,7 @@ class HealthTrackerUpdateControllerUnitTest {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
 
@@ -196,7 +197,7 @@ class HealthTrackerUpdateControllerUnitTest {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), eq("111")))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_measurement)");
 
@@ -211,7 +212,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("template", "tracker");
         grantPrivilege(true);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -226,7 +227,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("template", "tracker");
         grantPrivilege(true);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
@@ -240,7 +241,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("demographic_no", "111");
         grantPrivilege(true);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
@@ -260,7 +261,7 @@ class HealthTrackerUpdateControllerUnitTest {
                         List.of(new ValidationFailure("errors.range", List.of("Weight (kg)", "0.0", "500.0"))),
                         ""));
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo("failure");
         assertThat(String.valueOf(request.getAttribute("testOutput")))
@@ -278,7 +279,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("ycoord", "480");
         givenCleanSubmission();
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getRedirectedUrl())
@@ -294,7 +295,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("ycoord", "javascript:alert(1)");
         givenCleanSubmission();
 
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messages());
 
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/encounter/oscarMeasurements/ViewHealthTracker"
@@ -309,7 +310,7 @@ class HealthTrackerUpdateControllerUnitTest {
                 nullable(String.class), anyString()))
                 .thenReturn(new HealthTrackerSubmissionResult(1, List.of(),
                         List.of(new ValidationFailure("oscarEncounter.healthTracker.noteSaveFailed", List.of())), ""));
-        assertThat(action.execute(request, response)).isEqualTo("failure");
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("failure");
         assertThat(request.getAttribute("testOutput")).isEqualTo("The measurements were saved, but the progress note "
                 + "could not be confirmed. Check the chart before adding the note manually. "
                 + "Do not submit the measurements again.");
@@ -325,7 +326,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "501");
         when(appointmentDao.find(501)).thenReturn(appointment(501, 111));
 
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messages());
 
         verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(501),
                 nullable(String.class), anyString());
@@ -342,7 +343,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("222"), "502");
         request.getSession().setAttribute("cur_appointment_no", "502");
 
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messages());
 
         verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
                 nullable(String.class), anyString());
@@ -358,7 +359,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "503");
         when(appointmentDao.find(503)).thenReturn(appointment(503, 222));
 
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messages());
 
         verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
                 nullable(String.class), anyString());
@@ -402,7 +403,7 @@ class HealthTrackerUpdateControllerUnitTest {
                 .thenReturn(List.of());
         when(flowSheetConfig.getFlowSheet(anyString(), nullable(String.class), anyInt(), any(List.class))).thenReturn(null);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

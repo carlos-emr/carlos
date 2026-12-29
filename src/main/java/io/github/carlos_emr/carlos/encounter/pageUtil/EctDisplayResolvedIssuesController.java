@@ -29,6 +29,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
@@ -62,13 +63,14 @@ public class EctDisplayResolvedIssuesController extends EctDisplayController {
         this.caseManagementMgr = caseManagementMgr;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO navBarDisplayDAO) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO navBarDisplayDAO) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         // set lefthand module heading and link
-        navBarDisplayDAO.setLeftHeading(getText("encounter.NavBar.resolvedIssues"));
+        navBarDisplayDAO.setLeftHeading(messages.text("encounter.NavBar.resolvedIssues"));
 
         navBarDisplayDAO.setLeftURL("$('check_issue').value='';document.caseManagementViewForm.submit();");
 
@@ -133,8 +135,8 @@ public class EctDisplayResolvedIssuesController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayResolvedIssues", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayResolvedIssues(HttpServletRequest request, HttpServletResponse response)
+    public String displayResolvedIssues(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

@@ -29,6 +29,7 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -123,7 +124,7 @@ public class EctDisplayController extends PageSupport {
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
         String cmd = getCmd();
         request.setAttribute("navbarName", cmd);
@@ -144,7 +145,7 @@ public class EctDisplayController extends PageSupport {
             return NONE;
         }
 
-        String outcome = loadModule(request, response, bean, cmd, isJsonRequest, login);
+        String outcome = loadModule(request, response, messages, bean, cmd, isJsonRequest, login);
         if (ERROR.equals(outcome)) {
             logger.error("The chart module {} could not be loaded", LogSafe.sanitize(cmd));
         }
@@ -374,7 +375,7 @@ public class EctDisplayController extends PageSupport {
 
     /** Checks the module's roles before loading its data and selecting its HTML or JSON response. */
     private String loadModule(HttpServletRequest request, HttpServletResponse response,
-            EctSessionBean bean, String cmd, boolean isJsonRequest, LoggedInInfo login)
+            PageMessages messages, EctSessionBean bean, String cmd, boolean isJsonRequest, LoggedInInfo login)
             throws IOException {
         NavBarDisplayDAO dao = createDisplayDao(request, cmd);
         String roleNames = resolveRoleNames(login);
@@ -386,7 +387,7 @@ public class EctDisplayController extends PageSupport {
         moduleLogin = login;
         moduleRoleNames = roleNames;
         try {
-            if (!getInfo(bean, request, dao)) {
+            if (!getInfo(bean, request, messages, dao)) {
                 return isLeftOutWhenUnused() ? NONE : ERROR;
             }
         } finally {
@@ -551,7 +552,8 @@ public class EctDisplayController extends PageSupport {
      * @return Returns true if the content was loaded successfully and false otherwise. Please note that returning false will case
      * an error message rendered for this action.
      */
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         return true;
     }
 
@@ -661,7 +663,7 @@ public class EctDisplayController extends PageSupport {
 
     /**
      * Checks if the action is enabled. Non-enabled actions should not render the encounter
-     * screen widget (i.e. return true in {@link #getInfo(EctSessionBean, HttpServletRequest, NavBarDisplayDAO)}
+     * screen widget (i.e. return true in {@link #getInfo(EctSessionBean, HttpServletRequest, PageMessages, NavBarDisplayDAO)}
      * and must not modify the nav bar daos).
      *
      * @return Returns true of the actions is enabled and false otherwise.
@@ -672,7 +674,7 @@ public class EctDisplayController extends PageSupport {
 
     /**
      * Sets if the action is enabled. Non-enabled actions should not render the encounter
-     * screen widget (i.e. return true in {@link #getInfo(EctSessionBean, HttpServletRequest, NavBarDisplayDAO)}
+     * screen widget (i.e. return true in {@link #getInfo(EctSessionBean, HttpServletRequest, PageMessages, NavBarDisplayDAO)}
      * and must not modify the nav bar daos).
      *
      * @param enabled Boolean flag that indicates if the actions is enabled.

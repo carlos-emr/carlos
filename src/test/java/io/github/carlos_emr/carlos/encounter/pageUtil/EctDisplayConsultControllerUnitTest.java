@@ -28,6 +28,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -75,11 +76,10 @@ class EctDisplayConsultControllerUnitTest {
                          rows.status = Arrays.asList(null, "4", "1");
                      })) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            EctDisplayConsultController action = spy(newController(EctDisplayConsultController.class, mock(UserPropertyDAO.class)));
-            doReturn("Consultations").when(action).getText(anyString());
+            EctDisplayConsultController action = newController(EctDisplayConsultController.class, mock(UserPropertyDAO.class));
             NavBarDisplayDAO panel = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(session, request, panel)).isTrue();
+            assertThat(action.getInfo(session, request, PageRequests.messages(), panel)).isTrue();
 
             assertThat(panel.numItems()).isEqualTo(3);
             assertThat(panel.getItem(0).getTitle()).isEqualTo("Pending");
@@ -151,11 +151,10 @@ class EctDisplayConsultControllerUnitTest {
                          rows.status = List.of("1", "1");
                      })) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            EctDisplayConsultController action = spy(newController(EctDisplayConsultController.class, mock(UserPropertyDAO.class)));
-            doReturn("Consultations").when(action).getText(anyString());
+            EctDisplayConsultController action = newController(EctDisplayConsultController.class, mock(UserPropertyDAO.class));
             NavBarDisplayDAO panel = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(session, request, panel)).isTrue();
+            assertThat(action.getInfo(session, request, PageRequests.messages(), panel)).isTrue();
 
             // Distinct row dates, so each hover title must carry its own row's date.
             String cardiologyDate = DateUtils.formatDate(dateOf(2098, 2, 2), request.getLocale());

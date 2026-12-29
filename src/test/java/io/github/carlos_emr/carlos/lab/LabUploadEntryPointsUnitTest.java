@@ -22,6 +22,8 @@
 package io.github.carlos_emr.carlos.lab;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController;
 import io.github.carlos_emr.carlos.lab.ca.all.web.SubmitLabByFormController;
@@ -74,6 +76,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
     private MessageHandler handler;
     private RecordingTransactionManager transactions;
     private String signedFeedResult;
+    /** The messages of the controller that was made last. */
+    private PageMessages messages;
 
     @BeforeEach
     void setUpUpload() {
@@ -197,8 +201,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
     void shouldRollBackManualSubmission_whenParserReturnsNoLabNumber() throws Exception {
         when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
         SubmitLabByFormController action = runManualForm(false);
-        assertThat(action.getActionErrors()).isNotEmpty();
-        assertThat(action.getActionMessages()).isEmpty();
+        assertThat(messages.errors()).isNotEmpty();
+        assertThat(messages.notes()).isEmpty();
         assertThat(transactions.rollbacks).isEqualTo(1);
         assertThat(transactions.commits).isZero();
     }
@@ -208,8 +212,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
         when(handler.getLastLabNo()).thenReturn(42);
         SubmitLabByFormController action = runManualForm(true);
-        assertThat(action.getActionErrors()).containsExactly("oscarMDS.createLab.submitError");
-        assertThat(action.getActionMessages()).isEmpty();
+        assertThat(messages.errors()).containsExactly("oscarMDS.createLab.submitError");
+        assertThat(messages.notes()).isEmpty();
         assertThat(transactions.rollbacks).isEqualTo(1);
         assertThat(transactions.commits).isZero();
     }
@@ -218,8 +222,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
     void shouldReportRetryableError_whenManualTransactionCannotStart() throws Exception {
         transactions.failBegin = true;
         SubmitLabByFormController action = runManualForm(false);
-        assertThat(action.getActionErrors()).containsExactly("oscarMDS.createLab.submitError");
-        assertThat(action.getActionMessages()).isEmpty();
+        assertThat(messages.errors()).containsExactly("oscarMDS.createLab.submitError");
+        assertThat(messages.notes()).isEmpty();
         verifyNoInteractions(handler);
         assertThat(transactions.commits).isZero();
         assertThat(transactions.rollbacks).isZero();
@@ -229,8 +233,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
     void shouldReportRetryableError_whenManualLookupFailsBeforeParsing() throws Exception {
         when(dao.findByMd5Sum(anyString())).thenThrow(new IllegalStateException("synthetic lookup failure"));
         SubmitLabByFormController action = runManualForm(false);
-        assertThat(action.getActionErrors()).containsExactly("oscarMDS.createLab.submitError");
-        assertThat(action.getActionMessages()).isEmpty();
+        assertThat(messages.errors()).containsExactly("oscarMDS.createLab.submitError");
+        assertThat(messages.notes()).isEmpty();
         verifyNoInteractions(handler);
         assertThat(transactions.commits).isZero();
         assertThat(transactions.rollbacks).isEqualTo(1);
@@ -242,8 +246,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
         when(handler.getLastLabNo()).thenReturn(42);
         SubmitLabByFormController action = runManualForm(false, "manage", true);
-        assertThat(action.getActionErrors()).containsExactly("oscarMDS.createLab.submitError");
-        assertThat(action.getActionMessages()).isEmpty();
+        assertThat(messages.errors()).containsExactly("oscarMDS.createLab.submitError");
+        assertThat(messages.notes()).isEmpty();
         assertThat(transactions.commits).isZero();
         assertThat(transactions.rollbacks).isEqualTo(1);
     }
@@ -261,7 +265,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         });
         when(handler.getLastLabNo()).thenReturn(42);
         SubmitLabByFormController action = runManualForm(false, "none", true);
-        assertThat(action.getActionErrors()).isEmpty();
+        assertThat(messages.errors()).isEmpty();
         assertThat(transactions.commits).isEqualTo(1);
         assertThat(transactions.rollbacks).isZero();
         assertManualRedirect(Outcome.STORED);
@@ -274,8 +278,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         SubmitLabByFormController action = runManualForm(false, "none");
         assertThat(transactions.commits).isEqualTo(1);
         assertThat(transactions.rollbacks).isZero();
-        assertThat(action.getActionErrors()).isEmpty();
-        assertThat(action.getActionMessages()).isEmpty();
+        assertThat(messages.errors()).isEmpty();
+        assertThat(messages.notes()).isEmpty();
         assertManualRedirect(Outcome.STORED);
     }
 
@@ -301,7 +305,7 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         SubmitLabByFormController action = runManualForm(false, "none", false);
         verifyNoInteractions(handler);
         verify(dao, never()).persist(any());
-        assertThat(action.getActionMessages()).isEmpty();
+        assertThat(messages.notes()).isEmpty();
         assertManualRedirect(Outcome.ALREADY_RECORDED);
     }
 
@@ -311,8 +315,8 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn("success");
         when(handler.getLastLabNo()).thenReturn(42);
         SubmitLabByFormController action = runManualForm(false, "none", true);
-        assertThat(action.getActionErrors()).isEmpty();
-        assertThat(action.getActionMessages()).isEmpty();
+        assertThat(messages.errors()).isEmpty();
+        assertThat(messages.notes()).isEmpty();
         assertThat(transactions.commits).isZero();
         assertThat(transactions.rollbacks).isZero();
         assertManualRedirect(Outcome.UNKNOWN);
@@ -323,10 +327,12 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
         when(handler.parse(any(), anyString(), anyString(), anyInt(), anyString())).thenReturn(null, "success");
         when(handler.getLastLabNo()).thenReturn(42);
         SubmitLabByFormController rejected = runManualForm(false);
-        assertThat(rejected.getActionErrors()).containsExactly("oscarMDS.createLab.submitError");
+        PageMessages rejectedMessages = messages;
+        assertThat(rejectedMessages.errors()).containsExactly("oscarMDS.createLab.submitError");
         response.reset();
         SubmitLabByFormController retried = runManualForm(false, "none");
-        assertThat(retried.getActionErrors()).isEmpty();
+        PageMessages retriedMessages = messages;
+        assertThat(retriedMessages.errors()).isEmpty();
         assertThat(transactions.rollbacks).isEqualTo(1);
         assertThat(transactions.commits).isEqualTo(1);
         assertManualRedirect(Outcome.STORED);
@@ -436,10 +442,9 @@ class LabUploadEntryPointsUnitTest extends CarlosUnitTestBase {
             paths.when(() -> PathValidationUtils.validateExistingPath(eq(file.toString()), any(File.class))).thenReturn(file.toFile());
             utilities.when(() -> Utilities.saveFile(any(InputStream.class), anyString())).thenReturn(file.toString());
             handlers.when(() -> HandlerClassFactory.getHandler("CML")).thenReturn(handler);
-            SubmitLabByFormController action = new SubmitLabByFormController(registered(SecurityInfoManager.class)) {
-                @Override public String getText(String key) { return key; }
-            };
-            assertThat(action.saveManage(request, response)).isEqualTo(expectedResult);
+            SubmitLabByFormController action = new SubmitLabByFormController(registered(SecurityInfoManager.class));
+            messages = PageRequests.messageKeys();
+            assertThat(action.saveManage(request, response, messages)).isEqualTo(expectedResult);
             if ("manage".equals(expectedResult)) {
                 assertThat(response.getStatus()).isEqualTo(200);
                 assertThat(response.getHeader("Location")).isNull();

@@ -55,6 +55,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -172,7 +173,7 @@ public class MeasurementDataController extends PageSupport {
      * @throws Exception if there's an error during request processing
      */
     @RequestMapping(path = "/encounter/MeasurementData", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         String method = request.getParameter("action");
         // The saves come only as the measurement form's POST; the reads stay open to GET.
         if (("saveMeasurement".equals(method) || "saveValues".equals(method)) && !"POST".equals(request.getMethod())) {
@@ -183,7 +184,7 @@ public class MeasurementDataController extends PageSupport {
         if ("getLatestValues".equals(method)) {
             return getLatestValues(request, response);
         } else if ("saveMeasurement".equals(method)) {
-            return saveMeasurement(request, response);
+            return saveMeasurement(request, response, messages);
         } else if ("saveValues".equals(method)) {
             return saveValues(request, response);
         } else if ("getDataByType".equals(method)) {
@@ -368,7 +369,7 @@ public class MeasurementDataController extends PageSupport {
      * @return JSON object with the boolean {@code success}, and the messages {@code errors} when it is false
      * @throws SecurityException when there is no session, no valid patient number, or no write access to it
      */
-    public String saveMeasurement(HttpServletRequest request, HttpServletResponse response)
+    public String saveMeasurement(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws NumberFormatException, IOException {
         int demographicNo = requirePatientAccess(request,
                 request.getParameter("demographicNo"), SecurityInfoManager.WRITE);
@@ -400,7 +401,7 @@ public class MeasurementDataController extends PageSupport {
         }
         boolean complete = isValidMeasurementType(measurementType) && !StringUtils.isNullOrEmpty(measurementValue);
         List<String> refusals = complete
-                ? refusals(measurementType, measurementInstruction, measurementValue, dates[0]) : List.of();
+                ? refusals(messages, measurementType, measurementInstruction, measurementValue, dates[0]) : List.of();
 
         if (complete && refusals.isEmpty()) {
             Measurement measurement = new Measurement();
@@ -434,7 +435,8 @@ public class MeasurementDataController extends PageSupport {
      *
      * @return the reasons in the user's language as plain text, empty when the reading may be stored
      */
-    private List<String> refusals(String type, String instruction, String value, String dateObserved) {
+    private List<String> refusals(PageMessages messages,
+            String type, String instruction, String value, String dateObserved) {
         List<MeasurementType> rows = measurementTypeDao.findByTypeAndMeasuringInstruction(type, instruction);
         if (rows.isEmpty()) {
             rows = measurementTypeDao.findByType(type);
@@ -445,7 +447,7 @@ public class MeasurementDataController extends PageSupport {
         EctValidation validation = new EctValidation();
         return new HealthTrackerMeasurementPersister(measurementDao, validation)
                 .validate(entry, validation.rulesOf(rows)).stream()
-                .map(failure -> getText(failure.messageKey(), failure.arguments()))
+                .map(failure -> messages.text(failure.messageKey(), failure.arguments().toArray()))
                 .toList();
     }
 

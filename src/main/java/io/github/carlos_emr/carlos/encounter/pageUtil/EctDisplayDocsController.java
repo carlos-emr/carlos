@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.util.plugin.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -72,7 +73,8 @@ public class EctDisplayDocsController extends EctDisplayController {
         this.userPropertyDAO = userPropertyDAO;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
@@ -96,11 +98,11 @@ public class EctDisplayDocsController extends EctDisplayController {
             String winName = "docs" + bean.demographicNo;
             String leftPath;
 
-            Dao.setLeftHeading(getText("encounter.Index.msgDocuments"));
+            Dao.setLeftHeading(messages.text("encounter.Index.msgDocuments"));
             if (inboxflag) {
                 leftPath = request.getContextPath() + "/mod/docmgmtComp/DocList?method=list&&demographic_no=" + bean.demographicNo;
                 Dao.setLeftPopup(600, 1024, winName, leftPath);
-                Dao.setLeftHeading(getText("encounter.Index.inboxManager"));
+                Dao.setLeftHeading(messages.text("encounter.Index.inboxManager"));
             } else {
                 leftPath = request.getContextPath() + "/documentManager/ViewDocumentReport?"
                         + "function=demographic&doctype=lab&functionid=" + SafeEncode.forUriComponent(bean.demographicNo);
@@ -125,7 +127,7 @@ public class EctDisplayDocsController extends EctDisplayController {
             boolean fileByType = grouping != null && "true".equals(
                     org.apache.commons.lang3.StringUtils.trimToEmpty(grouping.getValue()));
             Dao.setFiledInFolders(fileByType);
-            String untypedFolder = fileByType ? getText("encounter.LeftNavBar.docs.otherFolder") : "";
+            String untypedFolder = fileByType ? messages.text("encounter.LeftNavBar.docs.otherFolder") : "";
             String serviceDateStr = "";
             String key;
             String title;
@@ -243,8 +245,8 @@ public class EctDisplayDocsController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayDocuments", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayDocuments(HttpServletRequest request, HttpServletResponse response)
+    public String displayDocuments(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -78,7 +79,7 @@ public class DxResearchController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "failure", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -161,7 +162,7 @@ public class DxResearchController extends PageSupport {
 
                     if (csDao.findByCode(xml_research[i]) == null) {
                         valid = false;
-                        addActionError(getText("errors.codeNotFound", new String[]{xml_research[i], codingSystem}));
+                        messages.addError("errors.codeNotFound", xml_research[i], codingSystem);
 
                     } else {
                         Dxresearch dr = new Dxresearch();
@@ -184,7 +185,6 @@ public class DxResearchController extends PageSupport {
         }
 
         if (!valid) {
-            request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
             // Re-render this form's own patient. The page used to take its patient and diagnoses
             // from the session, i.e. from the registry opened last in any window, so it could show
             // another patient, and its next submission then wrote to that patient (issue #4673).

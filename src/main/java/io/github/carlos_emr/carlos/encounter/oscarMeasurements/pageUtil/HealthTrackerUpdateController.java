@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -118,7 +119,7 @@ public class HealthTrackerUpdateController extends PageSupport {
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp")
     @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "IMPROPER_UNICODE"},
             justification = "UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL. IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the HTTP method name); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             logger.warn("Rejected Health Tracker save with method {} from {}",
                     LogSafe.sanitize(String.valueOf(request.getMethod())),
@@ -187,7 +188,7 @@ public class HealthTrackerUpdateController extends PageSupport {
             // Struts action errors are deliberately not used: the Health Tracker
             // renders this attribute, not <s:actionerror/>, so anything reported
             // that way would be invisible to the clinician.
-            request.setAttribute("testOutput", rejectionReport(result));
+            request.setAttribute("testOutput", rejectionReport(messages, result));
             return "failure";
         }
 
@@ -199,9 +200,9 @@ public class HealthTrackerUpdateController extends PageSupport {
      * Builds the text the page's validation alert shows: the values that were
      * refused, followed by the distinct reasons they were refused for.
      */
-    private String rejectionReport(HealthTrackerSubmissionResult result) {
+    private String rejectionReport(PageMessages messages, HealthTrackerSubmissionResult result) {
         String reasons = result.failures().stream()
-                .map(this::describe)
+                .map(failure -> describe(messages, failure))
                 .distinct()
                 .collect(Collectors.joining("\n"));
         String rejected = String.join("\n", result.rejected());
@@ -216,9 +217,9 @@ public class HealthTrackerUpdateController extends PageSupport {
      * than they need it phrased in their locale, so an i18n lookup must not be
      * able to take the whole failure response down with it.
      */
-    private String describe(ValidationFailure failure) {
+    private String describe(PageMessages messages, ValidationFailure failure) {
         try {
-            return getText(failure.messageKey(), failure.arguments());
+            return messages.text(failure.messageKey(), failure.arguments().toArray());
         } catch (RuntimeException e) {
             logger.warn("No text provider bound while reporting Health Tracker validation failure {}",
                     LogSafe.sanitize(failure.messageKey()));

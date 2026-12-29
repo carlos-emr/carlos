@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -54,7 +55,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.Date;
-import java.util.List;
 import java.util.Locale;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -84,7 +84,7 @@ public class DxResearchUpdateController extends PageSupport {
             "/oscarResearch/dxresearch/dxResearchUpdate"}, method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "failure", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -132,8 +132,7 @@ public class DxResearchUpdateController extends PageSupport {
             String submitted = typedDate.replace('/', '-');
             LocalDate startDate = firstDay(submitted);
             if (startDate == null) {
-                request.setAttribute("actionErrors", List.of(getText(
-                        "oscarResearch.oscarDxResearch.dxResearch.msgStartDateNotSaved", new String[]{typedDate})));
+                messages.addError("oscarResearch.oscarDxResearch.dxResearch.msgStartDateNotSaved", typedDate);
                 DxSetupResearchController.publishPatient(request, demographicNo, Integer.toString(providerNoInt));
                 return "failure";
             }

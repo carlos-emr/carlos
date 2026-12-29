@@ -38,6 +38,7 @@ import java.io.IOException;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
@@ -79,7 +80,7 @@ public class DxResearchUpdateQuickListController extends PageSupport {
     @Outcome(forward = "/oscarResearch/oscarDxResearch/dxResearchLoadQuickListItems")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
@@ -97,13 +98,12 @@ public class DxResearchUpdateQuickListController extends PageSupport {
         }
 
         if (forward.equals("add")) {
-            valid = doAdd(quickListName, codingSystem, curUser);
+            valid = doAdd(messages, quickListName, codingSystem, curUser);
         } else if (forward.equals("remove")) {
             doRemove(quickListName);
         }
 
         if (!valid) {
-            request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
             return "failure";
         }
 
@@ -125,7 +125,7 @@ public class DxResearchUpdateQuickListController extends PageSupport {
         }
     }
 
-    private boolean doAdd(String quickListName, String codingSystem, String curUser) {
+    private boolean doAdd(PageMessages messages, String quickListName, String codingSystem, String curUser) {
         boolean valid = true;
         String[] xml_research = this.getXmlResearch();
         AbstractCodeSystemDao<AbstractCodeSystemModel<?>> dao = codeSystemDaoResolver.resolve(codingSystem);
@@ -140,7 +140,7 @@ public class DxResearchUpdateQuickListController extends PageSupport {
             boolean isCodingSystemEntitySet = codingSystemEntity != null;
             if (!isCodingSystemEntitySet) {
                 valid = false;
-                addActionError(getText("errors.codeNotFound", new String[]{xml_research[i], codingSystem}));
+                messages.addError("errors.codeNotFound", xml_research[i], codingSystem);
 
             } else {
                 List<QuickList> quickLists = quickListDao.findByNameResearchCodeAndCodingSystem(quickListName, xml_research[i], codingSystem);

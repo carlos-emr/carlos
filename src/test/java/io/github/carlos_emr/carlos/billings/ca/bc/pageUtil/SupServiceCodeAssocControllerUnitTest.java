@@ -2,6 +2,8 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -28,9 +30,8 @@ class SupServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager security;
     private MockedConstruction<BillingAssociationPersistence> persistence;
     private SupServiceCodeAssocController action;
+    private final PageMessages messages = PageRequests.messageKeys();
     private LoggedInInfo info;
-    /** Overrides the resolved bundle text for tests that care about its shape; null falls back to the key. */
-    private String bundleText;
     @BeforeEach void setUp() {
         request = new MockHttpServletRequest("POST", "/billing/CA/BC/supServiceCodeAssocAction");
         request.setContextPath("/carlos"); response = new MockHttpServletResponse();
@@ -44,51 +45,42 @@ class SupServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
             when(mock.serviceCodeExists("00100")).thenReturn(true);
             when(mock.serviceCodeExists("11000")).thenReturn(true);
         });
-        bundleText = null;
-        // getText formats every bundle text with MessageFormat; the default-value overload passes it no arguments.
-        action = new SupServiceCodeAssocController(registered(SecurityInfoManager.class), registered(SupServiceCodeAssocDAO.class)) {
-            @Override public String getText(String key) { return text(key, new Object[0]); }
-            @Override public String getText(String key, String defaultValue) { return text(key, new Object[0]); }
-            @Override public String getText(String key, String[] args) { return text(key, args); }
-        };
-    }
-    private String text(String key, Object[] args) {
-        return bundleText != null ? java.text.MessageFormat.format(bundleText, args) : key;
+        action = new SupServiceCodeAssocController(registered(SecurityInfoManager.class), registered(SupServiceCodeAssocDAO.class));
     }
     @AfterEach void tearDown() { persistence.close(); }
     @Test void shouldSaveAssociation_whenBothCodesAreValid() {
         action.setActionMode("edit"); action.setPrimaryCode("00100"); action.setSecondaryCode("11000");
-        action.execute(request, response); verify(dao).saveOrUpdateServiceCodeAssociation("00100", "11000");
+        action.execute(request, response, messages); verify(dao).saveOrUpdateServiceCodeAssociation("00100", "11000");
     }
     @ParameterizedTest @ValueSource(strings = {"", "invalid"})
     void shouldRejectAssociation_whenPrimaryCodeIsInvalid(String code) {
         action.setActionMode("edit"); action.setPrimaryCode(code); action.setSecondaryCode("11000");
-        assertThat(action.execute(request, response)).isEqualTo("success");
-        assertThat(action.hasActionErrors()).isTrue();
+        assertThat(action.execute(request, response, messages)).isEqualTo("success");
+        assertThat(!messages.errors().isEmpty()).isTrue();
         verify(dao, never()).saveOrUpdateServiceCodeAssociation(any(), any());
         assertThat(request.getAttribute("list")).isNotNull(); assertThat(response.getRedirectedUrl()).isNull();
     }
     @ParameterizedTest @ValueSource(strings = {"", "invalid"})
     void shouldRejectAssociation_whenSecondaryCodeIsInvalid(String code) {
         action.setActionMode("edit"); action.setPrimaryCode("00100"); action.setSecondaryCode(code);
-        assertThat(action.execute(request, response)).isEqualTo("success"); assertThat(action.hasActionErrors()).isTrue();
+        assertThat(action.execute(request, response, messages)).isEqualTo("success"); assertThat(!messages.errors().isEmpty()).isTrue();
         verify(dao, never()).saveOrUpdateServiceCodeAssociation(any(), any());
     }
     @Test void shouldDeleteAssociation_whenDeleteIsRequested() {
-        action.setActionMode("delete"); action.setId("77"); action.execute(request, response);
+        action.setActionMode("delete"); action.setId("77"); action.execute(request, response, messages);
         verify(dao).deleteServiceCodeAssociation("77");
     }
     @Test
     void shouldRejectInvalidPage_beforeListingServiceAssociations() {
         request.setParameter("tablePage", "-1");
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, messages)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
         verify(dao, never()).getServiceCodeAssociationsPage(anyInt());
     }
 
     @Test void shouldRenderList_withoutWritingOnDefaultView() {
-        request.setMethod("GET"); assertThat(action.execute(request, response)).isEqualTo("success");
+        request.setMethod("GET"); assertThat(action.execute(request, response, messages)).isEqualTo("success");
         verify(dao).getServiceCodeAssociationsPage(0);
         verify(dao, never()).saveOrUpdateServiceCodeAssociation(any(), any());
         verify(dao, never()).deleteServiceCodeAssociation(any());
@@ -96,17 +88,17 @@ class SupServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings = {"edit", "delete"})
     void shouldRejectMutation_whenRequestedUsingGet(String mode) {
         request.setMethod("GET"); action.setActionMode(mode);
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, messages)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(405); assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(dao);
     }
     @Test void shouldRejectUnknownMode_withoutPersistence() {
-        action.setActionMode("unknown"); action.execute(request, response);
+        action.setActionMode("unknown"); action.execute(request, response, messages);
         assertThat(response.getStatus()).isEqualTo(400); verifyNoInteractions(dao);
     }
     @ParameterizedTest @ValueSource(strings = {"", "bad", "-1"})
     void shouldRejectDeletion_whenIdentifierIsInvalid(String id) {
-        action.setActionMode("delete"); action.setId(id); action.execute(request, response);
+        action.setActionMode("delete"); action.setId(id); action.execute(request, response, messages);
         assertThat(response.getStatus()).isEqualTo(400); verifyNoInteractions(dao);
     }
 
@@ -114,29 +106,28 @@ class SupServiceCodeAssocControllerUnitTest extends CarlosUnitTestBase {
     void shouldRejectMutation_whenBillingAdminRightsAreMissing(String mode) {
         when(security.hasPrivilege(info, "_admin.billing,_admin", "w", null)).thenReturn(false);
         action.setActionMode(mode); action.setPrimaryCode("00100"); action.setSecondaryCode("11000"); action.setId("77");
-        assertThatExceptionOfType(SecurityException.class).isThrownBy(() -> action.execute(request, response))
+        assertThatExceptionOfType(SecurityException.class).isThrownBy(() -> action.execute(request, response, messages))
             .withMessage("missing required sec object (_admin.billing or _admin)");
         verifyNoInteractions(dao);
     }
     @Test void shouldRenderList_forBillingUserWithoutAdminRights() {
         when(security.hasPrivilege(info, "_admin.billing,_admin", "w", null)).thenReturn(false);
-        request.setMethod("GET"); assertThat(action.execute(request, response)).isEqualTo("success");
+        request.setMethod("GET"); assertThat(action.execute(request, response, messages)).isEqualTo("success");
         verify(dao).getServiceCodeAssociationsPage(0);
     }
     @ParameterizedTest @ValueSource(booleans = {true, false})
     void shouldNameTheRefusedCode_inTheErrorMessage(boolean primary) {
-        // The English text as it is once #4943 escapes its apostrophe for MessageFormat.
-        bundleText = "Service code: {0} doesn''t exist in database";
+        PageMessages messages = PageRequests.messages();
         action.setActionMode("edit");
         action.setPrimaryCode(primary ? "99999" : "00100"); action.setSecondaryCode(primary ? "11000" : "99999");
-        assertThat(action.execute(request, response)).isEqualTo("success");
-        assertThat(request.getAttribute("actionErrors"))
+        assertThat(action.execute(request, response, messages)).isEqualTo("success");
+        assertThat(messages.errors())
             .asInstanceOf(InstanceOfAssertFactories.list(String.class))
             .containsExactly("Service code: 99999 doesn't exist in database");
     }
     @Test void shouldExposeErrors_toTheJspRenderer() {
         action.setActionMode("edit"); action.setPrimaryCode("invalid"); action.setSecondaryCode("11000");
-        assertThat(action.execute(request, response)).isEqualTo("success");
-        assertThat((java.util.List<?>) request.getAttribute("actionErrors")).isNotEmpty();
+        assertThat(action.execute(request, response, messages)).isEqualTo("success");
+        assertThat((java.util.List<?>) messages.errors()).isNotEmpty();
     }
 }

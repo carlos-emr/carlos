@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
@@ -61,7 +62,7 @@ public class EctConAddDepartmentController extends PageSupport {
     @RequestMapping(path = "/encounter/AddDepartment", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp")
     @Outcome(name = "edited", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditDepartments.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -89,7 +90,7 @@ public class EctConAddDepartmentController extends PageSupport {
         }
         // The lists show the name as the link to edit an entry, so one without a name cannot be opened again.
         if (getName() == null || getName().isBlank()) {
-            addActionError(ResourceBundle.getBundle("oscarResources", request.getLocale())
+            messages.addErrorText(ResourceBundle.getBundle("oscarResources", request.getLocale())
                     .getString("encounter.oscarConsultationRequest.config.msgNameRequired"));
             return SUCCESS;
         }

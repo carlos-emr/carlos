@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -82,9 +83,8 @@ class EctDisplayRxControllerTitleUnitTest extends CarlosUnitTestBase {
                 var preferences=mockConstruction(CppPreferencesUIBean.class,(mock,context) -> {
                     when(mock.getEnable()).thenReturn("on");when(mock.getMedicationStartDate()).thenReturn("on");when(mock.getMedicationEndDate()).thenReturn("on");
                 })) {
-            var action=spy(newController(EctDisplayRxController.class, new CdsTemporalReadService(dates)));
-            doReturn("Medications").when(action).getText(anyString());
-            var display=new NavBarDisplayDAO();assertThat(action.getInfo(bean,request,display)).isTrue();
+            var action=newController(EctDisplayRxController.class, new CdsTemporalReadService(dates));
+            var display=new NavBarDisplayDAO();assertThat(action.getInfo(bean,request,PageRequests.messages(), display)).isTrue();
             assertThat(display.getItem(0).getTitle()).contains("Start Date:2024","End Date:Unknown")
                     .doesNotContain("2024-01-01");
         }
@@ -114,10 +114,9 @@ class EctDisplayRxControllerTitleUnitTest extends CarlosUnitTestBase {
              var entries = mockConstruction(RxPrescriptionData.class, (source, context) ->
                      when(source.getUniquePrescriptionsByPatient(11)).thenReturn(new RxPrescriptionData.Prescription[0]));
              var preferences = mockConstruction(CppPreferencesUIBean.class)) {
-            var action = spy(newController(EctDisplayRxController.class, mock(CdsTemporalReadService.class)));
-            doReturn("Medications").when(action).getText(anyString());
+            var action = newController(EctDisplayRxController.class, mock(CdsTemporalReadService.class));
             var display = new NavBarDisplayDAO();
-            assertThat(action.getInfo(bean, request, display)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), display)).isTrue();
             assertThat(entries.constructed()).hasSize(1);
             assertThat(preferences.constructed()).hasSize(1);
             assertThat(display.getLeftPopup().url()).isEqualTo("/clinic" + path + "?providerNo=999997&demographicNo=11");
@@ -126,17 +125,16 @@ class EctDisplayRxControllerTitleUnitTest extends CarlosUnitTestBase {
             var patient = mock(RxPatientData.Patient.class);
             patients.when(() -> RxPatientData.getPatient(actor, 11)).thenReturn(patient);
             when(patient.getActiveAllergies()).thenReturn(new Allergy[0]);
-            var allergyAction = spy(newController(EctDisplayAllergyController.class));
-            doReturn("Allergies").when(allergyAction).getText(anyString());
+            var allergyAction = newController(EctDisplayAllergyController.class);
             var allergies = new NavBarDisplayDAO();
-            assertThat(allergyAction.getInfo(bean, request, allergies)).isTrue();
+            assertThat(allergyAction.getInfo(bean, request, PageRequests.messages(), allergies)).isTrue();
             assertThat(allergies.getLeftPopup().url()).isEqualTo("/clinic" + allergyPath + "?demographicNo=11");
             assertThat(allergies.getRightPopup()).isEqualTo(allergies.getLeftPopup());
 
             request.setParameter("demographicNo", "11");
             ChartProgramContext.remember(request, "0");
             var chartAllergies = new NavBarDisplayDAO();
-            assertThat(allergyAction.getInfo(bean, request, chartAllergies)).isTrue();
+            assertThat(allergyAction.getInfo(bean, request, PageRequests.messages(), chartAllergies)).isTrue();
             assertThat(chartAllergies.getLeftPopup().url()).isEqualTo("/clinic" + allergyPath
                     + "?demographicNo=11&chartContext=" + ChartProgramContext.token(request));
             assertThat(chartAllergies.getRightPopup()).isEqualTo(chartAllergies.getLeftPopup());

@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
@@ -75,7 +76,7 @@ public class GstControlController extends PageSupport {
     @RequestMapping(path = "/admin/GstControl", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/admin/gstControl.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request) {
+    public String execute(HttpServletRequest request, PageMessages messages) {
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_admin.billing", "w", null)) {
             throw new SecurityException("missing required sec object (_admin.billing)");
         }
@@ -86,11 +87,11 @@ public class GstControlController extends PageSupport {
         }
         if ("POST".equalsIgnoreCase(request.getMethod())) {
             if (submittedPercent == null || submittedPercent.isEmpty()) {
-                addActionError(NOT_SAVED_MESSAGE);
+                messages.addErrorText(NOT_SAVED_MESSAGE);
             } else if (!WHOLE_PERCENT.matcher(submittedPercent).matches()
                     || Integer.parseInt(submittedPercent) > 100) {
                 // Refused as typed (5.5, -1, 101, 1e2): never saved as a different number.
-                addActionError(NOT_SAVED_MESSAGE);
+                messages.addErrorText(NOT_SAVED_MESSAGE);
             } else {
                 gstSettingsService.setCurrentPercent(new BigDecimal(submittedPercent));
             }

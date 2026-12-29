@@ -40,6 +40,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -69,7 +70,8 @@ public class EctDisplayAllergyController extends EctDisplayController {
         super(securityInfoManager, oscarAppointmentDao);
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
@@ -82,7 +84,7 @@ public class EctDisplayAllergyController extends EctDisplayController {
             String allergyPath = request.getContextPath() + RxPageResolver.allergies(loggedInInfo) + "?demographicNo=" + bean.demographicNo;
             String chartContext = ChartProgramContext.token(request);
             if (chartContext != null) allergyPath += "&chartContext=" + SafeEncode.forUriComponent(chartContext);
-            Dao.setLeftHeading(getText("encounter.NavBar.Allergy"));
+            Dao.setLeftHeading(messages.text("encounter.NavBar.Allergy"));
             Dao.setLeftPopup(580, 900, winName, allergyPath);
 
             // set righthand link to same as left so we have visual consistency with other modules
@@ -155,8 +157,8 @@ public class EctDisplayAllergyController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayAllergy", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayAllergy(HttpServletRequest request, HttpServletResponse response)
+    public String displayAllergy(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

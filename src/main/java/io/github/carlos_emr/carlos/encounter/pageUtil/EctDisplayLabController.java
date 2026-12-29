@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
@@ -69,7 +70,8 @@ public class EctDisplayLabController extends EctDisplayController {
         this.configDao = configDao;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         logger.debug("EctDisplayLabAction2");
@@ -83,7 +85,7 @@ public class EctDisplayLabController extends EctDisplayController {
             logger.debug("local labs found : " + labs.size());
 
             // set text for lefthand module title
-            Dao.setLeftHeading(getText("encounter.LeftNavBar.Labs"));
+            Dao.setLeftHeading(messages.text("encounter.LeftNavBar.Labs"));
 
             // set link for lefthand module title
             String winName = "Labs" + bean.demographicNo;
@@ -93,14 +95,14 @@ public class EctDisplayLabController extends EctDisplayController {
             String menuId = "2";
             Dao.setRightHeadingID(menuId);
             Dao.setRightURL("return !showMenu('" + menuId + "', event);");
-            Dao.setMenuHeader(getText("encounter.LeftNavBar.LabMenuHeading"));
+            Dao.setMenuHeader(messages.text("encounter.LeftNavBar.LabMenuHeading"));
 
             winName = "AllLabs" + bean.demographicNo;
 
             Dao.addPopUpMenu(950, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues3?demographic_no=" + bean.demographicNo);
-            Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem1"));
+            Dao.addPopUpText(messages.text("encounter.LeftNavBar.LabMenuItem1"));
             Dao.addPopUpMenu(700, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues?demographic_no=" + bean.demographicNo);
-            Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem2"));
+            Dao.addPopUpText(messages.text("encounter.LeftNavBar.LabMenuItem2"));
 
             if (new io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability().isAvailable()
                     && isOlisConfiguredAndEnabled()) {
@@ -108,7 +110,7 @@ public class EctDisplayLabController extends EctDisplayController {
                 Dao.addPopUpMenu(800, 1100, olisWinName,
                         request.getContextPath() + "/olis/search?demographicNo="
                                 + SafeEncode.forUriComponent(bean.demographicNo));
-                Dao.addPopUpText(getText("olis.encounter.menuSearch"));
+                Dao.addPopUpText(messages.text("olis.encounter.menuSearch"));
             }
 
             // now we add individual module items
@@ -154,7 +156,7 @@ public class EctDisplayLabController extends EctDisplayController {
                 String formattedDate = "";
                 func = new StringBuilder("popupPage(700,960,'");
                 label = result.isAttachmentUnavailable()
-                        ? getText("oscarMDS.index.msgReportUnavailable") : result.getLabel();
+                        ? messages.text("oscarMDS.index.msgReportUnavailable") : result.getLabel();
 
                 if (result.isMDS()) {
                     if (label == null || label.equals("")) labDisplayName = result.getDiscipline();
@@ -310,8 +312,8 @@ public class EctDisplayLabController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayLabs", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayLabs(HttpServletRequest request, HttpServletResponse response)
+    public String displayLabs(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

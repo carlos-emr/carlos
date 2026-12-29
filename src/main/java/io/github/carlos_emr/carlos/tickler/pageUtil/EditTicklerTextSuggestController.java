@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -32,7 +33,7 @@ public class EditTicklerTextSuggestController extends EditTicklerController {
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
     @Outcome(name = "close", view = "/WEB-INF/jsp/common/closenreload.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String editTicklerTextSuggest(HttpServletRequest request, HttpServletResponse response) {
-        return execute(request, response);
+    public String editTicklerTextSuggest(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+        return execute(request, response, messages);
     }
 }

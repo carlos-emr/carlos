@@ -6,6 +6,8 @@
  */
 package io.github.carlos_emr.carlos.appt.status.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
 import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
@@ -40,6 +42,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
 
     private AppointmentStatusMgr appointmentStatusMgr;
     private TestAppointmentStatusController action;
+    private final PageMessages messages = PageRequests.messageKeys();
 
     @BeforeEach
     void setUpAction() {
@@ -62,7 +65,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("dispatch", "modify");
         action.setId(13);
 
-        assertThat(executeAction(action)).isEqualTo("edit");
+        assertThat(executeAction(action, messages)).isEqualTo("edit");
         assertThat(action.getId()).isEqualTo(13);
         assertThat(action.getApptStatus()).isEqualTo("N");
         assertThat(action.getApptDesc()).isEqualTo("No Show");
@@ -76,7 +79,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         allowPrivilege("_appointment", "w");
         addRequestParameter("dispatch", "view");
 
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, messages))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.schedule");
     }
@@ -88,7 +91,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("POST");
         addRequestParameter("dispatch", "reset");
 
-        assertThatThrownBy(() -> executeAction(action))
+        assertThatThrownBy(() -> executeAction(action, messages))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.schedule");
         verify(appointmentStatusMgr, never()).reset();
@@ -107,7 +110,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         when(appointmentStatusMgr.checkStatusUsuage(reorderedStatuses)).thenReturn(1);
         addRequestParameter("dispatch", "view");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("useStatus")).isEqualTo("c");
         verify(appointmentStatusMgr, never()).getStatus(2);
     }
@@ -122,7 +125,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         when(appointmentStatusMgr.checkStatusUsuage(statuses)).thenReturn(0);
         addRequestParameter("dispatch", "view");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("useStatus")).isEqualTo("c");
     }
 
@@ -138,7 +141,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("dispatch", "modify");
         action.setId(14);
 
-        assertThat(executeAction(action)).isEqualTo("edit");
+        assertThat(executeAction(action, messages)).isEqualTo("edit");
         assertThat(action.getApptOldColor()).isEqualTo(legacyColour);
         assertThat(action.getApptColor()).isEqualTo("#FFFFFF");
         assertThat(action.isLegacyColor()).isTrue();
@@ -149,8 +152,8 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         addRequestParameter("dispatch", "modify");
         action.setId(9999);
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(messages.errors()).isNotEmpty();
     }
 
     @Test
@@ -161,9 +164,9 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setApptDesc("  Missed appointment  ");
         action.setApptColor("#abcdef");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(13, "Missed appointment", "#abcdef");
-        assertThat(action.getActionMessages()).isNotEmpty();
+        assertThat(messages.notes()).isNotEmpty();
     }
 
     @Test
@@ -174,7 +177,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setApptDesc("Missed appointment");
         action.setApptColor("#cccccc");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(13, "Missed appointment", "#cccccc");
     }
 
@@ -186,7 +189,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setApptDesc("No Show");
         action.setApptColor("#123456");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(13, "No Show", "#123456");
     }
 
@@ -205,7 +208,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setApptDesc("Patient cancelled");
         action.setApptColor("#FFFFFF");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(14, "Patient cancelled", "");
     }
 
@@ -225,7 +228,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setApptColor("#FFFFFF");
         action.setReplaceLegacyColor(true);
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).modifyStatus(14, "Patient cancelled", "#FFFFFF");
     }
 
@@ -237,8 +240,8 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setApptDesc(" ");
         action.setApptColor("red");
 
-        assertThat(executeAction(action)).isEqualTo("edit");
-        assertThat(action.getActionErrors()).hasSize(2);
+        assertThat(executeAction(action, messages)).isEqualTo("edit");
+        assertThat(messages.errors()).hasSize(2);
         verify(appointmentStatusMgr, never()).modifyStatus(anyInt(), anyString(), anyString());
     }
 
@@ -250,8 +253,8 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setApptDesc("d".repeat(31));
         action.setApptColor("#abcdef");
 
-        assertThat(executeAction(action)).isEqualTo("edit");
-        assertThat(action.getActionErrors())
+        assertThat(executeAction(action, messages)).isEqualTo("edit");
+        assertThat(messages.errors())
                 .containsExactly("admin.appt.status.mgr.error.descriptionLength");
         verify(appointmentStatusMgr, never()).modifyStatus(anyInt(), anyString(), anyString());
     }
@@ -263,8 +266,8 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setApptDesc("Valid description");
         action.setApptColor("#abcdef");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(messages.errors()).isNotEmpty();
         assertThat(mockRequest.getAttribute("allStatus")).isEqualTo(List.of());
         verify(appointmentStatusMgr, never()).modifyStatus(anyInt(), anyString(), anyString());
     }
@@ -276,7 +279,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setId(13);
         action.setActive(0);
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).changeStatus(13, 0);
     }
 
@@ -287,8 +290,8 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setId(13);
         action.setActive(2);
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(messages.errors()).isNotEmpty();
         verify(appointmentStatusMgr, never()).changeStatus(13, 2);
     }
 
@@ -303,8 +306,8 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         action.setId(14);
         action.setActive(0);
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.getActionErrors())
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(messages.errors())
                 .containsExactly("admin.appt.status.mgr.error.notEditable");
         verify(appointmentStatusMgr, never()).changeStatus(14, 0);
     }
@@ -314,7 +317,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod("POST");
         addRequestParameter("dispatch", "reset");
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.SUCCESS);
         verify(appointmentStatusMgr).reset();
     }
 
@@ -332,7 +335,7 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         mockRequest.setMethod(requestMethod);
         addRequestParameter("dispatch", dispatch);
 
-        assertThat(executeAction(action)).isEqualTo(PageSupport.NONE);
+        assertThat(executeAction(action, messages)).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verify(appointmentStatusMgr, never()).reset();
@@ -362,11 +365,6 @@ class AppointmentStatusControllerUnitTest extends CarlosWebTestBase {
         @Override
         public AppointmentStatusMgr getApptStatusMgr() {
             return appointmentStatusMgr;
-        }
-
-        @Override
-        public String getText(String key) {
-            return key;
         }
     }
 }

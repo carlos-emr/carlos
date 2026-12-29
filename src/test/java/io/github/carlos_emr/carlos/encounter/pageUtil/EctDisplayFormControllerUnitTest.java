@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
@@ -50,11 +51,8 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -267,9 +265,9 @@ class EctDisplayFormControllerUnitTest {
 
             NavBarDisplayDAO panel = render();
 
-            assertThat(titles(panel)).containsExactly("FAKE order: FAKE not known", "Lab: FAKE not known");
+            assertThat(titles(panel)).containsExactly("FAKE order: Could not check for a report", "Lab: Could not check for a report");
             assertThat(panel.getItem(0).getTitle()).contains("fa-circle-question");
-            assertThat(panel.getItem(0).getLinkTitle()).endsWith(". FAKE not known");
+            assertThat(panel.getItem(0).getLinkTitle()).endsWith(". Could not check for a report");
         }
     }
 
@@ -326,11 +324,9 @@ class EctDisplayFormControllerUnitTest {
     }
 
     private NavBarDisplayDAO render() {
-        EctDisplayFormController action = spy(newController(EctDisplayFormController.class));
-        doReturn("Forms").when(action).getText(anyString());
-        doReturn("FAKE not known").when(action).getText("form.engine.history.reportUnknown");
+        EctDisplayFormController action = newController(EctDisplayFormController.class);
         NavBarDisplayDAO panel = new NavBarDisplayDAO();
-        assertThat(action.getInfo(session, request, panel)).isTrue();
+        assertThat(action.getInfo(session, request, PageRequests.messages(), panel)).isTrue();
         return panel;
     }
 

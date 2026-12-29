@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
@@ -194,7 +195,7 @@ class RxAuditRowContentUnitTest {
         request.setParameter("jsonDxSearch", "250");
         request.setParameter("comments", "FAKE-COMMENT poorly controlled");
 
-        String result = newController(RxReasonController.class).execute(request, response);
+        String result = newController(RxReasonController.class).execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo("close");
         // The diagnostic code (250) and the comment are clinical content: the row names the medication row.
@@ -219,7 +220,7 @@ class RxAuditRowContentUnitTest {
 
         // The action ends by looking up a localized message, which needs a Struts container this
         // unit test does not start; the audit row under test is written before that lookup.
-        org.assertj.core.api.Assertions.catchThrowable(() -> newController(RxReasonController.class).execute(request, response));
+        org.assertj.core.api.Assertions.catchThrowable(() -> newController(RxReasonController.class).execute(request, response, PageRequests.messages()));
 
         Mockito.verify(dependency(DrugReasonDao.class)).merge(reason);
         logActionMock.verify(() -> LogAction.addLog(PROVIDER_NO, LogConst.ARCHIVE, LogConst.CON_DRUGREASON, "3",

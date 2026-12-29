@@ -43,6 +43,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -94,7 +95,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementType.jsp")
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Locale.ROOT upper-casing gives the measurement type code one stored and looked-up form; not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages pageMessages)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
@@ -108,8 +109,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
 
             String type = this.getType();
             if (StringUtils.isBlank(type)) {
-                addActionError(getText(ERRORS_INVALID, new String[]{"Measurement type is required"}));
-                request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
+                pageMessages.addError(ERRORS_INVALID, "Measurement type is required");
                 return "failure";
             }
             String typeUp = type.trim().toUpperCase(Locale.ROOT);
@@ -117,8 +117,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
             String typeDisplayName = this.getTypeDisplayName();
             String measuringInstrc = this.getMeasuringInstrc();
             String validation = this.getValidation();
-            if (!allInputIsValid(type, typeUp, typeDesc, typeDisplayName, measuringInstrc, validation)) {
-                request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
+            if (!allInputIsValid(pageMessages, type, typeUp, typeDesc, typeDisplayName, measuringInstrc, validation)) {
                 return "failure";
             }
 
@@ -131,7 +130,7 @@ public class EctAddMeasurementTypeController extends PageSupport {
             dao.persist(mt);
 
 
-            String msg = getText("encounter.oscarMeasurements.AddMeasurementType.successful", "!");
+            String msg = pageMessages.text("encounter.oscarMeasurements.AddMeasurementType.successful", "!");
             messages.add(msg);
             request.setAttribute("messages", messages);
             MeasurementTypes mts = MeasurementTypes.getInstance();
@@ -144,7 +143,8 @@ public class EctAddMeasurementTypeController extends PageSupport {
 
     }
 
-    private boolean allInputIsValid(String type, String typeUp, String typeDesc, String typeDisplayName,
+    private boolean allInputIsValid(PageMessages messages,
+            String type, String typeUp, String typeDesc, String typeDisplayName,
             String measuringInstrc, String validation) {
 
         EctValidation validate = new EctValidation();
@@ -152,61 +152,61 @@ public class EctAddMeasurementTypeController extends PageSupport {
         boolean isValid = true;
 
         if (!dao.findByType(typeUp).isEmpty()) {
-            addActionError(getText("error.encounter.Measurements.duplicateTypeName"));
+            messages.addError("error.encounter.Measurements.duplicateTypeName");
             isValid = false;
         }
 
         String errorField = "The type " + type;
         if (!validate.matchRegExp(regExp, type)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
+            messages.addError(ERRORS_INVALID, errorField);
             isValid = false;
         }
-        if (!checkMaxLength(validate, errorField, typeUp, TYPE_COLUMN_MAX_LENGTH)) {
+        if (!checkMaxLength(messages, validate, errorField, typeUp, TYPE_COLUMN_MAX_LENGTH)) {
             isValid = false;
         }
 
         errorField = "The type description " + typeDesc;
         if (StringUtils.isBlank(typeDesc)) {
-            addActionError(getText(ERRORS_REQUIRED, new String[]{"The type description"}));
+            messages.addError(ERRORS_REQUIRED, "The type description");
             isValid = false;
         } else if (!validate.matchRegExp(regExp, typeDesc)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
+            messages.addError(ERRORS_INVALID, errorField);
             isValid = false;
         }
-        if (!checkMaxLength(validate, errorField, typeDesc, TEXT_COLUMN_MAX_LENGTH)) {
+        if (!checkMaxLength(messages, validate, errorField, typeDesc, TEXT_COLUMN_MAX_LENGTH)) {
             isValid = false;
         }
 
         errorField = "The display name " + typeDisplayName;
         if (StringUtils.isBlank(typeDisplayName)) {
-            addActionError(getText(ERRORS_REQUIRED, new String[]{"The display name"}));
+            messages.addError(ERRORS_REQUIRED, "The display name");
             isValid = false;
         } else if (!validate.matchRegExp(regExp, typeDisplayName)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
+            messages.addError(ERRORS_INVALID, errorField);
             isValid = false;
         }
-        if (!checkMaxLength(validate, errorField, typeDisplayName, TEXT_COLUMN_MAX_LENGTH)) {
+        if (!checkMaxLength(messages, validate, errorField, typeDisplayName, TEXT_COLUMN_MAX_LENGTH)) {
             isValid = false;
         }
 
         errorField = "The measuring instruction " + measuringInstrc;
         if (!validate.matchRegExp(regExp, measuringInstrc)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
+            messages.addError(ERRORS_INVALID, errorField);
             isValid = false;
         }
-        if (!checkMaxLength(validate, errorField, measuringInstrc, TEXT_COLUMN_MAX_LENGTH)) {
+        if (!checkMaxLength(messages, validate, errorField, measuringInstrc, TEXT_COLUMN_MAX_LENGTH)) {
             isValid = false;
         }
 
         errorField = "The validation " + validation;
         if (StringUtils.isBlank(validation)) {
-            addActionError(getText(ERRORS_REQUIRED, new String[]{"The validation"}));
+            messages.addError(ERRORS_REQUIRED, "The validation");
             isValid = false;
         } else if (!validate.matchRegExp(regExp, validation)) {
-            addActionError(getText(ERRORS_INVALID, new String[]{errorField}));
+            messages.addError(ERRORS_INVALID, errorField);
             isValid = false;
         }
-        if (!checkMaxLength(validate, errorField, validation, VALIDATION_COLUMN_MAX_LENGTH)) {
+        if (!checkMaxLength(messages, validate, errorField, validation, VALIDATION_COLUMN_MAX_LENGTH)) {
             isValid = false;
         }
         return isValid;
@@ -222,13 +222,14 @@ public class EctAddMeasurementTypeController extends PageSupport {
      * @param maxLength  the width of the column that stores the value
      * @return {@code true} if the value fits its column
      */
-    private boolean checkMaxLength(EctValidation validate, String errorField, String value, int maxLength) {
+    private boolean checkMaxLength(PageMessages messages,
+            EctValidation validate, String errorField, String value, int maxLength) {
         // EctValidation.maxLength dereferences its input, and a request may omit a parameter.
         if (value == null || validate.maxLength(maxLength, value)) {
             return true;
         }
-        addActionError(getText(ERRORS_MAXLENGTH,
-                new String[]{errorField, String.valueOf(maxLength)}));
+        messages.addError(ERRORS_MAXLENGTH,
+                errorField, String.valueOf(maxLength));
         return false;
     }
 

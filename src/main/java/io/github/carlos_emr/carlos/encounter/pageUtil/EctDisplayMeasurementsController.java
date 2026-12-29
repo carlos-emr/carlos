@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
@@ -91,7 +92,8 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
         this.measurementDao = measurementDao;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(bean.demographicNo);
@@ -103,7 +105,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
             String menuId = "3"; //div id for popup menu
 
             //set text for lefthand module title
-            Dao.setLeftHeading(getText("encounter.Index.measurements"));
+            Dao.setLeftHeading(messages.text("encounter.Index.measurements"));
 
             //set link for lefthand module title
             String winName = "measurements" + bean.demographicNo;
@@ -113,7 +115,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
 
             //we're going to display a pop up menu of measurement groups
             Dao.setRightHeadingID(menuId);
-            Dao.setMenuHeader(getText("encounter.LeftNavBar.InputGrps"));
+            Dao.setMenuHeader(messages.text("encounter.LeftNavBar.InputGrps"));
             Dao.setMenuCallback("measurementLoaded");
             Dao.setRightURL("return !showMenu('" + menuId + "', event);");
 
@@ -138,7 +140,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
             if (CarlosProperties.getInstance().getBooleanProperty("health_tracker", "true")
                     && canReadFlowsheet(loggedInInfo, "tracker", patient)) {
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                String dispname = getText("encounter.LeftNavBar.Tracker");
+                String dispname = messages.text("encounter.LeftNavBar.Tracker");
 
                 winName = "viewTracker" + bean.demographicNo;
                 // Mask the sign bit rather than Math.abs: hashCode() can return
@@ -306,8 +308,8 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayMeasurements", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayMeasurements(HttpServletRequest request, HttpServletResponse response)
+    public String displayMeasurements(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

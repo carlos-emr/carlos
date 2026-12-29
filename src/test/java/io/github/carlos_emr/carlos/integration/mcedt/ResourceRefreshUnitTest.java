@@ -5,6 +5,7 @@ import ca.ontario.health.edt.Detail;
 import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.TypeListResult;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.math.BigInteger;
@@ -16,8 +17,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
@@ -40,10 +39,9 @@ class ResourceRefreshUnitTest extends CarlosUnitTestBase {
         try (var factory = mockStatic(DelegateFactory.class);
              var security = mockStatic(McedtSecurity.class)) {
             factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(delegate);
-            var action = spy(new ResourceController());
-            doReturn("Updated").when(action).getText(anyString(), any(String[].class));
+            var action = new ResourceController();
 
-            assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("success");
+            assertThat(action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("success");
 
             verify(delegate, times("submit".equals(method) ? 1 : 0)).submit(List.of(resource));
             verify(delegate, times("delete".equals(method) ? 1 : 0)).delete(List.of(resource));

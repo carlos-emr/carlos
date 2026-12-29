@@ -8,14 +8,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -66,9 +65,11 @@ class BillingAddCodeControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"", "12,50", "12.5.0", "-1", "12.345", "123456.78"})
     void shouldAddNothingAndSayWhy_whenThePriceIsNotAnAmount(String price) {
         assertThat(add(null, price)).isEqualTo("normalCodeError");
-        assertThat(request.getAttribute("returnMessage")).isEqualTo("FAKE price message");
+        assertThat(request.getAttribute("returnMessage"))
+                .asString().startsWith("Price has to be a numeric value");
         assertThat(add("private", price)).isEqualTo("privateCodeError");
-        assertThat(request.getAttribute("returnMessage")).isEqualTo("FAKE price message");
+        assertThat(request.getAttribute("returnMessage"))
+                .asString().startsWith("Price has to be a numeric value");
 
         verify(services, never()).persist(any());
     }
@@ -85,12 +86,11 @@ class BillingAddCodeControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private String add(String whereTo, String price) {
-        BillingAddCodeController action = spy(newController(BillingAddCodeController.class));
-        doReturn("FAKE price message").when(action).getText("billing.bc.fee.invalidPrice");
+        BillingAddCodeController action = newController(BillingAddCodeController.class);
         action.setWhereTo(whereTo);
         action.setCode("FAKE1");
         action.setDesc("FAKE service");
         action.setValue(price);
-        return action.execute(request, new MockHttpServletResponse());
+        return action.execute(request, new MockHttpServletResponse(), PageRequests.messages());
     }
 }

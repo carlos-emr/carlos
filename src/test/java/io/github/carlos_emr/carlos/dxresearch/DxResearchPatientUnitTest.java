@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.dxresearch;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
@@ -47,7 +48,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         var dao = createAndRegisterMock(DxresearchDAO.class);
         when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
         request.setParameter("demographicNo", patient);
-        assertEquals("none", newController(DxResearchUpdateController.class).execute(request, response));
+        assertEquals("none", newController(DxResearchUpdateController.class).execute(request, response, PageRequests.messages()));
         assertEquals(400, response.getStatus());
         verifyNoInteractions(dao);
     }
@@ -76,10 +77,10 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(actor, "_dxresearch", "u", null)).thenReturn(true);
         var action = newController(DxResearchUpdateController.class);
         when(security.hasPrivilege(actor, "_dxresearch", "u", "42")).thenReturn(true);
-        assertThrows(SecurityException.class, () -> action.execute(request, response));
+        assertThrows(SecurityException.class, () -> action.execute(request, response, PageRequests.messages()));
         verifyNoInteractions(dao);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
-        assertEquals("none", action.execute(request, response));
+        assertEquals("none", action.execute(request, response, PageRequests.messages()));
         assertEquals(404, response.getStatus());
         verifyNoInteractions(dates);
         verify(dao, never()).merge(any());
@@ -103,7 +104,7 @@ class DxResearchPatientUnitTest extends CarlosUnitTestBase {
         request.setParameter("status", status);
         request.setParameter("startdate", "");
 
-        assertEquals("none", newController(DxResearchUpdateController.class).execute(request, response));
+        assertEquals("none", newController(DxResearchUpdateController.class).execute(request, response, PageRequests.messages()));
 
         verify(dao).merge(row);
         logActionMock.verify(() -> LogAction.addLog("900", LogConst.UPDATE, "DX", "11", request.getRemoteAddr(), "42"));

@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Episode;
@@ -59,7 +60,8 @@ public class EctDisplayPregnancyController extends EctDisplayController {
         this.episodeDao = episodeDao;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO dao) {
         SecurityInfoManager security = this.securityInfoManager;
         LoggedInInfo info = getLoggedInInfo(request);
         int patient = Integer.parseInt(EncounterPatientContext.requireDemographicNo(request));
@@ -69,7 +71,7 @@ public class EctDisplayPregnancyController extends EctDisplayController {
 
         String root = request.getContextPath() + "/Pregnancy?demographicNo=" + patient;
         String window = "pregnancy" + patient;
-        dao.setLeftHeading(getText("global.pregnancy"));
+        dao.setLeftHeading(messages.text("global.pregnancy"));
         dao.setLeftPopup(500, 900, window, root + "&method=list");
         if (security.hasPrivilege(info, "_pregnancy", "w", patient)) {
             dao.setRightHeadingID("5");
@@ -110,8 +112,8 @@ public class EctDisplayPregnancyController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayPregnancies", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayPregnancies(HttpServletRequest request, HttpServletResponse response)
+    public String displayPregnancies(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

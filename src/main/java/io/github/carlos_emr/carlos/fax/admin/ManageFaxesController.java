@@ -30,6 +30,7 @@ package io.github.carlos_emr.carlos.fax.admin;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.fax.provider.FaxRouting;
 import io.github.carlos_emr.carlos.fax.provider.FaxNumberRefusedException;
 import java.text.ParseException;
@@ -104,7 +105,7 @@ public class ManageFaxesController extends FaxController {
     @RequestMapping(path = "/admin/ManageFaxes", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "faxstatus", view = "/WEB-INF/jsp/admin/faxStatusResults.jspf")
     @Override
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         String method = request.getParameter("method");
         // Fax actions mutate jobs (and CancelFax reaches the provider);
         // they require exact POST. This gate has to run HERE because these methods
@@ -136,7 +137,7 @@ public class ManageFaxesController extends FaxController {
         }
 
         // Delegate to parent for getPageCount, getPreview, etc.
-        return super.execute(request, response);
+        return super.execute(request, response, messages);
 
     }
 

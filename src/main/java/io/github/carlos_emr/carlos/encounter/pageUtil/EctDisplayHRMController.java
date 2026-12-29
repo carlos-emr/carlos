@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
@@ -108,7 +109,8 @@ public class EctDisplayHRMController extends EctDisplayController {
      * @return boolean always {@code true}
      */
     @Override
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO dao) {
         if (request == null) {
             return true;
         }
@@ -121,7 +123,7 @@ public class EctDisplayHRMController extends EctDisplayController {
         String demographicNo = bean != null ? bean.demographicNo : null;
         String safeDemo = isPositiveAsciiDigits(demographicNo) ? demographicNo : "";
 
-        dao.setLeftHeading(getText(MODULE_HEADING_KEY));
+        dao.setLeftHeading(messages.text(MODULE_HEADING_KEY));
         // The page writes the popup call and encodes each part, so the address goes in unescaped.
         dao.setLeftPopup(700, 1000, "hrmDocList" + safeDemo,
                 request.getContextPath() + "/hospitalReportManager/ViewDocList"
@@ -302,8 +304,8 @@ public class EctDisplayHRMController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayHRM", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayHRM(HttpServletRequest request, HttpServletResponse response)
+    public String displayHRM(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

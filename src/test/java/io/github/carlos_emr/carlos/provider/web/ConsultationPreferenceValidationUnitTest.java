@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -41,10 +42,10 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         var action = newController(UserPreferenceController.class);
 
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing logged-in provider");
-        assertThatThrownBy(() -> action.saveGeneral(request, response))
+        assertThatThrownBy(() -> action.saveGeneral(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing logged-in provider");
         verifyNoInteractions(properties);
@@ -65,8 +66,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         request.setParameter("new_password", "FAKE-new-password");
         var action = spy(newController(UserPreferenceController.class));
         doNothing().when(action).init(any());
-        doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
-        assertThat(action.saveGeneral(request, response)).isEqualTo("form");
+        assertThat(action.saveGeneral(request, response, PageRequests.messages())).isEqualTo("form");
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("pref.colour", "blue");
@@ -82,10 +82,9 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, properties);
         var submitted = new UserProperty();
         submitted.setValue("6 months");
-        var action = spy(newController(ProviderPropertyController.class));
-        doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
+        var action = newController(ProviderPropertyController.class);
         action.setDateProperty(submitted);
-        assertThat(action.saveConsultationRequestCuffOffDate(request, response)).isEqualTo("gen");
+        assertThat(action.saveConsultationRequestCuffOffDate(request, response, PageRequests.messages())).isEqualTo("gen");
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(request.getAttribute("dateProperty")).isSameAs(submitted);
         assertThat(submitted.getValue()).isEqualTo("6 months");
@@ -100,10 +99,9 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         registerMock(UserPropertyDAO.class, properties);
         var submitted = new UserProperty();
         submitted.setValue(" 006 ");
-        var action = spy(newController(ProviderPropertyController.class));
-        doReturn("Enter a positive whole number of months").when(action).getText("provider.consultationWarning.invalid");
+        var action = newController(ProviderPropertyController.class);
         action.setDateProperty(submitted);
-        assertThat(action.saveConsultationRequestCuffOffDate(request, new MockHttpServletResponse())).isEqualTo("gen");
+        assertThat(action.saveConsultationRequestCuffOffDate(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("gen");
         var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);
         verify(properties).saveProp(saved.capture());
         assertThat(saved.getValue().getValue()).isEqualTo("6");
@@ -141,7 +139,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         when(properties.getDemographicProperties("999998")).thenReturn(List.of(stored));
         var action = spy(newController(UserPreferenceController.class));
         doNothing().when(action).init(any());
-        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("form");
+        assertThat(action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("form");
         var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);
         verify(properties).saveProp(saved.capture());
         assertThat(saved.getValue().getName()).isEqualTo(UserProperty.CONSULTATION_TIME_PERIOD_WARNING);

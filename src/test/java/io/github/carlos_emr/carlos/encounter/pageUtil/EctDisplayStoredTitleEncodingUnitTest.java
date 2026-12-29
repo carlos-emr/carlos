@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -50,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Vector;
@@ -113,10 +115,10 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         var action = newController(EctDisplayEconsultController.class, security, consultations);
         when(bean.getDemographicNo()).thenReturn("101");
         var panel = new NavBarDisplayDAO();
-        assertThat(action.getInfo(bean, request, panel)).isFalse();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isFalse();
         org.mockito.Mockito.verifyNoInteractions(consultations);
         when(security.hasPrivilege(user, "_con", "r", "101")).thenReturn(true);
-        assertThat(action.getInfo(bean, request, panel)).isFalse();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isFalse();
         org.mockito.Mockito.verifyNoInteractions(consultations);
         when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
@@ -125,7 +127,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         String description = "Follow-up <i>result</i> & questions";
         document.setDocdesc(description);
         when(consultations.getEconsultDocuments(user, 101)).thenReturn(List.of(document));
-        assertThat(action.getInfo(bean, request, panel)).isTrue();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
         var rendered = Jsoup.parseBodyFragment(panel.getItem(0).getTitle());
         assertThat(rendered.body().text()).isEqualTo(description);
         assertThat(rendered.body().children()).isEmpty();
@@ -136,8 +138,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     @EnumSource(Tickler.PRIORITY.class)
     void shouldEncodeStoredTicklerTextAndKeepPriorityFormatting(Tickler.PRIORITY priority) {
         var manager = createAndRegisterMock(TicklerManager.class);
-        var action = spy(newController(EctDisplayTicklerController.class));
-        doReturn("Tickler").when(action).getText(anyString());
+        var action = newController(EctDisplayTicklerController.class);
         for (String message : List.of("<img src=x onerror=alert(1)> &", "Élodie & O'Neil", "literal &lt;b&gt;")) {
             var tickler = new Tickler();
             tickler.setId(123);
@@ -147,7 +148,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
             when(manager.findActiveByDemographicNo(user, 101)).thenReturn(List.of(tickler));
             var panel = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
             var item = panel.getItem(0);
             var rendered = Jsoup.parseBodyFragment(item.getTitle());
             assertThat(rendered.select("img, script, i")).isEmpty();
@@ -166,8 +167,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"<img src=x onerror=alert(1)>", "Élodie & O'Neil", "literal &lt;b&gt;"})
     void shouldEncodeEformNameAndSubjectExactlyOnce(String stored) {
-        var action = spy(newController(EctDisplayEFormController.class));
-        doReturn("eForms").when(action).getText(anyString());
+        var action = newController(EctDisplayEFormController.class);
         var form = new EFormData();
         form.setId(123);
         form.setFormName(stored);
@@ -179,7 +179,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
             forms.when(() -> EFormUtil.listPatientEformsCurrent(101, true, 0, 100)).thenReturn(List.of(form));
             var panel = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
             var item = panel.getItem(0);
             var rendered = Jsoup.parseBodyFragment(item.getTitle());
             assertThat(rendered.body().children()).isEmpty();
@@ -213,11 +213,10 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(manager.getMessagesLinkedToDemographic(user, 101)).thenReturn(List.of(message));
         bean.providerNo = "999998";
         bean.userName = "FAKE-User";
-        var action = spy(new EctDisplayMsgController(security, manager, registered(OscarAppointmentDao.class)));
-        doReturn("Messages").when(action).getText(anyString());
+        var action = new EctDisplayMsgController(security, manager, registered(OscarAppointmentDao.class));
         var panel = new NavBarDisplayDAO();
 
-        assertThat(action.getInfo(bean, request, panel)).isTrue();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
 
         assertRendersAsText(panel.getItem(0).getTitle(), subject);
         assertThat(panel.getItem(0).getLinkTitle()).startsWith(subject + " ");
@@ -239,11 +238,10 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         reports.add(report);
         try (var hrm = mockStatic(HRMUtil.class)) {
             hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(user, "report_date", false, "101")).thenReturn(reports);
-            var action = spy(newController(EctDisplayHRMController.class));
-            doReturn("Hospital Reports").when(action).getText(anyString());
+            var action = newController(EctDisplayHRMController.class);
             var panel = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
 
             assertRendersAsText(panel.getItem(0).getTitle(), "*" + name + "*");
             assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(name);
@@ -261,11 +259,10 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         episode.setDescription(description);
         episode.setStartDate(new Date(1000));
         when(episodes.findAllCurrent(101)).thenReturn(List.of(episode));
-        var action = spy(newController(EctDisplayEpisodeController.class));
-        doReturn("Episodes").when(action).getText(anyString());
+        var action = newController(EctDisplayEpisodeController.class);
         var panel = new NavBarDisplayDAO();
 
-        assertThat(action.getInfo(bean, request, panel)).isTrue();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
 
         assertRendersAsText(panel.getItem(0).getTitle(), description);
         assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(description);
@@ -288,11 +285,10 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(manager.getIssues(101)).thenReturn(List.of(chartIssue));
         when(manager.filterIssues(eq(user), eq("999998"), anyList(), any())).thenReturn(List.of(chartIssue));
         when(bean.getDemographicNo()).thenReturn("101");
-        var action = spy(newController(EctDisplayIssuesController.class, manager));
-        doReturn("Unresolved Issues").when(action).getText(anyString());
+        var action = newController(EctDisplayIssuesController.class, manager);
         var panel = new NavBarDisplayDAO();
 
-        assertThat(action.getInfo(bean, request, panel)).isTrue();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
 
         assertRendersAsText(panel.getItem(0).getTitle(), description);
         assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(description);
@@ -315,11 +311,10 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(manager.getIssues(101)).thenReturn(List.of(chartIssue));
         when(manager.filterIssues(eq(user), eq("999998"), anyList(), any())).thenReturn(List.of(chartIssue));
         when(bean.getDemographicNo()).thenReturn("101");
-        var action = spy(newController(EctDisplayResolvedIssuesController.class, manager));
-        doReturn("Resolved Issues").when(action).getText(anyString());
+        var action = newController(EctDisplayResolvedIssuesController.class, manager);
         var panel = new NavBarDisplayDAO();
 
-        assertThat(action.getInfo(bean, request, panel)).isTrue();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
 
         assertRendersAsText(panel.getItem(0).getTitle(), description);
         assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(description);
@@ -339,13 +334,12 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         entry.setStatus("A");
         entry.setEnd_date("2026-01-03");
         doReturn("2026-01-02").when(entry).getStart_date();
-        var action = spy(new EctDisplayDxController(security, partialDates, registered(OscarAppointmentDao.class)));
-        doReturn("Disease Registry").when(action).getText(anyString());
+        var action = new EctDisplayDxController(security, partialDates, registered(OscarAppointmentDao.class));
         var panel = new NavBarDisplayDAO();
 
         try (var registry = mockConstruction(dxResearchBeanHandler.class,
                 (handler, context) -> when(handler.getDxResearchBeanVector()).thenReturn(new Vector<>(List.of(entry))))) {
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
         }
 
         assertRendersAsText(panel.getItem(0).getTitle(), description);
@@ -366,11 +360,10 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(guideline.evaluate(user, "101")).thenReturn(List.of(consequence));
         var guidelines = mock(DSService.class);
         when(guidelines.getDsGuidelinesByProvider(any())).thenReturn(List.of(guideline));
-        var action = spy(newController(EctDisplayDecisionSupportAlertsController.class, guidelines));
-        doReturn("Decision Support Alerts").when(action).getText(anyString());
+        var action = newController(EctDisplayDecisionSupportAlertsController.class, guidelines);
         var panel = new NavBarDisplayDAO();
 
-        assertThat(action.getInfo(bean, request, panel)).isTrue();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
 
         assertRendersAsText(panel.getItem(0).getTitle(), title);
         assertThat(panel.getItem(0).getLinkTitle()).isEqualTo(title);
@@ -398,9 +391,8 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(config.getUniveralFlowsheets()).thenReturn(new ArrayList<>());
         when(config.getFlowsheetsFromDxCodes(any())).thenReturn(new ArrayList<>());
         when(config.getFlowsheetsFromPrograms(any())).thenReturn(new ArrayList<>());
-        var action = spy(newController(EctDisplayMeasurementsController.class, security,
-                mock(FlowsheetDao.class)));
-        doReturn("Measurements").when(action).getText(anyString());
+        var action = newController(EctDisplayMeasurementsController.class, security,
+                mock(FlowsheetDao.class));
         var panel = new NavBarDisplayDAO();
 
         try (var flowsheets = mockStatic(MeasurementTemplateFlowSheetConfig.class);
@@ -410,7 +402,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
                      (handler, context) -> when(handler.getMeasurementsDataVector()).thenReturn(
                              new Vector<>(List.of(type))))) {
             flowsheets.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
         }
 
         var rendered = Jsoup.parseBodyFragment(panel.getItem(0).getTitle());
@@ -443,13 +435,12 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         EctDisplayController action = "EctDisplayLabAction2".equals(producer)
                 ? spy(newController(EctDisplayLabAction2.class))
                 : spy(newController(EctDisplayLabController.class));
-        doReturn("Labs").when(action).getText(anyString());
         var panel = new NavBarDisplayDAO();
 
         try (var results = mockConstruction(CommonLabResultData.class, (labs, context) ->
                 when(labs.populateLabResultsData(user, "", "101", "", "", "", "U"))
                         .thenReturn(new ArrayList<>(List.of(unread, read))))) {
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
         }
 
         assertThat(panel.numItems()).isEqualTo(2);
@@ -471,18 +462,16 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(OscarLogDao.class);
         var missing = mdsLab("7", "Lab report unavailable");
         missing.setAttachmentUnavailable(true);
-        var action = spy(newController(EctDisplayLabController.class));
-        doReturn("Labs").when(action).getText(anyString());
-        doReturn("Rapport non disponible").when(action).getText("oscarMDS.index.msgReportUnavailable");
+        var action = newController(EctDisplayLabController.class);
         var panel = new NavBarDisplayDAO();
 
         try (var results = mockConstruction(CommonLabResultData.class, (labs, context) ->
                 when(labs.populateLabResultsData(user, "", "101", "", "", "", "U"))
                         .thenReturn(new ArrayList<>(List.of(missing))))) {
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(Locale.FRENCH), panel)).isTrue();
         }
 
-        assertThat(panel.getItem(0).getLinkTitle()).isEqualTo("Rapport non disponible ");
+        assertThat(panel.getItem(0).getLinkTitle()).startsWith("Rapport de laboratoire non disponible");
     }
 
     /**
@@ -500,14 +489,13 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         allergy.setSeverityOfReaction("3");
         var patient = mock(RxPatientData.Patient.class);
         when(patient.getActiveAllergies()).thenReturn(new Allergy[] {allergy});
-        var action = spy(newController(EctDisplayAllergyController.class));
-        doReturn("Allergies").when(action).getText(anyString());
+        var action = newController(EctDisplayAllergyController.class);
         var panel = new NavBarDisplayDAO();
 
         try (var rx = mockStatic(RxPatientData.class);
              var preferences = mockConstruction(CppPreferencesUIBean.class)) {
             rx.when(() -> RxPatientData.getPatient(user, 101)).thenReturn(patient);
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
         }
 
         var item = panel.getItem(0);
@@ -577,8 +565,6 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(result.getLabel()).thenReturn("<b>A</b>");
         when(result.isMDS()).thenReturn(true);
         var action = spy(newController(EctDisplayLabController.class));
-        doReturn("Labs").when(action).getText(anyString());
-        doReturn("Search OLIS").when(action).getText("olis.encounter.menuSearch");
         doReturn(null).when(action).getServiceDate(user, result);
         var panel = new NavBarDisplayDAO();
         try (var guard = mockConstruction(OlisFeatureAvailability.class,
@@ -586,7 +572,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
              var data = mockConstruction(CommonLabResultData.class, (source, context) ->
                      when(source.populateLabResultsData(user, "", "101", "", "", "", "U"))
                              .thenReturn(new ArrayList<>(List.of(result))))) {
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
             assertThat(data.constructed()).hasSize(1);
             assertThat(guard.constructed()).hasSize(1);
         }
@@ -596,7 +582,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         if (available) {
             assertThat(panel.getPopUpConfig(2)).isEqualTo(new NavBarDisplayDAO.PopupConfig(
                     800, 1100, "OlisSearch101", "/carlos/olis/search?demographicNo=101"));
-            assertThat(panel.getPopUpText(2)).isEqualTo("Search OLIS");
+            assertThat(panel.getPopUpText(2)).isEqualTo("OLIS Search");
         }
         assertThat(panel.numItems()).isOne();
         assertRendersAsText(panel.getItem(0).getTitle(), "*<b>A</b>*");
@@ -608,7 +594,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(user, "_lab", "r", null)).thenReturn(false);
         var panel = new NavBarDisplayDAO();
         try (var data = mockConstruction(CommonLabResultData.class)) {
-            assertThat(newController(EctDisplayLabController.class).getInfo(bean, request, panel)).isTrue();
+            assertThat(newController(EctDisplayLabController.class).getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
             assertThat(data.constructed()).isEmpty();
         }
         assertThat(panel.numPopUpMenuItems()).isZero();

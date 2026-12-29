@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
@@ -113,7 +114,8 @@ public class EctDisplayPreventionController extends EctDisplayController {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "r", null)) {
@@ -124,7 +126,7 @@ public class EctDisplayPreventionController extends EctDisplayController {
             String winName = "prevention" + bean.demographicNo;
             int demographicNumber = Integer.valueOf(bean.demographicNo);
             String preventionPath = request.getContextPath() + "/prevention/ViewPreventionIndex?demographic_no=" + bean.demographicNo;
-            Dao.setLeftHeading(getText("encounter.LeftNavBar.Prevent"));
+            Dao.setLeftHeading(messages.text("encounter.LeftNavBar.Prevent"));
             Dao.setLeftPopup(700, 960, winName, preventionPath);
             Dao.setTrackHeadingPopups(true);
 
@@ -249,9 +251,9 @@ public class EctDisplayPreventionController extends EctDisplayController {
                 // than list the rows that happened to be read as if they were the whole history,
                 // or leave the panel blank.
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                item.setTitle(PREFIX_WARNING + getText("encounter.LeftNavBar.PreventionUnavailable"));
+                item.setTitle(PREFIX_WARNING + messages.text("encounter.LeftNavBar.PreventionUnavailable"));
                 item.setColour(COLOUR_HIGHLIGHT);
-                item.setLinkTitle(getText("encounter.LeftNavBar.PreventionUnavailable"));
+                item.setLinkTitle(messages.text("encounter.LeftNavBar.PreventionUnavailable"));
                 item.setURL(url);
                 Dao.addItem(item);
                 PreventionData.logUnreadable("encounter prevention panel", demographicNumber);
@@ -444,8 +446,8 @@ public class EctDisplayPreventionController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayPrevention", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayPrevention(HttpServletRequest request, HttpServletResponse response)
+    public String displayPrevention(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

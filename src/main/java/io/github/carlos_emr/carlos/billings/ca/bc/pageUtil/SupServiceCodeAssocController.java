@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,7 +41,6 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.ArrayList;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -105,7 +105,7 @@ public class SupServiceCodeAssocController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/supServiceCodeAssocAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp")
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -129,7 +129,7 @@ public class SupServiceCodeAssocController extends PageSupport {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
-        if (mutation && validateForm()) {
+        if (mutation && validateForm(messages)) {
             if (MODE_DELETE.equals(actionMode)) {
                 if (id == null || !id.matches("[1-9][0-9]*")) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -147,9 +147,6 @@ public class SupServiceCodeAssocController extends PageSupport {
             return NONE;
         }
 
-        // The JSP renders errors from this request attribute; getActionErrors() is not visible
-        // to it once Struts forwards, so copy the collection across like the other 2Actions do.
-        request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
         int requestedPage;
         try { requestedPage = io.github.carlos_emr.carlos.utility.ServerTablePage.requested(request); }
         catch (IllegalArgumentException invalidPage) {
@@ -178,23 +175,23 @@ public class SupServiceCodeAssocController extends PageSupport {
      *
      * @return boolean true if validation passes, false if any validation fails
      */
-    public boolean validateForm() {
+    public boolean validateForm(PageMessages messages) {
         boolean test = true;
         BillingAssociationPersistence per = new BillingAssociationPersistence();
         if (MODE_EDIT.equals(this.actionMode)) {
             if (primaryCode == null || "".equals(primaryCode)) {
                 test = false;
-                addActionError(getText("oscar.billing.CA.BC.billingBC.error.nullservicecode"));
+                messages.addError("oscar.billing.CA.BC.billingBC.error.nullservicecode");
             } else if (!per.serviceCodeExists(primaryCode)) {
                 test = false;
-                addActionError(getText("oscar.billing.CA.BC.billingBC.error.invalidsvccode", new String[]{primaryCode}));
+                messages.addError("oscar.billing.CA.BC.billingBC.error.invalidsvccode", primaryCode);
             }
             if (secondaryCode == null || "".equals(secondaryCode)) {
                 test = false;
-                addActionError(getText("oscar.billing.CA.BC.billingBC.error.nullservicecode"));
+                messages.addError("oscar.billing.CA.BC.billingBC.error.nullservicecode");
             } else if (!per.serviceCodeExists(secondaryCode)) {
                 test = false;
-                addActionError(getText("oscar.billing.CA.BC.billingBC.error.invalidsvccode", new String[]{secondaryCode}));
+                messages.addError("oscar.billing.CA.BC.billingBC.error.invalidsvccode", secondaryCode);
             }
         }
         return test;

@@ -5,10 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import ca.ontario.health.edt.CommonResult;
@@ -20,6 +18,8 @@ import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceStatus;
 import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.integration.mcedt.McedtConstants;
@@ -29,7 +29,6 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -283,13 +282,12 @@ class DownloadControllerAutomaticDownloadUnitTest extends CarlosUnitTestBase {
             factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(mailboxes.get(FIRST_NUMBER).delegate);
             factory.when(() -> DelegateFactory.getEDTDelegateInstance(anyString()))
                     .thenAnswer(call -> mailboxes.get(call.<String>getArgument(0)).delegate);
-            var action = spy(new DownloadController());
+            var action = new DownloadController();
+            PageMessages messages = PageRequests.messages();
             configureAction.accept(action);
-            doAnswer(call -> new MessageFormat(texts.getProperty(call.getArgument(0)))
-                    .format(call.<String[]>getArgument(1))).when(action).getText(anyString(), any(String[].class));
-            action.execute(request);
+            action.execute(request, messages);
             Object next = session.getAttribute("resourceID");
-            return new Page(List.copyOf(action.getActionErrors()), List.copyOf(action.getActionMessages()),
+            return new Page(List.copyOf(messages.errors()), List.copyOf(messages.notes()),
                     next == null || BigInteger.ZERO.equals(next) ? null : next.toString());
         }
     }

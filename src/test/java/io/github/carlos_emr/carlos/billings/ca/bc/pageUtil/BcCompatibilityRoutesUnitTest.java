@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -86,7 +87,7 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
             })) {
             var action=newController(AssociateCodesController.class); var association=new ServiceCodeAssociation();
             association.setServiceCode("00100"); association.addDXCode("250"); action.setSvcAssoc(association);
-            assertThat(action.execute(request, response)).isEqualTo("success");
+            assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("success");
             verify(persistence.constructed().getFirst()).saveServiceCodeAssociation(association,"");
         }
     }
@@ -98,7 +99,7 @@ class BcCompatibilityRoutesUnitTest extends CarlosUnitTestBase {
         var security=createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(),eq("_billing"),eq("w"),isNull())).thenReturn(true);
         try(var persistence=mockConstruction(BillingAssociationPersistence.class)) {
-            assertThat(newController(AssociateCodesController.class).execute(request, response)).isEqualTo("none");
+            assertThat(newController(AssociateCodesController.class).execute(request, response, PageRequests.messages())).isEqualTo("none");
             assertThat(response.getStatus()).isEqualTo(405); assertThat(persistence.constructed()).isEmpty();
         }
     }

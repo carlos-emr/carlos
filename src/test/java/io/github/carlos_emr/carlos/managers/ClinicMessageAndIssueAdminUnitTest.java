@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -248,7 +250,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
                 ClinicMessageController action = newController(ClinicMessageController.class);
-                String result = action.execute(request, response);
+                String result = action.execute(request, response, PageRequests.messages());
 
                 assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -270,11 +272,12 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
 
                 ClinicMessageController action = newController(ClinicMessageController.class);
+                PageMessages messages = PageRequests.messages();
                 action.getClinicMessage().setMessage("Notice without expiry");
-                String result = action.execute(request, response);
+                String result = action.execute(request, response, messages);
 
                 assertThat(result).isEqualTo("edit");
-                assertThat(action.getActionErrors()).anyMatch(err -> err.contains("Expiry date and time are required"));
+                assertThat(messages.errors()).anyMatch(err -> err.contains("Expiry date and time are required"));
             }
         }
     }
@@ -291,7 +294,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse response = new MockHttpServletResponse();
 
             IssueAdminController action = newController(IssueAdminController.class);
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> action.execute(request, response, PageRequests.messageKeys())).isInstanceOf(SecurityException.class);
         }
 
         @Test
@@ -306,7 +309,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
                 IssueAdminController action = newController(IssueAdminController.class);
-                String result = action.execute(request, response);
+                String result = action.execute(request, response, PageRequests.messageKeys());
 
                 assertThat(result).isEqualTo(PageSupport.NONE);
                 assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -333,10 +336,11 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse deleteResp = new MockHttpServletResponse();
 
             IssueAdminController action = newController(IssueAdminController.class);
-            String result = action.execute(deleteReq, deleteResp);
+            PageMessages messages = PageRequests.messageKeys();
+            String result = action.execute(deleteReq, deleteResp, messages);
 
             assertThat(result).isEqualTo("list");
-            assertThat(action.getActionErrors()).contains("System coding issues cannot be deleted.");
+            assertThat(messages.errors()).contains("System coding issues cannot be deleted.");
             verify(issueAdminManager, never()).removeIssueAdmin("55");
         }
 
@@ -351,7 +355,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(editReq, loggedInInfo);
             MockHttpServletResponse editResp = new MockHttpServletResponse();
 
-            assertThat(newController(IssueAdminController.class).execute(editReq, editResp)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(IssueAdminController.class).execute(editReq, editResp, PageRequests.messages())).isEqualTo(PageSupport.NONE);
             assertThat(editResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
 
             MockHttpServletRequest deleteReq = new MockHttpServletRequest("POST", "/issueAdmin");
@@ -360,7 +364,7 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(deleteReq, loggedInInfo);
             MockHttpServletResponse deleteResp = new MockHttpServletResponse();
 
-            assertThat(newController(IssueAdminController.class).execute(deleteReq, deleteResp)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(IssueAdminController.class).execute(deleteReq, deleteResp, PageRequests.messages())).isEqualTo(PageSupport.NONE);
             assertThat(deleteResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
 
@@ -383,11 +387,10 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(deleteReq, loggedInInfo);
             MockHttpServletResponse deleteResp = new MockHttpServletResponse();
 
-            IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
-                @Override public String getText(String aTextName) { return aTextName; }
-            };
-            assertThat(action.execute(deleteReq, deleteResp)).isEqualTo("list");
-            assertThat(action.getActionErrors()).contains("issueAdmin.missing");
+            IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class));
+            PageMessages messages = PageRequests.messageKeys();
+            assertThat(action.execute(deleteReq, deleteResp, messages)).isEqualTo("list");
+            assertThat(messages.errors()).contains("issueAdmin.missing");
             verify(issueAdminManager, never()).removeIssueAdmin("999");
 
             MockHttpServletRequest saveReq = new MockHttpServletRequest("POST", "/issueAdmin");
@@ -395,29 +398,30 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(saveReq, loggedInInfo);
             MockHttpServletResponse saveResp = new MockHttpServletResponse();
 
-            IssueAdminController dupAction = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
-                @Override public String getText(String aTextName) { return aTextName; }
-            };
+            IssueAdminController dupAction = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class));
+            PageMessages dupActionMessages = PageRequests.messageKeys();
             dupAction.getIssueAdmin().setCode("ASTHMA");
             dupAction.getIssueAdmin().setDescription("Duplicate case");
             dupAction.getIssueAdmin().setRole("doctor");
-            assertThat(dupAction.execute(saveReq, saveResp)).isEqualTo("edit");
-            assertThat(dupAction.getActionErrors()).contains("issueAdmin.code.exist");
+            assertThat(dupAction.execute(saveReq, saveResp, dupActionMessages)).isEqualTo("edit");
+            assertThat(dupActionMessages.errors()).contains("issueAdmin.code.exist");
             verify(issueAdminManager).findCandidatesByCode("ASTHMA");
 
             IssueAdminController blankRoleAction = newController(IssueAdminController.class);
+            PageMessages blankRoleActionMessages = PageRequests.messageKeys();
             blankRoleAction.getIssueAdmin().setCode("ROLE_REQ");
             blankRoleAction.getIssueAdmin().setDescription("Missing role");
             blankRoleAction.getIssueAdmin().setRole("");
-            assertThat(blankRoleAction.execute(saveReq, saveResp)).isEqualTo("edit");
-            assertThat(blankRoleAction.getActionErrors()).contains("Issue role is required.");
+            assertThat(blankRoleAction.execute(saveReq, saveResp, blankRoleActionMessages)).isEqualTo("edit");
+            assertThat(blankRoleActionMessages.errors()).contains("Issue role is required.");
 
             IssueAdminController longCodeAction = newController(IssueAdminController.class);
+            PageMessages longCodeActionMessages = PageRequests.messageKeys();
             longCodeAction.getIssueAdmin().setCode("A".repeat(21));
             longCodeAction.getIssueAdmin().setDescription("Too long");
             longCodeAction.getIssueAdmin().setRole("doctor");
-            assertThat(longCodeAction.execute(saveReq, saveResp)).isEqualTo("edit");
-            assertThat(longCodeAction.getActionErrors()).contains("Issue code must be 20 characters or fewer.");
+            assertThat(longCodeAction.execute(saveReq, saveResp, longCodeActionMessages)).isEqualTo("edit");
+            assertThat(longCodeActionMessages.errors()).contains("Issue code must be 20 characters or fewer.");
         }
 
         @Test
@@ -439,15 +443,13 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(saveReq, loggedInInfo);
             MockHttpServletResponse saveResp = new MockHttpServletResponse();
 
-            IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
-                @Override public String getText(String aTextName) { return aTextName; }
-            };
+            IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class));
             action.getIssueAdmin().setId(42L);
             action.getIssueAdmin().setCode("LEGACY_1");
             action.getIssueAdmin().setDescription("Updated Legacy Issue");
             action.getIssueAdmin().setRole("doctor");
 
-            assertThat(action.execute(saveReq, saveResp)).isEqualTo("list");
+            assertThat(action.execute(saveReq, saveResp, PageRequests.messageKeys())).isEqualTo("list");
             ArgumentCaptor<Issue> captor = ArgumentCaptor.forClass(Issue.class);
             verify(issueAdminManager).saveIssueAdmin(captor.capture());
             assertThat(captor.getValue().getType()).isEqualTo(Issue.CUSTOM_ISSUE);
@@ -466,17 +468,12 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(request, loggedInInfo);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
-                @Override
-                public String getText(String aTextName) {
-                    return aTextName;
-                }
-            };
+            IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class));
             action.getIssueAdmin().setCode("CUSTOM_01");
             action.getIssueAdmin().setDescription("Clinic Custom Issue");
             action.getIssueAdmin().setRole("doctor");
 
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messageKeys());
 
             assertThat(result).isEqualTo("list");
             ArgumentCaptor<Issue> captor = ArgumentCaptor.forClass(Issue.class);
@@ -506,18 +503,13 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             attachLoggedInInfo(request, loggedInInfo);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
-                @Override
-                public String getText(String aTextName) {
-                    return aTextName;
-                }
-            };
+            IssueAdminController action = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class));
             action.getIssueAdmin().setId(88L);
             action.getIssueAdmin().setCode("CUSTOM_88");
             action.getIssueAdmin().setDescription("Updated Description");
             action.getIssueAdmin().setRole("doctor");
 
-            assertThat(action.execute(request, response)).isEqualTo("list");
+            assertThat(action.execute(request, response, PageRequests.messageKeys())).isEqualTo("list");
             ArgumentCaptor<Issue> captor = ArgumentCaptor.forClass(Issue.class);
             verify(issueAdminManager).saveIssueAdmin(captor.capture());
             assertThat(captor.getValue().getType()).isEqualTo(Issue.CUSTOM_ISSUE);

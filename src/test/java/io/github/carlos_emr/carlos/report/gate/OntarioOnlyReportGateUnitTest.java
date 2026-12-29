@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.report.gate;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.ObecController;
@@ -128,7 +129,7 @@ class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
     void shouldReturn404_whenObecRequestedInBcRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
 
-        String result = newController(ObecController.class).execute(request, response);
+        String result = newController(ObecController.class).execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);

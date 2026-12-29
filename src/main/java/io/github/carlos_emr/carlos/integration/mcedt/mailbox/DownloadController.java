@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.on.MohFileStore;
@@ -86,18 +87,18 @@ public class DownloadController extends PageSupport {
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp")
     @Outcome(name = "cancel", forward = "/mcedt/kaimcedt")
-    public String kaiautodl(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String kaiautodl(HttpServletRequest request, PageMessages messages) throws Exception {
+        return execute(request, messages);
     }
 
     @RequestMapping(path = "/mcedt/download", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
     @Outcome(name = "error", view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download")
-    public String mcedtDownload(HttpServletRequest request) throws Exception {
-        return execute(request);
+    public String mcedtDownload(HttpServletRequest request, PageMessages messages) throws Exception {
+        return execute(request, messages);
     }
 
-    public String execute(HttpServletRequest request) throws Exception {
+    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("download".equals(method) || "userDownload".equals(method)) {
@@ -105,28 +106,28 @@ public class DownloadController extends PageSupport {
             McedtSecurity.requirePost(request);
         }
         if ("download".equals(method)) {
-            return download(request);
+            return download(request, messages);
         } else if ("cancel".equals(method)) {
             return cancel(request);
         } else if ("userDownload".equals(method)) {
-            return userDownload(request);
+            return userDownload(request, messages);
         } else if ("changeDisplay".equals(method)) {
-            return changeDisplay(request);
+            return changeDisplay(request, messages);
         }
 
         try {
             if (request.getSession().getAttribute("resourceTypeList") == null) {
                 EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-                this.setTypeListResult(getTypeList(request, delegate));
+                this.setTypeListResult(getTypeList(request, messages, delegate));
                 request.getSession().setAttribute("resourceTypeList", this.getTypeListResult()); // nosemgrep: tainted-session-from-http-request -- MCEDT type list from EDT service response
             } else {
                 this.setTypeListResult((TypeListResult) request.getSession().getAttribute("resourceTypeList"));
             }
-            listNewFiles(request);
+            listNewFiles(request, messages);
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
+            messages.addError("resourceAction.getResourceList.fault", errorMessage);
             return SUCCESS;
         }
 
@@ -134,17 +135,17 @@ public class DownloadController extends PageSupport {
     }
 
     /** Starts an automatic download of every file, of every billing number, that it has not fetched yet. */
-    private void listNewFiles(HttpServletRequest request) {
+    private void listNewFiles(HttpServletRequest request, PageMessages messages) {
         endAutomaticDownload(request);
         List<DetailDataCustom> files = new ArrayList<>();
         for (String serviceId : ActionUtils.getServiceIds()) {
             try {
-                files.addAll(newFiles(serviceId));
+                files.addAll(newFiles(messages, serviceId));
             } catch (Exception e) {
                 logger.error("Unable to list the MCEDT files of billing number {}", LogSafe.sanitize(serviceId), e);
-                String error = getText("resourceAction.getResourceList.serviceFault",
-                        new String[]{serviceId, McedtMessageCreator.exceptionToString(e)});
-                addActionError(error);
+                String error = messages.text("resourceAction.getResourceList.serviceFault",
+                        serviceId, McedtMessageCreator.exceptionToString(e));
+                messages.addErrorText(error);
                 showUntilFinished(request, SESSION_KEY_AUTO_ERRORS, error);
             }
         }
@@ -169,7 +170,7 @@ public class DownloadController extends PageSupport {
      *
      * @throws Exception when any page of the list could not be read
      */
-    private Collection<DetailDataCustom> newFiles(String serviceId) throws Exception {
+    private Collection<DetailDataCustom> newFiles(PageMessages messages, String serviceId) throws Exception {
         EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance(serviceId);
         BigInteger newestFetched = MailboxCheckpoint.newest(serviceId);
         // By file number: a file that arrives while the pages are read moves others to the next page.
@@ -183,7 +184,7 @@ public class DownloadController extends PageSupport {
                     return files.values();
                 }
                 throw new IllegalStateException(refusal == null
-                        ? getText("resourceAction.getResourceList.missingPage", new String[]{page.toString(), pages.toString()})
+                        ? messages.text("resourceAction.getResourceList.missingPage", page.toString(), pages.toString())
                         : refusal);
             }
             pages = list.getResultSize();
@@ -241,7 +242,7 @@ public class DownloadController extends PageSupport {
         request.getSession().removeAttribute(SESSION_KEY_AUTO_NOTICES);
     }
 
-    private TypeListResult getTypeList(HttpServletRequest request, EDTDelegate delegate) {
+    private TypeListResult getTypeList(HttpServletRequest request, PageMessages messages, EDTDelegate delegate) {
         TypeListResult result = ActionUtils.getTypeList(request);
         if (result == null) {
             try {
@@ -250,7 +251,7 @@ public class DownloadController extends PageSupport {
             } catch (Exception e) {
                 logger.error("Unable to load type list", e);
                 String errorMessage = McedtMessageCreator.exceptionToString(e);
-                addActionError(getText("resourceAction.getTypeList.fault", new String[]{errorMessage}));
+                messages.addError("resourceAction.getTypeList.fault", errorMessage);
             }
         }
         return result;
@@ -271,16 +272,16 @@ public class DownloadController extends PageSupport {
         return typeDesc;
     }
 
-    public String download(HttpServletRequest request) throws Exception {
+    public String download(HttpServletRequest request, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
         Collections.sort(ids);
         if (ids.isEmpty()) {
-            addActionError(getText("resourceAction.getResourceList.fault", new String[]{"No resource selected for download."}));
+            messages.addError("resourceAction.getResourceList.fault", "No resource selected for download.");
             return SUCCESS;
         }
 
-        shownUntilFinished(request, SESSION_KEY_AUTO_ERRORS).forEach(this::addActionError);
-        shownUntilFinished(request, SESSION_KEY_AUTO_NOTICES).forEach(this::addActionMessage);
+        shownUntilFinished(request, SESSION_KEY_AUTO_ERRORS).forEach(messages::addErrorText);
+        shownUntilFinished(request, SESSION_KEY_AUTO_NOTICES).forEach(messages::addNoteText);
         List<DetailDataCustom> resourceList = ActionUtils.getResourceList(request);
         DetailDataCustom requested = resourceList == null ? null : resourceList.stream()
                 .filter(resource -> resource.getResourceID().equals(ids.getFirst())).findFirst().orElse(null);
@@ -288,7 +289,7 @@ public class DownloadController extends PageSupport {
             // The list ended with its last file, an error or the session. Without it nothing says for
             // which billing number the file is.
             endAutomaticDownload(request);
-            addActionError(getText("resourceAction.download.listEnded"));
+            messages.addError("resourceAction.download.listEnded");
             return ERROR;
         }
 
@@ -301,9 +302,9 @@ public class DownloadController extends PageSupport {
             boolean received = false;
             for (DownloadData d : downloadResult.getData()) {
                 if (d == null || d.getContent() == null) continue;
-                String notice = saveInInbox(d);
+                String notice = saveInInbox(messages, d);
                 if (notice != null) {
-                    addActionMessage(notice);
+                    messages.addNoteText(notice);
                     showUntilFinished(request, SESSION_KEY_AUTO_NOTICES, notice);
                 }
                 received |= requested.getResourceID().equals(d.getResourceID());
@@ -311,8 +312,8 @@ public class DownloadController extends PageSupport {
             //----------end of saving file
             if (!received) {
                 // Not moving on is what offers the file again: the next file would move the checkpoint past it.
-                throw new IllegalStateException(getText("resourceAction.download.noContent",
-                        new String[]{requested.getDescription(), McedtMessageCreator.downloadResultToString(downloadResult)}));
+                throw new IllegalStateException(messages.text("resourceAction.download.noContent",
+                        requested.getDescription(), McedtMessageCreator.downloadResultToString(downloadResult)));
             }
             // Do NOT swallow a failure: the checkpoint is what the next run resumes from. Losing it
             // silently re-downloads files already fetched, so the run reports failure instead.
@@ -333,7 +334,7 @@ public class DownloadController extends PageSupport {
             endAutomaticDownload(request);
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
+            messages.addError("resourceAction.getResourceList.fault", errorMessage);
             // Return ERROR, not SUCCESS: a failed download must not resolve to the success result
             // (which reads as a completed download). The error result renders the same download tab
             // so the action error is shown to the user.
@@ -350,7 +351,7 @@ public class DownloadController extends PageSupport {
      */
     // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    private String saveInInbox(DownloadData file) throws IOException {
+    private String saveInInbox(PageMessages messages, DownloadData file) throws IOException {
         File inboxDir = PathValidationUtils.validateConfiguredDirectory(
                 CarlosProperties.getInstance().getProperty("ONEDT_INBOX"), "ONEDT_INBOX");
         // Keep the ministry filename as delivered (bare description). Ontario MOH consumers parse it
@@ -360,7 +361,7 @@ public class DownloadController extends PageSupport {
         String name = PathValidationUtils.validatePath(file.getDescription(), inboxDir).getName();
         String saved = MohFileStore.storeDownload(file.getContent(), name, inboxDir);
         return saved.equals(name) ? null
-                : getText("resourceAction.download.nameTaken", new String[]{name, saved});
+                : messages.text("resourceAction.download.nameTaken", name, saved);
     }
 
     static List<BigInteger> getResourceIds(HttpServletRequest request) {
@@ -372,11 +373,11 @@ public class DownloadController extends PageSupport {
         return "cancel";
     }
 
-    public String userDownload(HttpServletRequest request) throws Exception {
+    public String userDownload(HttpServletRequest request, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
         Collections.sort(ids);
         if (ids.isEmpty()) {
-            addActionError(getText("resourceAction.getResourceList.fault", new String[]{"No resource selected for download."}));
+            messages.addError("resourceAction.getResourceList.fault", "No resource selected for download.");
             return "error";
         }
         DownloadResult downloadResult = null;
@@ -391,33 +392,33 @@ public class DownloadController extends PageSupport {
                 if (d == null || d.getContent() == null) {
                     continue;
                 }
-                String notice = saveInInbox(d);
+                String notice = saveInInbox(messages, d);
                 if (notice != null) {
-                    addActionMessage(notice);
+                    messages.addNoteText(notice);
                 }
             }
             //----------end of saving file
-            addActionMessage(getText("resourceAction.submit.success", new String[]{McedtMessageCreator.downloadResultToString(downloadResult)}));
+            messages.addNote("resourceAction.submit.success", McedtMessageCreator.downloadResultToString(downloadResult));
 
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
+            messages.addError("resourceAction.getResourceList.fault", errorMessage);
             return "error";
         }
 
         return SUCCESS;
     }
 
-    public String changeDisplay(HttpServletRequest request) throws Exception {
-        var resourceList = getResourceList(request);
+    public String changeDisplay(HttpServletRequest request, PageMessages messages) throws Exception {
+        var resourceList = getResourceList(request, messages);
 
         request.getSession().setAttribute("resourceListDL", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
 
         return SUCCESS;
     }
 
-    private ArrayList<DetailDataCustom> getResourceList(HttpServletRequest request) {
+    private ArrayList<DetailDataCustom> getResourceList(HttpServletRequest request, PageMessages messages) {
         Detail result = ActionUtils.getDetails(request);
         var resourceList = new ArrayList<DetailDataCustom>();
 
@@ -444,7 +445,7 @@ public class DownloadController extends PageSupport {
                     // A denied list can contain a ministry message in the first row.
                     if (!result.getData().isEmpty() && result.getData().getFirst().getResult() != null) {
                         String message = result.getData().getFirst().getResult().getMsg();
-                        addActionError(getText("resourceAction.getResourceList.fault", new String[]{message}));
+                        messages.addError("resourceAction.getResourceList.fault", message);
                     }
                     return resourceList;
                 }
@@ -458,7 +459,7 @@ public class DownloadController extends PageSupport {
                 logger.error("Unable to load resource list ", e);
                 resourceList.clear();
                 request.getSession().removeAttribute("resultSize");
-                addActionError(getText("resourceAction.getResourceList.fault", new String[]{McedtMessageCreator.exceptionToString(e)}));
+                messages.addError("resourceAction.getResourceList.fault", McedtMessageCreator.exceptionToString(e));
             }
         }
         return resourceList;

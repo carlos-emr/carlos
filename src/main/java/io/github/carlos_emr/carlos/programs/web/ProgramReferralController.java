@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.programs.web;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.ClinicalProgram;
@@ -77,7 +78,7 @@ public class ProgramReferralController extends PageSupport {
     @Outcome(name = "form", view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
     @Outcome(view = "/WEB-INF/jsp/programs/programReferralForm.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String rawMethod = method != null ? method : request.getParameter("method");
@@ -89,7 +90,7 @@ public class ProgramReferralController extends PageSupport {
                 response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
                 return NONE;
             }
-            return refer(loggedInInfo, request);
+            return refer(loggedInInfo, request, messages);
         }
         return form(loggedInInfo, request);
     }
@@ -108,7 +109,7 @@ public class ProgramReferralController extends PageSupport {
         return "form";
     }
 
-    private String refer(LoggedInInfo loggedInInfo, HttpServletRequest request) {
+    private String refer(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
         if (referralForm.getDemographicNo() == null && demographicNo != null) {
             referralForm.setDemographicNo(demographicNo);
         }
@@ -129,9 +130,9 @@ public class ProgramReferralController extends PageSupport {
                 }
             }
             if (confidentialTarget) {
-                addActionMessage("Referral request submitted for review.");
+                messages.addNoteText("Referral request submitted for review.");
             } else {
-                addActionMessage(
+                messages.addNoteText(
                         ClinicalProgramReferral.STATUS_ENROLLED.equals(created.getStatus())
                                 ? "Patient directly enrolled in the selected clinical program."
                                 : "Patient added to the clinical program waitlist.");
@@ -139,7 +140,7 @@ public class ProgramReferralController extends PageSupport {
             request.setAttribute("referralSaved", Boolean.TRUE);
             return "success";
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            addActionError(ex.getMessage());
+            messages.addErrorText(ex.getMessage());
             populateFormViewAttributes(loggedInInfo, request, referralForm.getDemographicNo());
             return "form";
         }

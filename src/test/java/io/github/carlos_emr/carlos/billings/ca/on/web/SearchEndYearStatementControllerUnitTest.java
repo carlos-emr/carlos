@@ -25,6 +25,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import java.util.Date;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
@@ -122,7 +124,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
         action.setFromDateParam("2025-01-01");
         action.setToDateParam("2025-12-31");
 
-        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("summary")).isSameAs(summary);
         assertThat(mockRequest.getAttribute("result")).isEqualTo(List.of());
         // Nothing for another window's print or page to pick up (issue #4673); the print
@@ -142,9 +144,10 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         SearchEndYearStatementController action =
                 new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
+        PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(mockRequest)).isEqualTo("failure");
-        assertThat(action.getActionErrors()).containsExactly("Can't find patient by name.");
+        assertThat(action.execute(mockRequest, messages)).isEqualTo("failure");
+        assertThat(messages.errors()).containsExactly("Can't find patient by name.");
     }
 
     @Test
@@ -157,20 +160,22 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         SearchEndYearStatementController action =
                 new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
+        PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(mockRequest)).isEqualTo("failure");
-        assertThat(action.getActionErrors()).singleElement().asString().contains("Error accessing database");
+        assertThat(action.execute(mockRequest, messages)).isEqualTo("failure");
+        assertThat(messages.errors()).singleElement().asString().contains("Error accessing database");
     }
 
     @Test
     void shouldReturnFailure_whenDateFilterMalformed() throws Exception {
         SearchEndYearStatementController action =
                 new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
+        PageMessages messages = PageRequests.messages();
         action.setFromDateParam("not-a-date");
         action.setToDateParam("2025-12-31");
 
-        assertThat(action.execute(mockRequest)).isEqualTo("failure");
-        assertThat(action.getActionErrors()).containsExactly("Invalid from date. Use yyyy-MM-dd.");
+        assertThat(action.execute(mockRequest, messages)).isEqualTo("failure");
+        assertThat(messages.errors()).containsExactly("Invalid from date. Use yyyy-MM-dd.");
         verify(mockService, never()).findUniquePatient(any(), any(), any(), any());
         verify(mockService, never()).aggregateInvoices(any(Demographic.class), any(), any());
     }
@@ -182,7 +187,7 @@ class SearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         SearchEndYearStatementController action =
                 new SearchEndYearStatementController(mockSecurityInfoManager, mockService);
-        assertThatThrownBy(() -> action.execute(mockRequest))
+        assertThatThrownBy(() -> action.execute(mockRequest, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

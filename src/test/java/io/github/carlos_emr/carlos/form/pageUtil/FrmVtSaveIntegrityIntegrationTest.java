@@ -36,6 +36,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -118,6 +120,8 @@ class FrmVtSaveIntegrityIntegrationTest {
     /** Fails the measurement write with this 1-based number; 0 never fails. */
     private final AtomicInteger failMeasurementWrite = new AtomicInteger();
     private final AtomicInteger measurementWrites = new AtomicInteger();
+    /** The messages of the controller that was made last. */
+    private PageMessages messages;
 
     @BeforeEach
     void prepareOwnedDatabase() throws SQLException {
@@ -239,20 +243,18 @@ class FrmVtSaveIntegrityIntegrationTest {
         if (keeper != null) keeper.close(); // Last connection closes and destroys this test's DB.
     }
 
-    /** The action under test, with the redisplay and message lookups (which need the running application) stubbed. */
+    /** The action under test, with the redisplay (which needs the running application) stubbed. */
     private FrmFormController action() throws Exception {
         FrmFormController action = spy(newController(FrmFormController.class));
-        doAnswer(invocation -> invocation.getArgument(0) + ":" + String.join("|", (String[]) invocation.getArgument(1)))
-                .when(action).getText(anyString(), any(String[].class));
-        doAnswer(invocation -> invocation.getArgument(0)).when(action).getText(anyString());
-        doReturn(PageSupport.NONE).when(action).redisplayInvalid(any(), any(), anyString(), anyString(), anyString(), any());
+        messages = PageRequests.messageKeys();
+        doReturn(PageSupport.NONE).when(action).redisplayInvalid(any(), any(), any(), anyString(), anyString(), anyString(), any());
         return action;
     }
 
     private FrmFormController submit(String submit) throws Exception {
         request.setParameter("submit", submit);
         FrmFormController action = action();
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.NONE);
         return action;
     }
 
@@ -289,7 +291,7 @@ class FrmVtSaveIntegrityIntegrationTest {
     @SuppressWarnings("unchecked")
     private Map<String, String> redisplayedValues(FrmFormController action) throws Exception {
         ArgumentCaptor<Map<String, String>> values = ArgumentCaptor.forClass(Map.class);
-        verify(action).redisplayInvalid(any(), any(), eq("VTForm"), eq("0"), eq("101"), values.capture());
+        verify(action).redisplayInvalid(any(), any(), any(), eq("VTForm"), eq("0"), eq("101"), values.capture());
         return values.getValue();
     }
 
@@ -325,8 +327,8 @@ class FrmVtSaveIntegrityIntegrationTest {
         assertThat(formRows()).as("form rows").isZero();
         assertThat(measurementRows()).as("measurement rows").isZero();
         verify(measurements, never()).persist(any(Measurement.class));
-        assertThat(action.getActionErrors()).isNotEmpty();
-        assertThat(String.join(" ", action.getActionErrors())).doesNotContain("<li>");
+        assertThat(messages.errors()).isNotEmpty();
+        assertThat(String.join(" ", messages.errors())).doesNotContain("<li>");
         Map<String, String> shown = redisplayedValues(action);
         assertThat(shown).containsEntry("BPValue", request.getParameter("value(BPValue)"))
                 .containsEntry("WTValue", request.getParameter("value(WTValue)"))
@@ -355,7 +357,7 @@ class FrmVtSaveIntegrityIntegrationTest {
 
         FrmFormController action = submit("save");
 
-        assertThat(action.getActionErrors()).contains("errors.range:Weight|0|300");
+        assertThat(messages.errors()).contains("errors.range:Weight,0,300");
     }
 
     @ParameterizedTest
@@ -368,7 +370,7 @@ class FrmVtSaveIntegrityIntegrationTest {
 
         FrmFormController action = submit(submit);
 
-        assertThat(action.getActionErrors()).containsExactly("errors.futureDate:Weight");
+        assertThat(messages.errors()).containsExactly("errors.futureDate:Weight");
         assertThat(formRows()).as("form rows").isZero();
         assertThat(measurementRows()).as("measurement rows").isZero();
         assertThat(redisplayedValues(action)).containsEntry("WTDate", "2099-01-01");
@@ -380,7 +382,8 @@ class FrmVtSaveIntegrityIntegrationTest {
         request.setParameter("value(WTValue)", "75");
         request.setParameter("value(WTDate)", LocalDate.now().plusDays(1).toString());
 
-        assertThat(submit("exit").getActionErrors()).isEmpty();
+        submit("exit");
+        assertThat(messages.errors()).isEmpty();
 
         assertThat(measurementRows()).isEqualTo(1);
     }
@@ -395,7 +398,7 @@ class FrmVtSaveIntegrityIntegrationTest {
 
         FrmFormController action = submit(submit);
 
-        assertThat(action.getActionErrors()).isEmpty();
+        assertThat(messages.errors()).isEmpty();
         assertThat(formRows()).isEqualTo(1);
         assertThat(measurementRows()).isEqualTo("exit".equals(submit) ? 2 : 0);
         assertThat(response.getStatus()).isEqualTo("exit".equals(submit) ? 200 : 302);

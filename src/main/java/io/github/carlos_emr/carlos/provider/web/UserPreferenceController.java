@@ -39,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.CarlosProperties;
@@ -112,14 +113,14 @@ public class UserPreferenceController extends PageSupport {
 
     @RequestMapping(path = "/provider/UserPreference", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "form", view = "/WEB-INF/jsp/provider/UserPreferences.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = requireLoggedInInfo(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_pref", "w", null)) {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
         if ("saveGeneral".equals(request.getParameter("method"))) {
-            return saveGeneral(request, response);
+            return saveGeneral(request, response, messages);
         }
         return form(request);
     }
@@ -145,7 +146,7 @@ public class UserPreferenceController extends PageSupport {
         return "form";
     }
 
-    public String saveGeneral(HttpServletRequest request, HttpServletResponse response) {
+    public String saveGeneral(HttpServletRequest request, HttpServletResponse response, PageMessages pageMessages) {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -156,7 +157,7 @@ public class UserPreferenceController extends PageSupport {
 
         String warning = request.getParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
         if (!io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod.isValid(warning)) {
-            return refuseSave(request, response, getText("provider.consultationWarning.invalid"));
+            return refuseSave(request, response, pageMessages.text("provider.consultationWarning.invalid"));
         }
 
         // The page checks the password policy in the browser, which is feedback only: the

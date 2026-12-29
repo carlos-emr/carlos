@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.www;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
@@ -103,20 +104,20 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
 
         IssueAdminController issueAdmin = newController(IssueAdminController.class);
         request.setParameter("method", "save");
-        assertThat(issueAdmin.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(issueAdmin.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
 
         response.reset();
         request.setParameter("method", "delete");
-        assertThat(issueAdmin.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(issueAdmin.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
         ClinicMessageController clinicMessage = newController(ClinicMessageController.class);
         for (String verb : List.of("save", "expire", "delete")) {
             response.reset();
             request.setParameter("method", verb);
-            assertThat(clinicMessage.execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(clinicMessage.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
         }
@@ -132,7 +133,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "save");
 
         ClinicMessageController clinicMessage = newController(ClinicMessageController.class);
-        assertThatThrownBy(() -> clinicMessage.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> clinicMessage.execute(request, response, PageRequests.messageKeys())).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -145,11 +146,11 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         when(clinicMessageManager.getMessagesForAdmin(loggedInInfo)).thenReturn(List.of());
         when(siteDao.getAllSites()).thenReturn(List.of());
 
-        assertThat(newController(IssueAdminController.class).execute(request, response)).isEqualTo("list");
+        assertThat(newController(IssueAdminController.class).execute(request, response, PageRequests.messages())).isEqualTo("list");
         request.setParameter("method", "edit");
-        assertThat(newController(IssueAdminController.class).execute(request, response)).isEqualTo("edit");
+        assertThat(newController(IssueAdminController.class).execute(request, response, PageRequests.messages())).isEqualTo("edit");
         request.removeAllParameters();
-        assertThat(newController(ClinicMessageController.class).execute(request, response)).isEqualTo("list");
+        assertThat(newController(ClinicMessageController.class).execute(request, response, PageRequests.messages())).isEqualTo("list");
 
         request.setMethod("POST");
         request.removeAllParameters();
@@ -158,14 +159,9 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         issue.setCode("FAKE01");
         issue.setDescription("Custom issue");
         issue.setRole(role.getName());
-        IssueAdminController issueAction = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class)) {
-            @Override
-            public String getText(String aTextName) {
-                return aTextName;
-            }
-        };
+        IssueAdminController issueAction = new IssueAdminController(registered(IssueAdminManager.class), registered(SecRoleDao.class), registered(SecurityInfoManager.class));
         issueAction.setIssueAdmin(issue);
-        assertThat(issueAction.execute(request, response)).isEqualTo("list");
+        assertThat(issueAction.execute(request, response, PageRequests.messageKeys())).isEqualTo("list");
         verify(issueAdminManager).saveIssueAdmin(argThat(saved ->
                 saved != null && "FAKE01".equals(saved.getCode()) && Issue.CUSTOM_ISSUE.equals(saved.getType())
                         && role.getName().equals(saved.getRole())));
@@ -176,7 +172,7 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         when(issueAdminManager.getIssueAdmin("12")).thenReturn(deletable);
         request.setParameter("method", "delete");
         request.setParameter("issueAdmin.id", "12");
-        assertThat(issueAction.execute(request, response)).isEqualTo("list");
+        assertThat(issueAction.execute(request, response, PageRequests.messageKeys())).isEqualTo("list");
         verify(issueAdminManager).removeIssueAdmin("12");
 
         ClinicMessageFormDto msgForm = new ClinicMessageFormDto();
@@ -187,16 +183,11 @@ class WwwAdminMethodGuardUnitTest extends CarlosUnitTestBase {
         persisted.setId(55);
         when(clinicMessageManager.saveMessage(eq(loggedInInfo), isNull(), eq("FAKE clinic banner"), isNull(), any(Date.class)))
                 .thenReturn(persisted);
-        ClinicMessageController msgAction = new ClinicMessageController(registered(ClinicMessageManager.class), registered(SecurityInfoManager.class), registered(SiteDao.class)) {
-            @Override
-            public String getText(String aTextName) {
-                return aTextName;
-            }
-        };
+        ClinicMessageController msgAction = new ClinicMessageController(registered(ClinicMessageManager.class), registered(SecurityInfoManager.class), registered(SiteDao.class));
         org.springframework.test.util.ReflectionTestUtils.setField(msgAction, "clinicMessage", msgForm);
         request.removeAllParameters();
         request.setParameter("method", "save");
-        assertThat(msgAction.execute(request, response)).isEqualTo("list");
+        assertThat(msgAction.execute(request, response, PageRequests.messageKeys())).isEqualTo("list");
         verify(clinicMessageManager).saveMessage(eq(loggedInInfo), isNull(), eq("FAKE clinic banner"), isNull(), any(Date.class));
     }
 }

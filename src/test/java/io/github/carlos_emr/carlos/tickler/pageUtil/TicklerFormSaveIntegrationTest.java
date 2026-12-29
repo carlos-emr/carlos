@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.TicklerLinkDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
@@ -95,7 +97,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         setDate(date);
         mockRequest.setParameter("newMessage", "must not persist");
         mockRequest.setParameter("status", "C");
-        assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo("failure");
+        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("failure");
         assertUnchanged();
     }
 
@@ -104,7 +106,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
     void shouldRejectInvalidEditFields_withoutChangingHistory(String field, String value) {
         mockRequest.setParameter(field, value == null ? "" : value);
         mockRequest.setParameter("newMessage", "must not persist");
-        assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo("failure");
+        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("failure");
         assertUnchanged();
     }
 
@@ -121,7 +123,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post", "Post", "PO\u017fT"})
     void shouldRejectNonPostEdit_withoutReadingOrChangingTicklers(String method) {
         mockRequest.setMethod(method);
-        assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(manager);
@@ -135,7 +137,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         EditTicklerController action = editAction();
         action.setActiveText(new String[] { "new suggestion" });
         action.setInactiveText(new String[0]);
-        assertThat(action.updateTextSuggest(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.updateTextSuggest(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         verifyNoInteractions(suggestDao);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
@@ -166,7 +168,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("status", "C");
         mockRequest.setParameter("newMessage", "must not persist");
         var action = editAction();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.editTickler(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.editTickler(mockRequest, mockResponse, PageRequests.messages())).isInstanceOf(SecurityException.class);
         assertUnchanged();
     }
 
@@ -174,7 +176,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
     void shouldRejectInvalidStoredTickler_beforeMutatingCommentsOrHistory() {
         tickler.setCreator(null);
         mockRequest.setParameter("newMessage", "must not persist");
-        assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo("failure");
+        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("failure");
         assertUnchanged();
     }
 
@@ -183,8 +185,9 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("xml_appointment_date", "2026-03-05");
         when(manager.updateTickler(any(), any())).thenReturn(false);
         EditTicklerController action = editAction();
-        assertThat(action.editTickler(mockRequest, mockResponse)).isEqualTo("error");
-        assertThat(action.getActionErrors()).isNotEmpty();
+        PageMessages messages = PageRequests.messages();
+        assertThat(action.editTickler(mockRequest, mockResponse, messages)).isEqualTo("error");
+        assertThat(messages.errors()).isNotEmpty();
     }
 
     @Test
@@ -193,7 +196,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("priority", "High");
         mockRequest.setParameter("assignedToProviders", "999999");
         when(manager.updateTickler(any(), any())).thenReturn(true);
-        assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo("close");
+        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("close");
         assertThat(tickler.getStatus()).isEqualTo(Tickler.STATUS.C);
         assertThat(tickler.getPriority()).isEqualTo(Tickler.PRIORITY.High);
         assertThat(tickler.getTaskAssignedTo()).isEqualTo("999999");
@@ -210,7 +213,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
     void shouldPreserveOriginalTimestamp_whenAddingComment() {
         mockRequest.setParameter("newMessage", "new comment");
         when(manager.updateTickler(any(), any())).thenReturn(true);
-        assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo("close");
+        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("close");
         assertThat(tickler.getComments()).hasSize(1);
         assertThat(tickler.getUpdates()).hasSize(1);
         assertThat(tickler.getUpdates().iterator().next().getUpdateDate()).isEqualTo(new Date(1000));
@@ -219,7 +222,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
 
     @Test
     void shouldAvoidInventingUpdates_whenFormIsUnchanged() {
-        assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo("close");
+        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("close");
         assertUnchanged();
     }
 
@@ -228,7 +231,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         Date original = Date.from(java.time.LocalDateTime.of(2026, 3, 4, 14, 35)
                 .atZone(java.time.ZoneId.systemDefault()).toInstant());
         tickler.setServiceDate(original);
-        assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo("close");
+        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("close");
         assertThat(tickler.getServiceDate()).isSameAs(original);
         assertThat(tickler.getUpdates()).isEmpty();
         assertThat(tickler.getUpdateDate()).isEqualTo(new Date(1000));
@@ -242,7 +245,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         tickler.setServiceDate(original);
         mockRequest.setParameter("xml_appointment_date", "2026-03-05");
         when(manager.updateTickler(any(), any())).thenReturn(true);
-        assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo("close");
+        assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("close");
         assertThat(tickler.getServiceDate()).isEqualTo(TicklerFormDate.parse("2026-03-05"));
         assertThat(tickler.getUpdates()).hasSize(2).anySatisfy(update ->
                 assertThat(update.getServiceDate()).isEqualTo(original));
@@ -283,7 +286,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         action.setInactiveText(active ? new String[0] : new String[] {text});
         try (LogCapture logs = LogCapture.forLogger(EditTicklerController.class)) {
             org.apache.logging.log4j.LogManager.getLogger(EditTicklerController.class).error("privacy capture control");
-            assertThat(action.updateTextSuggest(mockRequest, mockResponse)).isEqualTo("close");
+            assertThat(action.updateTextSuggest(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("close");
             ArgumentCaptor<TicklerTextSuggest> saved = ArgumentCaptor.forClass(TicklerTextSuggest.class);
             verify(suggestDao).persist(saved.capture());
             assertThat(saved.getValue().getSuggestedText()).isEqualTo(text);
@@ -305,7 +308,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
             when(manager.updateTickler(any(), any())).thenThrow(new IllegalStateException(privateValue));
         }
         try (LogCapture logs = LogCapture.forLogger(EditTicklerController.class)) {
-            assertThat(editAction().editTickler(mockRequest, mockResponse)).isEqualTo(invalidIdentifier ? "failure" : "error");
+            assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(invalidIdentifier ? "failure" : "error");
             assertThat(logs.messages()).containsExactly(invalidIdentifier
                     ? "Tickler edit rejected: invalid identifier" : "Tickler update failed: IllegalStateException");
             assertThat(logs.events()).allSatisfy(event -> {
@@ -319,9 +322,7 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
     }
 
     private EditTicklerController editAction() {
-        EditTicklerController action = spy(newController(EditTicklerController.class));
-        // CarlosWebTestBase supplies servlet/Spring state; it does not inject Struts' text provider.
-        doReturn("tickler.ticklerEdit.arg.error").when(action).getText("tickler.ticklerEdit.arg.error");
+        EditTicklerController action = newController(EditTicklerController.class);
         return action;
     }
 

@@ -34,6 +34,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -136,9 +137,9 @@ public class EctMeasurementsController extends PageSupport {
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(name = "submissionErrors",
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp")
-    public String measurements(HttpServletRequest request, HttpServletResponse response)
+    public String measurements(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 
     @RequestMapping(path = "/encounter/Measurements2", method = {RequestMethod.GET, RequestMethod.POST})
@@ -146,14 +147,14 @@ public class EctMeasurementsController extends PageSupport {
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(name = "submissionErrors",
             view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp")
-    public String measurements2(HttpServletRequest request, HttpServletResponse response)
+    public String measurements2(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 
     // Comparison of the HTTP method
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Comparison of the HTTP method")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
         if (!"POST".equalsIgnoreCase(request.getMethod())) {
             logger.warn("Rejected measurement submission request with method {} from {}",
@@ -209,14 +210,14 @@ public class EctMeasurementsController extends PageSupport {
             Reading reading = new Reading(request.getParameter("inputType-" + i), value,
                     request.getParameter("inputMInstrc-" + i), StringUtils.defaultString(request.getParameter("comments-" + i)),
                     observedAt(request.getParameter("date-" + i)));
-            validateReading(validation, reading, request.getParameter("inputTypeDisplayName-" + i));
+            validateReading(messages, validation, reading, request.getParameter("inputTypeDisplayName-" + i));
             readings.add(reading);
         }
-        if (readings.isEmpty()) addActionError(getText("oscarEncounter.measurements.enterReading"));
-        if (hasActionErrors()) {
+        if (readings.isEmpty()) messages.addError("oscarEncounter.measurements.enterReading");
+        if (!messages.errors().isEmpty()) {
             String replacement = ajax && priorText != null ? FormSubmissionGuard.replaceUnused(session, token,
                     FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, demographicNo) : null;
-            return errors(request, response, ajax, demographicNo, token, replacement);
+            return errors(request, response, messages, ajax, demographicNo, token, replacement);
         }
 
         String separator = StringUtils.isNotEmpty(priorText) && !priorText.endsWith("\n") ? "\n" : "";
@@ -249,8 +250,8 @@ public class EctMeasurementsController extends PageSupport {
                 if (!MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
                         receipt[0].getBytes(StandardCharsets.US_ASCII))) {
                     response.setStatus(HttpServletResponse.SC_CONFLICT);
-                    addActionError(getText("oscarEncounter.measurements.previouslySaved"));
-                    return errors(request, response, ajax);
+                    messages.addError("oscarEncounter.measurements.previouslySaved");
+                    return errors(request, response, messages, ajax);
                 }
                 // Replay the ID from this commit, even if the provider has since edited another draft.
                 if (receipt.length == 2) {
@@ -259,7 +260,7 @@ public class EctMeasurementsController extends PageSupport {
                 return success(request, response, ajax, demographicNo, encounterText, token, draft);
             }
             case PROCEED, ABSENT -> { /* One group, including tokenless legacy callers. */ }
-            default -> { return refused(request, response, ajax, attempt.verdict()); }
+            default -> { return refused(request, response, messages, ajax, attempt.verdict()); }
         }
 
         try (var claim = attempt.claim()) {
@@ -299,7 +300,7 @@ public class EctMeasurementsController extends PageSupport {
                     if (note != null) caseManagementManager.saveNoteSimple(note);
                 });
             } catch (NoteLockLostException conflict) {
-                return refused(request, response, ajax, FormSubmissionGuard.Verdict.STALE);
+                return refused(request, response, messages, ajax, FormSubmissionGuard.Verdict.STALE);
             }
             if (claim != null) {
                 int savedDraft = draft ? NumberUtils.toInt(response.getHeader(EncounterDraftService.DRAFT_ID_HEADER)) : 0;
@@ -309,33 +310,33 @@ public class EctMeasurementsController extends PageSupport {
         return success(request, response, ajax, demographicNo, encounterText, token, draft);
     }
 
-    private void validateReading(EctValidation checker, Reading row, String label) {
+    private void validateReading(PageMessages messages, EctValidation checker, Reading row, String label) {
         if (row.comment().length() > Measurement.COMMENTS_MAX_LENGTH) {
-            addActionError(getText("errors.maxlength", new String[]{label, String.valueOf(Measurement.COMMENTS_MAX_LENGTH)}));
+            messages.addError("errors.maxlength", label, String.valueOf(Measurement.COMMENTS_MAX_LENGTH));
         }
         List<Validations> rules = checker.getValidationType(row.type(), row.instruction());
         Validations rule = rules.isEmpty() ? new Validations() : rules.getFirst();
         double min = rule.getMinValue() == null ? 0 : rule.getMinValue();
         double max = rule.getMaxValue() == null ? 0 : rule.getMaxValue();
         if (!checker.isInRange(max, min, row.value())) {
-            addActionError(getText("errors.range", new String[]{label, DoseText.of(min), DoseText.of(max)}));
+            messages.addError("errors.range", label, DoseText.of(min), DoseText.of(max));
         }
         if (!checker.maxLength(rule.getMaxLength(), row.value())) {
-            addActionError(getText("errors.maxlength", new String[]{label, String.valueOf(rule.getMaxLength())}));
+            messages.addError("errors.maxlength", label, String.valueOf(rule.getMaxLength()));
         }
         if (!checker.minLength(rule.getMinLength(), row.value())) {
-            addActionError(getText("errors.minlength", new String[]{label, String.valueOf(rule.getMinLength())}));
+            messages.addError("errors.minlength", label, String.valueOf(rule.getMinLength()));
         }
         if (!checker.matchRegExp(rule.getRegularExp(), row.value())) {
-            addActionError(getText("errors.invalid", new String[]{label}));
+            messages.addError("errors.invalid", label);
         }
-        if (!checker.isValidBloodPressure(rule.getRegularExp(), row.value())) addActionError(getText("error.bloodPressure"));
+        if (!checker.isValidBloodPressure(rule.getRegularExp(), row.value())) messages.addError("errors.bloodPressure");
         if (row.observed() == null) {
-            addActionError(getText("errors.invalidDate", new String[]{label}));
+            messages.addError("errors.invalidDate", label);
         } else if (checker.isFutureDate(row.observed())) {
-            addActionError(getText("errors.futureDate", new String[]{label}));
+            messages.addError("errors.futureDate", label);
         }
-        if (!checker.isNumeric(rule.isNumeric(), row.value())) addActionError(getText("errors.numeric", new String[]{label}));
+        if (!checker.isNumeric(rule.isNumeric(), row.value())) messages.addError("errors.numeric", label);
     }
 
     private String describe(HttpServletRequest request, List<Reading> readings, String patient, String provider) {
@@ -399,25 +400,25 @@ public class EctMeasurementsController extends PageSupport {
     }
 
     private String refused(HttpServletRequest request, HttpServletResponse response,
-            boolean ajax, FormSubmissionGuard.Verdict verdict) throws IOException {
+            PageMessages messages, boolean ajax, FormSubmissionGuard.Verdict verdict) throws IOException {
         String result = FormSubmissionGuard.refuse(request, response, verdict);
         if (!ajax) return result;
-        addActionError(getText(FormSubmissionGuard.messageKey(verdict)));
-        return errors(request, response, true);
+        messages.addError(FormSubmissionGuard.messageKey(verdict));
+        return errors(request, response, messages, true);
     }
 
-    private String errors(HttpServletRequest request, HttpServletResponse response, boolean ajax) throws IOException {
-        return errors(request, response, ajax, null, null, null);
+    private String errors(HttpServletRequest request, HttpServletResponse response, PageMessages messages,
+            boolean ajax) throws IOException {
+        return errors(request, response, messages, ajax, null, null, null);
     }
 
     private String errors(HttpServletRequest request, HttpServletResponse response,
-            boolean ajax, String patient, String token, String replacement) throws IOException {
+            PageMessages messages, boolean ajax, String patient, String token, String replacement) throws IOException {
         if (!ajax) {
-            request.setAttribute("actionErrors", getActionErrors());
             return "submissionErrors";
         }
         var json = objectMapper.createObjectNode();
-        json.set("errors", objectMapper.valueToTree(getActionErrors()));
+        json.set("errors", objectMapper.valueToTree(messages.errors()));
         if (replacement != null) {
             json.put("demographicNo", patient);
             json.put("submission", token);

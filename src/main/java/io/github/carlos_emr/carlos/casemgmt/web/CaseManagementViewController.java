@@ -283,7 +283,6 @@ public class CaseManagementViewController extends PageSupport {
         cpp.setUpdate_date(new Date());
 
         caseManagementMgr.saveCPP(cpp, providerNo);
-        addActionMessage(getText("cpp.saved"));
 
         return view(request, response);
     }

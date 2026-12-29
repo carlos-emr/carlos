@@ -43,6 +43,7 @@ import ca.ontario.health.edt.*;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -61,15 +62,15 @@ public class InfoController extends PageSupport {
 
     @RequestMapping(path = "/mcedt/resourceInfo", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
-    public String execute(HttpServletRequest request) throws Exception {
+    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("deleteFiles".equals(method)) {
             McedtSecurity.requireWrite(request);
             McedtSecurity.requirePost(request);
-            return deleteFiles(request);
+            return deleteFiles(request, messages);
         } else if ("changeDisplay".equals(method)) {
-            return changeDisplay(request);
+            return changeDisplay(request, messages);
         }
 
         List<BigInteger> resourceIds = getResourceIds(request);
@@ -101,13 +102,13 @@ public class InfoController extends PageSupport {
         } catch (Exception e) {
             logger.error("Unable to load resource info ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("updateAction.unspecified.errorLoading", new String[]{errorMessage}));
+            messages.addError("updateAction.unspecified.errorLoading", errorMessage);
             request.getSession().setAttribute("info", "false"); // nosemgrep: tainted-session-from-http-request -- hardcoded literal
             return SUCCESS;
         }
     }
 
-    public String deleteFiles(HttpServletRequest request) throws Exception {
+    public String deleteFiles(HttpServletRequest request, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
         String serviceId = getServiceId(request);
         if (serviceId == null || serviceId.trim().equals("")) serviceId = getDefaultServiceId();
@@ -119,16 +120,16 @@ public class InfoController extends PageSupport {
         } catch (Exception e) {
             logger.error("Unable to delete", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("resourceAction.delete.fault", new String[]{errorMessage}));
+            messages.addError("resourceAction.delete.fault", errorMessage);
         }
 
 
         if (result != null) {
             for (ResponseResult r : result.getResponse()) {
-                addActionMessage(getText("resourceAction.delete.success", new String[]{McedtMessageCreator.responseResultToString(r)}));
+                messages.addNote("resourceAction.delete.success", McedtMessageCreator.responseResultToString(r));
             }
         }
-        loadSentPage(request, filter());
+        loadSentPage(request, messages, filter());
         return SUCCESS;
     }
 
@@ -145,9 +146,9 @@ public class InfoController extends PageSupport {
                 selected == null ? "" : selected.name());
     }
 
-    private void loadSentPage(HttpServletRequest request, SentFilter selected) {
+    private void loadSentPage(HttpServletRequest request, PageMessages messages, SentFilter selected) {
         resultSize = BigInteger.ZERO;
-        List<DetailDataCustom> rows = getResourceList(request);
+        List<DetailDataCustom> rows = getResourceList(request, messages);
         // The JSP renders this request's page even when another tab completes concurrently.
         request.setAttribute("mcedtSentRows", rows);
         request.setAttribute("mcedtSentPages", resultSize);
@@ -162,7 +163,7 @@ public class InfoController extends PageSupport {
 
     private BigInteger resultSize;
 
-    private List<DetailDataCustom> getResourceList(HttpServletRequest request) {
+    private List<DetailDataCustom> getResourceList(HttpServletRequest request, PageMessages messages) {
         // Sent-page requests must not reuse a result cached for another mailbox.
         List<DetailDataCustom> resourceList = new ArrayList<>();
         try {
@@ -192,18 +193,18 @@ public class InfoController extends PageSupport {
             } else if (result != null && result.getData() != null && !result.getData().isEmpty()
                     && result.getData().getFirst().getResult() != null) {
                 String errorMessage = result.getData().getFirst().getResult().getMsg();
-                addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
+                messages.addError("resourceAction.getResourceList.fault", errorMessage);
             }
         } catch (Exception e) {
             logger.error("Unable to load resource list ", e);
             String errorMessage = McedtMessageCreator.exceptionToString(e);
-            addActionError(getText("resourceAction.getResourceList.fault", new String[]{errorMessage}));
+            messages.addError("resourceAction.getResourceList.fault", errorMessage);
 
         }
         return resourceList;
     }
 
-    public String changeDisplay(HttpServletRequest request) throws Exception {
+    public String changeDisplay(HttpServletRequest request, PageMessages messages) throws Exception {
         var session = request.getSession();
         SentFilter current = filter();
         SentFilter previous;
@@ -215,7 +216,7 @@ public class InfoController extends PageSupport {
         }
         if (!current.equals(previous) || pageNo == null || pageNo < 1) setPageNo(1);
         setStatus(current.status());
-        loadSentPage(request, current);
+        loadSentPage(request, messages, current);
         return SUCCESS;
     }
 

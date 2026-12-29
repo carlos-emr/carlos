@@ -16,6 +16,7 @@ import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 
 import cds.OmdCdsDocument;
 import cds.ProblemListDocument.ProblemList;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
@@ -95,7 +96,7 @@ class DemographicExportControllerEpisodeCodeUnitTest extends DemographicExportEx
     }
 
     private ProblemList exportedProblem() throws Exception {
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         String patientFile = patientXml(PATIENT, "FAKE-Ann");
         assertThat(streamedArchive()).containsKey(patientFile);
         OmdCdsDocument document = LegacyXmlBeans.parse(OmdCdsDocument.class, OmdCdsDocument.type,

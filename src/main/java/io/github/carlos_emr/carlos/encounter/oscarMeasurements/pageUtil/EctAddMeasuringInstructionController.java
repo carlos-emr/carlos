@@ -42,6 +42,7 @@ import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -80,7 +81,7 @@ public class EctAddMeasuringInstructionController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasuringInstruction.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages pageMessages)
             throws ServletException, IOException {
         // Writes only from the form's POST: a link, image tag or prefetch must never change the
         // measurement configuration (issue #3335).
@@ -99,8 +100,7 @@ public class EctAddMeasuringInstructionController extends PageSupport {
             String validation = this.getValidation();
 
             if (typeDisplayName == null || typeDisplayName.isEmpty() || measuringInstrc == null || measuringInstrc.isEmpty()) {
-                addActionError(getText("errors.invalid", new String[]{"Display name and measuring instruction are required"}));
-                request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
+                pageMessages.addError("errors.invalid", "Display name and measuring instruction are required");
                 return "failure";
             }
 
@@ -110,29 +110,26 @@ public class EctAddMeasuringInstructionController extends PageSupport {
             String regExp = validate.getRegCharacterExp();
             String errorField = "The measuring instruction " + measuringInstrc;
             if (!validate.matchRegExp(regExp, measuringInstrc)) {
-                addActionError(getText("errors.invalid", new String[]{errorField}));
+                pageMessages.addError("errors.invalid", errorField);
                 isValid = false;
             }
             if (!validate.maxLength(255, measuringInstrc)) {
-                addActionError(getText("errors.maxlength", new String[]{errorField, "255"}));
+                pageMessages.addError("errors.maxlength", errorField, "255");
                 isValid = false;
             }
             if (!isValid) {
-                request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
                 return "failure";
             }
 
             List<MeasurementType> mts = dao.findByMeasuringInstructionAndTypeDisplayName(measuringInstrc, typeDisplayName);
             if (mts.size() > 0) {
-                addActionError(getText("error.encounter.Measurements.duplicateTypeName"));
-                request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
+                pageMessages.addError("error.encounter.Measurements.duplicateTypeName");
                 return "failure";
             }
 
             mts = dao.findByTypeDisplayName(typeDisplayName);
             if (mts.isEmpty()) {
-                addActionError(getText("errors.invalid", new String[]{"The display name " + typeDisplayName + " (no matching measurement type found)"}));
-                request.setAttribute("actionErrors", new java.util.ArrayList<>(getActionErrors()));
+                pageMessages.addError("errors.invalid", "The display name " + typeDisplayName + " (no matching measurement type found)");
                 return "failure";
             }
 
@@ -151,7 +148,7 @@ public class EctAddMeasuringInstructionController extends PageSupport {
 
             requestId = m.getId().toString();
 
-            String msg = getText("encounter.oscarMeasurements.AddMeasuringInstruction.successful", "!");
+            String msg = pageMessages.text("encounter.oscarMeasurements.AddMeasuringInstruction.successful", "!");
             messages.add(msg);
             request.setAttribute("messages", messages);
 

@@ -32,6 +32,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
@@ -54,18 +55,18 @@ public class EctImmCreateImmunizationSetInitController extends PageSupport {
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetConfig.jsp")
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetInit.jsp")
-    public String execute(HttpServletRequest request) {
-        validate();
-        if (hasErrors()) {
+    public String execute(HttpServletRequest request, PageMessages messages) {
+        validate(messages);
+        if (messages.hasErrors()) {
             return INPUT;
         }
 
         if (numCols != null) numCols = numCols.trim();
         if (numRows != null) numRows = numRows.trim();
 
-        addActionMessage("cols: " + numCols);
-        addActionMessage("rows: " + numRows);
-        addActionMessage("name: " + setName);
+        messages.addNoteText("cols: " + numCols);
+        messages.addNoteText("rows: " + numRows);
+        messages.addNoteText("name: " + setName);
 
         request.setAttribute("cols", numCols);
         request.setAttribute("rows", numRows);
@@ -74,32 +75,32 @@ public class EctImmCreateImmunizationSetInitController extends PageSupport {
         return SUCCESS;
     }
 
-    private void validate() {
+    private void validate(PageMessages messages) {
         if (setName == null || setName.trim().isEmpty()) {
-            addActionError(getText("Error.setName.missing"));
+            messages.addError("Error.setName.missing");
         }
         if (numRows == null || numRows.trim().isEmpty()) {
-            addActionError(getText("Error.numRows.missing"));
+            messages.addError("Error.numRows.missing");
         } else {
             try {
                 int rows = Integer.parseInt(numRows);
                 if (rows <= 0) {
-                    addActionError(getText("Error.numRows.below.zero"));
+                    messages.addError("Error.numRows.below.zero");
                 }
             } catch (NumberFormatException e) {
-                addActionError(getText("Error.numRows.non.numeric"));
+                messages.addError("Error.numRows.non.numeric");
             }
         }
         if (numCols == null || numCols.trim().isEmpty()) {
-            addActionError(getText("Error.numCols.missing"));
+            messages.addError("Error.numCols.missing");
         } else {
             try {
                 int cols = Integer.parseInt(numCols);
                 if (cols <= 0) {
-                    addActionError(getText("Error.numCols.below.zero"));
+                    messages.addError("Error.numCols.below.zero");
                 }
             } catch (NumberFormatException e) {
-                addActionError(getText("Error.numCols.non.numeric"));
+                messages.addError("Error.numCols.non.numeric");
             }
         }
     }

@@ -22,6 +22,7 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -58,6 +59,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -193,7 +195,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             if (instruction != null) request.setParameter("value(mInstrcsCheckbox" + row + "0)", instruction);
             else request.removeParameter("value(mInstrcsCheckbox" + row + "0)");
             request.setParameter("value(aboveBelow" + row + ")", ">");
-            RptInitializePatientsMetGuidelineCDMReportController action = new TestableAction();
+            RptInitializePatientsMetGuidelineCDMReportController action = newController(RptInitializePatientsMetGuidelineCDMReportController.class);
             action.setGuidelineCheckbox(new String[] {Integer.toString(row)});
             action.setStartDateB(new String[] {"2025-01-01"});
             action.setEndDateB(new String[] {"2026-01-01"});
@@ -206,7 +208,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             request.setParameter("value(mNbInstrcs0)", "1");
             request.setParameter("value(mInstrcsCheckbox00)", "Yes/No");
             request.setParameter("value(aboveBelow0)", ">");
-            RptInitializePatientsMetGuidelineCDMReportController action = new TestableAction();
+            RptInitializePatientsMetGuidelineCDMReportController action = newController(RptInitializePatientsMetGuidelineCDMReportController.class);
             action.setGuidelineCheckbox(new String[] {rawIndex});
             action.setStartDateB(new String[] {"2025-01-01"});
             action.setEndDateB(new String[] {"2026-01-01"});
@@ -227,21 +229,20 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         @ValueSource(strings = {"PatientsMetGuideline", "PatientsInAbnormalRange", "FrequencyOfRelevantTests"})
         void shouldRenderDateErrorsOnTheSameForm_withoutRunningReports(String kind) throws Exception {
             PageSupport action;
+            PageMessages messages = PageRequests.messageKeys();
             String suffix;
             String checkbox;
             String typePrefix;
             switch (kind) {
                 case "PatientsMetGuideline" -> {
-                    action = new TestableAction();
+                    action = newController(RptInitializePatientsMetGuidelineCDMReportController.class);
                     suffix = "B";
                     checkbox = "GuidelineCheckbox";
                     typePrefix = "measurementType";
                     ((RptInitializePatientsMetGuidelineCDMReportController) action).setGuidelineB(new String[]{"6"});
                 }
                 case "PatientsInAbnormalRange" -> {
-                    action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class)) {
-                        @Override public String getText(String key, String[] args) { return key; }
-                    };
+                    action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class));
                     suffix = "C";
                     checkbox = "AbnormalCheckbox";
                     typePrefix = "measurementTypeC";
@@ -249,9 +250,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
                     ((RptInitializePatientsInAbnormalRangeCDMReportController) action).setUpperBound(new String[]{"5"});
                 }
                 default -> {
-                    action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class)) {
-                        @Override public String getText(String key, String[] args) { return key; }
-                    };
+                    action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class));
                     suffix = "D";
                     checkbox = "FrequencyCheckbox";
                     typePrefix = "measurementTypeD";
@@ -266,9 +265,8 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             type.getMethod("setStartDate" + suffix, String[].class).invoke(action, (Object) new String[]{"not-a-date"});
             type.getMethod("setEndDate" + suffix, String[].class).invoke(action, (Object) new String[]{"2026-10-05"});
 
-            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo("input");
-            assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidDate");
-            verify(request).setAttribute("actionErrors", new ArrayList<>(action.getActionErrors()));
+            assertThat(PageRequests.call(action, "execute", request, response, messages)).isEqualTo("input");
+            assertThat(messages.errors()).containsExactly("oscarReport.CDMReport.msgInvalidDate:AACP");
             verify(response, never()).sendRedirect(anyString());
             verifyNoInteractions(measurementDao, formsDao);
             verify(request, never()).setAttribute(eq("messages"), any());
@@ -277,10 +275,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         private RptInitializeFrequencyOfRelevantTestsCDMReportController frequencyAction() {
             request.setParameter("value(measurementTypeD0)", "AACP");
             request.setParameter("value(mInstrcsCheckboxD00)", "Yes/No");
-            var action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class)) {
-                @Override public String getText(String key) { return key; }
-                @Override public String getText(String key, String[] args) { return key; }
-            };
+            var action = new RptInitializeFrequencyOfRelevantTestsCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class));
             action.setFrequencyCheckbox(new String[]{"0"});
             action.setStartDateD(new String[]{"2025-01-01"});
             action.setEndDateD(new String[]{"2026-01-01"});
@@ -294,9 +289,10 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         @ValueSource(strings = {"Exactly", "MoreThan", "LessThan"})
         void shouldRefuseSelectedFrequencyRow_whenCountArrayIsMissing(String field) throws Exception {
             var action = frequencyAction();
+            PageMessages messages = PageRequests.messageKeys();
             action.getClass().getMethod("set" + field, int[].class).invoke(action, (Object) null);
-            assertThat(action.execute(request, response)).isEqualTo("input");
-            assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidValue");
+            assertThat(action.execute(request, response, messages)).isEqualTo("input");
+            assertThat(messages.errors()).containsExactly("oscarReport.CDMReport.msgInvalidValue:AACP");
             verifyNoInteractions(measurementDao, formsDao);
             verify(request, never()).setAttribute(eq("messages"), any());
         }
@@ -305,9 +301,10 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         @ValueSource(strings = {"Exactly", "MoreThan", "LessThan"})
         void shouldRefuseNegativeCounts_whenFrequencyRowIsSelected(String field) throws Exception {
             var action = frequencyAction();
+            PageMessages messages = PageRequests.messageKeys();
             action.getClass().getMethod("set" + field, int[].class).invoke(action, (Object) new int[]{-1});
-            assertThat(action.execute(request, response)).isEqualTo("input");
-            assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidValue");
+            assertThat(action.execute(request, response, messages)).isEqualTo("input");
+            assertThat(messages.errors()).containsExactly("oscarReport.CDMReport.msgInvalidValue:AACP");
             verifyNoInteractions(measurementDao, formsDao);
         }
 
@@ -315,7 +312,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldRefuseExpiredFrequencyForm_beforeAnyReportQueries() throws Exception {
             var action = frequencyAction();
             request.setParameter(CdmReportContexts.PARAMETER, "00000000-0000-0000-0000-000000000000");
-            assertThat(action.execute(request, response)).isEqualTo("none");
+            assertThat(action.execute(request, response, PageRequests.messageKeys())).isEqualTo("none");
             verify(response).sendError(eq(409), eq("oscarReport.CDMReport.msgStaleForm"));
             verifyNoInteractions(measurementDao, formsDao);
         }
@@ -323,9 +320,10 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         @Test
         void shouldRefuseUnknownFrequencyRow_withoutProducingAPartialReport() throws Exception {
             var action = frequencyAction();
+            PageMessages messages = PageRequests.messageKeys();
             action.setFrequencyCheckbox(new String[]{"9"});
-            assertThat(action.execute(request, response)).isEqualTo("input");
-            assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidSelection");
+            assertThat(action.execute(request, response, messages)).isEqualTo("input");
+            assertThat(messages.errors()).containsExactly("oscarReport.CDMReport.msgInvalidSelection");
             verifyNoInteractions(measurementDao, formsDao);
         }
 
@@ -334,7 +332,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             var action = frequencyAction();
             when(measurementDao.findByCreateDate(any(Date.class), any(Date.class)))
                     .thenThrow(new IllegalStateException("synthetic database fault"));
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response))
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response, PageRequests.messageKeys()))
                     .isInstanceOf(IllegalStateException.class).hasMessage("Unable to complete CDM frequency report");
             verify(request, never()).setAttribute(eq("messages"), any());
         }
@@ -343,10 +341,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldFailReport_whenRangeQueryFailsAfterValidation() {
             request.setParameter("value(measurementTypeC0)", "AACP");
             request.setParameter("value(mInstrcsCheckboxC00)", "Yes/No");
-            var action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class)) {
-                @Override public String getText(String key) { return key; }
-                @Override public String getText(String key, String[] args) { return key; }
-            };
+            var action = new RptInitializePatientsInAbnormalRangeCDMReportController(registered(SecurityInfoManager.class), registered(MeasurementDao.class));
             action.setAbnormalCheckbox(new String[]{"0"});
             action.setStartDateC(new String[]{"2025-01-01"});
             action.setEndDateC(new String[]{"2026-01-01"});
@@ -354,7 +349,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             action.setUpperBound(new String[]{"Yes"});
             when(measurementDao.findLastEntered(any(Date.class), any(Date.class), eq("AACP"), eq("Yes/No")))
                     .thenThrow(new IllegalStateException("synthetic database fault"));
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response))
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response, PageRequests.messageKeys()))
                     .isInstanceOf(IllegalStateException.class).hasMessage("Unable to complete CDM range report");
             verify(request, never()).setAttribute(eq("messages"), any());
         }
@@ -377,7 +372,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRow0("AACP", "Yes/No");
             action.setGuidelineB(new String[] {"9"});
 
-            assertThat(action.execute(request, response)).isEqualTo("success");
+            assertThat(action.execute(request, response, PageRequests.messageKeys())).isEqualTo("success");
             verify(formsDao, times(2)).runParameterizedNativeQuery(anyString(), any(Object[].class));
         }
 
@@ -387,10 +382,11 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldRejectInvalidNumericGuideline_whenNoInstructionIsSelected(String guideline) throws Exception {
             useNumericValidation();
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRow0("AACP", null);
+            PageMessages messages = PageRequests.messageKeys();
             action.setGuidelineB(new String[] {guideline});
 
-            assertThat(action.execute(request, response)).isEqualTo("input");
-            assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidValue");
+            assertThat(action.execute(request, response, messages)).isEqualTo("input");
+            assertThat(messages.errors()).containsExactly("oscarReport.CDMReport.msgInvalidValue:AACP");
             verifyNoInteractions(formsDao);
             verify(measurementDao, never()).findLastEntered(any(Date.class), any(Date.class), anyString());
         }
@@ -399,14 +395,15 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldReportInvalidDatesAndGuidelineTogether() throws Exception {
             useNumericValidation();
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRow0("AACP", null);
+            PageMessages messages = PageRequests.messageKeys();
             action.setGuidelineB(new String[] {"not a number"});
             action.setStartDateB(new String[] {"invalid"});
             action.setEndDateB(new String[] {"invalid"});
 
-            assertThat(action.execute(request, response)).isEqualTo("input");
-            assertThat(action.getActionErrors()).containsExactly(
-                    "oscarReport.CDMReport.msgInvalidDate", "oscarReport.CDMReport.msgInvalidDate",
-                    "oscarReport.CDMReport.msgInvalidValue");
+            assertThat(action.execute(request, response, messages)).isEqualTo("input");
+            assertThat(messages.errors()).containsExactly(
+                    "oscarReport.CDMReport.msgInvalidDate:AACP", "oscarReport.CDMReport.msgInvalidDate:AACP",
+                    "oscarReport.CDMReport.msgInvalidValue:AACP");
             verifyNoInteractions(formsDao);
             verify(measurementDao, never()).findLastEntered(any(Date.class), any(Date.class), anyString());
         }
@@ -418,7 +415,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             request.setParameter("value(mNbInstrcs0)", Integer.toString(Integer.MAX_VALUE));
             request.setParameter("value(mInstrcsCheckbox01)", CURRENT);
 
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messageKeys());
 
             assertThat(result).isEqualTo("success");
             // Two instructions were rendered. Validation and reporting each read
@@ -434,7 +431,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldSkipRow_whenIndexIsNotNumeric() throws Exception {
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRawIndex("abc");
 
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messageKeys());
 
             assertThat(result).isEqualTo("input");
             verifyNoInteractions(measurementDao);
@@ -446,15 +443,15 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         @DisplayName("should skip a row whose index is past the rendered rows or the posted arrays")
         void shouldSkipRow_whenIndexIsOutOfRange() throws Exception {
             RptInitializePatientsMetGuidelineCDMReportController past = actionForRawIndex("7");
-            assertThat(past.execute(request, response)).isEqualTo("input");
+            assertThat(past.execute(request, response, PageRequests.messageKeys())).isEqualTo("input");
 
             RptInitializePatientsMetGuidelineCDMReportController negative = actionForRawIndex("-1");
-            assertThat(negative.execute(request, response)).isEqualTo("input");
+            assertThat(negative.execute(request, response, PageRequests.messageKeys())).isEqualTo("input");
 
             // Row 0 is rendered, but the posted arrays are empty: no array may be indexed.
             RptInitializePatientsMetGuidelineCDMReportController shortArrays = actionForRawIndex("0");
             shortArrays.setStartDateB(new String[0]);
-            assertThat(shortArrays.execute(request, response)).isEqualTo("input");
+            assertThat(shortArrays.execute(request, response, PageRequests.messageKeys())).isEqualTo("input");
 
             verifyNoInteractions(measurementDao);
             verifyNoInteractions(formsDao);
@@ -466,7 +463,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldSkipRow_whenMeasurementTypeIsTampered() throws Exception {
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRow0("HIV", CURRENT);
 
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messageKeys());
 
             assertThat(result).isEqualTo("none");
             verifyNoInteractions(measurementDao);
@@ -480,7 +477,7 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
             RptInitializePatientsMetGuidelineCDMReportController action =
                     actionForRow0("AACP", "FAKE-Patient Smith asked about inhaler");
 
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messageKeys());
 
             assertThat(result).isEqualTo("none");
             verify(measurementDao, never()).findLastEntered(any(Date.class), any(Date.class), anyString(), anyString());
@@ -492,34 +489,11 @@ class RptInitializePatientsMetGuidelineCDMReportControllerUnitTest extends Carlo
         void shouldQueryRow_whenSelectorsMatchRenderedRow() throws Exception {
             RptInitializePatientsMetGuidelineCDMReportController action = actionForRow0("AACP", "Yes/No");
 
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messageKeys());
 
             assertThat(result).isEqualTo("success");
             verify(measurementDao).findLastEntered(any(Date.class), any(Date.class), eq("AACP"), eq("Yes/No"));
             verify(measurementDao).findLastEntered(any(Date.class), any(Date.class), eq("AACP"));
-        }
-    }
-
-    /** Answers with the key of a message instead of its text. */
-    private static final class TestableAction extends RptInitializePatientsMetGuidelineCDMReportController {
-        TestableAction() {
-            super(registered(SecurityInfoManager.class), registered(MeasurementDao.class), registered(FormsDao.class));
-        }
-
-
-        @Override
-        public String getText(String key) {
-            return key;
-        }
-
-        @Override
-        public String getText(String key, String defaultValue) {
-            return key;
-        }
-
-        @Override
-        public String getText(String key, String[] args) {
-            return key;
         }
     }
 }

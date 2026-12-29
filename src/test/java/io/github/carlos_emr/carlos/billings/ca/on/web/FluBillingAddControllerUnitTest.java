@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -133,7 +134,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
     }
@@ -146,7 +147,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -159,7 +160,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("missing session");
     }
@@ -172,7 +173,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
 
         FluBillingAddController action = newAction();
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
+        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_admin.billing");
     }
@@ -191,7 +192,7 @@ class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
         fee.setValue("12.34");
         when(mockBillingServiceDao.findByServiceCode("G590A")).thenReturn(java.util.List.of(fee));
 
-        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newAction().execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         ArgumentCaptor<Billing> saved = ArgumentCaptor.forClass(Billing.class);
         verify(mockFluBillingPersistenceService).persistFluBilling(saved.capture(), any());

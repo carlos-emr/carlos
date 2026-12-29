@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.DateTimeFormatUtils;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
@@ -214,41 +215,39 @@ public class ManageDocumentController extends PageSupport {
     // Method-based dispatch consolidates all document operations (view, update, refile,
     // add, etc.) under a single action class, keeping struts.xml minimal.
     static {
-        ACTIONS.put("refileDocumentAjax", (ctx, request, response) -> ctx.refileDocumentAjax(request, response));
-        ACTIONS.put("viewDocPage", (ctx, request, response) -> ctx.directResponse(response, "viewDocPage",
+        ACTIONS.put("refileDocumentAjax", (ctx, request, response, _) -> ctx.refileDocumentAjax(request, response));
+        ACTIONS.put("viewDocPage", (ctx, request, response, _) -> ctx.directResponse(response, "viewDocPage",
                 () -> ctx.viewDocPage(request, response)));
-        ACTIONS.put("display", (ctx, request, response) -> ctx.directResponse(response, "display",
+        ACTIONS.put("display", (ctx, request, response, _) -> ctx.directResponse(response, "display",
                 () -> ctx.display(request, response)));
-        ACTIONS.put("viewAnnotationAcknowledgementTickler", (ctx, request, response) -> ctx.directResponse(response, "viewAnnotationAcknowledgementTickler",
+        ACTIONS.put("viewAnnotationAcknowledgementTickler", (ctx, request, response, _) -> ctx.directResponse(response, "viewAnnotationAcknowledgementTickler",
                 () -> ctx.viewAnnotationAcknowledgementTickler(request, response)));
-        ACTIONS.put("viewDocumentDescription", (ctx, request, response) -> ctx.directResponse(response, "viewDocumentDescription",
+        ACTIONS.put("viewDocumentDescription", (ctx, request, response, _) -> ctx.directResponse(response, "viewDocumentDescription",
                 () -> ctx.viewDocumentDescription(request, response)));
-        ACTIONS.put("viewIncomingDocPageAsPdf", (ctx, request, response) -> ctx.directResponse(response, "viewIncomingDocPageAsPdf",
+        ACTIONS.put("viewIncomingDocPageAsPdf", (ctx, request, response, _) -> ctx.directResponse(response, "viewIncomingDocPageAsPdf",
                 () -> ctx.viewIncomingDocPageAsPdf(request, response)));
-        ACTIONS.put("viewIncomingDocPageAsImage", (ctx, request, response) -> ctx.directResponse(response, "viewIncomingDocPageAsImage",
+        ACTIONS.put("viewIncomingDocPageAsImage", (ctx, request, response, _) -> ctx.directResponse(response, "viewIncomingDocPageAsImage",
                 () -> ctx.viewIncomingDocPageAsImage(request, response)));
-        ACTIONS.put("displayIncomingDocs", (ctx, request, response) -> ctx.directResponse(response, "displayIncomingDocs",
+        ACTIONS.put("displayIncomingDocs", (ctx, request, response, _) -> ctx.directResponse(response, "displayIncomingDocs",
                 () -> ctx.displayIncomingDocs(request, response)));
-        ACTIONS.put("documentUpdate", (ctx, request, response) -> ctx.documentUpdate(request, response));
-        ACTIONS.put("documentUpdateAjax", (ctx, request, response) -> ctx.directResponse(response, "documentUpdateAjax",
+        ACTIONS.put("documentUpdate", (ctx, request, response, _) -> ctx.documentUpdate(request, response));
+        ACTIONS.put("documentUpdateAjax", (ctx, request, response, _) -> ctx.directResponse(response, "documentUpdateAjax",
                 () -> ctx.documentUpdateAjax(request, response)));
-        ACTIONS.put("getDemoNameAjax", (ctx, request, response) -> ctx.directResponse(response, "getDemoNameAjax",
+        ACTIONS.put("getDemoNameAjax", (ctx, request, response, _) -> ctx.directResponse(response, "getDemoNameAjax",
                 () -> ctx.getDemoNameAjax(request, response)));
-        ACTIONS.put("showPage", (ctx, request, response) -> ctx.directResponse(response, "showPage",
+        ACTIONS.put("showPage", (ctx, request, response, _) -> ctx.directResponse(response, "showPage",
                 () -> ctx.showPage(request, response)));
-        ACTIONS.put("view", (ctx, request, response) -> ctx.directResponse(response, "view",
+        ACTIONS.put("view", (ctx, request, response, _) -> ctx.directResponse(response, "view",
                 () -> ctx.view(request, response)));
-        ACTIONS.put("addIncomingDocument", (ctx, request, response) -> ctx.addIncomingDocument(request, response));
+        ACTIONS.put("addIncomingDocument", (ctx, request, response, messages) -> ctx.addIncomingDocument(request, response, messages));
         //  Enable calling the method to remove providers
-        ACTIONS.put("removeLinkFromDocument", new ActionHandler() {
-            public String handle(ManageDocumentController action, HttpServletRequest request, HttpServletResponse response) {
-                action.removeLinkFromDocument(request, response);
-                return NONE;
-            }
+        ACTIONS.put("removeLinkFromDocument", (ctx, request, response, _) -> {
+            ctx.removeLinkFromDocument(request, response);
+            return NONE;
         });
-        ACTIONS.put("viewDocumentInfo", (ctx, request, response) -> ctx.directResponse(response, "viewDocumentInfo",
+        ACTIONS.put("viewDocumentInfo", (ctx, request, response, _) -> ctx.directResponse(response, "viewDocumentInfo",
                 () -> ctx.viewDocumentInfo(request, response)));
-        ACTIONS.put("searchDocumentDescriptions", (ctx, request, response) -> ctx.directResponse(response, "searchDocumentDescriptions",
+        ACTIONS.put("searchDocumentDescriptions", (ctx, request, response, _) -> ctx.directResponse(response, "searchDocumentDescriptions",
                 () -> ctx.searchDocumentDescriptions(request, response)));
     }
 
@@ -263,13 +262,13 @@ public class ManageDocumentController extends PageSupport {
     @Outcome(name = "displaySingleDoc", view = "/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp")
     @Outcome(name = "nextIncomingDoc", view = "/WEB-INF/jsp/documentManager/incomingDocs.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/failure.jsp", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         String method = request.getParameter("method");
         ActionHandler handler = ACTIONS.get(method);
 
         if (handler != null) {
             try {
-                return handler.handle(this, request, response);
+                return handler.handle(this, request, response, messages);
             } catch (SecurityException e) {
                 log.warn("Authorization denied in {}(): method={}: {}", LogSafe.sanitize(method), LogSafe.exceptionTrace(e));
                 if (response.isCommitted()) {
@@ -286,7 +285,7 @@ public class ManageDocumentController extends PageSupport {
                 if (response.isCommitted()) {
                     return NONE;
                 }
-                addActionError("An error occurred while processing the document. Please try again or contact your system administrator.");
+                messages.addErrorText("An error occurred while processing the document. Please try again or contact your system administrator.");
                 return "error";
             }
         }
@@ -303,14 +302,15 @@ public class ManageDocumentController extends PageSupport {
         }
 
         log.error("No valid method found and insufficient parameters for documentUpdate. Method: {}", LogSafe.sanitize(method)); // nosemgrep: crlf-injection-logs-deepsemgrep, crlf-injection-logs // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-        addActionError("Invalid request. The requested operation could not be performed.");
+        messages.addErrorText("Invalid request. The requested operation could not be performed.");
         return "error";
     }
 
     /** Functional interface for method-based action dispatch handlers. */
     @FunctionalInterface
     private interface ActionHandler {
-        String handle(ManageDocumentController ctx, HttpServletRequest request, HttpServletResponse response) throws Exception;
+        String handle(ManageDocumentController ctx, HttpServletRequest request, HttpServletResponse response,
+                PageMessages messages) throws Exception;
     }
 
     @FunctionalInterface
@@ -1668,7 +1668,7 @@ public class ManageDocumentController extends PageSupport {
      * @throws Exception if parameter validation or file operations fail
      * @throws SecurityException if the user lacks _edoc write privilege or path traversal is detected
      */
-    public String addIncomingDocument(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String addIncomingDocument(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
 
         if (!"POST".equals(request.getMethod())) {
             response.setHeader(HEADER_ALLOW, "POST");
@@ -1827,7 +1827,7 @@ public class ManageDocumentController extends PageSupport {
                 // A failed move has not filed anything. Preserve the only queued source so the
                 // operator can recover from permissions/storage errors without losing a document.
                 log.error("Failed to save incoming document");
-                addActionError("Failed to save document file. Please try again or contact your system administrator.");
+                messages.addErrorText("Failed to save document file. Please try again or contact your system administrator.");
                 return "error";
             }
 

@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -36,15 +37,14 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        var action = spy(new EctDisplayMsgController(security, manager, registered(OscarAppointmentDao.class)));
-        doReturn("Messages").when(action).getText(anyString());
+        var action = new EctDisplayMsgController(security, manager, registered(OscarAppointmentDao.class));
         var bean = mock(EctSessionBean.class);
         bean.demographicNo = "101";
         bean.providerNo = "999998";
         for (String name : List.of("Élodie & O'Neil", "A+B", "Name#suffix", "100% name", "漢字 🙂", "A&boxType=9")) {
             bean.userName = name;
             var panel = new NavBarDisplayDAO();
-            assertThat(action.getInfo(bean, request, panel)).isTrue();
+            assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
             URI url = URI.create(panel.getLeftPopup().url());
             Map<String, String> parameters = Arrays.stream(url.getRawQuery().split("&"))
                     .map(pair -> pair.split("=", 2))
@@ -70,15 +70,14 @@ class EctDisplayMsgUrlUnitTest extends CarlosUnitTestBase {
         var request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        var action = spy(new EctDisplayMsgController(security, manager, registered(OscarAppointmentDao.class)));
-        doReturn("Messages").when(action).getText(anyString());
+        var action = new EctDisplayMsgController(security, manager, registered(OscarAppointmentDao.class));
         var bean = mock(EctSessionBean.class);
         bean.demographicNo = "101";
         bean.providerNo = "999998";
         bean.userName = "Synthetic";
         var panel = new NavBarDisplayDAO();
 
-        assertThat(action.getInfo(bean, request, panel)).isTrue();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
 
         assertThat(panel.numItems()).isEqualTo(1);
         // ViewMessage lets a chart reader who is not the sender or a recipient open a message

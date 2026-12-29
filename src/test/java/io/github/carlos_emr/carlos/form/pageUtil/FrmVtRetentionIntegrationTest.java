@@ -2,6 +2,8 @@
 package io.github.carlos_emr.carlos.form.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
@@ -227,7 +229,7 @@ class FrmVtRetentionIntegrationTest {
         request.setParameter("value(formId)", "99");
         request.setParameter("submit", submit);
         List<Map<String, Object>> before = jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID");
-        assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID")).isEqualTo(before);
         verifyNoInteractions(measurements);
@@ -242,8 +244,9 @@ class FrmVtRetentionIntegrationTest {
     private void execute(String submit) throws Exception {
         request.setParameter("submit", submit);
         FrmFormController action = newController(FrmFormController.class);
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(action.getActionErrors()).isEmpty();
+        PageMessages messages = PageRequests.messages();
+        assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.NONE);
+        assertThat(messages.errors()).isEmpty();
         assertThat(response.getStatus()).isEqualTo("exit".equals(submit) ? 200 : 302);
     }
 }

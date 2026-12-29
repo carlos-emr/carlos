@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -276,12 +277,12 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
 
         // Direct-response contract: streaming methods must resolve to NONE, never a named
         // result, whose page would be written into the binary download.
-        assertThat(newController(FaxController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FaxController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         // Fresh response per dispatch: the first sendError commits the mock response.
         MockHttpServletResponse secondResponse = new MockHttpServletResponse();
         request.setParameter("method", "getPageCount");
-        assertThat(newController(FaxController.class).execute(request, secondResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FaxController.class).execute(request, secondResponse, PageRequests.messages())).isEqualTo(PageSupport.NONE);
     }
 
     @Test
@@ -656,7 +657,7 @@ class FaxControllerAuthorizationUnitTest extends CarlosUnitTestBase {
         action.setRecipientFaxNumber("6045550101");
         action.setFaxFilePath(APP_TEMP_ROOT + "/fax.pdf");
 
-        String result = action.queue(request, response);
+        String result = action.queue(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);

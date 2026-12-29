@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.form.pageUtil;
 import java.io.IOException;
 import java.io.InputStream;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.EctFindMeasurementTypeUtil;
 import java.sql.SQLException;
@@ -164,7 +165,7 @@ public class FrmFormController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @RequestMapping(path = "/form/SubmitForm", method = {RequestMethod.GET, RequestMethod.POST})
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "Case folding is limited to form flags; redirects use the fixed local SetupForm route, a registry-validated alphanumeric form name, and canonical numeric patient/form IDs")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
 
         if (!"POST".equals(request.getMethod())) {
@@ -271,11 +272,11 @@ public class FrmFormController extends PageSupport {
 
             // Accumulate: an invalid value must block the save even when a later value, or the
             // visit date, is valid. Assigning each result let the last check decide (issue #4674).
-            valid &= validate(inputValue, observationDate, mt, validation, request);
+            valid &= validate(inputValue, observationDate, mt, validation, request, messages);
         }
         String visitCod = (String) this.getValue(request, "visitCod");
         if (visitCod == null || !ectValidation.isDate(visitCod)) {
-            addValidationError("errors.invalidDate", getText("form.vt.visitDate"));
+            addValidationError(messages, "errors.invalidDate", messages.text("form.vt.visitDate"));
             valid = false;
         }
 
@@ -287,7 +288,7 @@ public class FrmFormController extends PageSupport {
         if (!valid) {
             // Nothing has been written. Show the form again with what was typed and why it was
             // refused; the redirect to a fresh SetupForm used to drop both (issue #4674).
-            return redisplayInvalid(request, response, trustedFormName, formId, demographicNo,
+            return redisplayInvalid(request, response, messages, trustedFormName, formId, demographicNo,
                     submittedFormValues(request, trustedFormName, measurementTypes));
         }
 
@@ -522,22 +523,22 @@ public class FrmFormController extends PageSupport {
 
     /** Renders the refused form with its errors and typed values through the form's setup view. */
     String redisplayInvalid(HttpServletRequest request, HttpServletResponse response,
-            String trustedFormName, String formId, String demographicNo,
+            PageMessages messages, String trustedFormName, String formId, String demographicNo,
                             Map<String, String> submitted) throws ServletException, IOException {
-        request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
+        request.setAttribute("actionErrors", messages.errors());
         return setupForms.show(request, response, LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo,
                 formId, trustedFormName, submitted);
     }
 
     /** Adds a validation message for the clinician. */
-    private void addValidationError(String key, String... args) {
-        addActionError(getText(key, args));
+    private void addValidationError(PageMessages messages, String key, String... args) {
+        messages.addError(key, (Object[]) args);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private boolean validate(String inputValue, String observationDate, EctMeasurementTypesBean mt,
-                             EctValidationsBean validation, HttpServletRequest request) {
+                             EctValidationsBean validation, HttpServletRequest request, PageMessages messages) {
         EctValidation ectValidation = new EctValidation();
         boolean valid = true;
 
@@ -554,35 +555,38 @@ public class FrmFormController extends PageSupport {
 
         if (!GenericValidator.isBlankOrNull(inputValue)) {
             if (iIsNumeric == 1 && !ectValidation.isInRange(dMax, dMin, inputValue)) {
-                addValidationError("errors.range", inputValueName, StringUtils.defaultString(validation.getMinValue()),
+                addValidationError(messages,
+                        "errors.range", inputValueName, StringUtils.defaultString(validation.getMinValue()),
                         StringUtils.defaultString(validation.getMaxValue()));
                 valid = false;
             }
             if (!ectValidation.maxLength(iMax, inputValue)) {
-                addValidationError("errors.maxlength", inputValueName, StringUtils.defaultString(validation.getMaxLength()));
+                addValidationError(messages,
+                        "errors.maxlength", inputValueName, StringUtils.defaultString(validation.getMaxLength()));
                 valid = false;
             }
             if (!ectValidation.minLength(iMin, inputValue)) {
-                addValidationError("errors.minlength", inputValueName, StringUtils.defaultString(validation.getMinLength()));
+                addValidationError(messages,
+                        "errors.minlength", inputValueName, StringUtils.defaultString(validation.getMinLength()));
                 valid = false;
             }
             if (!ectValidation.matchRegExp(regExp, inputValue)) {
-                addValidationError("errors.invalid", inputValueName);
+                addValidationError(messages, "errors.invalid", inputValueName);
                 valid = false;
             }
             if (mt.getType().equalsIgnoreCase("BP") && !ectValidation.isValidBloodPressure(regExp, inputValue)) {
-                addValidationError("errors.bloodPressure", inputValueName);
+                addValidationError(messages, "errors.bloodPressure", inputValueName);
                 valid = false;
             }
             if (iIsDate == 1 && !ectValidation.isDate(inputValue)) {
-                addValidationError("errors.invalidDate", inputValueName);
+                addValidationError(messages, "errors.invalidDate", inputValueName);
                 valid = false;
             }
             if (!ectValidation.isDate(observationDate)) {
-                addValidationError("errors.invalidDate", inputValueName);
+                addValidationError(messages, "errors.invalidDate", inputValueName);
                 valid = false;
             } else if (ectValidation.isFutureDate(ConversionUtils.fromDateString(observationDate))) {
-                addValidationError("errors.futureDate", inputValueName);
+                addValidationError(messages, "errors.futureDate", inputValueName);
                 valid = false;
             }
         }

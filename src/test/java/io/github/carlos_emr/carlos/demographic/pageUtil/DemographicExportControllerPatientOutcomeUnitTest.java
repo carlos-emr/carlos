@@ -48,6 +48,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -71,7 +72,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         chart(101, "FAKE-Ann");
         chart(102, "FAKE-Bea").setProviderNo(null);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         verify(response).setHeader("X-Export-Status", "success");
@@ -93,7 +94,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         duringExportOf(102, directory ->
                 Files.createDirectory(directory.resolve("FAKE-Bea_FAKE-Patient_102_15031980.xml")));
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         Map<String, byte[]> archive = streamedArchive();
@@ -134,7 +135,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         try (MockedStatic<DemographicExportController> probe = mockStatic(DemographicExportController.class,
                 withSettings().defaultAnswer(call -> "exportDirectoryWritable".equals(call.getMethod().getName())
                         ? Boolean.FALSE : call.callRealMethod()))) {
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IOException.class);
+            assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages())).isInstanceOf(IOException.class);
         }
 
         verify(response, never()).getOutputStream();
@@ -164,7 +165,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         chart(103, "FAKE-Cyd");
         when(providerDao.getProvider("777")).thenThrow(new IllegalStateException("synthetic FAKE-Bea lookup failure"));
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         Map<String, byte[]> archive = streamedArchive();
@@ -191,7 +192,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         duringExportOf(101, DemographicExportControllerPatientOutcomeUnitTest::deleteRecursively);
 
         // Not chart 101's fault, and chart 102 could not be written either: no chart-by-chart record.
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(IOException.class)
+        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages())).isInstanceOf(IOException.class)
                 .hasMessage("Legacy export directory is no longer available");
 
         verify(response, never()).getOutputStream();
@@ -208,7 +209,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         document(102, "21", "lost.pdf", "%PDF-lost".getBytes(StandardCharsets.ISO_8859_1));
         Files.delete(documentDir.resolve("lost.pdf"));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verify(response).setHeader("X-Export-Status", "incomplete");
         verify(response).setHeader("X-Export-Incomplete-Count", "1");
@@ -228,7 +229,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         chart(103, "FAKE-Cyd");
         refusedByDirective.add("102");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(archive).containsKeys(patientXml(101, "FAKE-Ann"), patientXml(103, "FAKE-Cyd"));
@@ -247,7 +248,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         when(providerDao.getProvider("777")).thenThrow(new IllegalStateException("synthetic lookup failure"));
 
         // Nothing was written to the response, so the export page is shown with its error.
-        assertThat(action.execute(request, response)).isEqualTo("fail");
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("fail");
 
         verify(response).setHeader("X-Export-Status", "error");
         verify(response).setHeader("X-Export-Error", DemographicExportController.NOTHING_EXPORTED_CODE);
@@ -267,7 +268,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         chart(101, "FAKE-Ann");
         chart(102, "FAKE-Bea").setPatientStatus("Contact-only");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(archive).containsKey(patientXml(101, "FAKE-Ann"));
@@ -284,7 +285,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         chart(101, "FAKE-Ann");
         failStreamAfterBytes = 64;
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         // Part of the archive is on the wire: no page may follow it.
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -301,7 +302,7 @@ class DemographicExportControllerPatientOutcomeUnitTest extends DemographicExpor
         String result;
         try (MockedStatic<Util> downloads = mockStatic(Util.class, withSettings().defaultAnswer(call ->
                 "downloadFile".equals(call.getMethod().getName()) ? Util.Download.NOT_STARTED : call.callRealMethod()))) {
-            result = action.execute(request, response);
+            result = action.execute(request, response, PageRequests.messages());
         }
 
         // Nothing was written, so the export page can be shown with its error.

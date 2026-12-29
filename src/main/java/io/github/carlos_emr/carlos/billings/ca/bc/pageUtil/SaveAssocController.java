@@ -32,12 +32,12 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -59,7 +59,7 @@ public class SaveAssocController
     @RequestMapping(path = "/billing/CA/BC/saveAssocAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(forward = "/billing/CA/BC/showServiceCodeAssocs")
     @Outcome(name = "input", view = "/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -75,22 +75,21 @@ public class SaveAssocController
         boolean editing = "edit".equals(this.getMode());
         BillingAssociationPersistence per = new BillingAssociationPersistence();
         if (!editing && !serviceCode.isEmpty() && per.assocExists(serviceCode)) {
-            addActionError(getText("oscar.billing.CA.BC.billingBC.error.assocexists", new String[]{serviceCode}));
+            messages.addError("oscar.billing.CA.BC.billingBC.error.assocexists", serviceCode);
         }
         if (serviceCode.isEmpty() || !per.serviceCodeExists(serviceCode)) {
-            addActionError(getText("oscar.billing.CA.BC.billingBC.error.invalidsvccode", new String[]{serviceCode}));
+            messages.addError("oscar.billing.CA.BC.billingBC.error.invalidsvccode", serviceCode);
         }
         List dxcodes = assoc.getDxCodes();
         for (Iterator iter = dxcodes.iterator(); iter.hasNext(); ) {
             String code = (String) iter.next();
             if (!per.dxcodeExists(code)) {
-                addActionError(getText("oscar.billing.CA.BC.billingBC.error.invaliddxcode", new String[]{code}));
+                messages.addError("oscar.billing.CA.BC.billingBC.error.invaliddxcode", code);
             }
         }
         // Saving in spite of these errors stored a diagnosis with no service code, a second association for a code
         // already associated, or codes that do not exist (issue #4941; #4439 D13). Show the editor again instead.
-        if (hasActionErrors()) {
-            request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
+        if (!messages.errors().isEmpty()) {
             request.setAttribute("mode", editing ? "edit" : "");
             request.setAttribute("serviceCodeAssociation", assoc);
             return INPUT;

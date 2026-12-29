@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.dxresearch.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.Dxresearch;
@@ -14,7 +16,6 @@ import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.text.MessageFormat;
 import java.time.LocalDate;
-import java.util.Collection;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import org.junit.jupiter.api.BeforeEach;
@@ -84,11 +85,12 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
     void shouldRefuseTheDateWithAMessage_whenItCannotBeRead(String typed) throws Exception {
         Dxresearch entry = entry("2015-03-01", "2015-03");
 
-        String result = submit(entry, "", typed);
+        PageMessages messages = PageRequests.messages();
+        String result = submit(entry, "", typed, messages);
 
         assertStored(entry, LocalDate.of(2015, 3, 1), PartialDate.YEARMONTH, 'A');
         assertThat(result).isEqualTo("failure");
-        assertThat((Collection<?>) mockRequest.getAttribute("actionErrors")).singleElement().asString()
+        assertThat(messages.errors()).singleElement().asString()
                 .contains(typed).contains("YYYY-MM-DD").doesNotContain("{0}");
         assertThat(mockRequest.getAttribute("demographicNo")).isEqualTo(Integer.toString(PATIENT));
         assertThat(mockRequest.getAttribute("allDiagnostics")).isNotNull();
@@ -130,7 +132,7 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
         assertThat(message).contains("15-06-2019").doesNotContain("{0}").doesNotContain("''");
     }
 
-    /** Formats a text as {@code getText} does: a {@link MessageFormat} of the bundle entry. */
+    /** Formats a text as {@code PageMessages} does: a {@link MessageFormat} of the bundle entry. */
     private static String text(String key, Locale locale, String... args) {
         ResourceBundle texts = ResourceBundle.getBundle("oscarResources", locale,
                 ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
@@ -152,18 +154,17 @@ class DxResearchStartDateIntegrationTest extends CarlosWebTestBase {
     }
 
     private String submit(Dxresearch entry, String status, String startDate) throws Exception {
+        return submit(entry, status, startDate, PageRequests.messages());
+    }
+
+    private String submit(Dxresearch entry, String status, String startDate, PageMessages messages) throws Exception {
         addRequestParameter("did", entry.getId().toString());
         addRequestParameter("demographicNo", Integer.toString(PATIENT));
         addRequestParameter("providerNo", "999998");
         addRequestParameter("status", status);
         addRequestParameter("startdate", startDate);
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            return executeAction(new DxResearchUpdateController(registered(PartialDateDao.class), registered(SecurityInfoManager.class), registered(DxresearchDAO.class)) {
-                @Override
-                public String getText(String key, String[] args) {
-                    return text(key, Locale.ENGLISH, args);
-                }
-            });
+            return executeAction(new DxResearchUpdateController(registered(PartialDateDao.class), registered(SecurityInfoManager.class), registered(DxresearchDAO.class)), messages);
         }
     }
 

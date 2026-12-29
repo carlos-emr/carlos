@@ -29,6 +29,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -76,7 +77,7 @@ public class PrintEndYearStatementPdfController extends PageSupport {
     }
 
     @RequestMapping(path = "/billing/CA/ON/endYearStatement/pdf", method = {RequestMethod.GET, RequestMethod.POST})
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -112,7 +113,7 @@ public class PrintEndYearStatementPdfController extends PageSupport {
             boolean requestFault = ex.reason() == PatientEndYearStatementService.Reason.PATIENT_NOT_FOUND
                     || ex.reason() == PatientEndYearStatementService.Reason.PATIENT_NOT_UNIQUE;
             response.sendError(requestFault ? HttpServletResponse.SC_BAD_REQUEST
-                    : HttpServletResponse.SC_INTERNAL_SERVER_ERROR, getText(ex.reason().i18nKey()));
+                    : HttpServletResponse.SC_INTERNAL_SERVER_ERROR, messages.text(ex.reason().i18nKey()));
             return NONE;
         }
         try {
@@ -121,7 +122,7 @@ public class PrintEndYearStatementPdfController extends PageSupport {
             PatientEndYearStatements.logFailure(ex, demographicNo);
             if (!response.isCommitted()) {
                 response.reset();
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, getText(ex.reason().i18nKey()));
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, messages.text(ex.reason().i18nKey()));
             }
             return NONE;
         }

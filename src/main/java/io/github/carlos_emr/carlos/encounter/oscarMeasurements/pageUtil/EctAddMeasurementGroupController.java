@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -41,6 +40,7 @@ import jakarta.servlet.http.HttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctTypeDisplayNameBeanHandler;
@@ -79,7 +79,7 @@ public class EctAddMeasurementGroupController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp")
     @Outcome(name = "input", view = "/WEB-INF/jsp/encounter/oscarMeasurements/AddMeasurementGroup.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -112,10 +112,10 @@ public class EctAddMeasurementGroupController extends PageSupport {
             case CREATED:
                 return SUCCESS;
             case DUPLICATE_NAME:
-                return showAgain(request, session, cssId,
+                return showAgain(request, messages, session, cssId,
                         "error.encounter.addNewMeasurementGroup.duplicateGroupName");
             default:
-                return showAgain(request, session, cssId,
+                return showAgain(request, messages, session, cssId,
                         "error.encounter.addNewMeasurementGroup.noTypesSelected");
         }
     }
@@ -124,10 +124,9 @@ public class EctAddMeasurementGroupController extends PageSupport {
      * Shows the type-selection page again with one error. The type list is reloaded because
      * the session copy is shared with the group editor, which stores a different list there.
      */
-    private String showAgain(HttpServletRequest request, HttpSession session, int cssId, String errorKey) {
-        List<String> errors = new ArrayList<>();
-        errors.add(getText(errorKey, new String[]{groupName}));
-        request.setAttribute("actionErrors", errors);
+    private String showAgain(HttpServletRequest request, PageMessages messages,
+            HttpSession session, int cssId, String errorKey) {
+        messages.addError(errorKey, groupName);
         request.setAttribute("styleSheet", cssId);
         // nosemgrep: tainted-session-from-http-request -- DAO result list from EctTypeDisplayNameBeanHandler (all types)
         session.setAttribute("allTypeDisplayNames", new EctTypeDisplayNameBeanHandler().getTypeDisplayNameVector());

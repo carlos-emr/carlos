@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -66,7 +67,8 @@ public class EctDisplayTicklerController extends EctDisplayController {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", null)) {
@@ -80,7 +82,7 @@ public class EctDisplayTicklerController extends EctDisplayController {
             pathview = request.getContextPath() + "/tickler/ViewTicklerMain?demoview=" + bean.demographicNo + "&parentAjaxId=" + cmd;
             pathedit = request.getContextPath() + "/tickler/ViewAddTickler?bFirstDisp=false&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + cmd;
 
-            Dao.setLeftHeading(getText("global.viewTickler"));
+            Dao.setLeftHeading(messages.text("global.viewTickler"));
             Dao.setLeftPopup(500, 900, winName, pathview);
 
             //set right hand heading link
@@ -145,8 +147,8 @@ public class EctDisplayTicklerController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayTickler", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayTickler(HttpServletRequest request, HttpServletResponse response)
+    public String displayTickler(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

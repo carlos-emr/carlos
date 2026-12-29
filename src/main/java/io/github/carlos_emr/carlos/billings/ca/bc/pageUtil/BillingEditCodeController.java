@@ -44,6 +44,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -71,14 +72,14 @@ public final class BillingEditCodeController extends PageSupport {
         this.billingServiceDao = billingServiceDao;
     }
 
-    public String ajaxCodeUpdate(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String ajaxCodeUpdate(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         String id = request.getParameter("id");
         String val = StringUtils.trimToEmpty(request.getParameter("val"));
         String billingServiceDate = request.getParameter("billService");
         String termDate = request.getParameter("termDate");
         String codeId = request.getParameter("codeId");
         if (!BillingCodeData.isPrice(val)) {
-            return refusePrice(response);
+            return refusePrice(response, messages);
         }
 
         BillingService itemCode = billingServiceDao.find(Integer.parseInt(codeId));
@@ -102,10 +103,10 @@ public final class BillingEditCodeController extends PageSupport {
     }
 
     /** Answers that nothing was saved, with the reason for the page to show. */
-    private String refusePrice(HttpServletResponse response) throws IOException {
+    private String refusePrice(HttpServletResponse response, PageMessages messages) throws IOException {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         response.setContentType("application/json;charset=UTF-8");
-        ObjectNode refusal = objectMapper.createObjectNode().put("error", getText("billing.bc.fee.invalidPrice"));
+        ObjectNode refusal = objectMapper.createObjectNode().put("error", messages.text("billing.bc.fee.invalidPrice"));
         response.getOutputStream().write(refusal.toString().getBytes(StandardCharsets.UTF_8)); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- JSON API response with application/json content-type
         return NONE;
     }
@@ -125,7 +126,7 @@ public final class BillingEditCodeController extends PageSupport {
     @RequestMapping(path = "/billing/CA/BC/billingEditCode", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCodeAdjust.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
         // Every form and request on the code edit page posts.
         if (!"POST".equals(request.getMethod())) {
@@ -146,7 +147,7 @@ public final class BillingEditCodeController extends PageSupport {
         // Each branch runs only after the checks above.
         String method = request.getParameter("method");
         if ("ajaxCodeUpdate".equals(method)) {
-            return ajaxCodeUpdate(request, response);
+            return ajaxCodeUpdate(request, response, messages);
         } else if ("returnToSearch".equals(method)) {
             return returnToSearch(request);
         }
@@ -156,7 +157,7 @@ public final class BillingEditCodeController extends PageSupport {
             MiscUtils.getLogger().debug("here with codeid " + codeId);
             value = StringUtils.trimToEmpty(value);
             if (!BillingCodeData.isPrice(value)) {
-                return refusePrice(response);
+                return refusePrice(response, messages);
             }
             BillingCodeData bcd = new BillingCodeData();
             bcd.editBillingCode(code, desc, value, codeId);

@@ -45,6 +45,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
@@ -76,7 +77,8 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
         this.dsService = dsService;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
 
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_newCasemgmt.decisionSupportAlerts",
@@ -87,7 +89,7 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
             //set lefthand module heading and link
             String winName = "dsalert" + bean.demographicNo;
             String dsPath = request.getContextPath() + "/encounter/decisionSupport/guidelineAction?method=list&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + cmd;
-            Dao.setLeftHeading(getText("global.decisionSupportAlerts"));
+            Dao.setLeftHeading(messages.text("global.decisionSupportAlerts"));
             Dao.setLeftPopup(500, 950, winName, dsPath);
 
             //set the right hand heading link
@@ -149,8 +151,8 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
     @RequestMapping(path = "/encounter/displayDecisionSupportAlerts", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayDecisionSupportAlerts(HttpServletRequest request, HttpServletResponse response)
+    public String displayDecisionSupportAlerts(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

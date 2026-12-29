@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,12 +46,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -74,6 +73,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     private MockHttpServletResponse response;
     private MockedStatic<LoggedInInfo> loggedIn;
     private EctDefineNewMeasurementGroupController action;
+    private final PageMessages messages = PageRequests.messageKeys();
 
     @BeforeEach
     void setUp() {
@@ -86,9 +86,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
         loggedIn.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(login);
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(true);
 
-        action = spy(new EctDefineNewMeasurementGroupController(security, creation));
-        doReturn("invalid").when(action).getText(eq("errors.invalid"), any(String[].class));
-        doReturn("duplicate").when(action).getText(eq("error.encounter.addNewMeasurementGroup.duplicateGroupName"), any(String[].class));
+        action = new EctDefineNewMeasurementGroupController(security, creation);
         action.setGroupName(GROUP);
         action.setStyleSheet("4");
     }
@@ -103,7 +101,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldRefuseTheRequestBeforeAnyCheck_whenNotPosted(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(request, response)).isEqualTo(EctDefineNewMeasurementGroupController.NONE);
+        assertThat(action.execute(request, response, messages)).isEqualTo(EctDefineNewMeasurementGroupController.NONE);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(creation, security);
@@ -111,7 +109,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
 
     @Test
     void shouldContinueToTypeSelectionWithoutWriting_whenTheNameIsNew() throws Exception {
-        assertThat(action.execute(request, response)).isEqualTo("continue");
+        assertThat(action.execute(request, response, messages)).isEqualTo("continue");
 
         verify(creation).groupExists(GROUP);
         verify(creation, never()).create(anyString(), anyInt(), any());
@@ -125,7 +123,7 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldCarryNoStyleSheet_whenNoneOrAnUnknownValueIsChosen(String styleSheet) throws Exception {
         action.setStyleSheet(styleSheet);
 
-        assertThat(action.execute(request, response)).isEqualTo("continue");
+        assertThat(action.execute(request, response, messages)).isEqualTo("continue");
         assertThat(request.getAttribute("styleSheet")).isEqualTo(0);
     }
 
@@ -133,8 +131,8 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldReportTheDuplicate_whenTheNameIsAlreadyDefined() throws Exception {
         when(creation.groupExists(GROUP)).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo("error");
-        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("duplicate"));
+        assertThat(action.execute(request, response, messages)).isEqualTo("error");
+        assertThat(messages.errors()).isEqualTo(List.of("error.encounter.addNewMeasurementGroup.duplicateGroupName:" + GROUP));
         assertThat(request.getSession().getAttribute("groupName")).isNull();
         verify(creation, never()).create(anyString(), anyInt(), any());
     }
@@ -145,8 +143,8 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldReportAnInvalidName_beforeLookingItUp(String name) throws Exception {
         action.setGroupName(name);
 
-        assertThat(action.execute(request, response)).isEqualTo("error");
-        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("invalid"));
+        assertThat(action.execute(request, response, messages)).isEqualTo("error");
+        assertThat(messages.errors()).singleElement().asString().startsWith("errors.invalid:");
         verifyNoInteractions(creation);
         assertThat(request.getSession().getAttribute("groupName")).isNull();
     }
@@ -158,16 +156,16 @@ class EctDefineNewMeasurementGroupControllerUnitTest {
     void shouldPutTheSubmittedNameAsTyped_inTheErrorMessage(String name) throws Exception {
         action.setGroupName(name);
 
-        action.execute(request, response);
+        action.execute(request, response, messages);
 
-        verify(action).getText("errors.invalid", new String[]{name == null ? "" : name});
+        assertThat(messages.errors()).containsExactly("errors.invalid:" + (name == null ? "" : name));
     }
 
     @Test
     void shouldDenyTheRequest_withoutEitherAdministratorPrivilege() {
         when(security.hasPrivilege(login, "_admin.measurements", "w", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action.execute(request, response, messages)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_admin.measurements)");
         verifyNoInteractions(creation);
     }

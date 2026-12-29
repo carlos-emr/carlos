@@ -37,6 +37,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -63,7 +64,7 @@ public final class BillingAddCodeController extends PageSupport {
     @Outcome(name = "normalCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddCode.jsp")
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billingPrivateCodeAdjust.jsp")
     @Outcome(name = "privateCodeError", view = "/WEB-INF/jsp/billing/CA/BC/billingAddPrivateCode.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -90,7 +91,7 @@ public final class BillingAddCodeController extends PageSupport {
         value = StringUtils.trimToEmpty(value);
         if (!BillingCodeData.isPrice(value)) {
             added = false;
-            returnMessage = getText("billing.bc.fee.invalidPrice");
+            returnMessage = messages.text("billing.bc.fee.invalidPrice");
         } else if (list.size() == 0) {
             bcd.addBillingCode(code, desc, value);
             returnMessage = "Code Added Successfully";

@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import cds.MedicationsAndTreatmentsDocument.MedicationsAndTreatments;
 import cds.OmdCdsDocument;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
@@ -660,7 +661,7 @@ class DemographicExportControllerDosageXmlUnitTest extends DemographicExportExec
         registerMock(DrugReasonDao.class, mock(DrugReasonDao.class));
         when(request.getParameter("exReportsReceived")).thenReturn(null);
         when(request.getParameter("exMedicationsAndTreatments")).thenReturn("on");
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         String patientFile = patientXml(patientId, "FAKE-Ann");

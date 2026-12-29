@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.phone.writers;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddInstitutionController;
@@ -28,6 +29,6 @@ class EctConAddInstitutionControllerPhoneUnitTest extends DirectoryPhoneWriterTe
         var action = newController(EctConAddInstitutionController.class);
         action.setWhichType(2); action.setId("37"); action.setName("FAKE Institution"); action.setPhone(typed);
         request.setParameter(input(), typed);
-        return action.execute(request, response);
+        return action.execute(request, response, PageRequests.messages());
     }
 }

@@ -31,8 +31,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
@@ -77,7 +76,7 @@ public class EctDefineNewMeasurementGroupController extends PageSupport {
             method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "continue", view = "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessAddMeasurementGroupAction.jsp")
     @Outcome(name = "error", forward = "/encounter/oscarMeasurements/SetupStyleSheetList", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -91,11 +90,12 @@ public class EctDefineNewMeasurementGroupController extends PageSupport {
         }
 
         if (!MeasurementGroupCreationService.isValidGroupName(groupName)) {
-            return error(request, getText("errors.invalid", new String[]{Objects.toString(groupName, "")}));
+            messages.addError("errors.invalid", Objects.toString(groupName, ""));
+            return "error";
         }
         if (creationService.groupExists(groupName)) {
-            return error(request, getText("error.encounter.addNewMeasurementGroup.duplicateGroupName",
-                    new String[]{groupName}));
+            messages.addError("error.encounter.addNewMeasurementGroup.duplicateGroupName", groupName);
+            return "error";
         }
 
         // nosemgrep: tainted-session-from-http-request -- groupName passed isValidGroupName ([\w ,.?], at most 100 characters); admin-only action
@@ -103,13 +103,6 @@ public class EctDefineNewMeasurementGroupController extends PageSupport {
         // Carried to the type-selection page and posted back with the chosen types.
         request.setAttribute("styleSheet", MeasurementGroupCreationService.parseCssId(styleSheet));
         return "continue";
-    }
-
-    private static String error(HttpServletRequest request, String message) {
-        List<String> errors = new ArrayList<>();
-        errors.add(message);
-        request.setAttribute("actionErrors", errors);
-        return "error";
     }
 
     @FormField

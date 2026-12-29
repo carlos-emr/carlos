@@ -88,7 +88,7 @@
 
         <fieldset>
             <legend><fmt:message key="oscar.billing.CA.BC.title"/></legend>
-            <c:forEach var="err" items="${receivePaymentActionForm.actionErrors}">
+            <c:forEach var="err" items="${actionErrors}">
                 <p class="msgDisplay" id="receivePaymentError"><carlos:encode value="${err}"/></p>
             </c:forEach>
             <div class="msgDisplay">

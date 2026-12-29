@@ -47,6 +47,8 @@ import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -158,12 +160,13 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     void shouldRejectOutOfRangeNumDays_inObecController(int days) throws Exception {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "r", null)).thenReturn(true);
         ObecController action = newController(ObecController.class);
+        PageMessages messages = PageRequests.messages();
         action.setXml_vdate("2026-08-01");
         action.setNumDays(days);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.INPUT);
+        assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.INPUT);
         assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(messages.errors()).isNotEmpty();
     }
 
     @Test

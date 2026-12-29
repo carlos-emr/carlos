@@ -48,6 +48,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
 import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
@@ -68,11 +69,9 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -89,9 +88,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  * so a clinician whose Add to Documents, chart-note or download step failed was told, in effect,
  * that they had pressed Submit twice and nothing had gone wrong.</p>
  *
- * <p>{@code getText} is answered from the shipped English bundle and formatted through
- * {@link MessageFormat}, as the application formats it, so the text asserted here is the text the clinician
- * reads, apostrophes included. Failure messages carry synthetic patient details and the patient and
+ * <p>The text asserted here is the shipped English text, formatted through {@link MessageFormat} as the
+ * application formats it: the text the clinician reads, apostrophes included. Failure messages carry synthetic patient details and the patient and
  * eForm ids are distinctive numbers, so a log or response that leaked them would be caught.</p>
  *
  * @since 2026-10-19
@@ -194,18 +192,9 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
         if (mockitoMocks != null) mockitoMocks.close();
     }
 
-    /** The English bundle text for {@code key}, formatted the way getText formats it. */
+    /** The English bundle text for {@code key}, formatted the way the application formats it. */
     private static String bundleText(String key, Object... arguments) {
         return new MessageFormat(ENGLISH.getString(key), Locale.ENGLISH).format(arguments);
-    }
-
-    /** An action whose getText answers from the shipped English bundle (the application does not run here). */
-    private AddEFormController action() {
-        AddEFormController action = spy(newController(AddEFormController.class));
-        doAnswer(call -> bundleText(call.getArgument(0))).when(action).getText(anyString());
-        doAnswer(call -> bundleText(call.getArgument(0), (Object[]) call.getArgument(1)))
-                .when(action).getText(anyString(), any(String[].class));
-        return action;
     }
 
     private void failAddToDocuments() throws Exception {
@@ -234,13 +223,13 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("fdid", "999");
         when(mockDocumentAttachmentManager.prepareLabCopy(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1), any()))
                 .thenThrow(new SecurityException("Restricted attachment")).thenReturn(java.util.List.of());
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("error");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("error");
         assertThat(mockResponse.getStatus()).isEqualTo(403);
         verify(mockEformDataManager, times(0)).saveEformData(any(), any());
 
         mockResponse = new MockHttpServletResponse();
         mockRequest.setParameter("faxEForm", "true");
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("faxPreparation");
         verify(mockDocumentAttachmentManager, times(2))
                 .prepareLabCopy(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1), any());
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
@@ -255,7 +244,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.prepareLabCopy(any(), eq(source), eq(Integer.valueOf(PATIENT)), eq(1), any()))
                 .thenThrow(new DocumentAttachmentManager.UnresolvedFormLinksException());
 
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
         assertNonSuccessPlainText();
         assertThat(mockResponse.getContentAsString()).contains("not saved", "review the attached forms").doesNotContain(PATIENT);
         verify(mockEformDataManager, times(0)).saveEformData(any(), any());
@@ -272,14 +261,14 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new DocumentAttachmentManager.AmbiguousLabLinksException())
                 .thenThrow(new IllegalArgumentException(PRIVATE_DETAIL));
 
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
         assertNonSuccessPlainText();
         assertThat(mockResponse.getContentAsString()).contains("not saved", "Review", "new form")
                 .doesNotContain("77", PATIENT);
 
         // A rolled back preflight keeps the claim retryable and unrelated validation errors generic.
         mockResponse = new MockHttpServletResponse();
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("error");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("error");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("errorMessage").toString()).contains("Reload").doesNotContain(PRIVATE_DETAIL);
         verify(mockEformDataManager, times(0)).saveEformData(any(), any());
@@ -296,7 +285,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("faxEForm", "true");
         when(mockDocumentAttachmentManager.prepareLabCopy(any(), eq(source), eq(Integer.valueOf(PATIENT)),
                 eq(1), eq(new String[]{"UNRESOLVED:77"}))).thenReturn(java.util.List.of(marker));
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("faxPreparation");
         var order = org.mockito.Mockito.inOrder(mockEformDataManager, marker, mockDocumentAttachmentManager);
         order.verify(mockEformDataManager).saveEformData(any(), any());
         order.verify(marker).copyTo(SAVED_FDID);
@@ -309,10 +298,10 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
     @DisplayName("should answer a replayed submission with the unchanged replay refusal")
     void shouldAnswerReplayWithUnchangedRefusal_whenSavedTokenIsPostedAgain() throws Exception {
         mockRequest.setParameter("faxEForm", "true");
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("faxPreparation");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("faxPreparation");
 
         mockResponse = new MockHttpServletResponse();
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
 
         assertNonSuccessPlainText();
         assertThat(mockResponse.getContentAsString()).isEqualTo(bundleText("eform.submitUnavailable"))
@@ -325,7 +314,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
     void shouldNameAddToDocuments_whenEdocStepFailsAfterEFormIsStored() throws Exception {
         failAddToDocuments();
 
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
 
         assertNonSuccessPlainText();
         assertThat(mockResponse.getContentAsString())
@@ -340,10 +329,10 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
     @DisplayName("should keep the token consumed after a follow-on failure, so a retry is the replay refusal and saves nothing")
     void shouldKeepTokenConsumed_whenFollowOnStepFails() throws Exception {
         failAddToDocuments();
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
 
         mockResponse = new MockHttpServletResponse();
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
 
         assertNonSuccessPlainText();
         assertThat(mockResponse.getContentAsString()).isEqualTo(bundleText("eform.submitUnavailable"));
@@ -358,7 +347,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
         failAddToDocuments();
 
         try (LogCapture logs = LogCapture.forLogger(AddEFormController.class)) {
-            assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+            assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
 
             List<LogEvent> errors = logs.events().stream()
                     .filter(event -> event.getLevel() == Level.ERROR).toList();
@@ -381,7 +370,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
         eFormUtilMock.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
                 .thenThrow(new IllegalStateException(PRIVATE_DETAIL));
 
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
 
         assertNonSuccessPlainText();
         assertThat(mockResponse.getContentAsString())
@@ -396,7 +385,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderEFormPacketWithCompleteness(any(), any(), isNull()))
                 .thenThrow(new IllegalStateException(PRIVATE_DETAIL));
 
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
 
         assertNonSuccessPlainText();
         assertThat(mockResponse.getContentAsString())
@@ -419,7 +408,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
             return SAVED_FDID;
         });
 
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
 
         assertNonSuccessPlainText();
         assertThat(transactions.commits).isEqualTo(1);
@@ -434,7 +423,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("faxEForm", "true");
         transactions.failCommit = true;
 
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
 
         assertNonSuccessPlainText();
         assertThat(mockResponse.getContentAsString())
@@ -443,7 +432,7 @@ class AddEFormControllerPostSaveFailureUnitTest extends CarlosUnitTestBase {
                 .doesNotContain(REPLAY_FIRST_SENTENCE, "was saved, but", "not saved");
 
         mockResponse = new MockHttpServletResponse();
-        assertThat(action().execute(mockRequest, mockResponse)).isEqualTo("none");
+        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
         assertThat(mockResponse.getContentAsString()).isEqualTo(bundleText("eform.submitUnavailable"));
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
     }

@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
@@ -65,7 +66,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.*;
 
 import java.io.IOException;
-import java.util.function.BiFunction;
 import com.fasterxml.jackson.databind.ObjectMapper;
 /**
  * ProviderPropertyController
@@ -185,16 +185,16 @@ public class ProviderPropertyController extends PageSupport {
     @Outcome(name = "genDashboardPrefs", view = "/WEB-INF/jsp/provider/setDashboardPrefs.jsp")
     @Outcome(name = "genPreventionPrefs", view = "/WEB-INF/jsp/provider/setPreventionPrefs.jsp")
     @Outcome(name = "genLabMacroPrefs", view = "/WEB-INF/jsp/provider/setLabMacroPrefs.jsp")
-    public String setProviderStaleDate(HttpServletRequest request, HttpServletResponse response) {
-        return execute(request, response);
+    public String setProviderStaleDate(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+        return execute(request, response, messages);
     }
 
     @RequestMapping(path = "/setTicklerPreferences", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp")
     @Outcome(name = "complete", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/provider/setTicklerPreferences.jsp?error")
-    public String setTicklerPreferences(HttpServletRequest request, HttpServletResponse response) {
-        return execute(request, response);
+    public String setTicklerPreferences(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+        return execute(request, response, messages);
     }
 
     /**
@@ -209,7 +209,7 @@ public class ProviderPropertyController extends PageSupport {
      * @return String the Struts2 result name from the dispatched method
      * @throws SecurityException if no valid session or provider number is found
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("No valid session found");
@@ -225,7 +225,7 @@ public class ProviderPropertyController extends PageSupport {
             throw new SecurityException("missing required sec object (_pref)");
         }
 
-        return methodMap.getOrDefault(method, (_, _) -> view(request)).apply(request, response);
+        return methodMap.getOrDefault(method, (_, _, _) -> view(request)).handle(request, response, messages);
     }
 
     /**
@@ -1031,7 +1031,7 @@ public class ProviderPropertyController extends PageSupport {
     }
 
 
-    public String saveConsultationRequestCuffOffDate(HttpServletRequest request, HttpServletResponse response) {
+    public String saveConsultationRequestCuffOffDate(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         if (refuseUnlessPost(request, response)) {
             return NONE;
         }
@@ -1047,12 +1047,12 @@ public class ProviderPropertyController extends PageSupport {
         }
 
         if (!io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod.isValid(drugrefId)) {
-            addActionError(getText("provider.consultationWarning.invalid"));
+            messages.addError("provider.consultationWarning.invalid");
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             viewConsultationRequestCuffOffDate(request);
             this.setDateProperty(UdrugrefId);
             request.setAttribute("dateProperty", UdrugrefId);
-            request.setAttribute("preferenceValidationError", getText("provider.consultationWarning.invalid"));
+            request.setAttribute("preferenceValidationError", messages.text("provider.consultationWarning.invalid"));
             return "gen";
         }
         drugrefId = io.github.carlos_emr.carlos.utility.ConsultationWarningPeriod.normalized(drugrefId);
@@ -2999,71 +2999,78 @@ public class ProviderPropertyController extends PageSupport {
         }
     }
 
-    private final Map<String, BiFunction<HttpServletRequest, HttpServletResponse, String>> methodMap = new HashMap<>();
+    /** What one value of {@code method} does; answers the name of the outcome. */
+    @FunctionalInterface
+    interface Handler {
+        String handle(HttpServletRequest request, HttpServletResponse response, PageMessages messages);
+    }
+
+    private final Map<String, Handler> methodMap = new HashMap<>();
 
     @PostConstruct
     public void init() {
-        methodMap.put("remove", (request, response) -> remove(request, response));
-        methodMap.put("save", (request, response) -> save(request, response));
-        methodMap.put("viewDefaultSex", (request, _) -> viewDefaultSex(request));
-        methodMap.put("saveDefaultSex", (request, response) -> saveDefaultSex(request, response));
-        methodMap.put("viewHCType", (request, _) -> viewHCType(request));
-        methodMap.put("saveHCType", (request, response) -> saveHCType(request, response));
-        methodMap.put("viewRxPageSize", (request, _) -> viewRxPageSize(request));
-        methodMap.put("saveRxPageSize", (request, response) -> saveRxPageSize(request, response));
-        methodMap.put("saveDefaultDocQueue", (request, response) -> saveDefaultDocQueue(request, response));
-        methodMap.put("viewDefaultDocQueue", (request, _) -> viewDefaultDocQueue(request));
-        methodMap.put("viewRxProfileView", (request, _) -> viewRxProfileView(request));
-        methodMap.put("saveRxProfileView", (request, response) -> saveRxProfileView(request, response));
-        methodMap.put("viewShowPatientDOB", (request, _) -> viewShowPatientDOB(request));
-        methodMap.put("saveShowPatientDOB", (request, response) -> saveShowPatientDOB(request, response));
-        methodMap.put("viewDefaultQuantity", (request, _) -> viewDefaultQuantity(request));
-        methodMap.put("saveDefaultQuantity", (request, response) -> saveDefaultQuantity(request, response));
-        methodMap.put("viewOntarioMDId", (request, _) -> viewOntarioMDId(request));
-        methodMap.put("saveOntarioMDId", (request, response) -> saveOntarioMDId(request, response));
-        methodMap.put("viewConsultationRequestCuffOffDate", (request, _) -> viewConsultationRequestCuffOffDate(request));
-        methodMap.put("saveConsultationRequestCuffOffDate", (request, response) -> saveConsultationRequestCuffOffDate(request, response));
-        methodMap.put("viewConsultationRequestTeamWarning", (request, _) -> viewConsultationRequestTeamWarning(request));
-        methodMap.put("saveConsultationRequestTeamWarning", (request, response) -> saveConsultationRequestTeamWarning(request, response));
-        methodMap.put("viewWorkLoadManagement", (request, _) -> viewWorkLoadManagement(request));
-        methodMap.put("saveWorkLoadManagement", (request, response) -> saveWorkLoadManagement(request, response));
-        methodMap.put("viewConsultPasteFmt", (request, _) -> viewConsultPasteFmt(request));
-        methodMap.put("saveConsultPasteFmt", (request, response) -> saveConsultPasteFmt(request, response));
-        methodMap.put("viewFavouriteEformGroup", (request, _) -> viewFavouriteEformGroup(request));
-        methodMap.put("saveFavouriteEformGroup", (request, response) -> saveFavouriteEformGroup(request, response));
-        methodMap.put("viewCppSingleLine", (request, _) -> viewCppSingleLine(request));
-        methodMap.put("saveUseCppSingleLine", (request, response) -> saveUseCppSingleLine(request, response));
-        methodMap.put("viewEDocBrowserInDocumentReport", (request, _) -> viewEDocBrowserInDocumentReport(request));
-        methodMap.put("saveEDocBrowserInDocumentReport", (request, response) -> saveEDocBrowserInDocumentReport(request, response));
-        methodMap.put("viewEDocBrowserInMasterFile", (request, _) -> viewEDocBrowserInMasterFile(request));
-        methodMap.put("saveEDocBrowserInMasterFile", (request, response) -> saveEDocBrowserInMasterFile(request, response));
-        methodMap.put("viewCommentLab", (request, _) -> viewCommentLab(request));
-        methodMap.put("saveCommentLab", (request, response) -> saveCommentLab(request, response));
-        methodMap.put("viewLabRecall", (request, _) -> viewLabRecall(request));
-        methodMap.put("saveLabRecallPrefs", (request, response) -> saveLabRecallPrefs(request, response));
-        methodMap.put("viewTicklerTaskAssignee", (request, _) -> viewTicklerTaskAssignee(request));
-        methodMap.put("saveTicklerTaskAssignee", (request, response) -> saveTicklerTaskAssignee(request, response));
-        methodMap.put("viewEncounterWindowSize", (request, _) -> viewEncounterWindowSize(request));
-        methodMap.put("saveEncounterWindowSize", (request, response) -> saveEncounterWindowSize(request, response));
-        methodMap.put("viewQuickChartSize", (request, _) -> viewQuickChartSize(request));
-        methodMap.put("saveQuickChartSize", (request, response) -> saveQuickChartSize(request, response));
-        methodMap.put("viewPatientNameLength", (request, _) -> viewPatientNameLength(request));
-        methodMap.put("savePatientNameLength", (request, response) -> savePatientNameLength(request, response));
-        methodMap.put("viewDisplayDocumentAs", (request, _) -> viewDisplayDocumentAs(request));
-        methodMap.put("saveDisplayDocumentAs", (request, response) -> saveDisplayDocumentAs(request, response));
-        methodMap.put("viewHideOldEchartLinkInAppt", (request, _) -> viewHideOldEchartLinkInAppt(request));
-        methodMap.put("saveHideOldEchartLinkInAppt", (request, response) -> saveHideOldEchartLinkInAppt(request, response));
-        methodMap.put("viewDashboardPrefs", (request, _) -> viewDashboardPrefs(request));
-        methodMap.put("saveDashboardPrefs", (request, response) -> saveDashboardPrefs(request, response));
-        methodMap.put("viewAppointmentCardPrefs", (request, _) -> viewAppointmentCardPrefs(request));
-        methodMap.put("saveAppointmentCardPrefs", (request, response) -> saveAppointmentCardPrefs(request, response));
-        methodMap.put("viewPreventionPrefs", (request, _) -> viewPreventionPrefs(request));
-        methodMap.put("savePreventionPrefs", (request, response) -> savePreventionPrefs(request, response));
-        methodMap.put("viewLabMacroPrefs", (request, _) -> viewLabMacroPrefs(request));
-        methodMap.put("saveLabMacroPrefs", (request, response) -> saveLabMacroPrefs(request, response));
-        methodMap.put("viewHl7LabResultPrefs", (request, _) -> viewHl7LabResultPrefs(request));
-        methodMap.put("setOfferFileForOthersPref", (request, response) -> setOfferFileForOthersPref(request, response));
-        methodMap.put("setAllowOthersFileForYouPref", (request, response) -> setAllowOthersFileForYouPref(request, response));
+        methodMap.put("remove", (request, response, _) -> remove(request, response));
+        methodMap.put("save", (request, response, _) -> save(request, response));
+        methodMap.put("viewDefaultSex", (request, _, _) -> viewDefaultSex(request));
+        methodMap.put("saveDefaultSex", (request, response, _) -> saveDefaultSex(request, response));
+        methodMap.put("viewHCType", (request, _, _) -> viewHCType(request));
+        methodMap.put("saveHCType", (request, response, _) -> saveHCType(request, response));
+        methodMap.put("viewRxPageSize", (request, _, _) -> viewRxPageSize(request));
+        methodMap.put("saveRxPageSize", (request, response, _) -> saveRxPageSize(request, response));
+        methodMap.put("saveDefaultDocQueue", (request, response, _) -> saveDefaultDocQueue(request, response));
+        methodMap.put("viewDefaultDocQueue", (request, _, _) -> viewDefaultDocQueue(request));
+        methodMap.put("viewRxProfileView", (request, _, _) -> viewRxProfileView(request));
+        methodMap.put("saveRxProfileView", (request, response, _) -> saveRxProfileView(request, response));
+        methodMap.put("viewShowPatientDOB", (request, _, _) -> viewShowPatientDOB(request));
+        methodMap.put("saveShowPatientDOB", (request, response, _) -> saveShowPatientDOB(request, response));
+        methodMap.put("viewDefaultQuantity", (request, _, _) -> viewDefaultQuantity(request));
+        methodMap.put("saveDefaultQuantity", (request, response, _) -> saveDefaultQuantity(request, response));
+        methodMap.put("viewOntarioMDId", (request, _, _) -> viewOntarioMDId(request));
+        methodMap.put("saveOntarioMDId", (request, response, _) -> saveOntarioMDId(request, response));
+        methodMap.put("viewConsultationRequestCuffOffDate", (request, _, _) -> viewConsultationRequestCuffOffDate(request));
+        methodMap.put("saveConsultationRequestCuffOffDate",
+                (request, response, messages) -> saveConsultationRequestCuffOffDate(request, response, messages));
+        methodMap.put("viewConsultationRequestTeamWarning", (request, _, _) -> viewConsultationRequestTeamWarning(request));
+        methodMap.put("saveConsultationRequestTeamWarning", (request, response, _) -> saveConsultationRequestTeamWarning(request, response));
+        methodMap.put("viewWorkLoadManagement", (request, _, _) -> viewWorkLoadManagement(request));
+        methodMap.put("saveWorkLoadManagement", (request, response, _) -> saveWorkLoadManagement(request, response));
+        methodMap.put("viewConsultPasteFmt", (request, _, _) -> viewConsultPasteFmt(request));
+        methodMap.put("saveConsultPasteFmt", (request, response, _) -> saveConsultPasteFmt(request, response));
+        methodMap.put("viewFavouriteEformGroup", (request, _, _) -> viewFavouriteEformGroup(request));
+        methodMap.put("saveFavouriteEformGroup", (request, response, _) -> saveFavouriteEformGroup(request, response));
+        methodMap.put("viewCppSingleLine", (request, _, _) -> viewCppSingleLine(request));
+        methodMap.put("saveUseCppSingleLine", (request, response, _) -> saveUseCppSingleLine(request, response));
+        methodMap.put("viewEDocBrowserInDocumentReport", (request, _, _) -> viewEDocBrowserInDocumentReport(request));
+        methodMap.put("saveEDocBrowserInDocumentReport", (request, response, _) -> saveEDocBrowserInDocumentReport(request, response));
+        methodMap.put("viewEDocBrowserInMasterFile", (request, _, _) -> viewEDocBrowserInMasterFile(request));
+        methodMap.put("saveEDocBrowserInMasterFile", (request, response, _) -> saveEDocBrowserInMasterFile(request, response));
+        methodMap.put("viewCommentLab", (request, _, _) -> viewCommentLab(request));
+        methodMap.put("saveCommentLab", (request, response, _) -> saveCommentLab(request, response));
+        methodMap.put("viewLabRecall", (request, _, _) -> viewLabRecall(request));
+        methodMap.put("saveLabRecallPrefs", (request, response, _) -> saveLabRecallPrefs(request, response));
+        methodMap.put("viewTicklerTaskAssignee", (request, _, _) -> viewTicklerTaskAssignee(request));
+        methodMap.put("saveTicklerTaskAssignee", (request, response, _) -> saveTicklerTaskAssignee(request, response));
+        methodMap.put("viewEncounterWindowSize", (request, _, _) -> viewEncounterWindowSize(request));
+        methodMap.put("saveEncounterWindowSize", (request, response, _) -> saveEncounterWindowSize(request, response));
+        methodMap.put("viewQuickChartSize", (request, _, _) -> viewQuickChartSize(request));
+        methodMap.put("saveQuickChartSize", (request, response, _) -> saveQuickChartSize(request, response));
+        methodMap.put("viewPatientNameLength", (request, _, _) -> viewPatientNameLength(request));
+        methodMap.put("savePatientNameLength", (request, response, _) -> savePatientNameLength(request, response));
+        methodMap.put("viewDisplayDocumentAs", (request, _, _) -> viewDisplayDocumentAs(request));
+        methodMap.put("saveDisplayDocumentAs", (request, response, _) -> saveDisplayDocumentAs(request, response));
+        methodMap.put("viewHideOldEchartLinkInAppt", (request, _, _) -> viewHideOldEchartLinkInAppt(request));
+        methodMap.put("saveHideOldEchartLinkInAppt", (request, response, _) -> saveHideOldEchartLinkInAppt(request, response));
+        methodMap.put("viewDashboardPrefs", (request, _, _) -> viewDashboardPrefs(request));
+        methodMap.put("saveDashboardPrefs", (request, response, _) -> saveDashboardPrefs(request, response));
+        methodMap.put("viewAppointmentCardPrefs", (request, _, _) -> viewAppointmentCardPrefs(request));
+        methodMap.put("saveAppointmentCardPrefs", (request, response, _) -> saveAppointmentCardPrefs(request, response));
+        methodMap.put("viewPreventionPrefs", (request, _, _) -> viewPreventionPrefs(request));
+        methodMap.put("savePreventionPrefs", (request, response, _) -> savePreventionPrefs(request, response));
+        methodMap.put("viewLabMacroPrefs", (request, _, _) -> viewLabMacroPrefs(request));
+        methodMap.put("saveLabMacroPrefs", (request, response, _) -> saveLabMacroPrefs(request, response));
+        methodMap.put("viewHl7LabResultPrefs", (request, _, _) -> viewHl7LabResultPrefs(request));
+        methodMap.put("setOfferFileForOthersPref", (request, response, _) -> setOfferFileForOthersPref(request, response));
+        methodMap.put("setAllowOthersFileForYouPref", (request, response, _) -> setAllowOthersFileForYouPref(request, response));
     }
 
     @FormField

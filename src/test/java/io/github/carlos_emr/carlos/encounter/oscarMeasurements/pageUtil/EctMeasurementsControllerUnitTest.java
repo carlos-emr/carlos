@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -24,6 +25,8 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.EncounterDraftService;
@@ -55,7 +58,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
 
 /**
  * Unit tests for {@link EctMeasurementsController}.
@@ -99,7 +101,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(loggedInInfo);
 
-        action = new TestableEctMeasurementsController();
+        action = newController(EctMeasurementsController.class);
     }
 
     @AfterEach
@@ -123,7 +125,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("comments-0", "");
         request.setParameter("date-0", "invalid-date");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messageKeys());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -140,7 +142,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("ajax", "true");
         request.setParameter("skipCreateNote", "true");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messageKeys());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getContentAsString())
@@ -169,7 +171,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         postReading(0, "WT", "70", "");
         request.setParameter("date-0", java.time.LocalDate.now().plusYears(1) + " 09:30:00");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getContentAsString()).contains("errors.futureDate");
         org.mockito.Mockito.verifyNoInteractions(measurements);
@@ -189,7 +191,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         postReading(1, "WT", "71", "");
         request.setParameter("date-1", java.time.LocalDate.now().plusDays(1).toString());
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
 
         org.mockito.Mockito.verify(measurements, org.mockito.Mockito.times(2)).persist(any(Measurement.class));
     }
@@ -216,7 +218,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         postReading(1, "HR", "", "");
         postReading(2, "TEMP", "37.1", "");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messageKeys());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         // One row per reading stored (the empty HR box stores nothing), named by its id.
@@ -253,7 +255,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
 
         try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
             configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
@@ -265,7 +267,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         var transactions = new RecordingTransactionManager();
         registerMock(PlatformTransactionManager.class, transactions);
         MeasurementDao readings = createAndRegisterMock(MeasurementDao.class);
-        action = new TestableEctMeasurementsController();
+        action = newController(EctMeasurementsController.class);
         request.getSession().setAttribute("user", "999998");
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
@@ -284,7 +286,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
             response.setHeader(DRAFT_ID_HEADER, "42");
             return drafts.add(text);
         });
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messageKeys());
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(transactions.rollbacks).isOne();
         org.mockito.Mockito.verifyNoInteractions(readings);
@@ -339,7 +341,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
             if (header != null) response.setHeader(DRAFT_ID_HEADER, header);
             return true;
         });
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messageKeys());
         String receipt = response.getContentAsString();
         assertThat(receipt).contains("\"draftSaved\":true");
         var saved = FormSubmissionGuard.attempt(request.getSession(), token,
@@ -358,7 +360,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
 
     private void submitAgain() throws Exception {
         response = new MockHttpServletResponse();
-        new TestableEctMeasurementsController().execute(request, response);
+        newController(EctMeasurementsController.class).execute(request, response, PageRequests.messageKeys());
     }
 
     @Test
@@ -394,7 +396,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");
         postReading(0, "TEMP", "37.1", "x".repeat(256));
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messageKeys());
         assertThat(response.getContentAsString()).contains("errors.maxlength");
         logActionMock.verifyNoInteractions();
     }
@@ -408,7 +410,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         postReading(0, "TEST", "1", "");
         request.setParameter("date-0", "invalid-date");
 
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messageKeys());
 
         logActionMock.verifyNoInteractions();
     }
@@ -437,14 +439,15 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         rangeRule.setNumeric(true);
         when(validationsDao.find((Object) 10)).thenReturn(rangeRule);
 
-        TestableEctMeasurementsController rangeAction = new TestableEctMeasurementsController();
+        EctMeasurementsController rangeAction = newController(EctMeasurementsController.class);
         request.setParameter("demographicNo", "123");
         request.setParameter("numType", "1");
         request.setParameter("ajax", "true");
         postReading(0, "INR", "25", "");
 
-        assertThat(rangeAction.execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(rangeAction.lastRangeArgs).containsExactly("INR", "0.25", "20");
+        PageMessages messages = PageRequests.messageKeys();
+        assertThat(rangeAction.execute(request, response, messages)).isEqualTo(PageSupport.NONE);
+        assertThat(messages.errors()).containsExactly("errors.range:INR,0.25,20");
     }
 
     @Test
@@ -473,7 +476,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         postReading(0, "TEMP", "37.1", "");
         postReading(1, "ECGT", "FAKE sinus rhythm, rate 72 bpm, no acute ST changes", "");
 
-        action.execute(request, response);
+        action.execute(request, response, PageRequests.messageKeys());
 
         verify(validationsDao).find((Object) 14);
         var readings = org.mockito.ArgumentCaptor.forClass(Measurement.class);
@@ -497,7 +500,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("numType", numType);
         request.setParameter("ajax", "true");
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messageKeys());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
@@ -523,7 +526,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         try (var programs = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
                 (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messageKeys());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
@@ -549,7 +552,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         try (var programs = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
                 (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messageKeys());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
@@ -586,7 +589,7 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         try (var programs = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
                 (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(action.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
         }
         org.mockito.Mockito.verifyNoInteractions(measurements);
@@ -609,34 +612,13 @@ class EctMeasurementsControllerUnitTest extends CarlosUnitTestBase {
         try (var programs = org.mockito.Mockito.mockConstruction(
                 io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
                 (mock, context) -> when(mock.getProgram("999998")).thenReturn("1001"))) {
-            String result = action.execute(request, response);
+            String result = action.execute(request, response, PageRequests.messageKeys());
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(200);
             org.mockito.Mockito.verify(measurements).persist(any(Measurement.class));
             org.mockito.Mockito.verify(caseManagementManager).saveNoteSimple(
                     any(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote.class));
-        }
-    }
-
-    private static final class TestableEctMeasurementsController extends EctMeasurementsController {
-        TestableEctMeasurementsController() {
-            super(registered(SecurityInfoManager.class), registered(PlatformTransactionManager.class), registered(MeasurementDao.class), registered(CaseManagementManager.class), registered(FlowSheetCustomizationDao.class), registered(SecRoleDao.class), registered(EncounterDraftService.class));
-        }
-
-        String[] lastRangeArgs;
-
-        @Override
-        public String getText(String key) {
-            return key;
-        }
-
-        @Override
-        public String getText(String key, String[] args) {
-            if ("errors.range".equals(key)) {
-                lastRangeArgs = args;
-            }
-            return key;
         }
     }
 }

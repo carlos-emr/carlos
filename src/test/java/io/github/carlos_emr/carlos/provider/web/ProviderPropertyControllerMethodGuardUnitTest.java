@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDao;
@@ -12,7 +13,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,7 +23,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiFunction;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -96,7 +95,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
             request.setParameter("method", dispatch);
             MockHttpServletResponse response = new MockHttpServletResponse();
 
-            String result = actionFor().execute(request, response);
+            String result = actionFor().execute(request, response, PageRequests.messages());
 
             soft.assertThat(result).as("%s %s result", httpMethod, dispatch).isEqualTo("none");
             soft.assertThat(response.getStatus()).as("%s %s status", httpMethod, dispatch).isEqualTo(405);
@@ -114,7 +113,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "remove");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThat(actionFor().execute(request, response)).isEqualTo("success");
+        assertThat(actionFor().execute(request, response, PageRequests.messages())).isEqualTo("success");
 
         verify(properties).getProp("owner", io.github.carlos_emr.carlos.commn.model.UserProperty.STALE_NOTEDATE);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -128,7 +127,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "viewDefaultSex");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThat(actionFor().execute(request, response)).isNotEqualTo("none");
+        assertThat(actionFor().execute(request, response, PageRequests.messages())).isNotEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
@@ -139,7 +138,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "viewDefaultSex");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> actionFor().execute(request, response))
+        assertThatThrownBy(() -> actionFor().execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(properties);
@@ -153,7 +152,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "remove");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> actionFor().execute(request, response))
+        assertThatThrownBy(() -> actionFor().execute(request, response, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_pref)");
         verifyNoInteractions(properties);
@@ -196,8 +195,8 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
 
         Field field = ProviderPropertyController.class.getDeclaredField("methodMap");
         field.setAccessible(true);
-        Map<String, BiFunction<HttpServletRequest, HttpServletResponse, String>> dispatches =
-                (Map<String, BiFunction<HttpServletRequest, HttpServletResponse, String>>) field.get(action);
+        Map<String, ProviderPropertyController.Handler> dispatches =
+                (Map<String, ProviderPropertyController.Handler>) field.get(action);
         // The two lab filing preferences refuse a request without a value before they look at the session.
         request.setParameter("value", "true");
         SoftAssertions reached = new SoftAssertions();
@@ -205,7 +204,7 @@ class ProviderPropertyControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         dispatches.keySet().stream().filter(name -> !name.endsWith("AppointmentCardPrefs")).forEach(name -> {
             loggedIn.clearInvocations();
             try {
-                dispatches.get(name).apply(request, new MockHttpServletResponse());
+                dispatches.get(name).handle(request, new MockHttpServletResponse(), PageRequests.messages());
             } catch (RuntimeException ignored) {
                 // Handlers with missing downstream form beans/DAOs still exercise the opening session check.
             }

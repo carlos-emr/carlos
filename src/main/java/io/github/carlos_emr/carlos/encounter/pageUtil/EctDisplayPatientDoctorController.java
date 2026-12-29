@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.display.EchartPatientDoctorResolver;
@@ -68,14 +69,15 @@ public abstract class EctDisplayPatientDoctorController extends EctDisplayContro
                                          Demographic demographic);
 
     @Override
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO dao) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", bean.demographicNo)) {
             return true; // no panel content without access to the master record
         }
         Demographic demographic = demographicManager.getDemographic(loggedInInfo, bean.demographicNo);
         String name = doctorName(doctorResolver, loggedInInfo, demographic);
-        fillPanel(dao, getText(headingKey()), name, request.getContextPath(), bean.demographicNo, getCmd());
+        fillPanel(dao, messages.text(headingKey()), name, request.getContextPath(), bean.demographicNo, getCmd());
         return true;
     }
 

@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.model.Lab;
 import io.github.carlos_emr.carlos.commn.model.LabTest;
@@ -60,6 +62,7 @@ import static org.mockito.Mockito.mockStatic;
 class SubmitLabByFormControllerTest extends CarlosWebTestBase {
 
     private SubmitLabByFormController action;
+    private final PageMessages messages = PageRequests.messages();
     private MockedStatic<CMLLabHL7Generator> cmlGeneratorMock;
 
     @BeforeEach
@@ -68,12 +71,7 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
         allowPrivilege("_lab", "w");
         mockRequest.setMethod("POST");
 
-        action = new SubmitLabByFormController(mockSecurityInfoManager) {
-            @Override
-            public String getText(String key) {
-                return java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH).getString(key);
-            }
-        };
+        action = new SubmitLabByFormController(mockSecurityInfoManager);
 
         // Set up minimal valid request parameters for Lab construction
         addRequestParameter("labname", "CML");
@@ -120,7 +118,7 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
         addRequestParameter("test_num", "2");
         cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
 
-        assertThat(action.saveManage(mockRequest, mockResponse)).isEqualTo("manage");
+        assertThat(action.saveManage(mockRequest, mockResponse, messages)).isEqualTo("manage");
         ArgumentCaptor<Lab> submitted = ArgumentCaptor.forClass(Lab.class);
         cmlGeneratorMock.verify(() -> CMLLabHL7Generator.generate(submitted.capture()));
         assertThat(submitted.getValue().getTests())
@@ -137,8 +135,8 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
         addRequestParameter("test_num", count);
         cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
 
-        assertThat(action.saveManage(mockRequest, mockResponse)).isEqualTo("manage");
-        assertThat(action.getActionErrors()).containsExactly(message);
+        assertThat(action.saveManage(mockRequest, mockResponse, messages)).isEqualTo("manage");
+        assertThat(messages.errors()).containsExactly(message);
         cmlGeneratorMock.verifyNoInteractions();
     }
 
@@ -150,12 +148,12 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
         cmlGeneratorMock.when(() -> CMLLabHL7Generator.generate(any())).thenReturn(null);
 
         // When
-        String result = executeActionMethod(action, "saveManage");
+        String result = executeActionMethod(action, "saveManage", messages);
 
         // Then — action returns "manage" (from the early return) with user-facing error
         assertThat(result).isEqualTo("manage");
-        assertThat(action.getActionErrors()).isNotEmpty();
-        assertThat(action.getActionErrors().iterator().next())
+        assertThat(messages.errors()).isNotEmpty();
+        assertThat(messages.errors().iterator().next())
             .contains("Failed to generate lab result");
     }
 
@@ -166,8 +164,8 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
         mockRequest.setParameter("test_4.lab_test_name", blank);
         mockRequest.setParameter("test_num", "2");
         cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
-        assertThat(executeActionMethod(action, "saveManage")).isEqualTo("manage");
-        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(executeActionMethod(action, "saveManage", messages)).isEqualTo("manage");
+        assertThat(messages.errors()).isNotEmpty();
         assertThat((int[]) mockRequest.getAttribute("submittedLabRows")).containsExactly(1, 4);
         assertThat(mockRequest.getAttribute("lastSubmittedLabRow")).isEqualTo(4);
         cmlGeneratorMock.verifyNoInteractions();
@@ -177,7 +175,7 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
     void shouldRejectMutation_whenRequestUsesGet() throws Exception {
         mockRequest.setMethod("GET");
         cmlGeneratorMock = mockStatic(CMLLabHL7Generator.class);
-        assertThat(executeActionMethod(action, "saveManage")).isEqualTo("none");
+        assertThat(executeActionMethod(action, "saveManage", messages)).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
         cmlGeneratorMock.verifyNoInteractions();
@@ -198,7 +196,7 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
             // File-save infrastructure is not set up in this unit test; inspect the logs
             // emitted before that boundary regardless of its outcome.
             try {
-                executeActionMethod(action, "saveManage");
+                executeActionMethod(action, "saveManage", messages);
             } catch (Exception expected) {
                 // The request has already passed HL7 generation.
             }
@@ -232,11 +230,11 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
                         + results);
 
         try (MockedStatic<Utilities> storage = mockStatic(Utilities.class)) {
-            assertThat(executeActionMethod(action, "saveManage")).isEqualTo("manage");
+            assertThat(executeActionMethod(action, "saveManage", messages)).isEqualTo("manage");
 
             storage.verifyNoInteractions();
         }
-        assertThat(action.getActionErrors()).containsExactly("The lab was not saved because CARLOS could not read "
+        assertThat(messages.errors()).containsExactly("The lab was not saved because CARLOS could not read "
                 + "back every result. Review the results and notes, then submit again.");
         assertThat((int[]) mockRequest.getAttribute("submittedLabRows")).containsExactly(1);
     }
@@ -255,7 +253,7 @@ class SubmitLabByFormControllerTest extends CarlosWebTestBase {
 
         try (MockedStatic<Utilities> storage = mockStatic(Utilities.class)) {
             // No path means that the file was not written, which ends the submission at this boundary.
-            executeActionMethod(action, "saveManage");
+            executeActionMethod(action, "saveManage", messages);
 
             storage.verify(() -> Utilities.saveFile(any(), any()));
         }

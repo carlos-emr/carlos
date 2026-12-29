@@ -130,8 +130,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(AdmissionManager.class);
         action = spy(newController(CaseManagementEntryController.class, manager, security, locks));
         doReturn("Unsaved draft").when(action).getCaseNote_note();
-        doReturn("Note saved").when(action).getText("note.saved");
-        doNothing().when(action).addActionMessage(anyString());
     }
 
     private RuntimeException snapshotConflict() {
@@ -467,7 +465,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepEditorWithoutSuccessMessage_whenFullFormSaveHasNoText() throws Exception {
+    void shouldKeepTheEditor_whenFullFormSaveHasNoText() throws Exception {
         doReturn("   ").when(action).getCaseNote_note();
 
         assertThat(action.save(request, response)).isEqualTo("view");
@@ -475,7 +473,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("noteRevisionConflict")).isNull();
         assertThat(request.getAttribute("unsavedNoteText")).isNull();
-        verify(action, never()).addActionMessage(anyString());
         verify(manager, never()).saveCaseManagementNote(any(), any(), any(), any(), any(), anyBoolean(),
                 any(), any(), any(), any(), any(), any(), any());
         assertThat(request.getSession().getAttribute("casemgmtNoteLock101")).isSameAs(lock);
@@ -483,7 +480,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "issueList_ajax"})
-    void shouldKeepSuccessResultAndMessage_whenFullFormSaveSucceeds(String chain) throws Exception {
+    void shouldKeepSuccessResult_whenFullFormSaveSucceeds(String chain) throws Exception {
         request.setParameter("chain", chain);
         CaseManagementNote saved = note.copyForRevision();
         saved.setId(600L);
@@ -493,7 +490,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(action.save(request, response)).isEqualTo(chain.isEmpty() ? "view" : chain);
 
         assertThat(response.getStatus()).isEqualTo(200);
-        verify(action).addActionMessage("Note saved");
         assertThat(form.getCaseNote()).isSameAs(saved);
         assertThat(lock.getNoteId()).isEqualTo(600L);
         assertThat(request.getAttribute("noteRevisionConflict")).isNull();
@@ -1548,8 +1544,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         doAnswer(call -> {
             // The second request has an action of its own, as in the application.
             action = spy(newController(CaseManagementEntryController.class, manager, security, locks));
-            doReturn("Note saved").when(action).getText("note.saved");
-            doNothing().when(action).addActionMessage(anyString());
             second.set(java.util.concurrent.CompletableFuture.supplyAsync(() -> {
                 try {
                     return sendAgain(sameText ? Map.of() : Map.of("caseNote_note", "FAKE other text"));

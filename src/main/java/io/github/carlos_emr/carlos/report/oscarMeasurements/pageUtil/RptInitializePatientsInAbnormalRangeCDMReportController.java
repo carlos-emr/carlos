@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -71,14 +72,14 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
     @Outcome(name = "input",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
         }
         if (!CdmReportContexts.bind(request)) {
-            CdmReportContexts.refuse(response, this);
+            CdmReportContexts.refuse(response, messages);
             return NONE;
         }
 
@@ -91,22 +92,21 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
 
         ArrayList<String> reportMsg = new ArrayList<String>();
 
-        if (!validateForm(request)) {
+        if (!validateForm(request, messages)) {
             MiscUtils.getLogger().debug("the form is invalid");
-            request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
             return INPUT;
         }
 
         if (patientSeenCheckbox != null) {
             int nbPatient = mData.getNbPatientSeen(startDateA, endDateA);
-            String msg = getText("oscarReport.CDMReport.msgPatientSeen", new String[]{Integer.toString(nbPatient), startDateA, endDateA});
+            String msg = messages.text("oscarReport.CDMReport.msgPatientSeen", Integer.toString(nbPatient), startDateA, endDateA);
             MiscUtils.getLogger().debug(msg);
             reportMsg.add(msg);
             reportMsg.add("");
         }
 
-        getInAbnormalRangePercentage(request, reportMsg);
-        String title = getText("oscarReport.CDMReport.msgPercentageOfPatientInAbnormalRange");
+        getInAbnormalRangePercentage(request, messages, reportMsg);
+        String title = messages.text("oscarReport.CDMReport.msgPercentageOfPatientInAbnormalRange");
         request.setAttribute("title", title);
         request.setAttribute("messages", reportMsg);
 
@@ -118,7 +118,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
      *
      * @return boolean
      ******************************************************************************************/
-    private boolean validateForm(HttpServletRequest request) {
+    private boolean validateForm(HttpServletRequest request, PageMessages messages) {
         EctValidation ectValidation = new EctValidation();
 
         String[] startDateC = this.getStartDateC();
@@ -154,22 +154,22 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                 if (new RptCheckGuideline().getValidation(measurementType) == 1
                         && (RptCheckGuideline.numericValue(upper) == null
                         || RptCheckGuideline.numericValue(lower) == null)) {
-                    addActionError(getText(INVALID_VALUE_MESSAGE, new String[]{measurementType}));
+                    messages.addError(INVALID_VALUE_MESSAGE, measurementType);
                     valid = false;
                     continue;
                 }
                 // The posted value(mNbInstrcsCN) count is ignored: the rendered list bounds the loop.
                 int iNumMInstrc = selection.instructionCount(ctr);
-                String upperMsg = getText("oscarReport.CDMReport.msgUpperBoundValue", new String[]{measurementType});
-                String lowerMsg = getText("oscarReport.CDMReport.msgLowerBoundValue", new String[]{measurementType});
+                String upperMsg = messages.text("oscarReport.CDMReport.msgUpperBoundValue", measurementType);
+                String lowerMsg = messages.text("oscarReport.CDMReport.msgLowerBoundValue", measurementType);
 
                 if (!ectValidation.isDate(startDate)) {
-                    addActionError(getText("oscarReport.CDMReport.msgInvalidDate", new String[]{measurementType}));
+                    messages.addError("oscarReport.CDMReport.msgInvalidDate", measurementType);
 
                     valid = false;
                 }
                 if (!ectValidation.isDate(endDate)) {
-                    addActionError(getText("oscarReport.CDMReport.msgInvalidDate", new String[]{measurementType}));
+                    messages.addError("oscarReport.CDMReport.msgInvalidDate", measurementType);
 
                     valid = false;
                 }
@@ -193,27 +193,27 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                         }
 
                         if (!ectValidation.isInRange(dMax, dMin, upper)) {
-                            addActionError(getText("oscarReport.CDMReport.msgOutOfRange", new String[]{upperMsg, Double.toString(dMin), Double.toString(dMax)}));
+                            messages.addError("oscarReport.CDMReport.msgOutOfRange", upperMsg, Double.toString(dMin), Double.toString(dMax));
 
                             valid = false;
                         } else if (!ectValidation.isInRange(dMax, dMin, lower)) {
-                            addActionError(getText("oscarReport.CDMReport.msgOutOfRange", new String[]{lowerMsg, Double.toString(dMin), Double.toString(dMax)}));
+                            messages.addError("oscarReport.CDMReport.msgOutOfRange", lowerMsg, Double.toString(dMin), Double.toString(dMax));
 
                             valid = false;
                         } else if (!ectValidation.matchRegExp(regExp, upper)) {
-                            addActionError(getText(INVALID_VALUE_MESSAGE, new String[]{upperMsg}));
+                            messages.addError(INVALID_VALUE_MESSAGE, upperMsg);
 
                             valid = false;
                         } else if (!ectValidation.matchRegExp(regExp, lower)) {
-                            addActionError(getText(INVALID_VALUE_MESSAGE, new String[]{lowerMsg}));
+                            messages.addError(INVALID_VALUE_MESSAGE, lowerMsg);
 
                             valid = false;
                         } else if (!ectValidation.isValidBloodPressure(regExp, upper)) {
-                            addActionError(getText("error.bloodPressure"));
+                            messages.addError("errors.bloodPressure");
 
                             valid = false;
                         } else if (!ectValidation.isValidBloodPressure(regExp, lower)) {
-                            addActionError(getText("error.bloodPressure"));
+                            messages.addError("errors.bloodPressure");
 
                             valid = false;
                         }
@@ -223,7 +223,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
             }
         }
         if (!selection.isValid()) {
-            addActionError(getText("oscarReport.CDMReport.msgInvalidSelection"));
+            messages.addError("oscarReport.CDMReport.msgInvalidSelection");
         }
         return valid && selection.isValid();
     }
@@ -234,7 +234,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
      * @return ArrayList which contain the result in String format
      */
     private ArrayList<String> getInAbnormalRangePercentage(HttpServletRequest request,
-            ArrayList<String> metGLPercentageMsg) {
+            PageMessages messages, ArrayList<String> metGLPercentageMsg) {
         String[] startDateC = this.getStartDateC();
         String[] endDateC = this.getEndDateC();
         String[] upperBound = this.getUpperBound();
@@ -301,7 +301,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                                 }
 
                                 String[] param = {startDate, endDate, measurementType, mInstrc, lower, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                                String msg = getText("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", param);
+                                String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", (Object[]) param);
                                 MiscUtils.getLogger().debug(msg);
                                 metGLPercentageMsg.add(msg);
                             } else if (checkGuideline.getValidation(measurementType) == 1) {
@@ -323,7 +323,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                                 }
 
                                 String[] param = {startDate, endDate, measurementType, mInstrc, lower, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                                String msg = getText("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", param);
+                                String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", (Object[]) param);
                                 MiscUtils.getLogger().debug(msg);
                                 metGLPercentageMsg.add(msg);
                             } else {
@@ -343,7 +343,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                                     metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
                                 }
                                 String[] param = {startDate, endDate, measurementType, mInstrc, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                                String msg = getText("oscarReport.CDMReport.msgNbOfPatientsIs", param);
+                                String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsIs", (Object[]) param);
                                 MiscUtils.getLogger().debug(msg);
                                 metGLPercentageMsg.add(msg);
                             }
@@ -375,7 +375,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                             metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
                         }
                         String[] param = {startDate, endDate, measurementType, "", lower, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                        String msg = getText("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", param);
+                        String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", (Object[]) param);
                         MiscUtils.getLogger().debug(msg);
                         metGLPercentageMsg.add(msg);
                     } else if (checkGuideline.getValidation(measurementType) == 1) {
@@ -393,7 +393,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                             metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
                         }
                         String[] param = {startDate, endDate, measurementType, "", lower, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                        String msg = getText("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", param);
+                        String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", (Object[]) param);
                         MiscUtils.getLogger().debug(msg);
                         metGLPercentageMsg.add(msg);
                     } else {
@@ -412,7 +412,7 @@ public class RptInitializePatientsInAbnormalRangeCDMReportController extends Pag
                             metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
                         }
                         String[] param = {startDate, endDate, measurementType, "", upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                        String msg = getText("oscarReport.CDMReport.msgNbOfPatientsIs", param);
+                        String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsIs", (Object[]) param);
                         MiscUtils.getLogger().debug(msg);
                         metGLPercentageMsg.add(msg);
                     }

@@ -43,6 +43,7 @@ import ca.ontario.health.edt.*;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -61,7 +62,7 @@ public class ReSubmitController extends PageSupport {
 
     @RequestMapping(path = "/mcedt/reSubmit", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent")
-    public String execute(HttpServletRequest request) throws Exception {
+    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
         McedtSecurity.requireWrite(request);
         McedtSecurity.requirePost(request);
         List<BigInteger> resourceIds = getResourceIds(request);
@@ -75,25 +76,25 @@ public class ReSubmitController extends PageSupport {
             if (resourceIds.size() > 0) result = delegate.submit(resourceIds);
             for (ResponseResult edtResponse : result.getResponse()) {
                 if (edtResponse.getResult().getCode().equals("IEDTS0001")) {
-                    addActionMessage(getText("uploadAction.submit.success", new String[]{McedtMessageCreator.resourceResultToString(result)}));
+                    messages.addNote("uploadAction.submit.success", McedtMessageCreator.resourceResultToString(result));
                 } else {
-                    addActionError(getText("uploadAction.submit.failure", new String[]{edtResponse.getResult().getMsg()}));
+                    messages.addError("uploadAction.submit.failure", edtResponse.getResult().getMsg());
                 }
             }
 
-            List<DetailDataCustom> resourceList = getResourceList(request);
+            List<DetailDataCustom> resourceList = getResourceList(request, messages);
 
             request.getSession().setAttribute("resourceListSent", resourceList); // nosemgrep: tainted-session-from-http-request -- MCEDT resource list from EDT service response
 
             return SUCCESS;
         } catch (Exception e) {
             logger.error("Unable to submit resource ", e);
-            addActionError(getText("uploadAction.submit.failure", new String[]{McedtMessageCreator.exceptionToString(e)}));
+            messages.addError("uploadAction.submit.failure", McedtMessageCreator.exceptionToString(e));
             return SUCCESS;
         }
     }
 
-    private List<DetailDataCustom> getResourceList(HttpServletRequest request) {
+    private List<DetailDataCustom> getResourceList(HttpServletRequest request, PageMessages messages) {
         Detail result = ActionUtils.getDetails(request);
         List<DetailDataCustom> resourceList = new ArrayList<DetailDataCustom>();
         if (result == null) {
@@ -135,7 +136,7 @@ public class ReSubmitController extends PageSupport {
 
             } catch (Exception e) {
                 logger.error("Unable to load resource list ", e);
-                addActionError(getText("resourceAction.getResourceList.fault", new String[]{McedtMessageCreator.exceptionToString(e)}));
+                messages.addError("resourceAction.getResourceList.fault", McedtMessageCreator.exceptionToString(e));
             }
         }
         return resourceList;

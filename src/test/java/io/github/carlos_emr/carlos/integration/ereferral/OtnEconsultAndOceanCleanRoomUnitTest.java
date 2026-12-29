@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -275,13 +276,13 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         // Item 4: denied when _con r for demographicNo fails -> returns false with 0 calls to consultationManager
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(false);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
-        assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
+        assertThat(action.getInfo(bean, req, PageRequests.messages(), new NavBarDisplayDAO())).isFalse();
         org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
 
         // Item 4: denied when #3903 isAllowedAccessToPatientRecord fails -> returns false with 0 calls to consultationManager
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
         when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
-        assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
+        assertThat(action.getInfo(bean, req, PageRequests.messages(), new NavBarDisplayDAO())).isFalse();
         org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
 
         // Authorized via _con r (demoNo), isAllowedAccessToPatientRecord and the rights to open a document -> renders encoded title
@@ -296,7 +297,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         when(consultMgr.getEconsultDocuments(any(), eq(1001))).thenReturn(List.of(doc));
 
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
-        boolean ok = action.getInfo(bean, req, dao);
+        boolean ok = action.getInfo(bean, req, PageRequests.messages(), dao);
         assertThat(ok).isTrue();
         assertThat(action.getCmd()).isEqualTo("eConsult");
         assertThat(dao.getItem(0).getTitle())

@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -61,7 +62,8 @@ public class EctDisplayEFormController extends EctDisplayController {
         super(securityInfoManager, oscarAppointmentDao);
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         try {
             io.github.carlos_emr.carlos.utility.LoggedInInfo loggedInInfo = getLoggedInInfo(request);
             String roleName = getRoleNames(request);
@@ -78,7 +80,7 @@ public class EctDisplayEFormController extends EctDisplayController {
 
                 //set lefthand module heading and link
                 String winName = "eForm" + bean.demographicNo;
-                Dao.setLeftHeading(getText("global.eForms"));
+                Dao.setLeftHeading(messages.text("global.eForms"));
                 Dao.setLeftPopup(500, 950, winName, request.getContextPath() + "/eform/efmpatientformlist?demographic_no=" + bean.demographicNo + "&apptProvider=" + bean.getCurProviderNo() + "&appointment=" + bean.appointmentNo + "&parentAjaxId=" + cmd);
 
                 //set the right hand heading link
@@ -276,8 +278,8 @@ public class EctDisplayEFormController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayEForms", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayEForms(HttpServletRequest request, HttpServletResponse response)
+    public String displayEForms(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

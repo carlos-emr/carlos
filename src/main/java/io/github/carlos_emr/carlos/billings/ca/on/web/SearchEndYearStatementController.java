@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
@@ -64,7 +65,7 @@ public class SearchEndYearStatementController extends PageSupport {
     @RequestMapping(path = "/billing/CA/ON/endYearStatement/search", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/billing/CA/ON/endYearStatement.jsp")
-    public String execute(HttpServletRequest request) {
+    public String execute(HttpServletRequest request, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -80,7 +81,7 @@ public class SearchEndYearStatementController extends PageSupport {
             fromDate = PatientEndYearStatements.parseIso(getFromDateParam(), "from date");
             toDate = PatientEndYearStatements.parseIso(getToDateParam(), "to date");
         } catch (PatientEndYearStatements.InvalidDateFilterException ex) {
-            addActionError(ex.getMessage());
+            messages.addErrorText(ex.getMessage());
             return "failure";
         }
 
@@ -90,14 +91,14 @@ public class SearchEndYearStatementController extends PageSupport {
                     loggedInInfo, getDemographicNoParam(),
                     getFirstNameParam(), getLastNameParam());
         } catch (PatientEndYearStatementService.Failure ex) {
-            return failWithI18n(ex);
+            return failWithI18n(messages, ex);
         }
 
         PatientEndYearStatementService.Result result;
         try {
             result = statementService.aggregateInvoices(demographic, fromDate, toDate);
         } catch (PatientEndYearStatementService.Failure ex) {
-            return failWithI18n(ex);
+            return failWithI18n(messages, ex);
         }
 
         request.setAttribute("summary", result.summary());
@@ -110,8 +111,8 @@ public class SearchEndYearStatementController extends PageSupport {
         return SUCCESS;
     }
 
-    private String failWithI18n(PatientEndYearStatementService.Failure failure) {
-        addActionError(getText(failure.reason().i18nKey()));
+    private String failWithI18n(PageMessages messages, PatientEndYearStatementService.Failure failure) {
+        messages.addError(failure.reason().i18nKey());
         PatientEndYearStatements.logFailure(failure, getDemographicNoParam());
         return "failure";
     }

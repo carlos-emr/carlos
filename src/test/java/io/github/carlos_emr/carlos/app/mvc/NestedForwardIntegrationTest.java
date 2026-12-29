@@ -49,6 +49,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 class NestedForwardIntegrationTest {
 
     private static final String JSP = "/WEB-INF/jsp/page.jsp";
+    private static final String MESSAGES_JSP = "/WEB-INF/jsp/messages.jsp";
     private static final String SCRIPT = "<script src=\"/carlos/csrfguard\"></script>\n";
     /** The most pages before the one that draws the JSP. */
     private static final int LONGEST_CHAIN = 3;
@@ -93,6 +94,35 @@ class NestedForwardIntegrationTest {
         public String chainWithValue() {
             return PageSupport.SUCCESS;
         }
+
+        @RequestMapping("/chainWithMessages")
+        @Outcome(forward = "/messages")
+        public String chainWithMessages(PageMessages messages) {
+            messages.addErrorText("FAKE error");
+            messages.addNoteText("FAKE note");
+            messages.addFieldErrorText("name", "FAKE field error");
+            return PageSupport.SUCCESS;
+        }
+
+        @RequestMapping("/messages")
+        @Outcome(view = MESSAGES_JSP)
+        public String messages(PageMessages messages) {
+            messages.addNoteText("FAKE second note");
+            return PageSupport.SUCCESS;
+        }
+    }
+
+    /** Stands for a JSP that shows the messages. */
+    private static final class MessagesJsp extends HttpServlet {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
+            response.setContentType("text/plain;charset=UTF-8");
+            response.getWriter().print(request.getAttribute("actionErrors") + " "
+                    + request.getAttribute("actionMessages") + " " + request.getAttribute("fieldErrors"));
+        }
     }
 
     /** Stands for the JSP and writes as one does, a buffer at a time. */
@@ -121,7 +151,8 @@ class NestedForwardIntegrationTest {
         return PageTomcat.in(directory.resolve(name))
                 .filter(new CsrfGuardScriptInjectionFilter(), "/*", DispatcherType.FORWARD)
                 .controllers(Pages.class)
-                .servlet("page", new Jsp(), JSP);
+                .servlet("page", new Jsp(), JSP)
+                .servlet("messages", new MessagesJsp(), MESSAGES_JSP);
     }
 
     @AfterAll
@@ -173,6 +204,14 @@ class NestedForwardIntegrationTest {
         assertThat(response.body()).isEqualTo(text(lines, part).replace("</head>", SCRIPT + "</head>"));
         response.headers().firstValueAsLong("Content-Length").ifPresent(length ->
                 assertThat(length).isEqualTo(response.body().getBytes(StandardCharsets.UTF_8).length));
+    }
+
+    @Test
+    @DisplayName("should show the messages of the first address together with those of the second")
+    void shouldKeepMessages_whenHandedOver() throws Exception {
+        assertThat(server.get("/carlos/chainWithMessages").body())
+                .isEqualTo("[FAKE error] [FAKE note, FAKE second note] {name=[FAKE field error]}");
+        assertThat(server.get("/carlos/messages").body()).isEqualTo("[] [FAKE second note] {}");
     }
 
     /** Shows that the test above notices a lost answer, and what the setting in our two context files is for. */

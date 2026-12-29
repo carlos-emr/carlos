@@ -28,6 +28,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingInrCreationService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -68,7 +69,7 @@ public class InrBillingCreateController extends PageSupport {
     @RequestMapping(path = "/billing/CA/ON/inr/DbINRbilling", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/inr/dbINRbilling.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/billing/CA/ON/inr/dbINRbilling.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         if (!BillingRequestGuards.requirePost(request, response)) {
             return NONE;
         }
@@ -80,7 +81,7 @@ public class InrBillingCreateController extends PageSupport {
 
         String demoid = request.getParameter("demoid");
         if (demoid == null || demoid.trim().isEmpty()) {
-            addActionError("Missing demographic ID.");
+            messages.addErrorText("Missing demographic ID.");
             return ERROR;
         }
 
@@ -88,7 +89,7 @@ public class InrBillingCreateController extends PageSupport {
         try {
             demoIdInt = Integer.parseInt(demoid.trim());
         } catch (NumberFormatException e) {
-            addActionError("Invalid demographic ID — must be numeric.");
+            messages.addErrorText("Invalid demographic ID — must be numeric.");
             return ERROR;
         }
 

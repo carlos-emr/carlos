@@ -41,6 +41,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
@@ -190,7 +191,7 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
     void shouldReturnDownload_whenLegacyPrintFlagPosted() throws Exception {
         stubSuccessfulRender();
 
-        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse);
+        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
 
         assertThat(result).isEqualTo("download");
         assertThat(mockRequest.getAttribute("isDownload")).isEqualTo("true");
@@ -218,7 +219,7 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderEFormPacketWithCompleteness(any(), any(), isNull()))
                 .thenThrow(new PDFGenerationException("headless browser unavailable"));
 
-        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse);
+        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
 
         assertThat(result).isEqualTo("error");
         assertThat(mockRequest.getAttribute("error")).isEqualTo("true");
@@ -236,7 +237,7 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         when(mockRenderApprovalService.issue(any(), any(), anyInt(), anyString(), any(), any(), any(), anyInt()))
                 .thenReturn("ticket");
 
-        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse);
+        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
 
         assertThat(result).isEqualTo("missingContent");
         assertThat(mockRequest.getAttribute("approvalAction")).isEqualTo("eform/downloadEFormPdf");

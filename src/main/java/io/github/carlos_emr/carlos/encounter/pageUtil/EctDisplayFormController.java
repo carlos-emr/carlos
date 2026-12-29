@@ -34,6 +34,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
@@ -76,7 +77,8 @@ public class EctDisplayFormController extends EctDisplayController {
         this.marks = marks;
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         String appointmentNo = bean.appointmentNo;
@@ -89,13 +91,13 @@ public class EctDisplayFormController extends EctDisplayController {
                 String winName = "Forms" + bean.demographicNo;
 
                 // set text for lefthand module title
-                Dao.setLeftHeading(getText("encounter.Index.msgForms"));
+                Dao.setLeftHeading(messages.text("encounter.Index.msgForms"));
                 // set link for lefthand module title
                 Dao.setLeftPopup(600, 700, winName, request.getContextPath() + "/encounter/ViewFormlist?demographic_no=" + bean.demographicNo);
 
                 // we're going to display a pop up menu of forms so we set the menu title and id num of menu
                 Dao.setRightHeadingID(menuId);
-                Dao.setMenuHeader(getText("encounter.LeftNavBar.AddFrm"));
+                Dao.setMenuHeader(messages.text("encounter.LeftNavBar.AddFrm"));
                 // Refresh the Forms module after a new form opened from this menu closes.
                 Dao.setTrackHeadingPopups(true);
                 String BGCOLOUR = request.getParameter("hC");
@@ -113,7 +115,7 @@ public class EctDisplayFormController extends EctDisplayController {
                     String title = StringUtils.maxLenString(form.label(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
                     Mark mark = marks.mark(loggedInInfo, form);
                     if (mark == Mark.WAITING) title = "*" + title + "*";
-                    String unknown = mark == Mark.UNKNOWN ? getText("form.engine.history.reportUnknown") : null;
+                    String unknown = mark == Mark.UNKNOWN ? messages.text("form.engine.history.reportUnknown") : null;
                     item.setTitle(warning(form.problem()) + question(unknown) + SafeEncode.forHtmlContent(unknown == null ? title : title + ": " + unknown));
                     item.setLinkTitle(form.label() + " " + edited + (form.problem() == null ? "" : ". " + form.problem().clinical())
                             + (unknown == null ? "" : ". " + unknown));
@@ -188,8 +190,8 @@ public class EctDisplayFormController extends EctDisplayController {
     @RequestMapping(path = "/encounter/displayForms", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
-    public String displayForms(HttpServletRequest request, HttpServletResponse response)
+    public String displayForms(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response);
+        return execute(request, response, messages);
     }
 }

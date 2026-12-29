@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -207,7 +208,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
         request.setParameter("date-0", "2026-10-15");
         try (var spring = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-            assertThatThrownBy(() -> newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse()))
+            assertThatThrownBy(() -> newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse(), PageRequests.messages()))
                     .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
             verify(security).hasPrivilege(login, "_measurement", "w", patient);
             verify(security).isAllowedAccessToPatientRecord(login, a.getDemographicNo());
@@ -262,13 +263,13 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
 
             var before = measurementSnapshot();
             var failedSubmission = newController(EctMeasurementsController.class);
-            assertThatThrownBy(() -> failedSubmission.execute(request, new MockHttpServletResponse())).isInstanceOf(IllegalStateException.class)
+            assertThatThrownBy(() -> failedSubmission.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isInstanceOf(IllegalStateException.class)
                     .hasMessage("Synthetic failure after the note insert");
             assertThat(measurementSnapshot()).usingRecursiveComparison().isEqualTo(before);
             assertThat(noteCount(a)).isZero();
 
-            assertThat(newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse())).isEqualTo("none");
-            assertThat(newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse())).isEqualTo("none");
+            assertThat(newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("none");
+            assertThat(newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("none");
             assertThat(measurementSnapshot()).hasSize(before.size() + 2);
             assertThat(noteCount(a)).isOne();
             List<Date> observed = tx.execute(status -> entityManager.createQuery(
@@ -280,7 +281,7 @@ class MeasurementRequestIsolationIntegrationTest extends CarlosTestBase {
 
             request.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(session,
                     FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, patient));
-            assertThat(newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse())).isEqualTo("none");
+            assertThat(newController(EctMeasurementsController.class).execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("none");
             assertThat(measurementSnapshot()).hasSize(before.size() + 4);
             assertThat(noteCount(a)).isEqualTo(2);
             assertThat(tx.execute(status -> entityManager.createQuery(

@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -71,6 +73,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse response;
     private MockedConstruction<BillingAssociationPersistence> persistence;
     private SaveAssocController action;
+    private final PageMessages messages = PageRequests.messageKeys();
 
     @BeforeEach
     void setUp() {
@@ -85,13 +88,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
             when(mock.dxcodeExists(DX)).thenReturn(true);
             when(mock.assocExists(CODE)).thenReturn(true);
         });
-        // The key and the code stand in for the message.
-        action = new SaveAssocController(registered(SecurityInfoManager.class)) {
-            @Override
-            public String getText(String key, String[] args) {
-                return key + ":" + String.join(",", args);
-            }
-        };
+        action = new SaveAssocController(registered(SecurityInfoManager.class));
         action.setXml_diagnostic_detail2("");
         action.setXml_diagnostic_detail3("");
     }
@@ -111,7 +108,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1(CODE);
         action.setXml_diagnostic_detail1(DX);
 
-        assertThat(action.execute(request, response)).isEqualTo("success");
+        assertThat(action.execute(request, response, messages)).isEqualTo("success");
 
         verify(persistence()).saveServiceCodeAssociation(argThat(a -> CODE.equals(a.getServiceCode())
                 && a.getDxCodes().equals(List.of(DX))), eq("edit"));
@@ -125,11 +122,10 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1(serviceCode);
         action.setXml_diagnostic_detail1(DX);
 
-        assertThat(action.execute(request, response)).isEqualTo("input");
+        assertThat(action.execute(request, response, messages)).isEqualTo("input");
 
         verify(persistence(), never()).saveServiceCodeAssociation(any(), anyString());
-        assertThat(action.getActionErrors()).containsExactly("oscar.billing.CA.BC.billingBC.error.invalidsvccode:");
-        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.copyOf(action.getActionErrors()));
+        assertThat(messages.errors()).containsExactly("oscar.billing.CA.BC.billingBC.error.invalidsvccode:");
         ServiceCodeAssociation shown = (ServiceCodeAssociation) request.getAttribute("serviceCodeAssociation");
         assertThat(shown.getDxCodes()).containsExactly(DX);
         assertThat(request.getAttribute("mode")).isEqualTo("");
@@ -141,10 +137,10 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1(CODE);
         action.setXml_diagnostic_detail1(DX);
 
-        assertThat(action.execute(request, response)).isEqualTo("input");
+        assertThat(action.execute(request, response, messages)).isEqualTo("input");
 
         verify(persistence(), never()).saveServiceCodeAssociation(any(), anyString());
-        assertThat(action.getActionErrors()).containsExactly("oscar.billing.CA.BC.billingBC.error.assocexists:" + CODE);
+        assertThat(messages.errors()).containsExactly("oscar.billing.CA.BC.billingBC.error.assocexists:" + CODE);
         assertThat(((ServiceCodeAssociation) request.getAttribute("serviceCodeAssociation")).getServiceCode()).isEqualTo(CODE);
     }
 
@@ -154,10 +150,10 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1("99999");
         action.setXml_diagnostic_detail1("Z0000");
 
-        assertThat(action.execute(request, response)).isEqualTo("input");
+        assertThat(action.execute(request, response, messages)).isEqualTo("input");
 
         verify(persistence(), never()).saveServiceCodeAssociation(any(), anyString());
-        assertThat(action.getActionErrors()).containsExactly(
+        assertThat(messages.errors()).containsExactly(
                 "oscar.billing.CA.BC.billingBC.error.invalidsvccode:99999", "oscar.billing.CA.BC.billingBC.error.invaliddxcode:Z0000");
         assertThat(request.getAttribute("mode")).isEqualTo("edit");
     }
@@ -171,7 +167,7 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1(CODE);
         action.setXml_diagnostic_detail1(DX);
 
-        assertThat(action.execute(request, response)).isEqualTo("none");
+        assertThat(action.execute(request, response, messages)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -184,9 +180,9 @@ class SaveAssocControllerUnitTest extends CarlosUnitTestBase {
         action.setXml_other1("<b>1</b>");
         action.setXml_diagnostic_detail1(DX);
 
-        action.execute(request, response);
+        action.execute(request, response, messages);
 
         // The editor encodes the message, so a typed code goes in as it is.
-        assertThat(action.getActionErrors()).containsExactly("oscar.billing.CA.BC.billingBC.error.invalidsvccode:<b>1</b>");
+        assertThat(messages.errors()).containsExactly("oscar.billing.CA.BC.billingBC.error.invalidsvccode:<b>1</b>");
     }
 }

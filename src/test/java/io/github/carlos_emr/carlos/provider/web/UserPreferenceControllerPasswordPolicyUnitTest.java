@@ -27,6 +27,7 @@ import org.mockito.Mockito;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.transaction.PlatformTransactionManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -241,11 +242,11 @@ class UserPreferenceControllerPasswordPolicyUnitTest extends CarlosUnitTestBase 
         assertThat(inherited).isNotBlank();
 
         request.setParameter("pref.fax", inherited);
-        assertThat(newController(UserPreferenceController.class).saveGeneral(request, response)).isEqualTo("form");
+        assertThat(newController(UserPreferenceController.class).saveGeneral(request, response, PageRequests.messages())).isEqualTo("form");
         verify(userPropertyDao, never()).saveProp(any(UserProperty.class));
 
         request.setParameter("pref.fax", "");
-        assertThat(newController(UserPreferenceController.class).saveGeneral(request, response)).isEqualTo("form");
+        assertThat(newController(UserPreferenceController.class).saveGeneral(request, response, PageRequests.messages())).isEqualTo("form");
         var saved = ArgumentCaptor.forClass(UserProperty.class);
         verify(userPropertyDao).saveProp(saved.capture());
         assertThat(saved.getValue().getProviderNo()).isEqualTo("999998");
@@ -262,7 +263,7 @@ class UserPreferenceControllerPasswordPolicyUnitTest extends CarlosUnitTestBase 
     private String save() {
         UserPreferenceController action = spy(newController(UserPreferenceController.class));
         doNothing().when(action).init(any());
-        return action.saveGeneral(request, response);
+        return action.saveGeneral(request, response, PageRequests.messages());
     }
 
     private void assertRefused(String message) {

@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
@@ -79,15 +80,15 @@ public final class RxReasonController extends PageSupport {
     @RequestMapping(path = "/carlosrx/RxReason", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "close", view = "/carlosrx/close.html")
     @Outcome(view = "/WEB-INF/jsp/carlosrx/SelectReason.jsp")
-    public String rxReason(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
+    public String rxReason(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
+        return execute(request, response, messages);
     }
 
     @RequestMapping(path = "/rx/RxReason", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "close", view = "/rx/close.html")
     @Outcome(view = "/WEB-INF/jsp/rx/SelectReason.jsp")
-    public String rxRxReason(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
+    public String rxRxReason(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
+        return execute(request, response, messages);
     }
 
     /**
@@ -103,7 +104,7 @@ public final class RxReasonController extends PageSupport {
      *         added, or {@code NONE} after a 405
      * @throws java.io.IOException when the 405 cannot be sent
      */
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws java.io.IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws java.io.IOException {
         String method = request.getParameter("method");
         boolean write = METHOD_ARCHIVE_REASON.equals(method) || "addDrugReason".equals(method);
         if (!"POST".equals(request.getMethod())) {
@@ -115,9 +116,9 @@ public final class RxReasonController extends PageSupport {
             return view(request);
         }
         if (METHOD_ARCHIVE_REASON.equals(method)) {
-            return archiveReason(request, response);
+            return archiveReason(request, response, messages);
         }
-        return addDrugReason(request, response);
+        return addDrugReason(request, response, messages);
     }
 
     /** The popup for one of the patient's drugs; reads only. */
@@ -182,7 +183,7 @@ public final class RxReasonController extends PageSupport {
     private String providerNo = null;
     private Integer demographicNo = null;
      */
-    public String addDrugReason(HttpServletRequest request, HttpServletResponse response) {
+    public String addDrugReason(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         if (refuseUnlessPost(request, response)) {
             return NONE;
         }
@@ -210,19 +211,19 @@ public final class RxReasonController extends PageSupport {
 
         // A missing box is "no code", like an empty one, not a NullPointerException in the lookup.
         if (code == null || code.trim().isEmpty()) {
-            request.setAttribute("message", getText("SelectReason.error.codeEmpty"));
+            request.setAttribute("message", messages.text("SelectReason.error.codeEmpty"));
             return SUCCESS;
         }
         code = code.trim();
 
         List<Icd9> list = icd9Dao.getIcd9Code(code);
         if (list.size() == 0) {
-            request.setAttribute("message", getText("SelectReason.error.codeValid"));
+            request.setAttribute("message", messages.text("SelectReason.error.codeValid"));
             return SUCCESS;
         }
 
         if (drugReasonDao.hasReason(Integer.parseInt(drugIdStr), codingSystem, code, true)) {
-            request.setAttribute("message", getText("SelectReason.error.duplicateCode"));
+            request.setAttribute("message", messages.text("SelectReason.error.duplicateCode"));
             return SUCCESS;
         }
 
@@ -260,7 +261,7 @@ public final class RxReasonController extends PageSupport {
      * And will show a success message to the user
      * @return "success" which will redirect back to the "SelectReason.jsp" page
      */
-    public String archiveReason(HttpServletRequest request, HttpServletResponse response) {
+    public String archiveReason(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         if (refuseUnlessPost(request, response)) {
             return NONE;
         }
@@ -294,7 +295,7 @@ public final class RxReasonController extends PageSupport {
         String ip = request.getRemoteAddr();
         LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.ARCHIVE, LogConst.CON_DRUGREASON, "" + drugReason.getId(), ip, "" + drugReason.getDemographicNo(), "drugId=" + drugReason.getDrugId());
 
-        request.setAttribute("message", getText("SelectReason.msg.archived"));
+        request.setAttribute("message", messages.text("SelectReason.msg.archived"));
         return SUCCESS;
     }
 }

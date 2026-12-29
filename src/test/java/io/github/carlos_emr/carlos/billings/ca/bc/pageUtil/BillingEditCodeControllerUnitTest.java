@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
@@ -48,11 +49,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -112,7 +111,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         grantBillingWrite(true);
         codeUpdate();
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -127,7 +126,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         codeUpdate();
 
         BillingEditCodeController action = newController(BillingEditCodeController.class);
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
         verifyNoInteractions(billingServices);
     }
 
@@ -141,7 +140,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         code.setBillingserviceNo(12);
         when(billingServices.find(12)).thenReturn(code);
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verify(billingServices).merge(code);
         assertThat(code.getValue()).isEqualTo("99.99");
@@ -161,15 +160,14 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         BillingService code = new BillingService();
         code.setBillingserviceNo(12);
         when(billingServices.find(12)).thenReturn(code);
-        BillingEditCodeController action = spy(newController(BillingEditCodeController.class));
-        doReturn("FAKE price message").when(action).getText("billing.bc.fee.invalidPrice");
+        BillingEditCodeController action = newController(BillingEditCodeController.class);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verify(billingServices, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString())
-                .get("error").asText()).isEqualTo("FAKE price message");
+                .get("error").asText()).startsWith("Price has to be a numeric value");
     }
 
     @Test
@@ -177,14 +175,13 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         grantBillingWrite(true);
         when(billingServices.find(12)).thenReturn(new BillingService());
-        BillingEditCodeController action = spy(newController(BillingEditCodeController.class));
-        doReturn("FAKE price message").when(action).getText("billing.bc.fee.invalidPrice");
+        BillingEditCodeController action = newController(BillingEditCodeController.class);
         action.setSubmitButton("Edit");
         action.setCodeId("12");
         action.setCode("FAKE1");
         action.setValue("12,50");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         verify(billingServices, never()).merge(any());
         assertThat(response.getStatus()).isEqualTo(400);
@@ -200,7 +197,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         code.setBillingserviceNo(12);
         when(billingServices.find(12)).thenReturn(code);
 
-        newController(BillingEditCodeController.class).execute(request, response);
+        newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages());
 
         // billingEditCode.jsp reads id, value, billingserviceDate and terminationDate. The row has
         // no percentage-limit property any more (issue #5307), so serializing it touches no
@@ -221,7 +218,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         request.getSession().removeAttribute("user");
         codeUpdate();
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response)).isEqualTo("Logout");
+        assertThat(newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages())).isEqualTo("Logout");
         verifyNoInteractions(billingServices);
     }
 
@@ -231,7 +228,7 @@ class BillingEditCodeControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         grantBillingWrite(true);
 
-        assertThat(newController(BillingEditCodeController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(newController(BillingEditCodeController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
         verifyNoInteractions(billingServices);
     }
 }

@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.tickler.pageUtil;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
@@ -111,7 +112,7 @@ public class EditTicklerController extends PageSupport {
     @Outcome(name = "staleRefused", view = "/WEB-INF/jsp/tickler/ticklerEditStaleRefused.jsp")
     @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
     @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         // Both dispatch targets mutate; refuse GET/HEAD (and every other verb) before dispatch so
         // a link or image tag can never update a tickler or its suggested texts.
         if (!"POST".equals(request.getMethod())) {
@@ -120,8 +121,8 @@ public class EditTicklerController extends PageSupport {
             return NONE;
         }
         String method = request.getParameter("method");
-        if (suggestedTextRoute() && (method == null || "updateTextSuggest".equals(method))) return updateTextSuggest(request, response);
-        if (!suggestedTextRoute() && (method == null || "editTickler".equals(method))) return editTickler(request, response);
+        if (suggestedTextRoute() && (method == null || "updateTextSuggest".equals(method))) return updateTextSuggest(request, response, messages);
+        if (!suggestedTextRoute() && (method == null || "editTickler".equals(method))) return editTickler(request, response, messages);
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         return NONE;
     }
@@ -129,7 +130,7 @@ public class EditTicklerController extends PageSupport {
     /** Route identity comes from the mapped class, never from a request parameter. */
     protected boolean suggestedTextRoute() { return false; }
 
-    public String editTickler(HttpServletRequest request, HttpServletResponse response) {
+    public String editTickler(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "u", null)) {
@@ -141,7 +142,7 @@ public class EditTicklerController extends PageSupport {
             return new org.springframework.transaction.support.TransactionTemplate(
                     platformTransactionManager)
                     .execute(transaction -> {
-                        String result = editTicklerInTransaction(request, response, loggedInInfo);
+                        String result = editTicklerInTransaction(request, response, messages, loggedInInfo);
                         if (!CLOSE_RESULT.equals(result)) transaction.setRollbackOnly();
                         return result;
                     });
@@ -149,18 +150,18 @@ public class EditTicklerController extends PageSupport {
             throw denied;
         } catch (RuntimeException e) {
             logger.error("Failed to commit tickler edit", e);
-            addActionError(getText("tickler.ticklerEdit.arg.error"));
+            messages.addError("tickler.ticklerEdit.arg.error");
             return "error";
         }
     }
 
     private String editTicklerInTransaction(HttpServletRequest request, HttpServletResponse response,
-            LoggedInInfo loggedInInfo) {
+            PageMessages messages, LoggedInInfo loggedInInfo) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         String ticklerNoStr = request.getParameter("ticklerNo");
         if (ticklerNoStr == null || ticklerNoStr.trim().isEmpty()) {
-            addActionError(getText("tickler.ticklerEdit.arg.error"));
+            messages.addError("tickler.ticklerEdit.arg.error");
             return "failure";
         }
         Integer ticklerNo;
@@ -168,7 +169,7 @@ public class EditTicklerController extends PageSupport {
             ticklerNo = Integer.parseInt(ticklerNoStr.trim());
         } catch (NumberFormatException e) {
             logger.warn("Tickler edit rejected: invalid identifier");
-            addActionError(getText("tickler.ticklerEdit.arg.error"));
+            messages.addError("tickler.ticklerEdit.arg.error");
             return "failure";
         }
 
@@ -182,7 +183,7 @@ public class EditTicklerController extends PageSupport {
                 || (priority == null)
                 || (serviceDate == null)
                 || (assignedTo == null)) {
-            addActionError(getText("tickler.ticklerEdit.arg.error"));
+            messages.addError("tickler.ticklerEdit.arg.error");
             return "failure";
         }
 
@@ -197,7 +198,7 @@ public class EditTicklerController extends PageSupport {
                 throw new IllegalArgumentException("Missing assignee");
             }
         } catch (IllegalArgumentException e) {
-            addActionError(getText("tickler.ticklerEdit.arg.error"));
+            messages.addError("tickler.ticklerEdit.arg.error");
             return "failure";
         }
 
@@ -211,7 +212,7 @@ public class EditTicklerController extends PageSupport {
 
         if (t == null || t.getCreator() == null || t.getCreator().isBlank()
                 || t.getDemographicNo() == null || t.getDemographicNo() <= 0) {
-            addActionError(getText("tickler.ticklerEdit.arg.error"));
+            messages.addError("tickler.ticklerEdit.arg.error");
             return "failure";
         }
 
@@ -221,7 +222,7 @@ public class EditTicklerController extends PageSupport {
             // popup was opened. Its fields would overwrite that change (a completed task went back
             // to Active), so nothing is written: no attachment, comment, field or history row.
             logger.info("Refused a stale tickler edit: ticklerNo={}", LogSafe.sanitize(String.valueOf(ticklerNo)));
-            addActionError(getText("tickler.ticklerEdit.stale.error"));
+            messages.addError("tickler.ticklerEdit.stale.error");
             response.setStatus(HttpServletResponse.SC_CONFLICT);
             response.setHeader("Cache-Control", "no-store");
             return STALE_RESULT;
@@ -244,13 +245,13 @@ public class EditTicklerController extends PageSupport {
             } catch (SecurityException | IllegalArgumentException e) {
                 logger.warn("Refused tickler attachments: ticklerNo={}: {}",
                         LogSafe.sanitize(String.valueOf(ticklerNo)), LogSafe.sanitize(e.getMessage()));
-                addActionError(getText("tickler.ticklerEdit.attachments.error"));
+                messages.addError("tickler.ticklerEdit.attachments.error");
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return "attachmentsRefused";
             } catch (Exception e) {
                 logger.error("Failed to store tickler attachments: ticklerNo={}",
                         LogSafe.sanitize(String.valueOf(ticklerNo)), e);
-                addActionError(getText("tickler.ticklerEdit.attachments.error"));
+                messages.addError("tickler.ticklerEdit.attachments.error");
                 return "error";
             }
         }
@@ -335,14 +336,14 @@ public class EditTicklerController extends PageSupport {
         if (isComment || isUpdate) {
             try {
                 if (!ticklerManager.updateTickler(loggedInInfo, t)) {
-                    addActionError(getText("tickler.ticklerEdit.arg.error"));
+                    messages.addError("tickler.ticklerEdit.arg.error");
                     return "error";
                 }
             } catch (SecurityException denied) {
                 throw denied;
             } catch (Exception e) {
                 logger.error("Tickler update failed: {}", e.getClass().getSimpleName());
-                addActionError(getText("tickler.ticklerEdit.arg.error"));
+                messages.addError("tickler.ticklerEdit.arg.error");
                 return "error";
             }
         }
@@ -355,7 +356,7 @@ public class EditTicklerController extends PageSupport {
 
     }
 
-    public String updateTextSuggest(HttpServletRequest request, HttpServletResponse response) {
+    public String updateTextSuggest(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
@@ -371,13 +372,13 @@ public class EditTicklerController extends PageSupport {
 
         if (activeText == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            addActionError(getText("tickler.ticklerEdit.arg.error"));
+            messages.addError("tickler.ticklerEdit.arg.error");
             return "failure";
         }
 
         if (inactiveText == null) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            addActionError(getText("tickler.ticklerEdit.arg.error"));
+            messages.addError("tickler.ticklerEdit.arg.error");
 
             return "failure";
         }

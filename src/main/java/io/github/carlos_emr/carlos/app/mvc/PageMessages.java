@@ -17,6 +17,7 @@ import org.springframework.validation.ObjectError;
 
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusal;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
+import jakarta.servlet.ServletRequest;
 
 /**
  * What a handler has to tell the user: errors, notes, and errors that belong to a field of the form.
@@ -109,6 +110,20 @@ public final class PageMessages {
 
     public Map<String, List<String>> fieldErrors() {
         return new LinkedHashMap<>(fieldErrors);
+    }
+
+    /** Begins with what the handler said that passed the request on to this address: its page is the one shown. */
+    void takeOver(ServletRequest request) {
+        if (request.getAttribute("actionErrors") instanceof List<?> said) {
+            said.forEach(text -> errors.add(String.valueOf(text)));
+        }
+        if (request.getAttribute("actionMessages") instanceof List<?> said) {
+            said.forEach(text -> notes.add(String.valueOf(text)));
+        }
+        if (request.getAttribute("fieldErrors") instanceof Map<?, ?> said) {
+            said.forEach((field, texts) -> ((List<?>) texts).forEach(
+                    text -> addFieldErrorText(String.valueOf(field), String.valueOf(text))));
+        }
     }
 
     /** Puts the messages before the page. They can still be added to until it is drawn. */

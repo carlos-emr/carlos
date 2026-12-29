@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -56,7 +57,8 @@ public class EctDisplayLabAction2 extends EctDisplayController {
         super(securityInfoManager, oscarAppointmentDao);
     }
 
-    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO Dao) {
+    public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
+            NavBarDisplayDAO Dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         logger.debug("EctDisplayLabAction2");
@@ -71,7 +73,7 @@ public class EctDisplayLabAction2 extends EctDisplayController {
             logger.debug("local labs found : " + labs.size());
 
             // set text for lefthand module title
-            Dao.setLeftHeading(getText("encounter.LeftNavBar.Labs"));
+            Dao.setLeftHeading(messages.text("encounter.LeftNavBar.Labs"));
 
             // set link for lefthand module title
             String winName = "Labs" + bean.demographicNo;
@@ -81,23 +83,23 @@ public class EctDisplayLabAction2 extends EctDisplayController {
             String menuId = "2";
             Dao.setRightHeadingID(menuId);
             Dao.setRightURL("return !showMenu('" + menuId + "', event);");
-            Dao.setMenuHeader(getText("encounter.LeftNavBar.LabMenuHeading"));
+            Dao.setMenuHeader(messages.text("encounter.LeftNavBar.LabMenuHeading"));
 
             winName = "AllLabs" + bean.demographicNo;
 
             if (CarlosProperties.getInstance().getBooleanProperty("HL7TEXT_LABS", "yes")) {
                 Dao.addPopUpMenu(700, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues3?demographic_no=" + bean.demographicNo);
-                Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem1"));
+                Dao.addPopUpText(messages.text("encounter.LeftNavBar.LabMenuItem1"));
                 if (CarlosProperties.getInstance().getProperty("labs.hide_old_grid_display", "false").equals("false")) {
                     Dao.addPopUpMenu(700, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues2?demographic_no=" + bean.demographicNo);
-                    Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem1") + "-OLD");
+                    Dao.addPopUpText(messages.text("encounter.LeftNavBar.LabMenuItem1") + "-OLD");
                 }
             } else {
                 Dao.addPopUpMenu(700, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues2?demographic_no=" + bean.demographicNo);
-                Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem1"));
+                Dao.addPopUpText(messages.text("encounter.LeftNavBar.LabMenuItem1"));
             }
             Dao.addPopUpMenu(700, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues?demographic_no=" + bean.demographicNo);
-            Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem2"));
+            Dao.addPopUpText(messages.text("encounter.LeftNavBar.LabMenuItem2"));
 
             // now we add individual module items
             LabResultData result;

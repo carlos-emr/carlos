@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -48,7 +49,7 @@ class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
         var panel = new NavBarDisplayDAO();
         var request = new MockHttpServletRequest();
         var action = newController(EctDisplayContactsController.class);
-        assertThat(action.getInfo(bean, request, panel)).isTrue();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
         assertThat(panel.getItem(0).getTitle()).endsWith(display);
         assertThat(panel.getItem(0).getLinkTitle()).contains(display + " Ok to contact");
     }

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.PatientEndYearStatementSummary;
 import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService;
@@ -47,9 +49,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /**
@@ -110,7 +110,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
         mockRequest.setParameter("demographic_no", "1");
 
-        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(mockRequest, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         Object summary = mockRequest.getAttribute("summary");
         assertThat(summary).isInstanceOf(PatientEndYearStatementSummary.class);
@@ -126,12 +126,12 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
                 .thenThrow(new PatientEndYearStatementService.Failure(
                         PatientEndYearStatementService.Reason.PATIENT_NOT_UNIQUE));
 
-        DemoSearchEndYearStatementController action = spy(
-                new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService));
-        doReturn("error.billingReport.notSelectivePatientName").when(action).getText(any(String.class));
+        DemoSearchEndYearStatementController action =
+                new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
+        PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(mockRequest)).isEqualTo("failure");
-        assertThat(action.getActionErrors()).isNotEmpty();
+        assertThat(action.execute(mockRequest, messages)).isEqualTo("failure");
+        assertThat(messages.errors()).isNotEmpty();
     }
 
     @Test
@@ -141,7 +141,7 @@ class DemoSearchEndYearStatementControllerUnitTest extends CarlosUnitTestBase {
 
         DemoSearchEndYearStatementController action =
                 new DemoSearchEndYearStatementController(mockSecurityInfoManager, mockService);
-        assertThatThrownBy(() -> action.execute(mockRequest))
+        assertThatThrownBy(() -> action.execute(mockRequest, PageRequests.messages()))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_billing");
     }

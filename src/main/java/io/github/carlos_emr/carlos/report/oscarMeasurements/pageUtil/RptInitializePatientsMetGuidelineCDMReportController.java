@@ -31,6 +31,7 @@ package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -71,14 +72,14 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
     @Outcome(name = "input",
             view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
 
         if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "r", null)) {
             throw new SecurityException("missing required sec object (_report)");
         }
         if (!CdmReportContexts.bind(request)) {
-            CdmReportContexts.refuse(response, this);
+            CdmReportContexts.refuse(response, messages);
             return NONE;
         }
 
@@ -90,24 +91,23 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
 
         ArrayList reportMsg = new ArrayList();
 
-        if (!validate(request)) {
+        if (!validate(request, messages)) {
             MiscUtils.getLogger().debug("the form is invalid");
-            request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
             return INPUT;
         }
 
         if (patientSeenCheckbox != null) {
             int nbPatient = mData.getNbPatientSeen(startDateA, endDateA);
-            String msg = getText("oscarReport.CDMReport.msgPatientSeen", new String[]{Integer.toString(nbPatient), startDateA, endDateA});
+            String msg = messages.text("oscarReport.CDMReport.msgPatientSeen", Integer.toString(nbPatient), startDateA, endDateA);
             MiscUtils.getLogger().debug(msg);
             reportMsg.add(msg);
             reportMsg.add("");
         }
 
-        getMetGuidelinePercentage(request, reportMsg);
+        getMetGuidelinePercentage(request, messages, reportMsg);
         //getPatientsMetAllSelectedGuideline(db, frm, reportMsg, request);
 
-        String title = getText("oscarReport.CDMReport.msgPercentageOfPatientWhoMetGuideline");
+        String title = messages.text("oscarReport.CDMReport.msgPercentageOfPatientWhoMetGuideline");
         request.setAttribute("title", title);
         request.setAttribute("messages", reportMsg);
 
@@ -119,7 +119,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
      *
      * @return boolean
      ******************************************************************************************/
-    private boolean validate(HttpServletRequest request) {
+    private boolean validate(HttpServletRequest request, PageMessages messages) {
         EctValidation ectValidation = new EctValidation();
 
         String[] startDateB = this.getStartDateB();
@@ -150,17 +150,17 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                     continue;
                 }
                 if (!ectValidation.isDate(startDate)) {
-                    addActionError(getText("oscarReport.CDMReport.msgInvalidDate", new String[]{measurementType}));
+                    messages.addError("oscarReport.CDMReport.msgInvalidDate", measurementType);
                     valid = false;
                 }
                 if (!ectValidation.isDate(endDate)) {
-                    addActionError(getText("oscarReport.CDMReport.msgInvalidDate", new String[]{measurementType}));
+                    messages.addError("oscarReport.CDMReport.msgInvalidDate", measurementType);
                     valid = false;
                 }
                 // Validate the aggregate row too, even when every instruction is unchecked.
                 if (new RptCheckGuideline().getValidation(measurementType) == 1
                         && RptCheckGuideline.numericValue(guideline) == null) {
-                    addActionError(getText("oscarReport.CDMReport.msgInvalidValue", new String[]{measurementType}));
+                    messages.addError("oscarReport.CDMReport.msgInvalidValue", measurementType);
                     valid = false;
                     continue;
                 }
@@ -187,13 +187,13 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                         }
 
                         if (!ectValidation.isInRange(dMax, dMin, guideline)) {
-                            addActionError(getText("oscarReport.CDMReport.msgOutOfRange", new String[]{measurementType, Double.toString(dMin), Double.toString(dMax)}));
+                            messages.addError("oscarReport.CDMReport.msgOutOfRange", measurementType, Double.toString(dMin), Double.toString(dMax));
                             valid = false;
                         } else if (!ectValidation.matchRegExp(regExp, guideline)) {
-                            addActionError(getText("oscarReport.CDMReport.msgInvalidValue", new String[]{measurementType}));
+                            messages.addError("oscarReport.CDMReport.msgInvalidValue", measurementType);
                             valid = false;
                         } else if (!ectValidation.isValidBloodPressure(regExp, guideline)) {
-                            addActionError(getText("error.bloodPressure"));
+                            messages.addError("errors.bloodPressure");
                             valid = false;
                         }
                     }
@@ -201,7 +201,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
             }
         }
         if (!selection.isValid()) {
-            addActionError(getText("oscarReport.CDMReport.msgInvalidSelection"));
+            messages.addError("oscarReport.CDMReport.msgInvalidSelection");
         }
         return valid && selection.isValid();
     }
@@ -241,7 +241,8 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
      *
      * @return ArrayList which contain the result in String format
      ******************************************************************************************/
-    private ArrayList getMetGuidelinePercentage(HttpServletRequest request, ArrayList metGLPercentageMsg) {
+    private ArrayList getMetGuidelinePercentage(HttpServletRequest request, PageMessages messages,
+            ArrayList metGLPercentageMsg) {
         String[] startDateB = this.getStartDateB();
         String[] endDateB = this.getEndDateB();
         String[] idB = this.getIdB();
@@ -310,7 +311,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                             metGLPercentage = Math.round((nbMetGL / nbGeneral) * 100);
                         }
                         String[] param = {startDate, endDate, measurementType, mInstrc, "(" + nbMetGL + "/" + nbGeneral + ") " + Double.toString(metGLPercentage), comparator, guideline};
-                        String msg = getText("oscarReport.CDMReport.msgNbOfPatientsMetGuideline", param);
+                        String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsMetGuideline", (Object[]) param);
                         MiscUtils.getLogger().debug(msg);
                         metGLPercentageMsg.add(msg);
                     } else if (checkGuideline.getValidation(measurementType) == 1) {
@@ -338,7 +339,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                         }
                         String[] param = {startDate, endDate, measurementType, mInstrc, "(" + nbMetGL + "/" + nbGeneral + ") " + Double.toString(metGLPercentage), comparator, guideline};
 
-                        String msg = getText("oscarReport.CDMReport.msgNbOfPatientsMetGuideline", param);
+                        String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsMetGuideline", (Object[]) param);
                         MiscUtils.getLogger().debug(msg);
                         metGLPercentageMsg.add(msg);
                     } else {
@@ -358,7 +359,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                             metGLPercentage = Math.round((nbMetGL / nbGeneral) * 100);
                         }
                         String[] param = {startDate, endDate, measurementType, mInstrc, guideline, "(" + nbMetGL + "/" + nbGeneral + ") " + Double.toString(metGLPercentage)};
-                        String msg = getText("oscarReport.CDMReport.msgNbOfPatientsIs", param);
+                        String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsIs", (Object[]) param);
                         MiscUtils.getLogger().debug(msg);
                         metGLPercentageMsg.add(msg);
                     }
@@ -391,7 +392,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                 }
 
                 String[] param = {startDate, endDate, measurementType, "", "(" + nbMetGL + "/" + nbGeneral + ") " + Double.toString(metGLPercentage), comparator, guideline};
-                String msg = getText("oscarReport.CDMReport.msgNbOfPatientsMetGuideline", param);
+                String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsMetGuideline", (Object[]) param);
                 MiscUtils.getLogger().debug(msg);
                 metGLPercentageMsg.add(msg);
             } else if (checkGuideline.getValidation(measurementType) == 1) {
@@ -415,7 +416,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                     metGLPercentage = Math.round((nbMetGL / nbGeneral) * 100);
                 }
                 String[] param = {startDate, endDate, measurementType, "", "(" + nbMetGL + "/" + nbGeneral + ") " + Double.toString(metGLPercentage), comparator, guideline};
-                String msg = getText("oscarReport.CDMReport.msgNbOfPatientsMetGuideline", param);
+                String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsMetGuideline", (Object[]) param);
                 MiscUtils.getLogger().debug(msg);
                 metGLPercentageMsg.add(msg);
             } else {
@@ -435,7 +436,7 @@ public class RptInitializePatientsMetGuidelineCDMReportController extends PageSu
                     metGLPercentage = Math.round((nbMetGL / nbGeneral) * 100);
                 }
                 String[] param = {startDate, endDate, measurementType, "", guideline, "(" + nbMetGL + "/" + nbGeneral + ") " + Double.toString(metGLPercentage)};
-                String msg = getText("oscarReport.CDMReport.msgNbOfPatientsIs", param);
+                String msg = messages.text("oscarReport.CDMReport.msgNbOfPatientsIs", (Object[]) param);
                 MiscUtils.getLogger().debug(msg);
                 metGLPercentageMsg.add(msg);
             }

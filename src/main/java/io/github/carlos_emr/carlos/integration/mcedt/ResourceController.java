@@ -44,6 +44,7 @@ import ca.ontario.health.edt.*;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -59,7 +60,7 @@ public class ResourceController extends PageSupport {
 
     @RequestMapping(path = "/mcedt/mcedt", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(view = "/WEB-INF/jsp/mcedt/index.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         McedtSecurity.requireRead(request);
         String method = request.getParameter("method");
         if ("delete".equals(method) || "submit".equals(method) || "download".equals(method)) {
@@ -67,37 +68,37 @@ public class ResourceController extends PageSupport {
             McedtSecurity.requirePost(request);
         }
         if ("changeDisplay".equals(method)) {
-            return changeDisplay(request);
+            return changeDisplay(request, messages);
         } else if ("reset".equals(method)) {
-            return reset(request);
+            return reset(request, messages);
         } else if ("delete".equals(method)) {
-            return delete(request);
+            return delete(request, messages);
         } else if ("submit".equals(method)) {
-            return submit(request);
+            return submit(request, messages);
         } else if ("download".equals(method)) {
-            return download(request, response);
+            return download(request, response, messages);
         }
-        return showList(request);
+        return showList(request, messages);
     }
 
-    private String showList(HttpServletRequest request) throws Exception {
+    private String showList(HttpServletRequest request, PageMessages messages) throws Exception {
         EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-        this.setTypeListResult(getTypeList(request, delegate));
-        this.setDetail(getResourceList(request, delegate));
+        this.setTypeListResult(getTypeList(request, messages, delegate));
+        this.setDetail(getResourceList(request, messages, delegate));
 
         return SUCCESS;
     }
 
-    public String changeDisplay(HttpServletRequest request) throws Exception {
-        return reset(request);
+    public String changeDisplay(HttpServletRequest request, PageMessages messages) throws Exception {
+        return reset(request, messages);
     }
 
-    private String reset(HttpServletRequest request) throws Exception {
+    private String reset(HttpServletRequest request, PageMessages messages) throws Exception {
         ActionUtils.removeDetails(request);
-        return showList(request);
+        return showList(request, messages);
     }
 
-    private Detail getResourceList(HttpServletRequest request, EDTDelegate delegate) {
+    private Detail getResourceList(HttpServletRequest request, PageMessages messages, EDTDelegate delegate) {
         Detail result = ActionUtils.getDetails(request);
         if (result == null) {
             try {
@@ -109,13 +110,13 @@ public class ResourceController extends PageSupport {
                 ActionUtils.setDetails(request, result);
             } catch (Exception e) {
                 logger.error("Unable to load resource list ", e);
-                addActionError(getText("resourceAction.getResourceList.fault", new String[]{McedtMessageCreator.exceptionToString(e)}));
+                messages.addError("resourceAction.getResourceList.fault", McedtMessageCreator.exceptionToString(e));
             }
         }
         return result;
     }
 
-    private TypeListResult getTypeList(HttpServletRequest request, EDTDelegate delegate) {
+    private TypeListResult getTypeList(HttpServletRequest request, PageMessages messages, EDTDelegate delegate) {
         TypeListResult result = ActionUtils.getTypeList(request);
         if (result == null) {
             try {
@@ -123,13 +124,13 @@ public class ResourceController extends PageSupport {
                 ActionUtils.setTypeList(request, result);
             } catch (Exception e) {
                 logger.error("Unable to load type list", e);
-                addActionError(getText("resourceAction.getTypeList.fault", new String[]{McedtMessageCreator.exceptionToString(e)}));
+                messages.addError("resourceAction.getTypeList.fault", McedtMessageCreator.exceptionToString(e));
             }
         }
         return result;
     }
 
-    public String delete(HttpServletRequest request) throws Exception {
+    public String delete(HttpServletRequest request, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
 
         ResourceResult result = null;
@@ -138,44 +139,44 @@ public class ResourceController extends PageSupport {
             result = delegate.delete(ids);
         } catch (Exception e) {
             logger.error("Unable to delete", e);
-            addActionError(getText("resourceAction.delete.fault", new String[]{McedtMessageCreator.exceptionToString(e)}));
+            messages.addError("resourceAction.delete.fault", McedtMessageCreator.exceptionToString(e));
 
         }
-        reset(request);
+        reset(request, messages);
 
         if (result != null) {
             for (ResponseResult r : result.getResponse()) {
-                addActionMessage(getText("resourceAction.delete.success", new String[]{McedtMessageCreator.responseResultToString(r)}));
+                messages.addNote("resourceAction.delete.success", McedtMessageCreator.responseResultToString(r));
             }
         }
         return SUCCESS;
     }
 
-    public String submit(HttpServletRequest request) {
+    public String submit(HttpServletRequest request, PageMessages messages) {
         List<BigInteger> ids = getResourceIds(request);
 
         try {
             EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
             ResourceResult result = delegate.submit(ids);
 
-            reset(request);
-            addActionMessage(getText("resourceAction.submit.success", new String[]{McedtMessageCreator.resourceResultToString(result)}));
+            reset(request, messages);
+            messages.addNote("resourceAction.submit.success", McedtMessageCreator.resourceResultToString(result));
         } catch (Exception e) {
             logger.error("Unable to submit", e);
-            addActionError(getText("resourceAction.submit.failure", new String[]{McedtMessageCreator.exceptionToString(e)}));
+            messages.addError("resourceAction.submit.failure", McedtMessageCreator.exceptionToString(e));
         }
 
         return SUCCESS;
     }
 
-    public String download(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String download(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws Exception {
         List<BigInteger> ids = getResourceIds(request);
         DownloadResult downloadResult = null;
         try {
             EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
             downloadResult = delegate.download(ids);
         } catch (Exception e) {
-            addActionError(getText("resourceAction.download.fault", new String[]{McedtMessageCreator.exceptionToString(e)}));
+            messages.addError("resourceAction.download.fault", McedtMessageCreator.exceptionToString(e));
             return SUCCESS;
         }
 

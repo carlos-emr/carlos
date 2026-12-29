@@ -26,11 +26,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -38,6 +36,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -196,14 +195,13 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         ArrayList<HashMap<String, ? extends Object>> docs = new ArrayList<>();
         docs.add(doc);
 
-        EctDisplayHRMController action = spy(newController(EctDisplayHRMController.class));
-        doReturn("HRM Documents").when(action).getText(anyString());
+        EctDisplayHRMController action = newController(EctDisplayHRMController.class);
 
         try (MockedStatic<HRMUtil> hrmUtilMock = mockStatic(HRMUtil.class)) {
             hrmUtilMock.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(eq(loggedInInfo), eq("report_date"), eq(false), eq("4242")))
                     .thenReturn(docs);
 
-            boolean ok = action.getInfo(bean, request, dao);
+            boolean ok = action.getInfo(bean, request, PageRequests.messages(), dao);
 
             assertThat(ok).isTrue();
             assertThat(action.getCmd()).isEqualTo("HRM");
@@ -229,7 +227,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
 
         EctDisplayHRMController action = newController(EctDisplayHRMController.class);
         assertThat(action.getCmd()).isEqualTo("HRM");
-        assertThat(action.getInfo(bean, request, dao)).isTrue();
+        assertThat(action.getInfo(bean, request, PageRequests.messages(), dao)).isTrue();
         assertThat(dao.numItems()).isZero();
     }
 

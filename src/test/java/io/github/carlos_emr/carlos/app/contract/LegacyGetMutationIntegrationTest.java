@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.app.contract;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
@@ -194,21 +195,16 @@ class LegacyGetMutationIntegrationTest extends CarlosTestBase {
         io.github.carlos_emr.carlos.www.ClinicMessageController getAction =
                 newController(io.github.carlos_emr.carlos.www.ClinicMessageController.class, permissiveSecurity);
         ReflectionTestUtils.setField(getAction, "clinicMessage", draft);
-        assertThat(getAction.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(getAction.execute(request, response, PageRequests.messageKeys())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount);
 
         request.setMethod("POST");
         io.github.carlos_emr.carlos.www.ClinicMessageController postAction =
-                new io.github.carlos_emr.carlos.www.ClinicMessageController(registered(ClinicMessageManager.class), permissiveSecurity, registered(SiteDao.class)) {
-                    @Override
-                    public String getText(String aTextName) {
-                        return aTextName;
-                    }
-                };
+                new io.github.carlos_emr.carlos.www.ClinicMessageController(registered(ClinicMessageManager.class), permissiveSecurity, registered(SiteDao.class));
         ReflectionTestUtils.setField(postAction, "clinicMessage", draft);
-        assertThat(postAction.execute(request, response)).isEqualTo("list");
+        assertThat(postAction.execute(request, response, PageRequests.messageKeys())).isEqualTo("list");
         hibernateTemplate.flush();
         assertThat(systemMessageDao.findAll()).hasSize(baselineCount + 1);
     }

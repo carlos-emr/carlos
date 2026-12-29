@@ -23,11 +23,8 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -40,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -98,11 +96,10 @@ class EctDisplayHRMControllerUnitTest {
             springUtils.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(OscarLogDao.class))
                     .thenReturn(readLog);
             hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, "1")).thenReturn(reports);
-            EctDisplayHRMController action = spy(newController(EctDisplayHRMController.class));
-            doReturn("Hospital Reports").when(action).getText(anyString());
+            EctDisplayHRMController action = newController(EctDisplayHRMController.class);
             NavBarDisplayDAO section = new NavBarDisplayDAO();
 
-            assertThat(action.getInfo(chart, request, section)).isTrue();
+            assertThat(action.getInfo(chart, request, PageRequests.messages(), section)).isTrue();
 
             Map<String, String> urls = new LinkedHashMap<>();
             for (int i = 0; i < section.numItems(); i++) {
@@ -221,10 +218,9 @@ class EctDisplayHRMControllerUnitTest {
                     .thenReturn(readLog);
             hrm.when(() -> HRMUtil.listHRMDocumentsWithUnreadable(loggedInInfo, "report_date", false, "1"))
                     .thenReturn(new ArrayList<>(reports));
-            EctDisplayHRMController action = spy(newController(EctDisplayHRMController.class));
-            doReturn("Hospital Reports").when(action).getText(anyString());
+            EctDisplayHRMController action = newController(EctDisplayHRMController.class);
             NavBarDisplayDAO section = new NavBarDisplayDAO();
-            assertThat(action.getInfo(chart, request, section)).isTrue();
+            assertThat(action.getInfo(chart, request, PageRequests.messages(), section)).isTrue();
             return section;
         }
     }

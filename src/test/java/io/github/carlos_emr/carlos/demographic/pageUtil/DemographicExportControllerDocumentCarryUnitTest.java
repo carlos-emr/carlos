@@ -53,6 +53,7 @@ import org.mockito.stubbing.Answer;
 
 import cds.OmdCdsDocument;
 import cds.ReportsDocument.Reports;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -101,7 +102,7 @@ class DemographicExportControllerDocumentCarryUnitTest extends DemographicExport
         document(102, "21", "other1.pdf", other1);
         document(102, "22", "other2.pdf", other2);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         Map<String, byte[]> archive = streamedArchive();
@@ -145,7 +146,7 @@ class DemographicExportControllerDocumentCarryUnitTest extends DemographicExport
         document(101, "11", "first.pdf", content('a', 100));
         document(101, "12", "second.pdf", content('b', 100));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(reports(archive, patientXml(101, "FAKE-Ann")))
@@ -168,7 +169,7 @@ class DemographicExportControllerDocumentCarryUnitTest extends DemographicExport
         byte[] other = content('f', 300);
         document(102, "21", "other.pdf", other);
 
-        String result = action.execute(request, response);
+        String result = action.execute(request, response, PageRequests.messages());
 
         // The export is not aborted: both patients' files are produced and streamed.
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -211,7 +212,7 @@ class DemographicExportControllerDocumentCarryUnitTest extends DemographicExport
         // document out, so it is embedded.
         document(101, "7a", "second.pdf", second);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
         Map<String, byte[]> archive = streamedArchive();
         assertThat(reports(archive, patientXml(101, "FAKE-Ann")))
@@ -240,7 +241,7 @@ class DemographicExportControllerDocumentCarryUnitTest extends DemographicExport
         try (MockedStatic<DemographicExportController> copies = failingCopy("full.pdf", carry -> {
             throw new FileSystemException("/synthetic/FAKE-path/full.pdf", null, "No space left on device");
         })) {
-            result = action.execute(request, response);
+            result = action.execute(request, response, PageRequests.messages());
         }
 
         assertThat(result).isEqualTo(PageSupport.NONE);
@@ -278,7 +279,7 @@ class DemographicExportControllerDocumentCarryUnitTest extends DemographicExport
             deleteRecursively(((File) carry.getArgument(3)).toPath());
             throw gone;
         })) {
-            assertThatThrownBy(() -> action.execute(request, response)).isSameAs(gone);
+            assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages())).isSameAs(gone);
         }
 
         verify(response, never()).getOutputStream();
@@ -295,7 +296,7 @@ class DemographicExportControllerDocumentCarryUnitTest extends DemographicExport
         property("TMP_DIR", root.resolve("missing").toString());
         chart(101, "FAKE-Ann");
 
-        assertThat(action.execute(request, response)).isEqualTo("fail");
+        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("fail");
 
         verify(response, never()).getOutputStream();
         assertThat(nothingStreamed()).isTrue();

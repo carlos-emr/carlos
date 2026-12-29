@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.BcClaimStatus;
@@ -109,7 +110,7 @@ public class ReceivePaymentController
     @RequestMapping(path = "/billing/CA/BC/receivePaymentAction", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/receivePayment.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)) {
             throw new SecurityException("missing required sec object (_billing)");
@@ -135,14 +136,15 @@ public class ReceivePaymentController
             case ALREADY_SAVED -> confirm(attempt.result());
             case PROCEED -> {
                 try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-                    yield recordPayment(request, claim, token);
+                    yield recordPayment(request, messages, claim, token);
                 }
             }
             default -> FormSubmissionGuard.refuse(request, response, attempt.verdict());
         };
     }
 
-    private String recordPayment(HttpServletRequest request, FormSubmissionGuard.Claim claim, String token) {
+    private String recordPayment(HttpServletRequest request, PageMessages messages,
+            FormSubmissionGuard.Claim claim, String token) {
         double amount = 0;
         String problem = isWellFormed() ? null : "Enter an amount such as 25.00 and choose a payment method.";
         if (problem == null) {
@@ -153,7 +155,7 @@ public class ReceivePaymentController
             problem = rejection(amount);
         }
         if (problem != null) {
-            return showProblem(request, token, problem);
+            return showProblem(request, messages, token, problem);
         }
 
         // The payment history and the settled status commit together or not at all, and the claim
@@ -170,14 +172,14 @@ public class ReceivePaymentController
         });
         if (outcome == BcPrivatePaymentService.Outcome.BILL_DELETED) {
             // Unbilled after the checks above, while waiting for the bill's locks.
-            return showProblem(request, token, BILL_DELETED);
+            return showProblem(request, messages, token, BILL_DELETED);
         }
         if (outcome == BcPrivatePaymentService.Outcome.NOT_PRIVATE) {
             // Made an MSP claim by an Adjust Bill save after the checks above.
-            return showProblem(request, token, NOT_PRIVATE);
+            return showProblem(request, messages, token, NOT_PRIVATE);
         }
         if (outcome != BcPrivatePaymentService.Outcome.RECORDED) {
-            return showProblem(request, token, LINE_NOT_FOUND);
+            return showProblem(request, messages, token, LINE_NOT_FOUND);
         }
         String receipt = received + ":" + getPaymentMethod();
         claim.saved(receipt);
@@ -185,11 +187,11 @@ public class ReceivePaymentController
     }
 
     /** Shows the form again with the problem, for a submission that saved nothing. */
-    private String showProblem(HttpServletRequest request, String token, String problem) {
+    private String showProblem(HttpServletRequest request, PageMessages messages, String token, String problem) {
         // The claim is closed with nothing saved, which releases this rendering for correction.
         request.setAttribute("formSubmissionToken", token);
         setPaymentMethodList(ViewReceivePaymentController.manualPaymentTypes());
-        addActionError(problem);
+        messages.addErrorText(problem);
         return SUCCESS;
     }
 

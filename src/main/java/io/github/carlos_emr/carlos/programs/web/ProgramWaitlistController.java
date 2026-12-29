@@ -23,6 +23,7 @@ package io.github.carlos_emr.carlos.programs.web;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -76,7 +77,7 @@ public class ProgramWaitlistController extends PageSupport {
     @RequestMapping(path = "/programs/ProgramWaitlist", method = {RequestMethod.GET, RequestMethod.POST})
     @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programWaitlist.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String rawMethod = method != null ? method : request.getParameter("method");
@@ -91,9 +92,9 @@ public class ProgramWaitlistController extends PageSupport {
             try {
                 referralManager.transitionReferral(
                         loggedInInfo, referralId, action, confirmOverCapacity, outcomeNotes);
-                addActionMessage("Referral status updated.");
+                messages.addNoteText("Referral status updated.");
             } catch (IllegalArgumentException | IllegalStateException ex) {
-                addActionError(ex.getMessage());
+                messages.addErrorText(ex.getMessage());
             }
         } else {
             requireProgramPrivilege(loggedInInfo, "r");

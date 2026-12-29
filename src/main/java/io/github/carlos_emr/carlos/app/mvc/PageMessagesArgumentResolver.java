@@ -11,6 +11,8 @@ import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Gives a handler new {@link PageMessages}, which its page will show.
@@ -34,6 +36,10 @@ final class PageMessagesArgumentResolver implements HandlerMethodArgumentResolve
     public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
         PageMessages messages = new PageMessages(texts, LocaleContextHolder.getLocale());
+        HttpServletRequest request = webRequest.getNativeRequest(HttpServletRequest.class);
+        if (request != null && request.getDispatcherType() == DispatcherType.FORWARD) {
+            messages.takeOver(request);
+        }
         messages.publish(container.getModel());
         return messages;
     }

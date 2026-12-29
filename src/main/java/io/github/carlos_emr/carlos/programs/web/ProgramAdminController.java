@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
@@ -89,7 +90,7 @@ public class ProgramAdminController extends PageSupport {
     @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programAdminList.jsp")
     @Outcome(name = "edit", view = "/WEB-INF/jsp/programs/programAdminForm.jsp")
     @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         String rawMethod = method != null ? method : request.getParameter("method");
@@ -97,37 +98,37 @@ public class ProgramAdminController extends PageSupport {
         switch (action) {
             case "edit":
                 requireAdminPrivilege(loggedInInfo, "w");
-                return edit(loggedInInfo, request);
+                return edit(loggedInInfo, request, messages);
             case "save":
                 requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
-                return save(loggedInInfo, request);
+                return save(loggedInInfo, request, messages);
             case "activate":
                 requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
-                return toggleActive(loggedInInfo, request, true);
+                return toggleActive(loggedInInfo, request, messages, true);
             case "deactivate":
                 requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
-                return toggleActive(loggedInInfo, request, false);
+                return toggleActive(loggedInInfo, request, messages, false);
             case "addstaff":
                 requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
-                return addStaff(loggedInInfo, request);
+                return addStaff(loggedInInfo, request, messages);
             case "removestaff":
                 requireAdminPrivilege(loggedInInfo, "w");
                 if (!requirePost(request, response)) {
                     return NONE;
                 }
-                return removeStaff(loggedInInfo, request);
+                return removeStaff(loggedInInfo, request, messages);
             case "":
             case "list":
             default:
@@ -180,11 +181,11 @@ public class ProgramAdminController extends PageSupport {
         return "list";
     }
 
-    private String edit(LoggedInInfo loggedInInfo, HttpServletRequest request) {
+    private String edit(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
         if (id != null && id > 0) {
             ClinicalProgram existing = clinicalProgramManager.getProgramForEdit(loggedInInfo, id);
             if (existing == null) {
-                addActionError("Clinical program was not found.");
+                messages.addErrorText("Clinical program was not found.");
                 return list(loggedInInfo, request);
             }
             populateFormFromEntity(existing);
@@ -199,36 +200,37 @@ public class ProgramAdminController extends PageSupport {
         return "edit";
     }
 
-    private String save(LoggedInInfo loggedInInfo, HttpServletRequest request) {
+    private String save(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
         try {
             ClinicalProgram saved = clinicalProgramManager.saveProgram(loggedInInfo, programForm);
             populateFormFromEntity(saved);
-            addActionMessage("Clinical program saved.");
+            messages.addNoteText("Clinical program saved.");
             populateEditViewAttributes(loggedInInfo, request, saved.getId(), true);
             return "edit";
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            addActionError(ex.getMessage());
+            messages.addErrorText(ex.getMessage());
             populateEditViewAttributes(loggedInInfo, request, null, false);
             return "edit";
         }
     }
 
-    private String toggleActive(LoggedInInfo loggedInInfo, HttpServletRequest request, boolean active) {
+    private String toggleActive(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages,
+            boolean active) {
         boolean updated = clinicalProgramManager.setActive(loggedInInfo, id, active);
         if (updated) {
-            addActionMessage(active ? "Clinical program activated." : "Clinical program deactivated.");
+            messages.addNoteText(active ? "Clinical program activated." : "Clinical program deactivated.");
         } else {
-            addActionError("Clinical program was not found.");
+            messages.addErrorText("Clinical program was not found.");
         }
         return list(loggedInInfo, request);
     }
 
-    private String addStaff(LoggedInInfo loggedInInfo, HttpServletRequest request) {
+    private String addStaff(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
         try {
             clinicalProgramManager.addStaff(loggedInInfo, id, staffProviderNo, staffIsLead);
-            addActionMessage("Staff member assigned to program.");
+            messages.addNoteText("Staff member assigned to program.");
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            addActionError(ex.getMessage());
+            messages.addErrorText(ex.getMessage());
         }
         ClinicalProgram program = clinicalProgramManager.getProgramForEdit(loggedInInfo, id);
         if (program == null) {
@@ -239,12 +241,12 @@ public class ProgramAdminController extends PageSupport {
         return "edit";
     }
 
-    private String removeStaff(LoggedInInfo loggedInInfo, HttpServletRequest request) {
+    private String removeStaff(LoggedInInfo loggedInInfo, HttpServletRequest request, PageMessages messages) {
         boolean removed = clinicalProgramManager.removeStaff(loggedInInfo, id, staffProviderNo);
         if (removed) {
-            addActionMessage("Staff member removed from program (historical referral assignments preserved).");
+            messages.addNoteText("Staff member removed from program (historical referral assignments preserved).");
         } else {
-            addActionError("Unable to remove staff member.");
+            messages.addErrorText("Unable to remove staff member.");
         }
         ClinicalProgram program = clinicalProgramManager.getProgramForEdit(loggedInInfo, id);
         if (program == null) {

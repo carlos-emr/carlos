@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.lab.gate;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt.Outcome;
 import io.github.carlos_emr.carlos.lab.ca.all.web.ManualLabSubmissionReceipt;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -40,31 +42,34 @@ class ViewCreateLabControllerUnitTest extends CarlosUnitTestBase {
     @EnumSource(Outcome.class)
     void shouldDisplayRecordedOutcomeOnce_whenFollowingSubmissionRedirect(Outcome outcome) throws Exception {
         request.setParameter("submission", ManualLabSubmissionReceipt.save(request.getSession(), outcome));
-        ViewCreateLabController action = view();
-        assertThat(action.execute(request)).isEqualTo("success");
+        ViewCreateLabController action = newController(ViewCreateLabController.class);
+        PageMessages messages = PageRequests.messageKeys();
+        assertThat(action.execute(request, messages)).isEqualTo("success");
         if (outcome == Outcome.STORED) {
-            assertThat(action.getActionMessages()).containsExactly("oscarMDS.createLab.submitSuccess");
-            assertThat(action.getActionErrors()).isEmpty();
+            assertThat(messages.notes()).containsExactly("oscarMDS.createLab.submitSuccess");
+            assertThat(messages.errors()).isEmpty();
         } else if (outcome == Outcome.ALREADY_RECORDED) {
-            assertThat(action.getActionErrors()).containsExactly("oscarMDS.createLab.submitDuplicate");
-            assertThat(action.getActionMessages()).isEmpty();
+            assertThat(messages.errors()).containsExactly("oscarMDS.createLab.submitDuplicate");
+            assertThat(messages.notes()).isEmpty();
         } else {
-            assertThat(action.getActionErrors()).containsExactly("oscarMDS.createLab.submitUnknown");
-            assertThat(action.getActionMessages()).isEmpty();
+            assertThat(messages.errors()).containsExactly("oscarMDS.createLab.submitUnknown");
+            assertThat(messages.notes()).isEmpty();
         }
-        ViewCreateLabController reloaded = view();
-        assertThat(reloaded.execute(request)).isEqualTo("success");
-        assertThat(reloaded.getActionMessages()).isEmpty();
-        assertThat(reloaded.getActionErrors()).isEmpty();
+        ViewCreateLabController reloaded = newController(ViewCreateLabController.class);
+        PageMessages reloadedMessages = PageRequests.messageKeys();
+        assertThat(reloaded.execute(request, reloadedMessages)).isEqualTo("success");
+        assertThat(reloadedMessages.notes()).isEmpty();
+        assertThat(reloadedMessages.errors()).isEmpty();
     }
 
     @Test
     void shouldNotInventSuccess_whenReceiptIsUnknown() throws Exception {
         request.setParameter("submission", "STORED");
-        ViewCreateLabController action = view();
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(action.getActionMessages()).isEmpty();
-        assertThat(action.getActionErrors()).isEmpty();
+        ViewCreateLabController action = newController(ViewCreateLabController.class);
+        PageMessages messages = PageRequests.messageKeys();
+        assertThat(action.execute(request, messages)).isEqualTo("success");
+        assertThat(messages.notes()).isEmpty();
+        assertThat(messages.errors()).isEmpty();
     }
 
     @Test
@@ -72,8 +77,8 @@ class ViewCreateLabControllerUnitTest extends CarlosUnitTestBase {
         String id = ManualLabSubmissionReceipt.save(request.getSession(), Outcome.STORED);
         request.setParameter("submission", id);
         when(security.hasPrivilege(any(), eq("_lab"), eq("w"), isNull())).thenReturn(false);
-        ViewCreateLabController action = view();
-        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
+        ViewCreateLabController action = newController(ViewCreateLabController.class);
+        assertThatThrownBy(() -> action.execute(request, PageRequests.messageKeys())).isInstanceOf(SecurityException.class);
         assertThat(ManualLabSubmissionReceipt.consume(request.getSession(), id)).isEqualTo(Outcome.STORED);
     }
 
@@ -83,15 +88,10 @@ class ViewCreateLabControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod(method);
         String id = ManualLabSubmissionReceipt.save(request.getSession(), Outcome.STORED);
         request.setParameter("submission", id);
-        ViewCreateLabController action = view();
-        assertThat(action.execute(request)).isEqualTo("success");
-        assertThat(action.getActionMessages()).isEmpty();
+        ViewCreateLabController action = newController(ViewCreateLabController.class);
+        PageMessages messages = PageRequests.messageKeys();
+        assertThat(action.execute(request, messages)).isEqualTo("success");
+        assertThat(messages.notes()).isEmpty();
         assertThat(ManualLabSubmissionReceipt.consume(request.getSession(), id)).isEqualTo(Outcome.STORED);
-    }
-
-    private ViewCreateLabController view() {
-        ViewCreateLabController action = spy(newController(ViewCreateLabController.class));
-        doAnswer(invocation -> invocation.getArgument(0)).when(action).getText(anyString());
-        return action;
     }
 }

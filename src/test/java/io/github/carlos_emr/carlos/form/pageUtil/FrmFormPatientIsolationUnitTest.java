@@ -1,6 +1,8 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -350,7 +352,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
                      when(record.saveFormRecord(any(), anyString(), any(Object[].class))).thenReturn(77))) {
             when(forms.findPatientRecord("formVTForm", 88, Integer.parseInt(patient)))
                     .thenReturn(owned);
-            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
             ArgumentCaptor<Properties> saved = ArgumentCaptor.forClass(Properties.class);
             verify(records.constructed().getFirst()).saveFormRecord(saved.capture(),
                     eq("SELECT * FROM formVTForm WHERE demographic_no=? AND ID=0"), eq(patient));
@@ -395,10 +397,11 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         try (var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
                 when(record.saveFormRecord(any(), anyString(), any(Object[].class))).thenReturn(77))) {
             FrmFormController action = newController(FrmFormController.class);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            PageMessages messages = PageRequests.messages();
+            assertThat(action.execute(request, response, messages)).isEqualTo(PageSupport.NONE);
             // Validation errors remain observable even though this legacy action overwrites its
             // boolean valid flag later; checking only a successful response would miss this guard.
-            assertThat(action.getActionErrors()).isEmpty();
+            assertThat(messages.errors()).isEmpty();
             ArgumentCaptor<Properties> saved = ArgumentCaptor.forClass(Properties.class);
             verify(records.constructed().getFirst()).saveFormRecord(saved.capture(), anyString(), eq("101"));
             assertThat(saved.getValue()).doesNotContainKeys("iExValue", "iExDate", "iExComments",
@@ -431,7 +434,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             response = new MockHttpServletResponse();
-            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(forms, measurements, demographics, charts, security);
             assertThat(records.constructed()).isEmpty();
@@ -456,7 +459,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             response = new MockHttpServletResponse();
-            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verifyNoInteractions(forms, measurements, demographics, charts, security);
             assertThat(records.constructed()).isEmpty();
@@ -473,7 +476,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         try (var records = mockConstruction(FrmRecordHelp.class)) {
             when(forms.findPatientRecord("formVTForm", 88, 101))
                     .thenReturn(rows);
-            assertThat(setup ? newController(FrmSetupFormController.class).execute(request, response) : newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(setup ? newController(FrmSetupFormController.class).execute(request, response) : newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(400);
             verify(forms).findPatientRecord("formVTForm", 88, 101);
             verifyNoInteractions(measurements, demographics, charts);
@@ -489,7 +492,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(eq(user), anyString(), anyString(), eq("101"))).thenReturn(false);
         try (var records = mockConstruction(FrmRecordHelp.class)) {
             assertThatThrownBy(() -> {
-                if (setup) newController(FrmSetupFormController.class).execute(request, response); else newController(FrmFormController.class).execute(request, response);
+                if (setup) newController(FrmSetupFormController.class).execute(request, response); else newController(FrmFormController.class).execute(request, response, PageRequests.messages());
             }).isInstanceOf(SecurityException.class);
             verifyNoInteractions(forms, measurements, demographics, charts);
             assertThat(records.constructed()).isEmpty();
@@ -525,7 +528,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
 
             assertThatThrownBy(() -> {
                 if ("setup".equals(operation)) newController(FrmSetupFormController.class).execute(request, response);
-                else newController(FrmFormController.class).execute(request, response);
+                else newController(FrmFormController.class).execute(request, response, PageRequests.messages());
             }).isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
 
             verifyNoInteractions(forms, measurements, demographics, charts);
@@ -578,7 +581,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
             clearInvocations(forms);
             definitions.clearInvocations();
 
-            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
 
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -623,7 +626,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         assertThat(newController(FrmSetupFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         response = new MockHttpServletResponse();
-        assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(measurements, demographics, charts);
     }
@@ -633,7 +636,7 @@ public class FrmFormPatientIsolationUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "101");
         try (var records = mockConstruction(FrmRecordHelp.class, (record, context) ->
                 when(record.saveFormRecord(any(), anyString(), any(Object[].class))).thenThrow(new SQLException("owned failure")))) {
-            assertThat(newController(FrmFormController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getRedirectedUrl()).isNull();
             verify(measurements, never()).persist(any());

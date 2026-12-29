@@ -6,6 +6,7 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
@@ -213,7 +214,7 @@ class FaxControllerIncompleteRenderUnitTest extends CarlosUnitTestBase {
         registerMock(EFormRenderApprovalService.class, approvalService);
         registerMock(EFormDataDao.class, eFormDataDao);
 
-        assertThat(eFormAction().execute(request, response)).isEqualTo(FaxController.NONE);
+        assertThat(eFormAction().execute(request, response, PageRequests.messages())).isEqualTo(FaxController.NONE);
 
         verify(approvalService).cancelStagedFaxPreview(
                 request, loggedInInfo, 42, "123", "cancel-token");

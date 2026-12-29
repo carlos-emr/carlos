@@ -32,8 +32,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,6 +41,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
@@ -79,7 +78,7 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
     @Outcome(forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet")
     @Outcome(name = "error",
             forward = "/encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws ServletException, IOException {
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
@@ -97,10 +96,7 @@ public class EctDeleteMeasurementStyleSheetController extends PageSupport {
                     Integer cssId = ConversionUtils.fromIntString(id);
                     MeasurementCSSLocation location = measurementCSSLocationDao.find(cssId);
                     if (location != null && !measurementGroupStyleDao.findByCssId(cssId).isEmpty()) {
-                        List<String> errors = new ArrayList<>();
-                        errors.add(getText("error.encounter.Measurements.cannotDeleteStyleSheet",
-                                new String[]{location.getLocation()}));
-                        request.setAttribute("actionErrors", errors);
+                        messages.addError("error.encounter.Measurements.cannotDeleteStyleSheet", location.getLocation());
                         return "error";
                     }
                 }

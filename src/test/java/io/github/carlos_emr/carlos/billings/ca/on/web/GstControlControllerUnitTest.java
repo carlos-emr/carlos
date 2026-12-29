@@ -26,6 +26,8 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -80,10 +82,11 @@ class GstControlControllerUnitTest {
     void shouldAddError_whenPostedPercentIsBlank() {
         GstSettingsService service = newService();
         GstControlController action = newAction(service, "POST", "");
+        PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, messages)).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
+        assertThat(messages.errors()).containsExactly(NOT_SAVED);
         verify(service, never()).setCurrentPercent(any(BigDecimal.class));
     }
 
@@ -92,10 +95,11 @@ class GstControlControllerUnitTest {
     void shouldPersist_whenPercentIsWholeNumberFromZeroToHundred(String value) {
         GstSettingsService service = newService();
         GstControlController action = newAction(service, "POST", value);
+        PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, messages)).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(action.getActionErrors()).isEmpty();
+        assertThat(messages.errors()).isEmpty();
         verify(service, times(1)).setCurrentPercent(new BigDecimal(value));
     }
 
@@ -104,10 +108,11 @@ class GstControlControllerUnitTest {
     void shouldAddErrorAndNotPersist_whenPercentIsNotWholeNumberFromZeroToHundred(String value) {
         GstSettingsService service = newService();
         GstControlController action = newAction(service, "POST", value);
+        PageMessages messages = PageRequests.messages();
 
-        assertThat(action.execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action.execute(request, messages)).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
+        assertThat(messages.errors()).containsExactly(NOT_SAVED);
         verify(service, never()).setCurrentPercent(any(BigDecimal.class));
     }
 
@@ -115,10 +120,11 @@ class GstControlControllerUnitTest {
     void shouldSaveTypedNumber_whenPercentHasSurroundingWhitespace() {
         GstSettingsService service = newService();
         GstControlController action = newAction(service, "POST", " 13 ");
+        PageMessages messages = PageRequests.messages();
 
-        action.execute(request);
+        action.execute(request, messages);
 
-        assertThat(action.getActionErrors()).isEmpty();
+        assertThat(messages.errors()).isEmpty();
         verify(service, times(1)).setCurrentPercent(new BigDecimal("13"));
     }
 
@@ -133,10 +139,11 @@ class GstControlControllerUnitTest {
     @Test
     void shouldAddNoError_whenRequestIsGet() {
         GstControlController action = newAction(newService(), "GET", null);
+        PageMessages messages = PageRequests.messages();
 
-        action.execute(request);
+        action.execute(request, messages);
 
-        assertThat(action.getActionErrors()).isEmpty();
+        assertThat(messages.errors()).isEmpty();
     }
 
     @Test
@@ -156,12 +163,13 @@ class GstControlControllerUnitTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("POST");
         GstControlController action = new GstControlController(securityInfoManager, gstSettingsService);
+        PageMessages messages = PageRequests.messages();
         action.setGstPercent("not-a-number");
 
-        String result = action.execute(request);
+        String result = action.execute(request, messages);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.getActionErrors()).containsExactly(NOT_SAVED);
+        assertThat(messages.errors()).containsExactly(NOT_SAVED);
         assertThat(request.getAttribute("gstControlModel")).isNotNull();
         verify(gstSettingsService, never()).setCurrentPercent(any(BigDecimal.class));
     }
@@ -178,7 +186,7 @@ class GstControlControllerUnitTest {
         GstControlController action = new GstControlController(securityInfoManager, gstSettingsService);
         action.setGstPercent("15.00");
 
-        String result = action.execute(request);
+        String result = action.execute(request, PageRequests.messages());
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         verify(gstSettingsService, never()).setCurrentPercent(any(BigDecimal.class));
