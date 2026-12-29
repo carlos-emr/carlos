@@ -50,6 +50,7 @@ async function check() {
             jQuery.ajax = options => {
                 const xhr = {
                     number: Number(new URLSearchParams(options.data).get('page')),
+                    totals: new URLSearchParams(options.data).get('refreshTotals'),
                     abort() { this.aborted = true; options.error(this, 'abort'); },
                     reply(html) { options.success(html, 'success', this); },
                     send(html, more = true) {
@@ -270,38 +271,62 @@ async function check() {
         assert.equal(result.shifted, true);
         assert.deepEqual(result.actual, result.expected);
 
-        // The logged-in provider acknowledges a lab that is still NEW for the
+        // The toggle changes the scope of the stored totals. Only the current
+        // first page replaces them. Neither Load More nor stale replies may do it.
+        assert.deepEqual(await tab.evaluate(() => {
+            const reply = (request, count) => request.reply(first(row('DOC', 1))
+                + '<template data-inbox-page="1" data-has-more="true" data-totals="' + count + ',0,0,' + count + '"></template>');
+            toggleAcknowledged(true);
+            const stale = last();
+            toggleAcknowledged(false);
+            const fresh = last();
+            reply(fresh, 100);
+            reply(stale, 5);
+            const restored = totalDocsCount.value;
+            toggleAcknowledged(true);
+            reply(last(), 5);
+            more();
+            return [fresh.totals, restored, totalDocsCount.value, totalResultsCount.value, last().totals];
+        }), ['true', '100', '5', '5', null]);
+        await tab.evaluate(() => {
+            toggleAcknowledged(false);
+            last().reply(first(row('HL7', 1)) + '<template data-inbox-page="1" data-has-more="true" data-totals="20,100,20,140"></template>');
+        });
+
+        // The logged-in provider acknowledges a report that is still NEW for the
         // selected provider. Exercise both the broadcast and an eager opener.
-        for (const count of [0, 1]) {
-            const restored = await tab.evaluate(count => {
-                const labs = Array.from({length: 100}, (_, i) => row('HL7', i + 1)).join('');
-                searchProviderNo = 'A';
-                const field = document.createElement('input');
-                field.name = 'query.searchProviderNo';
-                field.value = 'B';
-                inboxSearchForm.appendChild(field);
-                fetchInboxhubData();
-                last().send(first(labs));
-                legacyInboxhubRefreshPending = false;
-                const before = Number(totalLabsCount.value);
-                const submit = HTMLFormElement.prototype.submit;
-                let requested;
-                HTMLFormElement.prototype.submit = function() {
-                    requested = new FormData(this).get('query.searchProviderNo');
+        for (const [type, size] of [['HL7', 100], ['DOC', 20], ['HRM', 20]]) {
+            for (const count of [0, 1]) {
+                const restored = await tab.evaluate(({type, size, count}) => {
+                    const results = Array.from({length: size}, (_, i) => row(type, i + 1)).join('');
+                    searchProviderNo = 'A';
+                    const field = document.createElement('input');
+                    field.name = 'query.searchProviderNo';
+                    field.value = 'B';
+                    inboxSearchForm.appendChild(field);
                     fetchInboxhubData();
-                    last().send(first(labs));
-                };
-                try {
-                    if (count) removeInboxhubRow('77', 'HL7');
-                    receive({data: {segmentID: '77', labType: 'HL7', clearedCount: count,
-                        retainedVersionIds: [], affectedVersionIds: [77]}});
-                    return [requested, ids().length, ids().includes('HL7_77'), before - Number(totalLabsCount.value)];
-                } finally {
-                    HTMLFormElement.prototype.submit = submit;
-                    field.remove();
-                }
-            }, count);
-            assert.deepEqual(restored, ['B', 100, true, 0]);
+                    last().send(first(results));
+                    legacyInboxhubRefreshPending = false;
+                    const before = Number(totalResultsCount.value);
+                    const submit = HTMLFormElement.prototype.submit;
+                    let requested;
+                    HTMLFormElement.prototype.submit = function() {
+                        requested = new FormData(this).get('query.searchProviderNo');
+                        fetchInboxhubData();
+                        last().send(first(results));
+                    };
+                    try {
+                        if (count) removeInboxhubRow('17', type);
+                        receive({data: {segmentID: '17', labType: type, clearedCount: count,
+                            retainedVersionIds: [], affectedVersionIds: [17]}});
+                        return [requested, ids().length, ids().includes(type + '_17'), before - Number(totalResultsCount.value)];
+                    } finally {
+                        HTMLFormElement.prototype.submit = submit;
+                        field.remove();
+                    }
+                }, {type, size, count});
+                assert.deepEqual(restored, ['B', size, true, 0]);
+            }
         }
         assert.deepEqual(errors, []);
     } finally {

@@ -37,6 +37,35 @@ class ManageInboxhub2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(controllers.constructed()).isEmpty();
         }
     }
+    @ParameterizedTest
+    @CsvSource({"1,true,true", "1,false,false", "2,true,false"})
+    void shouldRefreshToolbarTotals_onlyOnRequestedFirstListPage(String page, String refresh, boolean expected)
+            throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("method", "displayInboxList");
+        request.setParameter("page", page);
+        request.setParameter("pageSize", "20");
+        request.setParameter("refreshTotals", refresh);
+        LoggedInInfo info = mock(LoggedInInfo.class);
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(info, "_appointment.doctorLink", SecurityInfoManager.READ, null)).thenReturn(true);
+        CategoryData categories = mock(CategoryData.class);
+        try (MockedStatic<InboxViewModelAssembler> flags = mockStatic(InboxViewModelAssembler.class);
+             MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class);
+             MockedConstruction<LabDataController> controllers = mockConstruction(LabDataController.class, (mock, context) -> {
+                 when(mock.getLabData(eq(info), any())).thenReturn(new ArrayList<>());
+                 when(mock.getCategoryTotals(eq(info), any())).thenReturn(categories);
+                 when(mock.getTotalResultsCountBasedOnQuery(any(), eq(categories))).thenReturn(new int[] {5, 2, 1, 8});
+             })) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            ManageInboxhub2Action action = new ManageInboxhub2Action();
+            assertThat(action.execute()).isEqualTo("displayList");
+            assertThat(request.getAttribute("inboxListTotals")).isEqualTo(expected ? "5,2,1,8" : null);
+            verify(controllers.constructed().getFirst(), times(expected ? 1 : 0)).getCategoryTotals(info, action.getQuery());
+        }
+    }
+
     @ParameterizedTest @CsvSource({"displayInboxList,displayList,false,false", "displayInboxView,displayView,false,false",
             "displayInboxList,displayList,true,false", "displayInboxView,displayView,true,false",
             "displayInboxList,displayList,false,true", "displayInboxView,displayView,true,true"})

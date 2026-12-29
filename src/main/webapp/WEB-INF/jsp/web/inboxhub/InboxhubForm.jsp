@@ -267,6 +267,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     var isFetchingData = false;
     var currentFetchRequest = null;
     var inboxSearchFormData = "";
+    var inboxhubTotalsDirty = false;
     var filter = "";
     var searchProviderNo = "<carlos:encode value='${sessionScope.user}' context="javaScript"/>";
 
@@ -919,12 +920,13 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         // only an id, and then the rendered row is the one place the type can come from.
         const resolvedType = labType || (itemEl.length > 0 ? itemEl.data('labType') : null);
         const submitted = new URLSearchParams(inboxSearchFormData);
-        const newLabs = resolvedType === 'HL7' && submitted.get('query.status') === 'N';
+        const isNew = submitted.get('query.status') === 'N';
+        const newLabs = isNew && resolvedType === 'HL7';
         const missingVersions = newLabs && clearedRowsFrom(clearedCount) > 1
             && (!Array.isArray(affectedVersionIds) || !affectedVersionIds.length);
         const provider = submitted.get('query.searchProviderNo');
-        const otherInbox = newLabs && (submitted.get('query.searchAll') || (provider && provider !== searchProviderNo));
-        if (resolvedType === 'HL7' && (!Array.isArray(versionMetadata) || missingVersions || otherInbox)) {
+        const otherInbox = isNew && (submitted.get('query.searchAll') || (provider && provider !== searchProviderNo));
+        if (otherInbox || missingVersions || (resolvedType === 'HL7' && !Array.isArray(versionMetadata))) {
             // A cached sender can omit the affected IDs. Acknowledgements also
             // affect only the current provider's routing rows. In either case
             // the server must decide which rows and totals still belong here.
@@ -1364,6 +1366,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
      */
     function toggleAcknowledged(checked) {
         ackToggleState = checked;
+        inboxhubTotalsDirty = true;
         changeValueElementByName('query.status', checked ? 'A' : 'N');
         // Also update the radio buttons in the search panel to stay in sync
         var radioId = checked ? 'statusAcknowledged' : 'statusNew';
@@ -1381,6 +1384,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
      */
     function clearAcknowledgedToggle() {
         ackToggleState = false;
+        inboxhubTotalsDirty = true;
         var ackToggle = document.getElementById('ackToggle');
         if (ackToggle) ackToggle.checked = false;
         syncAcknowledgedTodayField();
@@ -1433,7 +1437,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         currentFetchRequest = jQuery.ajax({
             url: inboxContextPath + "/web/inboxhub/Inboxhub?method=displayInboxList",
             method: 'POST',
-            data: inboxSearchFormData + filter + "&page=" + requestedPage + "&pageSize=" + pageSize,
+            data: inboxSearchFormData + filter + "&page=" + requestedPage + "&pageSize=" + pageSize
+                + (page === 1 && globalThis.inboxhubTotalsDirty ? "&refreshTotals=true" : ""),
             success: function(data, status, xhr) {
                 if (!ownsInboxhubPageFetch(xhr, generation)) { return; }
                 const accepted = addDataInInboxhubListTable(data);
@@ -1530,11 +1535,20 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         const marker = template.content.querySelector('template[data-inbox-page]');
         if (!marker || Number(marker.dataset.inboxPage) !== (listBoundary?.page ?? page)
                 || !['true', 'false'].includes(marker.dataset.hasMore)) { return false; }
+        const totals = marker.dataset.totals;
+        if (page === 1 && inboxhubTotalsDirty && !/^\d+,\d+,\d+,\d+$/.test(totals)) { return false; }
         hasMoreData = marker.dataset.hasMore === 'true';
         marker.remove();
         const notice = template.content.querySelector('[data-inbox-incomplete]');
         if (notice) { showInboxCompletenessNotice(notice); }
         if (page == 1) {
+            // The status toggle replaces the result set without reloading the
+            // form. Only this generation's first reply may replace its totals.
+            if (inboxhubTotalsDirty) {
+                const ids = ['totalDocsCount', 'totalLabsCount', 'totalHRMCount', 'totalResultsCount'];
+                totals.split(',').forEach((value, i) => { document.getElementById(ids[i]).value = value; });
+                inboxhubTotalsDirty = false;
+            }
             jQuery("#inboxhubMode").append(template.content);
             showInboxhubStats();
             restoreToolbarState();

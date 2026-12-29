@@ -326,4 +326,5 @@
 </script>
 </c:if>
 <%-- Positive completion marker even for a fully filtered window. --%>
-<template data-inbox-page="${carlos:forHtmlAttribute(page)}" data-has-more="${hasMoreData ? 'true' : 'false'}"></template>
+<template data-inbox-page="${carlos:forHtmlAttribute(page)}" data-has-more="${hasMoreData ? 'true' : 'false'}"
+          data-totals="${carlos:forHtmlAttribute(requestScope.inboxListTotals)}"></template>

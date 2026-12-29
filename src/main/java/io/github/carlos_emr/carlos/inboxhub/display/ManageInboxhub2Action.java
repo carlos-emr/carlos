@@ -222,6 +222,14 @@ public class ManageInboxhub2Action extends ActionSupport {
             return "unauthorized";
         }
 
+        // A toolbar status change keeps the existing form. Supply its counts
+        // on that first page only, before applying a patient drill-down.
+        if ("1".equals(request.getParameter("page")) && "true".equals(request.getParameter("refreshTotals"))) {
+            LabDataController controller = new LabDataController();
+            controller.sanitizeInboxFormQuery(loggedInInfo, query, null, null);
+            int[] counts = controller.getTotalResultsCountBasedOnQuery(query, controller.getCategoryTotals(loggedInInfo, query));
+            request.setAttribute("inboxListTotals", counts[0] + "," + counts[1] + "," + counts[2] + "," + counts[3]);
+        }
         var items = fetchLabData(request);
         InboxViewModelAssembler.preloadListFlags(items);
         String providerNo = java.util.Objects.toString(request.getSession().getAttribute("user"), null);
