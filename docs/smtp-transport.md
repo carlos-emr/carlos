@@ -14,6 +14,13 @@ A blank or unresolved ONE ID host keeps the notification in the outbox. Jakarta 
 clients such as optional JavaMelody monitoring use the same provider discovery.
 SendGrid still uses HTTP.
 
+After DATA, the transport reads the reply directly from the active SMTP or TLS
+stream. Commons Net 3.13.0 returns partial lines at EOF and waits for more text
+when a multiline reply ends with the code alone. Each reply line must end in
+CRLF, fit within 512 octets and carry the same code. A final line may contain
+just that code. Only a complete 250 confirms acceptance. Truncated replies,
+including partial refusals, leave the message UNCONFIRMED.
+
 The verbose Maven tree resolves Geronimo Mail spec 1.2.0, Commons Net 3.13.0,
 Commons IO 2.22.0 (over Net's 2.21.0), Jakarta Activation 2.1.4 and Angus Activation
 2.0.3. Metro and MOXy are test dependencies. The Metro, MOXy and WSS4J exclusions

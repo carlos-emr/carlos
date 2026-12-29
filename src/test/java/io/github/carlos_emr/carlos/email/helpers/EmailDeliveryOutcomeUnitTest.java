@@ -147,11 +147,43 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
                 .doesNotContain(SERVER_WORDS, PATIENT, "Exception", "exception", "127.0.0.1");
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"250 queued", "250", "250-queued\r\n250", "250-queued\r\n250 done"})
     @DisplayName("should record a sent email when the mail server accepts the message")
-    void shouldRecordSuccess_whenMailServerAcceptsTheMessage() throws Exception {
-        try (var server = FakeService.smtp("250 OK", "250 queued")) {
+    void shouldRecordSuccess_whenMailServerAcceptsTheMessage(String reply) throws Exception {
+        try (var server = FakeService.smtp("250 OK", reply)) {
             assertThat(sendBySmtp(server.port()).getStatus()).isEqualTo(EmailStatus.SUCCESS);
+            assertThat(server.messages()).isOne();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"250", "250 que", "250 queued\r", "250 queued\n", "550 bad", "421 closing",
+            "250-queued\r\n250", "250-queued\r\n", "550-bad\r\n550 refused\r"})
+    void shouldAskToCheckFirst_whenFinalReplyIsTruncated(String bytes) throws Exception {
+        try (var server = FakeService.smtpThenDisconnect(bytes, false)) {
+            assertAsksToCheckFirst(sendBySmtp(server.port()));
+            assertThat(server.messages()).isOne();
+        }
+    }
+
+    @Test
+    void shouldCountCrlfInReplyLineLimit_whenCheckingFinalAcceptance() throws Exception {
+        String longest = "250 " + "x".repeat(506);
+        try (var server = FakeService.smtp("250 OK", longest)) {
+            assertThat(sendBySmtp(server.port()).getStatus()).isEqualTo(EmailStatus.SUCCESS);
+        }
+        try (var server = FakeService.smtp("250 OK", longest + "x")) {
+            assertAsksToCheckFirst(sendBySmtp(server.port()));
+        }
+    }
+
+    @Test
+    void shouldRecordRefusal_whenMultilineReplyEndsWithBareCode() throws Exception {
+        try (var server = FakeService.smtp("250 OK", "550-" + SERVER_WORDS + "\r\n550")) {
+            EmailLog log = sendBySmtp(server.port());
+            assertFailedInPlainWords(log);
+            assertThat(log.getErrorMessage()).contains("550");
         }
     }
 
@@ -159,14 +191,15 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
     @ValueSource(booleans = {true, false})
     @DisplayName("should ask to check first when the mail server hangs up after it got the message")
     void shouldRecordUnconfirmed_whenMailServerHangsUpAfterTheMessage(boolean size) throws Exception {
-        try (var server = FakeService.smtp("250 OK", HANGS_UP, size)) {
+        try (var server = FakeService.smtpThenDisconnect("", size)) {
             assertAsksToCheckFirst(sendBySmtp(server.port()));
             assertThat(server.messages()).isEqualTo(1);
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"221 closing", "250invalid", "250-queued\r\n550 failed", "invalid"})
+    @ValueSource(strings = {"221 closing", "250invalid", "250-queued\r\n550 failed", "invalid",
+            "550-failed\r\n250 queued", "250 queued\n550 failed", "250 queued\rtext"})
     void shouldAskToCheckFirst_whenFinalReplyIsNotAcceptance(String reply) throws Exception {
         try (var server = FakeService.smtp("250 OK", reply)) {
             assertAsksToCheckFirst(sendBySmtp(server.port()));
@@ -177,6 +210,7 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest(name = "recipient: {0}; message: {1}")
     @CsvSource({
             "550 5.1.1 <" + PATIENT + ">: " + SERVER_WORDS + ", 250 queued, 550",
+            "421 closing, 250 queued, 421",
             "250 OK, 554 5.7.1 " + SERVER_WORDS + " for <" + PATIENT + ">, 554",
             "250 OK, 421 " + SERVER_WORDS + ", 421",
             "250 OK, 451 4.3.0 " + SERVER_WORDS + ", 451"})
@@ -305,10 +339,15 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
         }
 
         static FakeService smtp(String recipientReply, String messageReply) throws IOException {
-            return smtp(recipientReply, messageReply, false);
+            return smtp(recipientReply, messageReply + "\r\n", false, false);
         }
 
-        static FakeService smtp(String recipientReply, String messageReply, boolean size) throws IOException {
+        static FakeService smtpThenDisconnect(String bytes, boolean size) throws IOException {
+            return smtp("250 OK", bytes, size, true);
+        }
+
+        private static FakeService smtp(String recipientReply, String finalBytes, boolean size, boolean disconnect)
+                throws IOException {
             return new FakeService(List.of(), (in, out, messages) -> {
                 reply(out, "220 FAKE ready");
                 for (String line = in.readLine(); line != null; line = in.readLine()) {
@@ -327,10 +366,11 @@ class EmailDeliveryOutcomeUnitTest extends CarlosUnitTestBase {
                             }
                         }
                         messages.incrementAndGet();
-                        if (messageReply == HANGS_UP) {
+                        out.write(finalBytes.getBytes(StandardCharsets.ISO_8859_1));
+                        out.flush();
+                        if (disconnect) {
                             return;
                         }
-                        reply(out, messageReply);
                     } else if (command.startsWith("QUIT")) {
                         reply(out, "221 bye");
                         return;

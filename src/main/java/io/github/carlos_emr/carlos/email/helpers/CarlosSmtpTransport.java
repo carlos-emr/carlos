@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import jakarta.mail.Address;
@@ -35,7 +37,7 @@ import io.github.carlos_emr.carlos.utility.EmailSendingException.Reason;
 /** Jakarta Mail provider for CARLOS. Only the reply after the terminating dot confirms delivery. */
 public final class CarlosSmtpTransport extends Transport {
     private final String prefix;
-    private AuthenticatingSMTPClient client;
+    private SmtpClient client;
     private boolean rejected;
 
     /** Called by Jakarta Mail provider discovery for smtp and smtps. */
@@ -79,7 +81,7 @@ public final class CarlosSmtpTransport extends Transport {
             return false;
         }
 
-        client = new AuthenticatingSMTPClient("TLS", implicit, StandardCharsets.ISO_8859_1.name());
+        client = new SmtpClient(implicit);
         boolean ready = false;
         try {
             client.setSocketFactory(new SmtpSocketFactory(positive("writetimeout", 30_000)));
@@ -170,12 +172,11 @@ public final class CarlosSmtpTransport extends Transport {
             output.flush();
             interrupted = Reason.UNCONFIRMED;
             data.close();
-            if (!client.completePendingCommand()) {
-                throw replyFailure(interrupted);
+            int code = client.readDataReply();
+            if (code >= 400) {
+                throw new Failure(Reason.REFUSED, code);
             }
-            // Commons Net treats any 2xx prefix as success, even a closing greeting
-            // or malformed text. RFC 5321 section 4.3.2 specifies 250 after DATA.
-            if (client.getReplyCode() != 250 || !validReply()) {
+            if (code != 250) {
                 throw new Failure(Reason.UNCONFIRMED, 0);
             }
             accepted = true;
@@ -190,6 +191,52 @@ public final class CarlosSmtpTransport extends Transport {
                 disconnect();
                 setConnected(false);
             }
+        }
+    }
+
+    private static final class SmtpClient extends AuthenticatingSMTPClient {
+        private static final int MAX_REPLY_LINE = 512; // RFC 5321 §4.5.3.1.5, including CRLF
+        private static final Pattern REPLY_LINE = Pattern.compile("([2-5][0-9]{2})(?:([- ])[\\t\\x20-\\x7e]*)?\\r\\n");
+
+        SmtpClient(boolean implicit) {
+            super("TLS", implicit, StandardCharsets.ISO_8859_1.name());
+        }
+
+        /**
+         * Commons Net's completePendingCommand() loses the distinction between CRLF and EOF
+         * and waits for more text after a bare final code in a multiline reply. The relay
+         * cannot reply to the dot until after the 354 has been consumed and DATA written,
+         * so read this reply directly from the active (possibly TLS) stream.
+         */
+        int readDataReply() throws IOException, Failure {
+            Matcher line = readReplyLine();
+            String code = line.group(1);
+            while ("-".equals(line.group(2))) {
+                line = readReplyLine();
+                if (!code.equals(line.group(1))) {
+                    throw new Failure(Reason.UNCONFIRMED, 0);
+                }
+            }
+            return Integer.parseInt(code);
+        }
+
+        private Matcher readReplyLine() throws IOException, Failure {
+            var line = new StringBuilder();
+            while (line.length() < MAX_REPLY_LINE) {
+                int next = _input_.read();
+                if (next == -1) {
+                    break;
+                }
+                line.append((char) next);
+                if (next == '\n') {
+                    Matcher reply = REPLY_LINE.matcher(line);
+                    if (reply.matches()) {
+                        return reply;
+                    }
+                    break;
+                }
+            }
+            throw new Failure(Reason.UNCONFIRMED, 0);
         }
     }
 
