@@ -1505,6 +1505,13 @@ Before the upgrade:
 
 After the upgrade, every clinic:
 
+- **Excelleris BC (PATHL7).** Review older reports with the inbox filter set to show all results. If the only
+  result in an order had no test code and was abnormal, CARLOS may have stored the report without an abnormal
+  flag. Opening the report now shows that result, but the upgrade leaves the stored inbox flag unchanged.
+  Filtering for abnormal reports alone can still hide these reports.
+- **Alpha and CDL collection times.** New uploads convert times with an explicit UTC offset to the server's
+  time zone. Previously stored times and dates recovered by the CDL migration (`V1.0.59.120`) can still reflect
+  the laboratory's local clock. Check the original message when comparing results across the upgrade.
 - **Stored times.** Specialist appointments, and visits booked by other programs, may be stored one hour early. The
   upgrade does not correct them. Run the queries in [Stored times of day](stored-times-of-day.md) and compare the records
   with the specialist's confirmation.
