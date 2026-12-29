@@ -53,6 +53,12 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
     private final CdsExportPrintedFormReadDao references;
     private final CdsExportEngineFormComposer engine;
 
+    /**
+     * Create the encounter-form printer for authenticated mapped records and engine snapshots.
+     *
+     * @param references CdsExportPrintedFormReadDao for provider names only
+     * @param engine CdsExportEngineFormComposer resolving approved packages and enforcing form access
+     */
     public CdsExportEncounterFormComposer(CdsExportPrintedFormReadDao references, CdsExportEngineFormComposer engine) {
         this.references = Objects.requireNonNull(references);
         this.engine = Objects.requireNonNull(engine);
@@ -63,6 +69,12 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
         return suppliesAnswers(group) && group.revision() == group.revisions();
     }
 
+    /**
+     * Check whether a captured group can supply answers. No authorization or reading happens here.
+     *
+     * @param group CdsExportDataSummaryPlanner.Group from a captured chart
+     * @return boolean true for a version of an attached mapped form or engine snapshot
+     */
     @Override
     public boolean suppliesAnswers(CdsExportDataSummaryPlanner.Group group) {
         return group.kind() == CdsExportDataSummaryRegistry.Kind.ENCOUNTER_FORM
@@ -113,6 +125,17 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
                 paper.pdf(), paper.title(), event, author, metadata, List.of());
     }
 
+    /**
+     * Convert a whole captured revision to FHIR. The caller supplies a chart-authorized reader.
+     * The engine checks the installed release and all applicable form rights before disclosure.
+     *
+     * @param group CdsExportDataSummaryPlanner.Group containing the complete record and children
+     * @param plan CdsExportDataSummaryOccurrenceService.Plan holding authenticated pins and history
+     * @param reader LoggedInInfo authorized for the chart
+     * @return byte[] containing a UTF-8 R4 QuestionnaireResponse
+     * @throws CdsExportDataSummaryOccurrenceService.PrintRefusal for a mismatched, missing or denied form
+     * @throws IOException if the preceding captured completion cannot be loaded
+     */
     @Override
     public byte[] answers(CdsExportDataSummaryPlanner.Group group, CdsExportDataSummaryOccurrenceService.Plan plan, LoggedInInfo reader)
             throws IOException {

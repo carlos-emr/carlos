@@ -73,8 +73,13 @@ public final class QuestionnaireResponseComposer {
 
     private QuestionnaireResponseComposer() { }
 
-    /** The chart carries provenance alongside the normal R4 answers. A replacement
-     * package has its own checksum, distinct from that of the writing release. */
+    /**
+     * Encode a validated chart capture with separate presenting and saving checksums.
+     * The caller is responsible for authorization and capture validation.
+     *
+     * @param exported ExportedForm from the authorized mapped record or engine snapshot
+     * @return byte[] containing the UTF-8 R4 QuestionnaireResponse JSON
+     */
     public static byte[] captured(ExportedForm exported) {
         var plan = exported.plan();
         var record = exported.record();

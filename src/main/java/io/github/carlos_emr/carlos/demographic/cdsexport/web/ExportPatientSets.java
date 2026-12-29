@@ -29,14 +29,31 @@ import org.springframework.stereotype.Service;
 public class ExportPatientSets {
     private final DemographicSetsDao sets;
 
+    /**
+     * Create the selection resolver. Callers authorize each chart separately.
+     *
+     * @param sets DemographicSetsDao providing saved set names and membership
+     */
     public ExportPatientSets(DemographicSetsDao sets) {
         this.sets = sets;
     }
 
+    /**
+     * List distinct nonblank set names, preserving case and accents.
+     *
+     * @return List of exact String names in natural order
+     */
     public List<String> names() {
         return sets.findSetNames().stream().filter(name -> name != null && !name.isBlank()).distinct().sorted().toList();
     }
 
+    /**
+     * Freeze membership at submission, filtering out collation-only matches.
+     *
+     * @param name String exact stored set name
+     * @return List of distinct Integer patient numbers in ascending order
+     * @throws IllegalArgumentException for an unknown, empty or invalid set
+     */
     public List<Integer> members(String name) {
         if (name == null || name.isBlank() || !names().contains(name)) throw invalid();
         // The database collation can also match other names. Never widen a selection.
@@ -46,6 +63,14 @@ public class ExportPatientSets {
         return ids;
     }
 
+    /**
+     * Resolve exactly one of the two mutually exclusive selectors.
+     *
+     * @param number String positive patient number, absent or empty when choosing a set
+     * @param set String exact set name, absent or empty for a single patient
+     * @return List of distinct Integer patient numbers in ascending order
+     * @throws IllegalArgumentException for ambiguous, missing or invalid input, including an empty set
+     */
     public List<Integer> patients(String number, String set) {
         if (number == null || number.isEmpty()) return members(set);
         if (set != null && !set.isEmpty() || !number.matches("[1-9][0-9]{0,9}")) throw invalid();

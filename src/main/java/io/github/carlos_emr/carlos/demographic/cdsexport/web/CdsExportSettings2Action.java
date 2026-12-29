@@ -34,7 +34,12 @@ import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-/** Configure only the installer-provisioned clinic. No path, delegation, key or raw policy file input. */
+/**
+ * Let current administrators configure the installer-provisioned clinic. The page accepts
+ * neither server paths nor private keys and is unavailable on file-policy installations.
+ *
+ * @since 2026-12-29
+ */
 @Component("cdsExportSettings2Action")
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class CdsExportSettings2Action extends ActionSupport {
@@ -44,6 +49,15 @@ public class CdsExportSettings2Action extends ActionSupport {
     private final transient CdsExportService exports;
     private final transient SecurityInfoManager security;
 
+    /**
+     * Build a per-request settings action.
+     *
+     * @param web CdsExportWebService enforcing session and parameter rules
+     * @param configuration CdsExportConfigurationService owning the clinic settings
+     * @param access CdsExportAccessService checking live administrator privileges
+     * @param exports CdsExportService started after enabling an export policy
+     * @param security SecurityInfoManager for the request privileges
+     */
     public CdsExportSettings2Action(CdsExportWebService web, CdsExportConfigurationService configuration,
                                     CdsExportAccessService access, CdsExportService exports, SecurityInfoManager security) {
         this.web = web;
@@ -53,6 +67,13 @@ public class CdsExportSettings2Action extends ActionSupport {
         this.security = security;
     }
 
+    /**
+     * Require administrator rights on GET and POST. GET displays the current policy.
+     * POST validates, saves and audits the settings, then redirects to chart export.
+     *
+     * @return String SUCCESS for the view, NONE after redirect or a 400, 403 or 405 error
+     * @throws IOException if the response error cannot be sent
+     */
     @Override
     public String execute() throws IOException {
         var request = ServletActionContext.getRequest();

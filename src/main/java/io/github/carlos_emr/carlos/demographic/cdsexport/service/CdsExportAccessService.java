@@ -1151,7 +1151,12 @@ public class CdsExportAccessService {
         return current;
     }
 
-    /** Rebuild the operator account before allowing an administrator to change clinic policy. */
+    /**
+     * Rebuild the operator account before allowing an administrator to change clinic policy.
+     *
+     * @param supplied LoggedInInfo from the authenticated web session
+     * @throws SecurityException for an invalid session, inactive account or provider, or missing administrator or chart privileges
+     */
     public void requireSettingsAdministrator(LoggedInInfo supplied) {
         run(() -> {
             Security account = sessionAccount(supplied);

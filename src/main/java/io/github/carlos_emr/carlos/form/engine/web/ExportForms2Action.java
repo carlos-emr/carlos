@@ -46,7 +46,11 @@ import java.util.zip.ZipOutputStream;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
-/** Standalone export. Each record goes through the same authorized reader as the single-record route. */
+/**
+ * Standalone export. Each record goes through the same authorized reader as the single-record route.
+ *
+ * @since 2026-12-29
+ */
 public class ExportForms2Action extends ActionSupport {
     private final transient CdsExportWebService web;
     private final transient SecurityInfoManager security;
@@ -58,6 +62,19 @@ public class ExportForms2Action extends ActionSupport {
     private final transient DemographicDao patients;
     private final transient FormAudit audit;
 
+    /**
+     * Create a standalone export action.
+     *
+     * @param web CdsExportWebService enforcing request and operator checks
+     * @param security SecurityInfoManager for session privileges
+     * @param sets ExportPatientSets resolving the selected patients
+     * @param catalog FormCatalog supplying installed, approved formats
+     * @param history FormHistory listing form records for each patient
+     * @param forms FormLifecycle authorizing and reading individual records
+     * @param reports CapturedReportService rendering authorized records
+     * @param patients DemographicDao for declared patient facts
+     * @param audit FormAudit recording form disclosures
+     */
     public ExportForms2Action(CdsExportWebService web, SecurityInfoManager security, ExportPatientSets sets,
                               FormCatalog catalog, FormHistory history, FormLifecycle forms,
                               CapturedReportService reports, DemographicDao patients, FormAudit audit) {
@@ -72,6 +89,12 @@ public class ExportForms2Action extends ActionSupport {
         this.audit = audit;
     }
 
+    /**
+     * List approved formats on GET. Stream the acknowledged selection as a ZIP on POST.
+     *
+     * @return String SUCCESS for the selection page or NONE after download or error handling
+     * @throws IOException if writing the response fails
+     */
     @Override
     public String execute() throws IOException {
         var request = ServletActionContext.getRequest();

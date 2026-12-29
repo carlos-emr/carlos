@@ -59,6 +59,17 @@ public class CapturedReportService {
     private final CapturedRecordReader records;
     private final ProviderDao providers;
 
+    /**
+     * Create a reader for authenticated mapped rows and engine snapshots.
+     *
+     * @param access FormAccess checking current chart and form permissions
+     * @param catalog FormCatalog supplying approved releases and source grants
+     * @param directory RecordDirectory for storage metadata and saved access rules
+     * @param renderer ReportRenderer for the requested paper or ordered answers
+     * @param messages MessageComposer resolving localized wording
+     * @param records CapturedRecordReader validating captured rows
+     * @param providers ProviderDao verifying a delegated operator
+     */
     public CapturedReportService(FormAccess access, FormCatalog catalog, RecordDirectory directory, ReportRenderer renderer,
                                  MessageComposer messages, CapturedRecordReader records, ProviderDao providers) {
         this.access = access;
@@ -70,7 +81,17 @@ public class CapturedReportService {
         this.providers = providers;
     }
 
-    /** The caller resolves the approved presentation and explicit selection against the export's rendering pin. */
+    /**
+     * Authorize and print an authenticated capture. The caller resolves the presentation and
+     * selection against the rendering pin. Interactive edits and refreshes are refused.
+     *
+     * @param user LoggedInInfo chart operator or delegation
+     * @param plan FormPlan approved for the writing release
+     * @param command ReportCommand identifying the patient, record, source and selected paper
+     * @param capture CapturedRecord holding complete mapped rows or an engine snapshot
+     * @return byte[] containing a PDF of the authorized record
+     * @throws FormRefusal for denied access, changed approval, invalid input or refused rendering
+     */
     public byte[] render(LoggedInInfo user, FormPlan plan, ReportCommand command, CapturedRecord capture) throws FormRefusal {
         String generation = catalog.generation();
         var record = read(user, plan, command, capture, generation, true);
@@ -81,7 +102,15 @@ public class CapturedReportService {
         return pdf;
     }
 
-    /** A standalone export has already been authorized and read once by FormLifecycle.export. */
+    /**
+     * Render the package default for a standalone record already authorized by FormLifecycle.export.
+     * This method performs no additional authorization.
+     *
+     * @param user LoggedInInfo supplying the reader's locale
+     * @param exported ExportedForm previously read and authorized by the lifecycle
+     * @return byte[] containing the selected PDF
+     * @throws FormRefusal when the presentation is ambiguous or rendering is refused
+     */
     public byte[] paper(LoggedInInfo user, ExportedForm exported) throws FormRefusal {
         return paper(user, exported, exported.plan().chartExport().orElseThrow(CapturedReportService::invalid));
     }
@@ -104,7 +133,17 @@ public class CapturedReportService {
         }
     }
 
-    /** The same authenticated capture supplies an R4 response, even if the paper cannot be drawn. */
+    /**
+     * Authorize and convert a captured revision even if its paper cannot be drawn.
+     *
+     * @param user LoggedInInfo chart operator or delegation
+     * @param plan FormPlan approved for the writing release
+     * @param command ReportCommand identifying the patient, record and source without edits
+     * @param capture CapturedRecord holding mapped rows or an engine snapshot and its preceding completion
+     * @param zone ZoneId of the clinical timestamps
+     * @return byte[] containing UTF-8 R4 QuestionnaireResponse JSON with release provenance
+     * @throws FormRefusal for denied access, changed approval or invalid captured input
+     */
     public byte[] answers(LoggedInInfo user, FormPlan plan, ReportCommand command, CapturedRecord capture, ZoneId zone) throws FormRefusal {
         String generation = catalog.generation();
         var record = read(user, plan, command, capture, generation, false);

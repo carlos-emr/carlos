@@ -42,6 +42,17 @@ public final class OutsideFormExport {
         @Override public String toString() { return "OutsideFormExport.Document[protected]"; }
     }
 
+    /**
+     * Convert a previously authorized record to UTF-8 XML in package field order. Latest-only
+     * formats require the latest record. Whole numbers round half up. Reconciliation identifies
+     * recorded answers and undisplayed columns that had no destination.
+     *
+     * @param form ExportedForm supplied by the authorized reader
+     * @param name String key of the installed outside format
+     * @param patient Map of String patient facts keyed by the declared names
+     * @return Document containing XML bytes and the list of omitted identifiers
+     * @throws FormRefusal for an unavailable format, excluded revision or unrepresentable value
+     */
     public static Document write(ExportedForm form, String name, Map<String, String> patient) throws FormRefusal {
         var spec = form.plan().exports().get(name);
         var record = form.record();

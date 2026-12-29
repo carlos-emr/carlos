@@ -42,6 +42,11 @@ public class CdsExportViewModelAssembler {
         this.exports = exports;
     }
 
+    /**
+     * Expose the clinic settings service without reading a policy file.
+     *
+     * @return CdsExportClinicSettings managed by this configuration, never null even on file-policy sites
+     */
     public io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings clinic() {
         return configuration.clinic();
     }

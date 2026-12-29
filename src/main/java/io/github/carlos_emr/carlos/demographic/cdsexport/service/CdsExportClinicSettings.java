@@ -38,7 +38,12 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Properties;
 
-/** An explicit installer opt-in. A site with a root-owned policy keeps that authority. */
+/**
+ * Store clinic policy only when the installer has enabled administrator-managed settings.
+ * A site with a root-owned policy keeps that authority.
+ *
+ * @since 2026-12-29
+ */
 public final class CdsExportClinicSettings {
     static final String ROOT = "cds.export.settingsRoot";
     public static final String PASSWORD = "clinic-password";
@@ -53,10 +58,27 @@ public final class CdsExportClinicSettings {
         this.directory = properties.getProperty(ROOT);
     }
 
+    /**
+     * Check the installer option without opening any files.
+     *
+     * @return boolean true if an administrator-managed directory was configured
+     */
     public boolean managed() {
         return directory != null;
     }
 
+    /**
+     * Clinic-approved identifiers and delivery options. The certificate is public material.
+     *
+     * @param enabled boolean allowing chart exports
+     * @param namespace String assigning authority for chart identifiers
+     * @param clinic String clinic name
+     * @param contact String clinic contact information
+     * @param audit String disclosure audit instructions
+     * @param recipient String recipient label
+     * @param certificate String Base64 DER X.509 certificate or the empty string
+     * @param allowUnprotected boolean permitting separately acknowledged unprotected downloads
+     */
     public record Policy(boolean enabled, String namespace, String clinic, String contact, String audit,
                          String recipient, String certificate, boolean allowUnprotected) {
         @Override public String toString() { return "Policy[protected]"; }
@@ -97,6 +119,12 @@ public final class CdsExportClinicSettings {
         return CdsExportProtectedFiles.dataDirectory(CdsExportProtectedFiles.absolute(directory));
     }
 
+    /**
+     * Read and validate the protected settings on each call.
+     *
+     * @return Policy currently saved, or null before the first save
+     * @throws IOException if settings are unmanaged, insecure, unreadable or invalid
+     */
     public Policy current() throws IOException {
         Path file = root().resolve("clinic.json");
         if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return null;
@@ -113,6 +141,12 @@ public final class CdsExportClinicSettings {
         }
     }
 
+    /**
+     * Validate the fields and any active recipient certificate before atomically replacing the private policy file.
+     *
+     * @param policy Policy submitted by the authorized administrator
+     * @throws IOException for invalid fields, an unsuitable certificate, unsafe storage or a failed atomic replacement
+     */
     public synchronized void save(Policy policy) throws IOException {
         policy.validate();
         X509Certificate certificate = policy.recipientCertificate();

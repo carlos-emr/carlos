@@ -47,6 +47,10 @@ public class CdsExportConfigurationService {
 
     public CdsExportClinicSettings clinic() { return clinic; }
 
+    /**
+     * Invalidate this instance's cached admission result. The next managed {@link #enabled()} call
+     * reloads the clinic policy. This method performs no file read or policy validation.
+     */
     public synchronized void refresh() {
         checked = 0;
     }

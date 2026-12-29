@@ -100,6 +100,8 @@ public record FormPlan(String id, String edition, String release, String specifi
     /**
      * The paper an authenticated chart capture may request. An absent report means an ordered
      * answer list. Multiple layouts need an explicit choice, never map iteration order.
+     *
+     * @return Optional&lt;Registration.ChartExport&gt; empty for ambiguity, present with a null report for ordered answers
      */
     public Optional<Registration.ChartExport> chartExport() {
         return chartExport(null);
@@ -107,7 +109,12 @@ public record FormPlan(String id, String edition, String release, String specifi
 
     /** Old captures pinned a named selection before registration could do so. Honor it only
      * on the same single report of a package without an explicit chart declaration.
-     * The exporter separately verifies the pinned package digest and report name. */
+     * The exporter separately verifies the pinned package digest and report name.
+     *
+     * @param pinnedSelection String saved selection name, null to use the package default
+     * @return Optional&lt;Registration.ChartExport&gt; empty for ambiguity or an unknown legacy selection,
+     *         present with a null report for ordered answers
+     */
     public Optional<Registration.ChartExport> chartExport(String pinnedSelection) {
         if (registration != null && registration.chartExport() != null)
             return Optional.of(registration.chartExport());

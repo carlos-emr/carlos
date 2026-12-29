@@ -36,6 +36,11 @@ Back up the keys and configuration with the data. A lost key must be restored fr
    extracted files, audit material, ReadMe and event log. An unprotected ZIP supplies no transport
    or storage protection on its own.
 
+The companion CLI change in [carlos-ctl #65](https://github.com/carlos-emr/carlos-ctl/pull/65)
+also retries setup during `finish-install`, including automatic recovery on boot. A failed
+retry keeps the incomplete-install marker. These commands and the recovery hook require
+a CLI release containing that change. The currently pinned 1.6.2 predates it.
+
 On the paired CLI, `sudo carlos-ctl cds-export setup-status` checks the installation and
 `sudo carlos-ctl cds-export repair-setup` provisions missing defaults. Repair leaves configured
 paths, properties and keys intact. Resolve setup warnings before enabling admission. Restart the
