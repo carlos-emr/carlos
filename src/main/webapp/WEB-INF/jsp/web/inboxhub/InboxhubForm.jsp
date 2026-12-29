@@ -801,6 +801,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         if (nextInboxhubItem !== null) {
             const next = inboxhubItemElement(nextInboxhubItem.segmentId, nextInboxhubItem.labType).filter(kind);
             if (next.length > 0) { return next.first(); }
+            // A user sort can interleave server pages. While the exact
+            // successor might still arrive, its predecessor's new neighbour
+            // on a partial page is not a reliable substitute.
+            if (kind === 'tr' && hasMoreData) { return jQuery(); }
         }
         if (previousInboxhubItem !== null) {
             const before = inboxhubItemElement(previousInboxhubItem.segmentId, previousInboxhubItem.labType).filter(kind);
@@ -1345,14 +1349,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         var btnLab = document.getElementById('btnLab');
         var btnHRM = document.getElementById('btnHRM');
 
-        const showAll = type === 'ALL' || activeTypeFilter === type;
-        // The previous snapshot may have excluded a type that is about to
-        // become visible, including after a status change with one type active.
-        if (showAll || (type === 'DOC' && !btnDoc?.checked) || (type === 'HL7' && !btnLab?.checked)
-                || (type === 'HRM' && !btnHRM?.checked)) {
-            inboxhubTotalsDirty = true;
-        }
-        if (showAll) {
+        // The checkbox state can include unsaved edits. Request a snapshot
+        // for the selected type with the first page, including a return to All.
+        inboxhubTotalsDirty = true;
+        if (type === 'ALL' || activeTypeFilter === type) {
             // Reset to show all types
             if (btnDoc) btnDoc.checked = true;
             if (btnLab) btnLab.checked = true;

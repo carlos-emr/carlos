@@ -344,25 +344,31 @@ async function check() {
                 assert.deepEqual(restored, ['B', size, true, 0]);
             }
         }
-        // All statuses includes the just-reviewed row. Preserve the displayed
+        // The All view includes the just-reviewed row. Preserve the displayed
         // successor across a full refresh, with and without opener removal.
         for (const opener of [false, true]) {
-            const sequence = await tab.evaluate(opener => {
-                document.querySelector('[name="query.status"]').value = '';
-                fetchInboxhubData();
-                const labs = row('HL7', 1) + row('HL7', 2) + row('HL7', 3);
-                last().send(first(labs));
-                jQuery('#inbox_table').DataTable().order([1, 'asc']).draw(false);
-                toggleRapidReview(true);
-                const before = opened.length;
-                document.querySelector('#labdoc_HL7_1 a').click();
-                if (opener) removeInboxhubRow('1', 'HL7');
-                receive({data: {segmentID: '1', labType: 'HL7', clearedCount: 1,
-                    retainedVersionIds: [], affectedVersionIds: [1]}});
-                last().reply(first(labs) + '<template data-inbox-page="1" data-has-more="true" data-totals="0,3,0,3"></template>');
-                return opened.slice(before);
-            }, opener);
-            assert.deepEqual(sequence, ['HL7_1', 'HL7_2']);
+            for (const split of [false, true]) {
+                const result = await tab.evaluate(({opener, split}) => {
+                    document.querySelector('[name="query.status"]').value = '';
+                    fetchInboxhubData();
+                    const labs = row('HL7', 1) + (split ? '' : row('HL7', 2)) + row('HL7', 3);
+                    last().send(first(labs));
+                    if (split) { more(); last().send(row('HL7', 2)); }
+                    jQuery('#inbox_table').DataTable().order([1, 'asc']).draw(false);
+                    toggleRapidReview(true);
+                    const before = opened.length;
+                    document.querySelector('#labdoc_HL7_1 a').click();
+                    if (opener) removeInboxhubRow('1', 'HL7');
+                    receive({data: {segmentID: '1', labType: 'HL7', clearedCount: 1,
+                        retainedVersionIds: [], affectedVersionIds: [1]}});
+                    last().reply(first(labs) + '<template data-inbox-page="1" data-has-more="true" data-totals="0,3,0,3"></template>');
+                    const partial = opened.slice(before);
+                    if (split) { more(); last().send(row('HL7', 2)); }
+                    return {partial, sequence: opened.slice(before)};
+                }, {opener, split});
+                if (split) assert.deepEqual(result.partial, ['HL7_1']);
+                assert.deepEqual(result.sequence, ['HL7_1', 'HL7_2']);
+            }
         }
 
         // Toggling status while narrowed to Documents produces document-only
@@ -381,12 +387,17 @@ async function check() {
             toggleAcknowledged(false);
             reply(docs, '2,0,0,2');
             const before = totalLabsCount.value;
+            btnLab.checked = true; // Unsaved edit does not change the snapshot.
+            filterByType('HL7');
+            const labRefresh = last().totals;
+            reply(labs, '0,3,0,3');
+            const labsOnly = totalLabsCount.value;
             filterByType('ALL');
             const refresh = last().totals;
             reply(docs + labs, '2,3,0,5');
             more();
-            return [before, refresh, totalDocsCount.value, totalLabsCount.value, totalResultsCount.value, last().totals];
-        }), ['0', 'true', '2', '3', '5', null]);
+            return [before, labRefresh, labsOnly, refresh, totalDocsCount.value, totalLabsCount.value, totalResultsCount.value, last().totals];
+        }), ['0', 'true', '3', 'true', '2', '3', '5', null]);
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();
