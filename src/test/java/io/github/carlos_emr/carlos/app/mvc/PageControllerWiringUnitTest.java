@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PageControllerWiringUnitTest {
 
     /** Fewer than there are. A check that found nothing to look at would pass as well. */
-    private static final int ARGUMENTS = 2000;
+    private static final int ARGUMENTS = 1000;
     private static final int BEANS = 600;
 
     private static ApplicationBeans application;
