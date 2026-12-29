@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 125,
+    "executableLines": 187,
     "lines": 92.42,
     "instructions": 94.44,
     "branches": 89.47,
-    "sourceBlob": "f9c6a90b8d043b411031f4e64e826a6ec6c8b203"
+    "sourceBlob": "af853cf58f1bff3451b6fab00102c6fb27a0fd30"
   },
-  "evidenceSha256": "8cfbb15480edee2b65bb844c6db759134f962398889b6914ade3fc94f33af01f"
+  "evidenceSha256": "a034b26831e2679c04b7834cc0dc57706edea0e6fff53cdb3d5f9abfee38f5c8"
 }
