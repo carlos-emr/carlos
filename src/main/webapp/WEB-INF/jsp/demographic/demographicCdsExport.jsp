@@ -80,7 +80,8 @@
             </div>
             <div id="rosterOptions">
             <label for="physicianNos" class="form-label"><fmt:message key="physicians" bundle="${cdsx}"/></label>
-            <input id="physicianNos" name="physicianNos" class="form-control mb-2">
+            <input id="physicianNos" name="physicianNos" aria-describedby="rosterScope" class="form-control">
+            <p class="form-text mb-3" id="rosterScope"><fmt:message key="rosterScope" bundle="${cdsx}"/></p>
             </div>
             <div id="patientOptions">
             <label for="patientNos" class="form-label"><fmt:message key="patients" bundle="${cdsx}"/></label>
