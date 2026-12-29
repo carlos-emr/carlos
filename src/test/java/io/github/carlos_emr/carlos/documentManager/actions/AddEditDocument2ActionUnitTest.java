@@ -1032,6 +1032,47 @@ class AddEditDocument2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectInvalidHtml5FilenameAtBinding_whenNoQueueIsSelected() throws Exception {
+        request.setParameter("queue", "-1");
+        tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
+        Files.writeString(tempUploadFile.toPath(), "FAKE content");
+        bindDocFileUpload(tempUploadFile, ".hidden.pdf");
+        assertThat(action.getDocFile()).isNull();
+
+        assertInvalidHtml5FilenameWithoutStorage();
+    }
+
+    @Test
+    void shouldRejectInvalidHtml5FilenameAfterBinding_whenQueueIsAuthorized() throws Exception {
+        request.setParameter("queue", "981");
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_queue.981", "r", (String) null)).thenReturn(true);
+        tempUploadFile = File.createTempFile("add-edit-document", ".pdf");
+        Files.writeString(tempUploadFile.toPath(), "FAKE content");
+        bindDocFileUpload(tempUploadFile, "FAKE-report.pdf");
+        assertThat(action.getDocFile()).isNotNull();
+        action.setDocFileFileName(".hidden.pdf");
+
+        assertInvalidHtml5FilenameWithoutStorage();
+        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_queue.981", "r", (String) null);
+    }
+
+    private void assertInvalidHtml5FilenameWithoutStorage() throws Exception {
+        request.addHeader("Accept-Language", "pl");
+        request.addPreferredLocale(Locale.of("pl"));
+        String reason = ResourceBundle.getBundle("oscarResources", Locale.of("pl")).getString("dms.error.invalidFilename");
+        try (MockedStatic<AddEditDocument2Action> files = mockStatic(AddEditDocument2Action.class);
+                MockedStatic<EDocUtil> documents = mockStatic(EDocUtil.class)) {
+            assertThat(action.html5MultiUpload()).isEqualTo(ActionSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(URLDecoder.decode(response.getHeader("oscar_error_utf8"), StandardCharsets.UTF_8)).isEqualTo(reason);
+            assertThat(response.getErrorMessage()).isEqualTo(reason);
+            assertThat(request.getSession().getAttribute("preferredQueue")).isNull();
+            files.verifyNoInteractions();
+            documents.verifyNoInteractions();
+        }
+    }
+
+    @Test
     @DisplayName("should preserve localized errors in an ASCII-safe response header")
     void shouldPreserveUploadError_whenBrowserRequestsPolish() throws Exception {
         request.addHeader("Accept-Language", "pl");
