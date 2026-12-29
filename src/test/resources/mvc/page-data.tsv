@@ -148,7 +148,6 @@ io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnectController	returnD
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController	auaAccepted:String confirmNewPassword:String localPassword:String mfaCode:String mobileOptimized:boolean newPassword:String pin:String submitType:String	-
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController	decision:String	-
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStartController	localPassword:String mfaCode:String pin:String	-
-io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatusController	reason:String ref:String	-
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController	selectedUaoUpi:String	-
 io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController	clientId:String demographicNo:int	-
 io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController	scope:String targetClientId:String targetProviderNo:String	-

@@ -22,8 +22,8 @@ search() { grep -rnE "$@" || [ $? = 1 ]; }
 configuration=$(find src -name 'struts*.xml' -o -name 'struts*.properties' -o -name 'xwork*.xml')
 classes=$(search --include='*.java' '^\s*import\s+(static\s+)?(org\.apache\.struts|com\.opensymphony\.|ognl\.)' src)
 pages=$(search --include='*.jsp' --include='*.jspf' --include='*.tag' --include='*.xml' \
-    'org\.apache\.struts2|com\.opensymphony\.|uri\s*=\s*"/?struts' src)
-libraries=$(search '<(groupId>org\.apache\.struts|artifactId>struts)' pom.xml)
+    "org\.apache\.struts2|com\.opensymphony\.|uri\s*=\s*[\"']/?struts" src)
+libraries=$(search '<groupId>\s*(org\.apache\.struts|com\.opensymphony|opensymphony|struts)|<artifactId>\s*(struts|xwork)' pom.xml)
 
 refuse "Struts configuration; the address of a page stands on its controller" "$configuration"
 refuse "a Struts class in Java code" "$classes"

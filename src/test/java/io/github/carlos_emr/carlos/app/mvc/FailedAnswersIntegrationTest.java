@@ -24,8 +24,11 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.ResponseSanitizationFilter;
 
@@ -50,7 +53,7 @@ class FailedAnswersIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = PageTomcat.in(directory).controllers(Downloads.class)
+        server = PageTomcat.in(directory).controllers(Downloads.class, SendsOn.class)
                 .filter(new ResponseSanitizationFilter(), "/*")
                 .servlet("error", new Page("the error page"), "/WEB-INF/jsp/error/errorpage.jsp")
                 .servlet("refusal", new Page("the refusal page"), "/WEB-INF/jsp/error/securityError.jsp")
@@ -101,10 +104,33 @@ class FailedAnswersIntegrationTest {
             throw new IllegalStateException("FAKE detail");
         }
 
+        @GetMapping("/forwardsToLong")
+        @Outcome(forward = "/long?type=text/csv")
+        public String forwardsToLong() {
+            return PageSupport.SUCCESS;
+        }
+
         @GetMapping("/reads")
         public String reads(HttpServletRequest request, HttpServletResponse response) throws IOException {
             response.getWriter().write("read " + request.getParameter("text"));
             return PageSupport.NONE;
+        }
+    }
+
+    /** Sends the user to another address when something fails. */
+    @Controller
+    @PublicPage
+    public static class SendsOn {
+
+        @GetMapping("/sendsOn")
+        public void open(HttpServletResponse response) throws IOException {
+            response.getOutputStream();
+            throw new IllegalStateException("FAKE detail");
+        }
+
+        @ExceptionHandler
+        public String failed(IllegalStateException failure) {
+            return "redirect:/reads?text=1";
         }
     }
 
@@ -158,11 +184,19 @@ class FailedAnswersIntegrationTest {
     }
 
     @Test
-    @DisplayName("should cut the connection when a part of a long text has left")
-    void shouldCutConnection_whenLongTextIsHalfSent() {
+    @DisplayName("should send the user on although the stream of a file is open")
+    void shouldRedirect_whenStreamIsOpen() throws Exception {
+        assertThat(server.sendRaw("GET /carlos/sendsOn HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"))
+                .startsWith("HTTP/1.1 302").containsPattern("(?m)^Location: \\S*/carlos/reads\\?text=1\\r?$");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/long?type=text/csv", "/forwardsToLong"})
+    @DisplayName("should cut the connection when a part of a long text has left, and log it once")
+    void shouldCutConnection_whenLongTextIsHalfSent(String address) {
         try (LogCapture incidents = LogCapture.forLogger(IncidentLog.class);
                 LogCapture more = LogCapture.forLogger(PageDispatcherServlet.class)) {
-            assertThatThrownBy(() -> server.get("/carlos/long?type=text/csv")).isInstanceOf(IOException.class);
+            assertThatThrownBy(() -> server.get("/carlos" + address)).isInstanceOf(IOException.class);
 
             assertThat(incidents.messages()).hasSize(1);
             assertThat(warnings(more)).isEmpty();

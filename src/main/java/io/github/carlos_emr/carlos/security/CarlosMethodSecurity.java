@@ -23,9 +23,7 @@ package io.github.carlos_emr.carlos.security;
 
 import java.util.Arrays;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequestContext;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -36,14 +34,14 @@ import org.springframework.stereotype.Component;
  *
  * <p>This adapter keeps {@code @PreAuthorize} expressions small while preserving
  * the existing {@link SecurityInfoManager} authorization model and session lookup
- * used by Struts 2 actions.</p>
+ * used by the pages.</p>
  *
  * @since 2026-05-06
  */
 // Bean name "carlosMethodSecurity" is referenced by @PreAuthorize SpEL expressions
-// in Struts 2 action classes (e.g. @carlosMethodSecurity.hasPrivilege(...)). Spring would
-// auto-generate this name from the class name, but the explicit value keeps the
-// contract visible here and guards against silent breakage on class rename.
+// such as the one behind @RequiresPrivilege. Spring would auto-generate this name
+// from the class name, but the explicit value keeps the contract visible here and
+// guards against silent breakage on class rename.
 @Component("carlosMethodSecurity")
 public class CarlosMethodSecurity {
 
@@ -85,7 +83,7 @@ public class CarlosMethodSecurity {
     }
 
     /**
-     * Checks a CARLOS security object and privilege for the current Struts request.
+     * Checks a CARLOS security object and privilege for the page request of this thread.
      *
      * @param secObject the CARLOS security object, such as {@code _admin}
      * @param privilege the CARLOS privilege level, such as {@code r}, {@code w}, or {@code d}
@@ -118,12 +116,8 @@ public class CarlosMethodSecurity {
     }
 
     private LoggedInInfo getCurrentLoggedInInfo() {
-        HttpServletRequest request = CurrentRequest.getRequest();
-        if (request == null) {
-            return null;
-        }
-
-        return LoggedInInfo.getLoggedInInfoFromSession(request);
+        PageRequestContext page = PageRequestContext.current();
+        return page == null ? null : LoggedInInfo.getLoggedInInfoFromSession(page.request());
     }
 
     private boolean hasPrivilege(LoggedInInfo loggedInInfo, String secObject, String privilege) {

@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,7 +89,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should queue the file of the posted form")
     void shouldQueueTheFile_ofThePostedForm() throws Exception {
-        try (PageServletFixture pages = new PageServletFixture(UpdateController.class)) {
+        try (PageServletFixture pages = pages(allowed())) {
             MockHttpServletRequest form = postedForm(pages, "SYNTHETIC POSTED CONTENT");
 
             assertThat(pages.send(form).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/mcedt/update.jsp");
@@ -104,7 +105,7 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should say on the update page why a file was refused, and queue nothing")
     void shouldGiveTheReasonOnTheUpdatePage_whenTheFileIsRefused() throws Exception {
-        try (PageServletFixture pages = new PageServletFixture(UpdateController.class)) {
+        try (PageServletFixture pages = pages(allowed())) {
             MockHttpServletRequest form = postedForm(pages, "");
 
             MockHttpServletResponse answer = pages.send(form);
@@ -117,12 +118,33 @@ class UpdateControllerUploadUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    @Test
+    @DisplayName("should not show the update page to a user without the right, whatever became of the file")
+    void shouldRefuseUser_beforeTheFileIsLookedAt() throws Exception {
+        try (PageServletFixture pages = pages(mock(SecurityInfoManager.class))) {
+            MockHttpServletRequest form = postedForm(pages, "");
+
+            assertThat(pages.send(form).getStatus()).isEqualTo(403);
+            assertThat(form.getAttribute("actionErrors")).asInstanceOf(LIST).isEmpty();
+        }
+    }
+
+    /** The page servlet with this controller; the mocks decide who may use it. */
+    private static PageServletFixture pages(SecurityInfoManager rights) {
+        return PageServletFixture.with(rights, UpdateController.class, UpdateController::new);
+    }
+
+    private SecurityInfoManager allowed() {
+        SecurityInfoManager rights = authorizeEndpoint("r", McedtSecurity.PRIVILEGE);
+        grantEndpointPrivileges(rights, "w", McedtSecurity.PRIVILEGE);
+        return rights;
+    }
+
     /** What the browser sends for the form of updateUpload.jsp, for a resource that is on the list. */
     private MockHttpServletRequest postedForm(PageServletFixture pages, String content) {
         // The page servlet has its own current request.
         servlet.close();
         servlet = null;
-        grantEndpointPrivileges(authorizeEndpoint("r", McedtSecurity.PRIVILEGE), "w", McedtSecurity.PRIVILEGE);
         MockHttpServletRequest form = pages.signedIn("POST", "/mcedt/update");
         form.setContentType("multipart/form-data; boundary=FAKE");
         form.setContent(String.join("\r\n", "--FAKE", "Content-Disposition: form-data; name=\"method\"", "",

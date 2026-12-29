@@ -204,6 +204,31 @@ class FormBinderUnitTest {
         }
 
         @Test
+        @DisplayName("should not fill in a value that all requests share")
+        void shouldRefuseMark_onStaticSetter() {
+            assertThatThrownBy(() -> FormShape.of(SharedSetter.class)).isInstanceOf(InvalidPageException.class)
+                    .hasMessageContaining("setReason");
+            assertThatThrownBy(() -> FormShape.of(SharedField.class)).isInstanceOf(InvalidPageException.class)
+                    .hasMessageContaining("reason");
+        }
+
+        @Test
+        @DisplayName("should store a new form object through the setter of its own type")
+        void shouldChooseSetter_byTypeOfFormObject() {
+            OverloadedStore controller = new OverloadedStore();
+
+            FormBinder.bind(controller, request("address.city", "FAKE City"), Locale.ENGLISH);
+
+            assertThat(controller.address.city).isEqualTo("FAKE City");
+        }
+
+        @Test
+        @DisplayName("should pass over a method that is only called set")
+        void shouldIgnoreMethod_withoutPropertyName() {
+            assertThat(FormShape.of(PlainSet.class).names()).containsOnlyKeys("reason", "Reason");
+        }
+
+        @Test
         @DisplayName("should list the accepted names with their types")
         void shouldListNames_forWholeClass() {
             assertThat(FormShape.of(Visit.class).names()).containsEntry("reason", String.class)
@@ -428,6 +453,57 @@ class FormBinderUnitTest {
 
         public Address getReason() {
             return reason;
+        }
+    }
+
+    public static class SharedSetter {
+        private static String reason;
+
+        public static void setReason(@FormField String value) {
+            reason = value;
+        }
+    }
+
+    public static class SharedField {
+        @FormField
+        private static String reason;
+
+        public static void setReason(String value) {
+            reason = value;
+        }
+    }
+
+    public static class OverloadedStore {
+        @FormField
+        private Address address;
+
+        public Address getAddress() {
+            return address;
+        }
+
+        public void setAddress(String text) {
+            throw new IllegalStateException("not the setter of the form object");
+        }
+
+        public void setAddress(Address address) {
+            this.address = address;
+        }
+
+        public void setAddress(Object address) {
+            throw new IllegalStateException("not the setter of the form object");
+        }
+    }
+
+    public static class PlainSet {
+        @FormField
+        private String reason;
+
+        public void set(String value) {
+            throw new IllegalStateException();
+        }
+
+        public void setReason(String reason) {
+            this.reason = reason;
         }
     }
 

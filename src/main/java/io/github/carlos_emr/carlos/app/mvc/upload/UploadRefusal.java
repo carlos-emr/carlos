@@ -7,7 +7,7 @@ package io.github.carlos_emr.carlos.app.mvc.upload;
 import java.util.List;
 
 /**
- * Why a form with files, or one part of it, was not accepted.
+ * Why a form with files, or one of its files, was not accepted.
  *
  * @param key       the key of the message for the user in {@code oscarResources}
  * @param arguments the values for the message. A file name is among them, so the arguments are for

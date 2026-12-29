@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
@@ -72,6 +73,7 @@ public class UpdateController extends PageSupport implements UploadReceiver {
     private static Logger logger = MiscUtils.getLogger();
 
     @RequestMapping(path = "/mcedt/update", method = {RequestMethod.GET, RequestMethod.POST})
+    @RequiresPrivilege(McedtSecurity.PRIVILEGE)
     @Outcome(name = "cancel", forward = "/mcedt/mcedt")
     @Outcome(forward = "/mcedt/mcedt")
     @Outcome(name = "initial", view = "/WEB-INF/jsp/mcedt/update.jsp")

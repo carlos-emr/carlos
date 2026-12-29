@@ -129,9 +129,10 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    @DisplayName("should save client image when a JPEG is uploaded")
-    void shouldSaveClientImage_whenJpegUploaded() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"image/jpeg", "Image/JPEG; charset=binary"})
+    @DisplayName("should save client image when a JPEG is uploaded, however its type is written")
+    void shouldSaveClientImage_whenJpegUploaded(String contentType) throws Exception {
         tempUploadFile = File.createTempFile("client-image", ".jpeg");
         byte[] expectedBytes = new byte[]{1, 2, 3, 4};
         Files.write(tempUploadFile.toPath(), expectedBytes);
@@ -139,7 +140,7 @@ class ClientImageControllerTest extends CarlosUnitTestBase {
         UploadedFile uploadedFile = mock(UploadedFile.class);
         when(uploadedFile.getAbsolutePath()).thenReturn(tempUploadFile.getAbsolutePath());
         when(uploadedFile.getOriginalName()).thenReturn("patient-photo.jpeg");
-        when(uploadedFile.getContentType()).thenReturn("image/jpeg");
+        when(uploadedFile.getContentType()).thenReturn(contentType);
 
         action.withUploadedFiles(List.of(uploadedFile));
 

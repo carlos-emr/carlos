@@ -27,7 +27,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.LocaleUtils;
-import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
@@ -52,8 +51,7 @@ final class LanguageInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        // A bare page may have to read the body itself, before anybody asks for a parameter.
-        if (!mapping.route(((HandlerMethod) handler).getMethod()).bare()) {
+        if (mapping.isFormRead(handler)) {
             Locale lasting = language(request.getParameter(FOR_THE_SESSION));
             Locale once = lasting == null ? language(request.getParameter(FOR_THIS_REQUEST)) : null;
             if (lasting != null) {
@@ -61,6 +59,8 @@ final class LanguageInterceptor implements HandlerInterceptor {
             } else if (once != null) {
                 languages.chooseOnce(request, once);
             }
+            // The answer names its language, also when it was chosen by an earlier request.
+            response.setLocale(languages.resolveLocale(request));
         }
         return true;
     }

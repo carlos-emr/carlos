@@ -15,6 +15,8 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.beans.ConversionNotSupportedException;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.context.MessageSource;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.method.HandlerMethod;
@@ -23,6 +25,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 
 import io.github.carlos_emr.carlos.app.MalformedRequestParameters;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest;
 
@@ -38,15 +41,18 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
 
     private static final OutcomeView REFUSAL_PAGE = new DispatchView("/WEB-INF/jsp/error/securityError.jsp");
     private static final OutcomeView ERROR_PAGE = new DispatchView("/WEB-INF/jsp/error/errorpage.jsp");
+    private static final OutcomeView REFUSED_FORM_PAGE = new DispatchView("/WEB-INF/jsp/common/uploadRejected.jsp");
     private static final ModelAndView ANSWERED = new ModelAndView();
 
     private final PageHandlerMapping mapping;
     private final HandlerExceptionResolver declared;
+    private final MessageSource texts;
 
     /** @param declared finds the answers that controllers declare themselves for certain exceptions */
-    PageExceptionResolver(PageHandlerMapping mapping, HandlerExceptionResolver declared) {
+    PageExceptionResolver(PageHandlerMapping mapping, HandlerExceptionResolver declared, MessageSource texts) {
         this.mapping = mapping;
         this.declared = declared;
+        this.texts = texts;
     }
 
     /** @return the answer; empty when the response is complete */
@@ -69,16 +75,21 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
                     return own;
                 }
             }
-            if (cause instanceof ErrorResponse known) {
+            if (cause instanceof UploadRefusedException refused) {
+                return reasons(refused, request, response);
+            }
+            // Once a part of the answer has left, these are failures like any other.
+            if (cause instanceof ErrorResponse known && !response.isCommitted()) {
                 response.sendError(known.getStatusCode().value());
                 return ANSWERED;
             }
-            if (isUnreadableRequest(cause)) {
+            if (isUnreadableRequest(cause) && !response.isCommitted()) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return ANSWERED;
             }
-        } catch (IOException disconnected) {
-            // The browser is gone; the original failure is still worth its log entry.
+        } catch (IOException _) {
+            // The browser is gone, and what it was to be told is no fault of the server.
+            return ANSWERED;
         }
         String controller = handler instanceof HandlerMethod method ? method.getBeanType().getName() : "none";
         if (cause instanceof SecurityException || isSpringRefusal(cause)) {
@@ -92,6 +103,16 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
         }
         show(request, IncidentLog.fault(cause, controller, request));
         return page(failurePage(handler), HttpStatus.INTERNAL_SERVER_ERROR, request, response);
+    }
+
+    /** Why a form was refused, for a user whose controller has no page of its own for that. */
+    private ModelAndView reasons(UploadRefusedException refused, HttpServletRequest request,
+                                 HttpServletResponse response) {
+        PageMessages messages = new PageMessages(texts, LocaleContextHolder.getLocale());
+        messages.addErrors(refused);
+        ModelAndView page = page(REFUSED_FORM_PAGE, HttpStatus.BAD_REQUEST, request, response);
+        messages.publish(page.getModel());
+        return page;
     }
 
     /** The container ignores the status of an included address, so the page around it finds it as an attribute. */

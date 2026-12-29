@@ -22,7 +22,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
@@ -78,7 +78,6 @@ import static org.mockito.Mockito.when;
 class SecurityDeleteControllerTest extends CarlosUnitTestBase {
 
     private AutoCloseable mocks;
-    private MockedStatic<CurrentRequest> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @Mock private SecurityInfoManager mockSecurityInfoManager;
@@ -105,9 +104,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
                 .thenAnswer(call -> call.<java.util.function.Supplier<?>>getArgument(1).get());
         when(mockTargetValidator.mayAdministerProvider(any(), any())).thenReturn(true);
 
-        servletActionContextMock = mockStatic(CurrentRequest.class);
-        servletActionContextMock.when(CurrentRequest::getRequest).thenReturn(mockRequest);
-        servletActionContextMock.when(CurrentRequest::getResponse).thenReturn(mockResponse);
+        PageRequests.open(mockRequest, mockResponse);
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -120,9 +117,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) {
             loggedInInfoMock.close();
         }
-        if (servletActionContextMock != null) {
-            servletActionContextMock.close();
-        }
+        PageRequests.clear();
         if (mocks != null) {
             mocks.close();
         }
@@ -227,8 +222,7 @@ class SecurityDeleteControllerTest extends CarlosUnitTestBase {
         /** Lets the page servlet answer; Spring builds the controller with the beans of the application. */
         private MockHttpServletResponse post() throws Exception {
             // The servlet makes the request the current one itself.
-            servletActionContextMock.close();
-            servletActionContextMock = null;
+            PageRequests.clear();
             try (AnnotationConfigApplicationContext application = methodSecurityContext();
                  PageServletFixture pages = new PageServletFixture(application, SecurityDeleteController.class)) {
                 mockRequest = pages.request("POST", "/admin/SecurityDelete");

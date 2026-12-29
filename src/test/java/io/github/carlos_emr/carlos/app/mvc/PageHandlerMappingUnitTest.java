@@ -98,7 +98,7 @@ class PageHandlerMappingUnitTest {
                 Arguments.of(ByParameter.class, "params can only refuse a parameter"),
                 Arguments.of(ByHeader.class, "chosen by address and HTTP method only"),
                 Arguments.of(OnClass.class, "write the whole address on the method"),
-                Arguments.of(Options.class, "OPTIONS is answered"),
+                Arguments.of(Options.class, "OPTIONS is answered"), Arguments.of(Trace.class, "TRACE for none"),
                 Arguments.of(Hidden.class, "public instance method"),
                 Arguments.of(OtherArgument.class, "nothing says where the argument String"),
                 Arguments.of(OtherResult.class, "returns the name of its answer"),
@@ -177,6 +177,13 @@ class PageHandlerMappingUnitTest {
     @PageController
     public static class Options {
         @RequestMapping(path = "/page", method = RequestMethod.OPTIONS)
+        public void page() {
+        }
+    }
+
+    @PageController
+    public static class Trace {
+        @RequestMapping(path = "/page", method = {RequestMethod.GET, RequestMethod.TRACE})
         public void page() {
         }
     }

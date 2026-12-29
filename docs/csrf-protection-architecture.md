@@ -88,10 +88,14 @@ or blank session user results in **403** before the filter reads the body.
 Login, password reset and MFA forms use URL encoding.
 
 For protected multipart requests the filter also checks the RFC 2046 boundary
-before buffering. It must contain 1 to 70 permitted characters and cannot end in
-a space. An invalid boundary results in **400**. A declared body over the
-50 MiB limit results in **413**. The wrapper also enforces the limit while
+before buffering. The `Content-Type` must name exactly one, with 1 to 70 permitted
+characters and no space at its end. Otherwise the answer is **400**. A declared body
+over the 50 MiB limit results in **413**. The wrapper also enforces the limit while
 reading the body when the length is unknown.
+
+A form that did not arrive whole, or that breaks a limit, has no fields at all, and
+therefore no token. If the request has no token in a header either, the filter answers
+**400** with the reason instead of a refusal that says nothing about the form.
 
 Exempt requests that pass the session check, unprotected safe methods and
 exempt `/ws/*` requests continue with the original request object. The SOAP
@@ -107,17 +111,24 @@ with the shipped configuration.
 read and returns a new `ByteArrayInputStream` on subsequent reads. Used exclusively by
 `CarlosCsrfGuardFilter` for multipart request dual-read support.
 
-Its multipart text-field parser (behind `getParameter()`, which is how `CsrfValidator` reads a
-body token) is bounded so that no body can make it do more than linear work:
+Behind `getParameter()`, which is how `CsrfValidator` reads a body token, stand the text fields that
+`FormTexts` (package `app.mvc.upload`) reads from the cached body. The page servlet takes the same
+object, and it finds the files of the form with the same walker, `MultipartParts`. There is no
+second parser, so a body cannot show the filters one form and the page another.
 
-- the boundary must be a valid RFC 2046 boundary (above); otherwise no fields are parsed;
-- the boundary and the header/body separator are found with a linear-time (Knuth-Morris-Pratt)
-  search, so a body made of near-copies of the boundary costs no more than any other body of
-  its size (a naive search cost body length times boundary length);
-- a part's header block may be at most 10 KiB (`MAX_PART_HEADER_SIZE`, commons-fileupload's
-  traditional part-header limit); parsing stops at the first part whose blank line is further
-  away;
-- at most 256 parts (`MAX_MULTIPART_PART_COUNT`) and 50 MB of body (`MAX_BODY_SIZE`).
+The walker is Apache Commons FileUpload with limits of its own:
+
+| What | Limit |
+|---|---|
+| Body | 50 MiB (`MAX_BODY_BYTES`) |
+| Text fields | 256, with 16 MiB of text in all (`FormTexts.MAX_BYTES`) |
+| Files | 256 |
+| Headers of one part | 10 KiB |
+| Boundary | exactly one, valid by RFC 2046 (above) |
+
+A body that breaks a limit, ends early or cannot be read is refused as a whole. None of its fields
+is used, neither by a filter nor by a page, and the log says why in one line without a field name
+or a value. The page servlet then answers 400 with the reason, see [Web pages](web-pages.md#uploads).
 
 ### 4. CSRFGuard JavascriptServlet (mapped to `/csrfguard`)
 

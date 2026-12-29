@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.ContentType;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -58,6 +59,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Saves and clears a patient's photo for the Client Image Manager popup ({@code uploadimage.jsp}).
@@ -71,6 +73,7 @@ import java.util.List;
 public class ClientImageController extends PageSupport implements UploadReceiver {
     private static final String PHOTO_ERROR = "photoError";
     private static final String WRONG_IMAGE_TYPE = "Only GIF and JPG image types are allowed for the client photo.";
+    private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/gif");
 
     HttpServletRequest request = CurrentRequest.getRequest();
     HttpServletResponse response = CurrentRequest.getResponse();
@@ -287,8 +290,7 @@ public class ClientImageController extends PageSupport implements UploadReceiver
     @Override
     public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
         if (uploadedFiles != null && !uploadedFiles.isEmpty()) {
-            if (!uploadedFiles.stream().allMatch(file -> "image/jpeg".equals(file.getContentType())
-                    || "image/gif".equals(file.getContentType()))) {
+            if (!uploadedFiles.stream().allMatch(file -> ContentType.isOneOf(file.getContentType(), IMAGE_TYPES))) {
                 addActionError(WRONG_IMAGE_TYPE);
                 return;
             }

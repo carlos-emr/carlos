@@ -2,46 +2,30 @@
     Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
 
-    Shared "input" result for file-upload actions that have no page of their own
-    able to report a rejection.
+    What the user sees when a form with files was refused before its controller
+    ran: an empty file, too much text, too many files or fields, more than 50 MB,
+    or a body that did not arrive whole (app/mvc/upload).
 
-    The multipart layer (MultipartReader) rejects a request -- an empty file, a
-    text field over 4,096 characters, too many files or fields, more than 50 MB,
-    or a body it cannot read -- BEFORE the action runs, and FormInterceptor
-    answers with the "input" result. An action without one answers with HTTP 400
-    and the general error page.
+    A controller that has no page of its own able to report this names this one
+    as its "input" outcome, and the status is 200. For every other controller
+    PageExceptionResolver shows it with status 400.
 
-    The obvious fix, pointing "input" at the action's own success page, is worse
-    than that: those pages are written for a request the action completed, so
-    they either say nothing (their error blocks key off attributes only the
-    action sets) or, for pages like uploadComplete.jsp, actively report a
-    rejected upload as finished. Rendering the multipart layer's own messages
-    here is unconditional and cannot be mistaken for success.
+    The page of the finished upload would be worse: it is written for a request
+    that was carried out, so it says nothing (its error blocks look for
+    attributes only the controller sets) or, like uploadComplete.jsp, reports the
+    refused upload as finished. This page cannot be mistaken for success.
 
-    Errors can embed the submitted filename, so they are encoded. The status
-    stays 200 -- see the note below the directives for why a 4xx here becomes a
-    500.
+    The messages can hold the name of the file, so they are encoded.
 --%><%@ page contentType="text/html;charset=UTF-8" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <fmt:setBundle basename="oscarResources"/>
 <%--
-    Deliberately NOT response.setStatus(400).
-
-    When this page was written, a 4xx set here plus a body came back as a raw
-    500: Tomcat 11's suspendWrappedResponseAfterForward default finished the
-    response when the forward to this page returned, and
-    ResponseSanitizationFilter's replay of the captured 4xx body then failed
-    ("Cannot reset buffer after response has been committed"). That root cause
-    is fixed -- the context descriptors pin the attribute false and the filter
-    now appends instead of 500ing (see ResponseSanitizationFilter's class
-    javadoc) -- so a 4xx here would work today.
-
-    The 200 is kept deliberately: the reader is a person on a browser form, the
-    page's job is to SHOW the reason, and the existing checks pin this shape.
-    Routes whose client keys on the status use the sendError path in
-    uploadInput.jsp instead (sendError discards the body, which is fine there).
+    The page sets no status of its own. An upload page that names it as its
+    "input" outcome keeps the 200 on purpose: a person reads it, scripts that
+    load it into a panel drop any other status, and the browser checks pin it.
+    Routes whose client looks at the status use sendError in uploadInput.jsp.
 --%>
 <!DOCTYPE html>
 <%-- lang is set from the request locale so a screen reader announces the

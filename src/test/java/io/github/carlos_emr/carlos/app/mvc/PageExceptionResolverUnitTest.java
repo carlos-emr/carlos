@@ -262,7 +262,7 @@ class PageExceptionResolverUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"error/securityError", "error/errorpage", "billing/CA/ON/billingValidationError",
-            "billing/CA/ON/billingFileWriteError"})
+            "billing/CA/ON/billingFileWriteError", "common/uploadRejected"})
     @DisplayName("should have the pages it shows")
     void shouldFindPage_forEachAnswer(String page) {
         assertThat(Path.of("src/main/webapp/WEB-INF/jsp", page + ".jsp")).isRegularFile();

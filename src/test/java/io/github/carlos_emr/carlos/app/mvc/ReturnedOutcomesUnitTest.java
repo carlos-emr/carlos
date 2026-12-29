@@ -39,9 +39,8 @@ class ReturnedOutcomesUnitTest {
 
     /** Names that have no outcome where they are returned. The answer is the error page with status 500. */
     private static final String WITHOUT_OUTCOME = """
-            # A page of CARLOS can lead here: a cancelled e-mail whose window did not close, an incomplete form.
+            # A page of CARLOS can lead here: a cancelled e-mail whose window did not close.
             email.action.EmailSendController#execute CONSULTATION, DIRECT, TICKLER
-            encounter.immunization.config.pageUtil.EctImmCreateImmunizationSetInitController#execute input
 
             # The session ends while the request is being answered.
             billings.ca.bc.pageUtil.BillingAddCodeController#execute Logout

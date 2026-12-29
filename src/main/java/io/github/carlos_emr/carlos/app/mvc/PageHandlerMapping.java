@@ -24,7 +24,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
-import org.springframework.http.server.RequestPath;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -75,6 +74,15 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
     }
 
     /**
+     * Whether the interceptors look at what the user sent. A refused request is not read at all, and
+     * a bare page may have to read the body itself, before anybody asks for a parameter.
+     */
+    boolean isFormRead(Object handler) {
+        Method method = ((HandlerMethod) handler).getMethod();
+        return !method.equals(Refusal.HANDLER) && !route(method).bare();
+    }
+
+    /**
      * The methods an address accepts, for the {@code Allow} header; empty for an unknown address.
      */
     Set<String> allowedMethods(HttpServletRequest request) {
@@ -109,7 +117,10 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         RequestMapping declared = annotation.synthesize();
         PageDeclaration.check(method, handlerType, declared);
         routes.put(method, PageRoute.of(method));
-        return RequestMappingInfo.paths(declared.path()).methods(declared.method()).params(declared.params())
+        // Without a method Spring's condition would let everything through, TRACE as well.
+        RequestMethod[] methods = declared.method().length == 0
+                ? ANY_METHOD.toArray(RequestMethod[]::new) : declared.method();
+        return RequestMappingInfo.paths(declared.path()).methods(methods).params(declared.params())
                 .options(options).build();
     }
 
@@ -141,9 +152,9 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
 
     @Override
     protected String initLookupPath(HttpServletRequest request) {
-        RequestPath path = PagePath.parse(request);
-        ServletRequestPathUtils.setParsedRequestPath(path, request);
-        return path.pathWithinApplication().value();
+        ServletRequestPathUtils.setParsedRequestPath(PagePath.parse(request), request);
+        // Spring looks this up among the addresses as they are declared, which is not in escaped form.
+        return PagePath.of(request);
     }
 
     /**
@@ -152,8 +163,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
      */
     @Override
     protected RequestMappingInfo getMatchingMapping(RequestMappingInfo info, HttpServletRequest request) {
-        String path = ServletRequestPathUtils.getParsedRequestPath(request).pathWithinApplication().value();
-        return isCandidate(info, path) ? super.getMatchingMapping(info, request) : null;
+        return isCandidate(info, PagePath.of(request)) ? super.getMatchingMapping(info, request) : null;
     }
 
     /**
@@ -203,9 +213,6 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
     /** The methods a declaration covers; a declared GET also answers HEAD, as Spring does it. */
     private static Set<RequestMethod> methods(RequestMappingInfo info) {
         Set<RequestMethod> declared = info.getMethodsCondition().getMethods();
-        if (declared.isEmpty()) {
-            return ANY_METHOD;
-        }
         Set<RequestMethod> methods = EnumSet.copyOf(declared);
         if (declared.contains(RequestMethod.GET)) {
             methods.add(RequestMethod.HEAD);

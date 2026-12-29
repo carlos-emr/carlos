@@ -49,12 +49,13 @@ class PageServletConfiguration {
     @Bean
     PageHandlerMapping handlerMapping(PageLocaleResolver localeResolver, ApplicationContext pages) {
         PageHandlerMapping mapping = new PageHandlerMapping();
-        // In this order before the controller runs, and in the opposite order after it.
+        // In this order before the controller runs, and in the opposite order after it. Whether the
+        // request may be made at all is decided before anybody looks at what it brings.
         mapping.setInterceptors(
                 new BcBillingProvinceInterceptor(),
-                new LanguageInterceptor(mapping, localeResolver),
                 new BrowserPolicyInterceptor(mapping),
                 new AccessInterceptor(pages),
+                new LanguageInterceptor(mapping, localeResolver),
                 new FormInterceptor(mapping),
                 new OneIdProviderChangeInterceptor());
         return mapping;
@@ -105,7 +106,7 @@ class PageServletConfiguration {
         declared.setArgumentResolvers(arguments(messageSource));
         declared.setReturnValueHandlers(answers(handlerMapping));
         declared.afterPropertiesSet();
-        return new PageExceptionResolver(handlerMapping, declared);
+        return new PageExceptionResolver(handlerMapping, declared, messageSource);
     }
 
     /** The translated texts, for {@link PageMessages} and for controllers that take them. */

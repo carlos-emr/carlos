@@ -50,12 +50,14 @@ public final class PageRequestContext implements AutoCloseable {
 
     /**
      * Replaces the current response until the returned object is closed, to catch what an include
-     * writes. Everything else stays as it is; there may be no page request at all.
+     * writes. Everything else stays as it is.
+     *
+     * @param request the request of the include, for a caller that is not answering a page request
      */
-    public static PageRequestContext openFor(HttpServletResponse response) {
+    public static PageRequestContext openFor(HttpServletRequest request, HttpServletResponse response) {
         PageRequestContext around = CURRENT.get();
         if (around == null) {
-            return open(null, response, null);
+            return open(request, response, request.getServletContext());
         }
         PageRequestContext context = open(around.request, response, around.servletContext);
         context.handler = around.handler;
@@ -78,7 +80,6 @@ public final class PageRequestContext implements AutoCloseable {
     public ServletContext servletContext() {
         return servletContext;
     }
-
 
     /** The page's handler; {@code null} until it is found. */
     HandlerMethod handler() {

@@ -34,9 +34,8 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,8 +43,6 @@ import org.springframework.web.bind.annotation.RequestMethod;
 
 @PageController
 public class EctImmCreateImmunizationSetInitController extends PageSupport {
-    private SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-
     private HttpServletRequest request = CurrentRequest.getRequest();
     @FormField
     private String setName;
@@ -56,15 +53,13 @@ public class EctImmCreateImmunizationSetInitController extends PageSupport {
 
     @RequestMapping(path = "/encounter/immunization/config/CreateInitImmunization",
             method = {RequestMethod.GET, RequestMethod.POST})
+    @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetConfig.jsp")
+    @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetInit.jsp")
     public String execute() {
         validate();
         if (hasErrors()) {
             return INPUT;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_prevention", "w", null)) {
-            throw new SecurityException("missing required sec object (_prevention)");
         }
 
         if (numCols != null) numCols = numCols.trim();
@@ -81,33 +76,32 @@ public class EctImmCreateImmunizationSetInitController extends PageSupport {
         return SUCCESS;
     }
 
-    // Validation annotations
-    public void validate() {
+    private void validate() {
         if (setName == null || setName.trim().isEmpty()) {
-            addFieldError("setName", "Set Name is required.");
+            addActionError(getText("Error.setName.missing"));
         }
         if (numRows == null || numRows.trim().isEmpty()) {
-            addFieldError("numRows", "Number of Rows is required.");
+            addActionError(getText("Error.numRows.missing"));
         } else {
             try {
                 int rows = Integer.parseInt(numRows);
                 if (rows <= 0) {
-                    addFieldError("numRows", "Number of Rows must be greater than zero.");
+                    addActionError(getText("Error.numRows.below.zero"));
                 }
             } catch (NumberFormatException e) {
-                addFieldError("numRows", "Number of Rows must be numeric.");
+                addActionError(getText("Error.numRows.non.numeric"));
             }
         }
         if (numCols == null || numCols.trim().isEmpty()) {
-            addFieldError("numCols", "Number of Columns is required.");
+            addActionError(getText("Error.numCols.missing"));
         } else {
             try {
                 int cols = Integer.parseInt(numCols);
                 if (cols <= 0) {
-                    addFieldError("numCols", "Number of Columns must be greater than zero.");
+                    addActionError(getText("Error.numCols.below.zero"));
                 }
             } catch (NumberFormatException e) {
-                addFieldError("numCols", "Number of Columns must be numeric.");
+                addActionError(getText("Error.numCols.non.numeric"));
             }
         }
     }

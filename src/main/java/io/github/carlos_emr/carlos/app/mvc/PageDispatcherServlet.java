@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.context.ApplicationContext;
@@ -27,6 +28,7 @@ import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.View;
+import org.springframework.web.servlet.view.UrlBasedViewResolver;
 
 import io.github.carlos_emr.carlos.app.mvc.upload.MultipartRequest;
 import io.github.carlos_emr.carlos.utility.ClientAbort;
@@ -93,7 +95,7 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         if ("OPTIONS".equals(request.getMethod())) {
             answerOptions(request, response);
         } else if (MultipartRequest.isNeededFor(request)) {
-            try (MultipartRequest form = MultipartRequest.read(request)) {
+            try (MultipartRequest form = MultipartRequest.around(request)) {
                 processRequest(form, response);
             }
         } else {
@@ -110,7 +112,6 @@ public final class PageDispatcherServlet extends DispatcherServlet {
             response.setHeader("Allow", String.join(", ", allowed) + ", OPTIONS");
         }
     }
-
 
     @Override
     protected void doService(HttpServletRequest request, HttpServletResponse response) throws Exception {
@@ -191,8 +192,8 @@ public final class PageDispatcherServlet extends DispatcherServlet {
 
     private void answerFailure(HttpServletRequest request, HttpServletResponse response, Object handler,
                                Exception failure) throws Exception {
-        if (ClientAbort.isClientAbort(failure)) {
-            // The browser closed the connection. Nobody reads an answer; the outermost filter takes note.
+        if (ClientAbort.isClientAbort(failure) || ExceptionUtils.indexOfType(failure, CutOffException.class) >= 0) {
+            // The connection is closed or about to be. Nobody reads an answer; the outermost filter takes note.
             throw failure;
         }
         ModelAndView answer = failures.resolveException(request, response, handler, failure);
@@ -205,10 +206,10 @@ public final class PageDispatcherServlet extends DispatcherServlet {
             if (!isHtml(response)) {
                 // Half a file is on its way. An error page at its end would make it look complete;
                 // leaving with an exception makes the container cut the connection.
-                throw new ServletException("The answer was cut off by a failure that is already logged");
+                throw new CutOffException();
             }
             target = new SentResponse(response);
-        } else if (!included && isStreamOpen(response)) {
+        } else if (!included && isPage(answer) && isStreamOpen(response)) {
             // No page can be written any more. The container can, because it starts from scratch.
             sendError(response);
             return;
@@ -256,6 +257,12 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         }
     }
 
+    /** Whether a page belongs to the answer, and not only a status or an address for the browser. */
+    private static boolean isPage(ModelAndView answer) {
+        return answer.getView() instanceof OutcomeView outcome ? outcome.handsOver()
+                : !String.valueOf(answer.getViewName()).startsWith(UrlBasedViewResolver.REDIRECT_URL_PREFIX);
+    }
+
     private static void sendError(HttpServletResponse response) throws IOException {
         int status = response.getStatus();
         response.sendError(status < HttpServletResponse.SC_BAD_REQUEST
@@ -265,6 +272,19 @@ public final class PageDispatcherServlet extends DispatcherServlet {
     private static boolean isHtml(HttpServletResponse response) {
         String type = response.getContentType();
         return type != null && type.toLowerCase(Locale.ROOT).startsWith("text/html");
+    }
+
+    /**
+     * Ends a half-sent file. The dispatches around the one that failed pass it on: the failure is
+     * logged, and an incident number of theirs would lead nowhere.
+     */
+    private static final class CutOffException extends ServletException {
+
+        private static final long serialVersionUID = 1L;
+
+        CutOffException() {
+            super("The answer was cut off by a failure that is already logged");
+        }
     }
 
     /** A page of which a part has left, so that the error page is added to it instead of replacing it. */

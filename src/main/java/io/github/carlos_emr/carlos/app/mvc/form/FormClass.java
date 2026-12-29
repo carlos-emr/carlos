@@ -6,13 +6,17 @@ package io.github.carlos_emr.carlos.app.mvc.form;
 
 import java.beans.PropertyDescriptor;
 import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 import jakarta.persistence.Entity;
 import org.springframework.beans.BeanUtils;
+import org.springframework.core.ResolvableType;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -55,6 +59,16 @@ public final class FormClass {
             }
         });
         return new TreeMap<>(fields);
+    }
+
+    /** The declared types of the fields, with what a list is made of. */
+    public static Stream<ResolvableType> fieldTypes(Class<?> form) {
+        if (form.isRecord()) {
+            return Arrays.stream(form.getRecordComponents()).map(RecordComponent::getGenericType)
+                    .map(ResolvableType::forType);
+        }
+        return Arrays.stream(BeanUtils.getPropertyDescriptors(form)).map(PropertyDescriptor::getWriteMethod)
+                .filter(Objects::nonNull).map(setter -> ResolvableType.forMethodParameter(setter, 0));
     }
 
     private static Map<String, Class<?>> components(Class<?> form) {

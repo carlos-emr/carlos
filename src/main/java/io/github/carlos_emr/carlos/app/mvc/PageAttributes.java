@@ -13,10 +13,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.util.ObjectUtils;
 
 /**
  * Hands the values of a controller to the page it answers with, as request attributes: the results
@@ -24,7 +26,8 @@ import org.apache.logging.log4j.Logger;
  *
  * <p>An attribute the application set itself always wins. When a second controller answers the same
  * request, its values replace those of the first, and a {@code null} takes the older value away.
- * After an include the values of the page around it are back.</p>
+ * Messages stay until there are new ones: after a forward nobody else shows them. After an include
+ * the values of the page around it are back.</p>
  *
  * @since 2026-12-28
  */
@@ -84,9 +87,16 @@ public final class PageAttributes {
         GETTERS.get(controller.getClass()).forEach(
                 (name, getter) -> attributes.put(request, name, value(controller, getter)));
         if (controller instanceof PageSupport page) {
-            attributes.put(request, "actionErrors", page.getActionErrors());
-            attributes.put(request, "actionMessages", page.getActionMessages());
-            attributes.put(request, "fieldErrors", page.getFieldErrors());
+            attributes.putMessages(request, "actionErrors", page.getActionErrors());
+            attributes.putMessages(request, "actionMessages", page.getActionMessages());
+            attributes.putMessages(request, "fieldErrors", page.getFieldErrors());
+        }
+    }
+
+    private void putMessages(HttpServletRequest request, String name, Object messages) {
+        boolean silent = ObjectUtils.isEmpty(messages) && !ObjectUtils.isEmpty(request.getAttribute(name));
+        if (!silent || request.getDispatcherType() != DispatcherType.FORWARD) {
+            put(request, name, messages);
         }
     }
 

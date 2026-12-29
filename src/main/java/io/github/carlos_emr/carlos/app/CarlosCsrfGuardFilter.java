@@ -22,7 +22,9 @@
 package io.github.carlos_emr.carlos.app;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.upload.MultipartBoundary;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.CsrfValidator;
 import org.owasp.csrfguard.http.InterceptRedirectResponse;
@@ -142,8 +144,8 @@ public class CarlosCsrfGuardFilter implements Filter {
         }
 
         // Refuse unauthenticated mutating multipart requests on all non-/ws/* routes before any
-        // byte is read or StrutsPrepareFilter spools multipart parts to disk. Only protected
-        // authenticated multipart requests are wrapped with MultiReadHttpServletRequest.
+        // byte is read. Only protected authenticated multipart requests are wrapped with
+        // MultiReadHttpServletRequest here; the page servlet wraps the others when it runs a page.
         if (isMultipartContent(httpRequest)) {
             boolean protectedRequest = isProtectedRequest(httpRequest);
             if ((protectedRequest || (isMultipartBodyMethod(httpRequest) && !isWebServicePath(httpRequest)))
@@ -154,9 +156,9 @@ public class CarlosCsrfGuardFilter implements Filter {
                 return;
             }
             if (protectedRequest) {
-                if (!MultiReadHttpServletRequest.hasValidBoundary(requestContentType(httpRequest))) {
-                    LOGGER.warn("Refusing multipart {} request whose boundary is missing or not a valid "
-                            + "RFC 2046 boundary", httpRequest.getMethod());
+                if (MultipartBoundary.of(requestContentType(httpRequest)).isEmpty()) {
+                    LOGGER.warn("Refusing multipart {} request whose boundary is missing, ambiguous or not a "
+                            + "valid RFC 2046 boundary", httpRequest.getMethod());
                     httpResponse.sendError(HttpServletResponse.SC_BAD_REQUEST);
                     return;
                 }
@@ -224,6 +226,12 @@ public class CarlosCsrfGuardFilter implements Filter {
                         httpResponse.setStatus(HttpServletResponse.SC_SEE_OTHER);
                         httpResponse.setHeader("Location",
                                 ContainerRequestPath.localPath(httpRequest, EXPIRED_ONE_ID_LOGIN_PAGE));
+                    } else if (httpRequest instanceof MultiReadHttpServletRequest form
+                            && form.texts().refusal().isPresent()) {
+                        // Nothing of a form that breaks a rule is used, so its token was not found
+                        // either. "Forbidden" would tell the user nothing about that.
+                        RefusalNotice.send(httpRequest, httpResponse, HttpServletResponse.SC_BAD_REQUEST,
+                                "upload.refused.form", "The form was not accepted");
                     } else {
                         httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
                     }
@@ -290,10 +298,10 @@ public class CarlosCsrfGuardFilter implements Filter {
      * Presents the request to CSRFGuard's validator under the path the container will run.
      *
      * <p>CSRFGuard matches its unprotected-page patterns against {@code getRequestURI()}, the raw
-     * URI as sent. Tomcat and Struts run the decoded, normalised servlet path instead:
-     * {@code /carlos/ws/..;/tickler/addTickler} runs {@code addTickler} while its raw URI matches
-     * {@code /ws/*}, and since Struts 7.5 {@code POST /carlos/tickler/addTickler;.ico} also runs
-     * {@code addTickler} (7.4 refused it) while its raw URI matches the {@code *.ico} exemption. Judging the container path
+     * URI as sent. Tomcat and the page servlet use the decoded, normalised servlet path instead:
+     * {@code /carlos/ws/..;/tickler/addTickler} runs the page {@code /tickler/addTickler} while its
+     * raw URI matches {@code /ws/*}, and the raw URI of {@code POST /carlos/tickler/addTickler;.ico}
+     * matches the {@code *.ico} exemption. Judging the container path
      * ({@link ContainerRequestPath}) makes the exemptions apply only to what they name. Only the
      * validation sees this view; token generation and the chain keep the real request.
      *

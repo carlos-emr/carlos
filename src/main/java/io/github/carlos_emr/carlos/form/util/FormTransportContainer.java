@@ -96,7 +96,7 @@ public class FormTransportContainer {
 
         String forwardPath = formPath != null ? formPath : FORM_FORWARD_PATH;
         // Code behind the route that asks for the current response must get the capturing one.
-        try (PageRequestContext _ = PageRequestContext.openFor(responseWrapper)) {
+        try (PageRequestContext _ = PageRequestContext.openFor(request, responseWrapper)) {
             request.getRequestDispatcher(forwardPath).include(request, responseWrapper);
         }
         if (responseWrapper.isUnrenderableStatus()) {

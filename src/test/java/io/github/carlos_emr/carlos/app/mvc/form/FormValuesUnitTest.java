@@ -92,6 +92,15 @@ class FormValuesUnitTest {
         assertThat(read(byte.class, new String[] {""}, Locale.ENGLISH)).isEqualTo("unchanged");
     }
 
+    /** The number format of Java accepts these and answers with a {@code Double}. */
+    @ParameterizedTest
+    @ValueSource(strings = {"NaN", "\u221E", "-\u221E"})
+    @DisplayName("should refuse the signs for no number and for an infinite one")
+    void shouldRefuseText_whenItIsNoFiniteNumber(String text) {
+        assertThat(List.of(Integer.class, Long.class, BigInteger.class, BigDecimal.class, int.class))
+                .allSatisfy(type -> assertThat(read(type, new String[] {text}, Locale.ENGLISH)).isEqualTo("refused"));
+    }
+
     @Test
     @DisplayName("should support simple values only")
     void shouldSupportType_forSimpleValuesOnly() {

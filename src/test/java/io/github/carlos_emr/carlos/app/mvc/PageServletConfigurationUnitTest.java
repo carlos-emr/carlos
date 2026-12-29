@@ -38,8 +38,8 @@ class PageServletConfigurationUnitTest {
 
     /** The order is part of the behaviour: who may ask comes before anything that reads the request. */
     private static final List<Class<? extends HandlerInterceptor>> INTERCEPTORS = List.of(
-            BcBillingProvinceInterceptor.class, LanguageInterceptor.class, BrowserPolicyInterceptor.class,
-            AccessInterceptor.class, FormInterceptor.class, OneIdProviderChangeInterceptor.class);
+            BcBillingProvinceInterceptor.class, BrowserPolicyInterceptor.class, AccessInterceptor.class,
+            LanguageInterceptor.class, FormInterceptor.class, OneIdProviderChangeInterceptor.class);
 
     /** Does nothing. */
     @PageController

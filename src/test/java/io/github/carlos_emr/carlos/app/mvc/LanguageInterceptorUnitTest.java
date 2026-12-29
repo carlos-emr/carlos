@@ -74,6 +74,19 @@ class LanguageInterceptorUnitTest {
     }
 
     @Test
+    @DisplayName("should name the chosen language in the answer")
+    void shouldNameLanguage_inAnswer() throws Exception {
+        MockHttpServletRequest first = pages.signedIn("GET", "/page");
+        first.addParameter("request_locale", "fr_CA");
+        MockHttpServletRequest later = pages.request("GET", "/page");
+        later.setSession(first.getSession());
+        later.addPreferredLocale(Locale.CANADA);
+
+        assertThat(pages.send(first).getHeader("Content-Language")).isEqualTo("fr-CA");
+        assertThat(pages.send(later).getHeader("Content-Language")).isEqualTo("fr-CA");
+    }
+
+    @Test
     @DisplayName("should use a choice for one request only once")
     void shouldForgetChoice_forOneRequest() throws Exception {
         MockHttpServletRequest first = pages.signedIn("GET", "/page");

@@ -98,7 +98,7 @@ public final class FormShape {
     }
 
     private void addSetter(Method setter) {
-        if (!Modifier.isPublic(setter.getModifiers()) || !setter.getName().startsWith("set")
+        if (!Modifier.isPublic(setter.getModifiers()) || !isSetter(setter)
                 || !FormValues.supports(setter.getParameterTypes()[0])) {
             throw mistake(setter.getName(), "is not a public setter for text, a yes/no value or a number");
         }
@@ -122,12 +122,10 @@ public final class FormShape {
         if (!type.getName().startsWith(OWN_CODE) || type.isInterface() || type.isEnum() || type.isArray()) {
             throw mistake(root, "a request cannot fill in a " + type.getSimpleName());
         }
-        Holder holder = new Holder(getter(root), setters.isEmpty() ? null : setters.get(0), constructor(root, type));
+        Method store = setters.stream().filter(setter -> setter.getParameterTypes()[0] == type).findAny().orElse(null);
+        Holder holder = new Holder(getter(root), store, constructor(root, type));
         for (Method setter : type.getMethods()) {
-            if (setter.getName().startsWith("set") && setter.getName().length() > "set".length()
-                    && setter.getParameterCount() == 1 && isWritten(setter)
-                    && !Modifier.isStatic(setter.getModifiers())
-                    && FormValues.supports(setter.getParameterTypes()[0])) {
+            if (isSetter(setter) && isWritten(setter) && FormValues.supports(setter.getParameterTypes()[0])) {
                 add(root + "." + lowerFirst(setter.getName().substring("set".length())), new Slot(holder, setter));
             }
         }
@@ -145,7 +143,7 @@ public final class FormShape {
 
     private Method getter(String property) {
         for (Method method : controller.getMethods()) {
-            if (method.getParameterCount() == 0 && isWritten(method)
+            if (method.getParameterCount() == 0 && isWritten(method) && !Modifier.isStatic(method.getModifiers())
                     && method.getName().equalsIgnoreCase("get" + property)) {
                 return method;
             }
@@ -186,13 +184,18 @@ public final class FormShape {
         List<Method> setters = new ArrayList<>();
         for (Method method : type.getMethods()) {
             // Only the first letter of the property may differ: setGn and setGN are two properties.
-            if (method.getParameterCount() == 1 && isWritten(method) && method.getName().startsWith("set")
-                    && method.getName().length() == expected.length()
+            if (isSetter(method) && isWritten(method) && method.getName().length() == expected.length()
                     && lowerFirst(method.getName().substring("set".length())).equals(lowerFirst(property))) {
                 setters.add(method);
             }
         }
         return Collections.unmodifiableList(setters);
+    }
+
+    /** A static method would fill in the value for every request at once. */
+    private static boolean isSetter(Method method) {
+        return method.getName().startsWith("set") && method.getName().length() > "set".length()
+                && method.getParameterCount() == 1 && !Modifier.isStatic(method.getModifiers());
     }
 
     private InvalidPageException mistake(String member, String what) {

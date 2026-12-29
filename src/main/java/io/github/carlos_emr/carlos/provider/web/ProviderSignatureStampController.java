@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.app.mvc.CurrentRequest;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.upload.ContentType;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -450,7 +451,7 @@ public class ProviderSignatureStampController extends PageSupport implements Upl
     }
 
     private static boolean isAcceptedImage(UploadedFile file) {
-        return ACCEPTED_TYPES.contains(String.valueOf(file.getContentType()))
+        return ContentType.isOneOf(file.getContentType(), ACCEPTED_TYPES)
                 && file.getContent().length() <= MAX_UPLOAD_BYTES;
     }
 

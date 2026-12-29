@@ -110,8 +110,9 @@ final class PageDeclaration {
                 mistakes.add("params can only refuse a parameter the address no longer takes, as in \"!method\"");
             }
         }
-        if (Set.of(declared.method()).contains(RequestMethod.OPTIONS)) {
-            mistakes.add("OPTIONS is answered for every address by the page servlet");
+        Set<RequestMethod> methods = Set.of(declared.method());
+        if (methods.contains(RequestMethod.OPTIONS) || methods.contains(RequestMethod.TRACE)) {
+            mistakes.add("OPTIONS is answered for every address by the page servlet, and TRACE for none");
         }
     }
 

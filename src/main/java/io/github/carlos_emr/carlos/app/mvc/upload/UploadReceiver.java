@@ -15,7 +15,7 @@ public interface UploadReceiver {
 
     /**
      * Receives the files before the text fields are filled in and before the handler method runs.
-     * Not called when the form had no usable file.
+     * Not called when the form had no file, or when it or one of its files was refused.
      *
      * <p>A controller that does not accept a file adds an error message here; the handler method
      * then does not run and the user gets the answer declared for refused input.</p>

@@ -7,6 +7,8 @@ package io.github.carlos_emr.carlos.app.mvc;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.servlet.DispatcherType;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -65,6 +67,18 @@ class PageAttributesUnitTest {
         public Object getTitle() {
             return "special title";
         }
+    }
+
+    /** The compiler repeats its getter in a public subclass, because nobody else could call it. */
+    abstract static class Hidden {
+        @PageAttribute
+        public Object getTitle() {
+            return "hidden title";
+        }
+    }
+
+    /** Looks like the controllers that share a base class of their package. */
+    public static class Shown extends Hidden {
     }
 
     /** Cannot provide its value. */
@@ -147,6 +161,34 @@ class PageAttributesUnitTest {
         second.title = null;
         PageAttributes.publish(second, request);
         assertThat(request.getAttribute("title")).isNull();
+    }
+
+    @Test
+    @DisplayName("should keep the messages of a controller that forwards to a silent one")
+    void shouldKeepMessages_whenForwardedToSilentController() {
+        Inner first = new Inner();
+        first.addActionMessage("sent");
+        first.addFieldError("file", "empty");
+        Inner second = new Inner();
+        PageAttributes.publish(first, request);
+        request.setDispatcherType(DispatcherType.FORWARD);
+
+        PageAttributes.publish(second, request);
+        assertThat(request.getAttribute("actionMessages")).isEqualTo(List.of("sent"));
+        assertThat(request.getAttribute("fieldErrors")).isEqualTo(Map.of("file", List.of("empty")));
+        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of());
+
+        second.addActionMessage("loaded");
+        PageAttributes.publish(second, request);
+        assertThat(request.getAttribute("actionMessages")).isEqualTo(List.of("loaded"));
+    }
+
+    @Test
+    @DisplayName("should publish a value whose getter stands in a base class that is not public")
+    void shouldPublishValue_ofHiddenBaseClass() {
+        PageAttributes.publish(new Shown(), request);
+
+        assertThat(request.getAttribute("title")).isEqualTo("hidden title");
     }
 
     @Test

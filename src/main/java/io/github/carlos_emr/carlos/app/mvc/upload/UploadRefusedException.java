@@ -13,8 +13,9 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.multipart.MultipartException;
 
 /**
- * A handler asked for the files of a form that was not accepted, in whole or in part. The user gets
- * status 400, unless the controller has an {@code @ExceptionHandler} that shows the reasons on a page.
+ * A form was not accepted, or a handler asked for its files and one of them was not. The user gets the
+ * reasons with status 400, unless the controller has an {@code @ExceptionHandler} that shows them on a
+ * page of its own.
  *
  * @since 2026-12-29
  */
@@ -24,7 +25,8 @@ public final class UploadRefusedException extends MultipartException implements 
 
     private final transient List<UploadRefusal> refusals;
 
-    UploadRefusedException(List<UploadRefusal> refusals) {
+    /** @param refusals at least one reason */
+    public UploadRefusedException(List<UploadRefusal> refusals) {
         super("The uploaded form was refused");
         this.refusals = List.copyOf(refusals);
     }

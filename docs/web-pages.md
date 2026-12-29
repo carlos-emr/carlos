@@ -338,18 +338,20 @@ if there are none. In the resource files an apostrophe is written twice, as desc
 
 ## Uploads
 
-A posted form with files is read before the handler is called. Up to 50 MiB, 256 files and 256 text fields of 4,096
-characters each are accepted. Its text fields are ordinary parameters.
+A posted form with files is read before the handler is called, but only after the address, the HTTP method and the right
+have been checked. Up to 50 MiB, 256 files and 256 text fields are accepted, with 16 MiB of text in all. Its text fields
+are ordinary parameters, and the filters in front of the servlet see the same ones as the handler.
 
 - Take the file as `@RequestParam("file") MultipartFile`, with `required = false` if it may be missing, or as a field of
   the form object. A file input that the user left empty counts as missing.
 - A file with content is a temporary file that is deleted when the request ends. Copy it to where it belongs. Check the
   name and the target with `PathValidationUtils`, see [Path validation](path-validation-utils.md): the name comes from the
   sender.
-- If something was refused, the handler does not run. An `@ExceptionHandler` for `UploadRefusedException` can show the
-  reasons, as in the example. Without it the answer is 400.
-- This holds for every handler with a `@RequestParam` or a form object. A handler that has to go on without the refused
-  part reads its texts with `request.getParameter`.
+- If a file is empty, or something else is wrong with the files, a handler that takes files does not run. An
+  `@ExceptionHandler` for `UploadRefusedException` can show the reasons, as in the example. Without it the user gets a
+  page with the reasons and status 400.
+- A form that did not arrive whole, or that is larger than allowed, is refused for every handler, also for one that takes
+  no files: it would take the missing fields for empty ones. Only a page with `@BarePage` still runs, without fields.
 
 ## HTTP methods and operations
 

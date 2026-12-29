@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -88,13 +89,14 @@ class ProviderSignatureStampUploadUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(properties);
     }
 
-    @Test
-    @DisplayName("should store a picture as the provider's stamp")
-    void shouldStoreStamp_forPicture() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"image/png", "Image/PNG", "image/png; charset=binary"})
+    @DisplayName("should store a picture as the provider's stamp, however its type is written")
+    void shouldStoreStamp_forPicture(String type) throws Exception {
         ByteArrayOutputStream picture = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(20, 10, BufferedImage.TYPE_INT_RGB), "png", picture);
 
-        MockHttpServletResponse response = send("image/png", picture.toByteArray());
+        MockHttpServletResponse response = send(type, picture.toByteArray());
 
         assertThat(response.getContentAsString()).contains("\"success\":true");
         assertThat(ImageIO.read(Files.newInputStream(images.resolve(STAMP))).getWidth()).isEqualTo(20);

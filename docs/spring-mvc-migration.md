@@ -12,6 +12,7 @@ Where the numbered differences come from. Left the number on this page, right th
 37 = D65        38 = D66   39 = D64       40 = D67
 41 = D70        42 = D61   43 = D62       44 = D68        45 = D69        46 = D71
 47 = D72
+48 = D77, D78   49 = D84   50 = D81   51 = D76   52 = D79, D83   53 = D80   54 = D82
 The table of addresses: D35, D54
 
 To add a difference, take the next free number, whatever table it goes into, and add its source here. A number is never
@@ -113,6 +114,10 @@ old version.
 | 14 | In the classic note editor, the search for an issue showed the results of the search before it, and nothing the first time | It shows its own results |
 | 37 | When an operation of the schedule failed, such as a change of a group or of the preferences, a page of Tomcat with technical details came. A refusal had status 200 | The error page of CARLOS comes. A refusal has status 403 |
 | 38 | The address of a dashboard that does not exist led to the error page, with status 500 | "Page not found", with status 404 |
+| 48 | A form with files that did not arrive whole was handled with the fields that had arrived, or with none, on every page that takes no files | It is refused, with the reason, and nothing is saved |
+| 49 | When the name or the size of a new immunization set was missing, the error page came | The form comes back with the reasons |
+| 50 | A patient photo or signature image was refused if the browser wrote its type differently, for example `image/JPEG` | It is accepted |
+| 54 | After an MCEDT upload was cancelled or sent, the page that came next did not say so | It says so |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
 
 ### Administrators and packagers
@@ -129,9 +134,12 @@ old version.
 | 22 | On some addresses `PUT`, `DELETE` and `PATCH` ran the page too | 405 on every page, with the general error page, also where JSON came before. The header `Allow` names the methods that the address accepts |
 | 23 | 31 addresses that accept GET refused HEAD with 405 | HEAD is accepted wherever GET is |
 | 24 | On the pages that need no session, a parameter that cannot be decoded, such as `x=%zz`, led to the error page with status 500 | 400, as on all other pages |
+| 53 | `Content-Language` named the language of the browser, also when the user had chosen another one | It names the chosen language |
 | 25 | Every answer had the header `Content-Language` | It is missing where a filter answers instead of a page, such as the consent page of a mobile device |
 | 42 | An administrator who may only read could store a flowsheet definition, by adding an empty file to the upload | Nothing of a refused upload is stored |
 | 43 | A form with files of more than 50 MB that did not announce its length was handled as if it had no values | The answer is 413, as for one that announces its length |
+| 51 | In a form with files, a text field could have 4,096 characters | All text fields together can have 16 MiB |
+| 52 | The files of a form were stored, and the form of some upload pages came back with the reason of a refusal, before the right of the user was checked | The right comes first |
 | 44 | When another web site sent a request to one of eight prescription addresses, the log had a line about missing instructions before the refusal | The request is refused before its values are looked at |
 | 46 | When one page passed a request on to another, the lines of the second one named the address that was asked for | They name the address that answered |
 | 47 | An unknown address below `/mfa/` answered 404 without a session | The sign-in page comes, as for every other unknown address |

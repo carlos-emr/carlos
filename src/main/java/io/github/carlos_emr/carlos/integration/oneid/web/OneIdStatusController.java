@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
@@ -37,12 +36,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 /**
- * {@code GET /oneId/status} — Localized read-only failure and recovery view (mapped with
- * {@code carlosBasicStack} in {@code struts-integration.xml}, zero third-party subresources).
+ * {@code GET /oneId/status} — Localized read-only failure and recovery view (a bare page, zero
+ * third-party subresources).
  *
  * <p>Never reflects arbitrary query text: {@code reason} is mapped strictly against CARLOS's closed
  * internal/Ontario allowlist to an i18n message key, and {@code ref} is accepted only when
@@ -96,14 +96,6 @@ public final class OneIdStatusController extends OneIdControllerSupport {
     private final transient OneIdFeatureAvailability availability;
     private final transient SecurityInfoManager securityInfoManager;
 
-    @FormField
-    private String reason;
-    @FormField
-    private String ref;
-
-    /**
-     * Default Struts constructor.
-     */
     public OneIdStatusController() {
         this(null, null);
     }
@@ -111,14 +103,6 @@ public final class OneIdStatusController extends OneIdControllerSupport {
     OneIdStatusController(OneIdFeatureAvailability availability, SecurityInfoManager securityInfoManager) {
         this.availability = availability;
         this.securityInfoManager = securityInfoManager;
-    }
-
-    public void setReason(String reason) {
-        this.reason = reason;
-    }
-
-    public void setRef(String ref) {
-        this.ref = ref;
     }
 
     @RequestMapping(path = "/oneId/status", method = {RequestMethod.GET, RequestMethod.POST})
@@ -139,12 +123,9 @@ public final class OneIdStatusController extends OneIdControllerSupport {
         }
         applySensitiveHeaders(resp);
 
-        String effectiveCode = (reason != null && !reason.isBlank()) ? reason.trim() : req.getParameter("reason");
-        String effectiveRef = (ref != null && !ref.isBlank()) ? ref.trim() : req.getParameter("ref");
-
-        String messageKey = resolveMessageKey(effectiveCode);
-        String validatedRef = (effectiveRef != null && SUPPORT_REF_PATTERN.matcher(effectiveRef).matches())
-                ? effectiveRef : null;
+        String messageKey = resolveMessageKey(req.getParameter("reason"));
+        String supportRef = StringUtils.trimToEmpty(req.getParameter("ref"));
+        String validatedRef = SUPPORT_REF_PATTERN.matcher(supportRef).matches() ? supportRef : null;
 
         req.setAttribute("oneIdStatusMessageKey", messageKey);
         req.setAttribute("oneIdSupportRef", validatedRef);

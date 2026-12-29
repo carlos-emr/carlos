@@ -7,12 +7,8 @@ package io.github.carlos_emr.carlos.app.mvc.upload;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Collections;
-import java.util.Enumeration;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import jakarta.servlet.ServletContext;
@@ -25,47 +21,50 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.support.AbstractMultipartHttpServletRequest;
 import org.springframework.web.util.WebUtils;
 
+import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest;
+
 /**
- * A posted form with files, with its text fields as request parameters.
+ * A posted form with files, on its way to a controller.
  *
- * <p>A field of the form replaces a parameter of the same name in the address; it is not added to
- * it. Every other name is asked from the request underneath each time, because a forward can add
- * parameters later.</p>
+ * <p>Its text fields are request parameters like any other, as {@link MultiReadHttpServletRequest}
+ * has read them for the filters. Its files are stored when somebody first asks for them. That is
+ * after the address was found and the right of the user checked, and not at all when the handler takes
+ * no file.</p>
  *
  * @since 2026-12-28
  */
 public final class MultipartRequest extends AbstractMultipartHttpServletRequest implements AutoCloseable {
 
-    private static final String FORM_WITH_FILES = "multipart/form-data";
+    private static final Set<String> FORM_WITH_FILES = Set.of("multipart/form-data");
 
-    private final MultipartReader form;
+    private final MultiReadHttpServletRequest body;
+    private StoredFiles files;
+    private boolean offered = true;
 
-    private MultipartRequest(HttpServletRequest request, MultipartReader form) {
+    private MultipartRequest(HttpServletRequest request, MultiReadHttpServletRequest body) {
         super(request);
-        this.form = form;
+        this.body = body;
     }
 
-    /** Whether the request is a posted form with files that nobody has read yet. */
+    /** Whether the request is a posted form with files that has no {@code MultipartRequest} yet. */
     public static boolean isNeededFor(HttpServletRequest request) {
-        return "POST".equals(request.getMethod()) && isFormWithFiles(request.getContentType())
+        return "POST".equals(request.getMethod()) && ContentType.isOneOf(request.getContentType(), FORM_WITH_FILES)
                 && of(request) == null;
     }
 
     /**
-     * Reads the body of a posted form with files.
+     * Wraps a posted form with files. Nothing is read yet.
      *
      * @return the request to go on with; it must be closed to delete the files
      */
-    public static MultipartRequest read(HttpServletRequest request) {
-        // Controllers check that an upload lies in the container's directory for this application.
-        File directory = (File) request.getServletContext().getAttribute(ServletContext.TEMPDIR);
-        return read(request, directory.toPath());
-    }
-
-    static MultipartRequest read(HttpServletRequest request, Path directory) {
-        MultipartReader form = new MultipartReader(directory);
-        form.read(request);
-        return new MultipartRequest(request, form);
+    public static MultipartRequest around(HttpServletRequest request) {
+        MultiReadHttpServletRequest body = WebUtils.getNativeRequest(request, MultiReadHttpServletRequest.class);
+        if (body == null) {
+            // The filter that checks the token leaves requests alone that need none.
+            body = new MultiReadHttpServletRequest(request);
+            return new MultipartRequest(body, body);
+        }
+        return new MultipartRequest(request, body);
     }
 
     /** The form a request carries, also below other wrappers, or {@code null}. */
@@ -73,27 +72,57 @@ public final class MultipartRequest extends AbstractMultipartHttpServletRequest 
         return WebUtils.getNativeRequest(request, MultipartRequest.class);
     }
 
-    private static boolean isFormWithFiles(String contentType) {
-        if (contentType == null) {
-            return false;
+    /** Why nothing of the form may be used; empty if it arrived complete. Does not look at the files. */
+    public Optional<UploadRefusal> refusal() {
+        return body.texts().refusal();
+    }
+
+    /** What was refused, the whole form or single files; empty if everything can be used. */
+    public List<UploadRefusal> refusals() {
+        return refusal().map(List::of).orElseGet(() -> stored().refusals());
+    }
+
+    /** The accepted files in the order they were sent. */
+    public List<UploadedFile> files() {
+        return refusal().isPresent() ? List.of() : Collections.unmodifiableList(stored().accepted());
+    }
+
+    private StoredFiles stored() {
+        if (files == null) {
+            // Controllers check that an upload lies in the container's directory for this application.
+            Path directory = ((File) getServletContext().getAttribute(ServletContext.TEMPDIR)).toPath();
+            files = StoredFiles.of(body, directory);
         }
-        int end = contentType.indexOf(';');
-        String type = end < 0 ? contentType : contentType.substring(0, end);
-        return FORM_WITH_FILES.equals(type.trim().toLowerCase(Locale.ROOT));
+        return files;
     }
 
     /**
-     * Called by Spring when a handler asks for a file or has a form object. A part that was refused is
-     * reported here, where the handler is known, so that its controller can answer.
+     * Says whether the handler that comes next takes files. Spring looks among the files for every
+     * argument, also for a text, and would have them stored, or fail on an empty one, for a handler
+     * that has never heard of them.
+     */
+    public void offerFiles(boolean wanted) {
+        offered = wanted;
+    }
+
+    @Override
+    protected MultiValueMap<String, MultipartFile> getMultipartFiles() {
+        return offered ? super.getMultipartFiles() : new LinkedMultiValueMap<>();
+    }
+
+    /**
+     * Called by Spring when a handler needs a file. A file that was refused is reported here, where
+     * the handler is known, so that its controller can answer.
      */
     @Override
     protected void initializeMultipart() {
-        if (!form.refusals().isEmpty()) {
-            throw new UploadRefusedException(form.refusals());
+        List<UploadRefusal> refusals = refusals();
+        if (!refusals.isEmpty()) {
+            throw new UploadRefusedException(refusals);
         }
-        MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
-        form.files().forEach(file -> files.add(file.getName(), file));
-        setMultipartFiles(files);
+        MultiValueMap<String, MultipartFile> byField = new LinkedMultiValueMap<>();
+        stored().accepted().forEach(file -> byField.add(file.getName(), file));
+        setMultipartFiles(byField);
     }
 
     @Override
@@ -113,51 +142,11 @@ public final class MultipartRequest extends AbstractMultipartHttpServletRequest 
         return headers;
     }
 
-    /** The accepted files in the order they were sent. */
-    public List<UploadedFile> files() {
-        return Collections.unmodifiableList(form.files());
-    }
-
-    /** What was refused; empty when everything arrived. */
-    public List<UploadRefusal> refusals() {
-        return Collections.unmodifiableList(form.refusals());
-    }
-
     /** Deletes the temporary files. */
     @Override
     public void close() {
-        form.deleteFiles();
-    }
-
-    @Override
-    public String getParameter(String name) {
-        List<String> texts = form.texts().get(name);
-        return texts == null ? super.getParameter(name) : texts.get(0);
-    }
-
-    @Override
-    public String[] getParameterValues(String name) {
-        List<String> texts = form.texts().get(name);
-        return texts == null ? super.getParameterValues(name) : texts.toArray(String[]::new);
-    }
-
-    @Override
-    public Enumeration<String> getParameterNames() {
-        return Collections.enumeration(names());
-    }
-
-    @Override
-    public Map<String, String[]> getParameterMap() {
-        Map<String, String[]> parameters = new LinkedHashMap<>();
-        for (String name : names()) {
-            parameters.put(name, getParameterValues(name));
+        if (files != null) {
+            files.delete();
         }
-        return Collections.unmodifiableMap(parameters);
-    }
-
-    private Set<String> names() {
-        Set<String> names = new LinkedHashSet<>(form.texts().keySet());
-        names.addAll(Collections.list(super.getParameterNames()));
-        return names;
     }
 }

@@ -7,11 +7,15 @@ package io.github.carlos_emr.carlos.app.mvc;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.catalina.connector.ClientAbortException;
@@ -25,14 +29,20 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.ClientAbort;
 
@@ -55,8 +65,8 @@ class PageDispatcherServletUnitTest {
     @BeforeEach
     void start() {
         RUNS.clear();
-        pages = new PageServletFixture(Answers.class, Methods.class, Failures.class, Form.class, Bare.class,
-                BrokenConstructor.class);
+        pages = new PageServletFixture(Answers.class, Methods.class, Failures.class, Form.class, CheckedForm.class,
+                Upload.class, Bare.class, BrokenConstructor.class);
     }
 
     @AfterEach
@@ -199,6 +209,17 @@ class PageDispatcherServletUnitTest {
             response.flushBuffer();
             throw new IllegalStateException(SECRET);
         }
+
+        @RequestMapping("/fail/unknown")
+        public String unknown() {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+
+        @RequestMapping("/fail/halfSentThenUnknown")
+        public String halfSentThenUnknown(HttpServletResponse response) throws IOException {
+            response.flushBuffer();
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
     }
 
     /** Fails before any handler can run. */
@@ -245,6 +266,48 @@ class PageDispatcherServletUnitTest {
         @RequestMapping("/form/withoutInput")
         public String withoutInput() {
             RUNS.add("withoutInput " + amount);
+            return null;
+        }
+    }
+
+    /** Declares who may use it, so that its page may be shown before the handler runs. */
+    @PageController
+    public static class CheckedForm extends PageSupport {
+
+        @RequestMapping("/checkedForm/save")
+        @RequiresSignIn("FAKE reason")
+        @Outcome(name = "input", view = "/WEB-INF/jsp/form.jsp")
+        public String save() {
+            RUNS.add("checkedForm");
+            return null;
+        }
+    }
+
+    /** Takes files. */
+    @PageController
+    public static class Upload extends PageSupport implements UploadReceiver {
+
+        @FormField
+        private String title;
+
+        @PageAttribute
+        public String getTitle() {
+            return title;
+        }
+
+        public void setTitle(String title) {
+            this.title = title;
+        }
+
+        @Override
+        public void withUploadedFiles(List<UploadedFile> files) {
+            RUNS.add("files");
+        }
+
+        @RequestMapping("/upload")
+        @Outcome(name = "input", view = "/WEB-INF/jsp/form.jsp")
+        public String save() {
+            RUNS.add("upload");
             return null;
         }
     }
@@ -561,6 +624,88 @@ class PageDispatcherServletUnitTest {
         }
 
         @Test
+        @DisplayName("should refuse a form that did not arrive whole, also where nobody expects files")
+        void shouldRefuseForm_whenIncomplete() throws Exception {
+            MockHttpServletRequest request = halfForm("/answer/page");
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(RUNS).isEmpty();
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/uploadRejected.jsp");
+            assertThat(request.getAttribute("actionErrors"))
+                    .isEqualTo(List.of("The form could not be received. Please try again."));
+        }
+
+        @Test
+        @DisplayName("should show a controller's own page for it only when the user's right to see it is checked")
+        void shouldAnswerWithInput_whenRightIsDeclared() throws Exception {
+            MockHttpServletRequest checked = halfForm("/checkedForm/save");
+
+            MockHttpServletResponse own = pages.send(checked);
+            MockHttpServletResponse shared = pages.send(halfForm("/form/save"));
+
+            assertThat(own.getStatus()).isEqualTo(200);
+            assertThat(own.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form.jsp");
+            assertThat((List<?>) checked.getAttribute("actionErrors")).hasSize(1);
+            assertThat(shared.getStatus()).isEqualTo(400);
+            assertThat(shared.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/uploadRejected.jsp");
+            assertThat(RUNS).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should keep what the user typed when only a file is refused, and hand over no file")
+        void shouldKeepTexts_whenFileIsRefused() throws Exception {
+            MockHttpServletRequest request = form("/upload", PostedForm.body(PostedForm.text("title", "FAKE title"),
+                    PostedForm.file("a", "a.txt", null, "a"), PostedForm.file("b", "b.txt", null, "")));
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(RUNS).isEmpty();
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form.jsp");
+            assertThat(request.getAttribute("title")).isEqualTo("FAKE title");
+            assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("The file \"b.txt\" is empty."));
+        }
+
+        @Test
+        @DisplayName("should leave a form alone that another servlet has accepted and forwards")
+        void shouldRunHandler_whenFormIsForwarded() throws Exception {
+            MockHttpServletRequest request = halfForm("/answer/page");
+            request.setDispatcherType(DispatcherType.FORWARD);
+
+            assertThat(pages.send(request).getStatus()).isEqualTo(200);
+            assertThat(RUNS).hasSize(1);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"/unknown, 404", "/method/read, 405", "/checkedForm/save, 403", "/bare/keys, 200"})
+        @DisplayName("should not read the body before address, method and right are known")
+        void shouldNotReadBody_beforeRequestIsChecked(String address, int status) throws Exception {
+            MockHttpServletRequest request = pages.request("POST", address);
+            request.setContentType(PostedForm.TYPE);
+            HttpServletRequestWrapper unread = new HttpServletRequestWrapper(request) {
+                @Override
+                public ServletInputStream getInputStream() {
+                    throw new AssertionError("The body was read");
+                }
+            };
+
+            assertThat(pages.send(unread).getStatus()).isEqualTo(status);
+        }
+
+        private MockHttpServletRequest halfForm(String address) {
+            byte[] whole = PostedForm.body(PostedForm.text("amount", "12"));
+            return form(address, Arrays.copyOf(whole, whole.length - 6));
+        }
+
+        private MockHttpServletRequest form(String address, byte[] body) {
+            MockHttpServletRequest request = pages.signedIn("POST", address);
+            request.setContentType(PostedForm.TYPE);
+            request.setContent(body);
+            return request;
+        }
+
+        @Test
         @DisplayName("should answer 400 when the handler has no page for refused input")
         void shouldAnswerBadRequest_withoutInputOutcome() throws Exception {
             MockHttpServletRequest request = pages.request("POST", "/form/withoutInput");
@@ -647,6 +792,34 @@ class PageDispatcherServletUnitTest {
 
             assertThatThrownBy(() -> pages.send(request)).isInstanceOf(ServletException.class)
                     .hasNoCause().message().doesNotContain(SECRET);
+        }
+
+        @Test
+        @DisplayName("should treat a refusal like any other failure once a part of the answer has left")
+        void shouldLeaveWithException_whenRefusalComesTooLate() {
+            try (LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
+                assertThatThrownBy(() -> pages.send(pages.request("GET", "/fail/halfSentThenUnknown")))
+                        .isInstanceOf(ServletException.class);
+
+                assertThat(log.messages()).hasSize(1);
+            }
+        }
+
+        @Test
+        @DisplayName("should log nothing when the browser has left before it got its refusal")
+        void shouldLogNothing_whenRefusalCannotBeSent() throws Exception {
+            MockHttpServletResponse response = new MockHttpServletResponse() {
+                @Override
+                public void sendError(int status) throws IOException {
+                    throw new IOException("FAKE broken pipe");
+                }
+            };
+            MockHttpServletRequest request = pages.request("GET", "/fail/unknown");
+            try (LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
+                pages.servlet().service(request, response);
+
+                assertThat(log.messages()).isEmpty();
+            }
         }
 
         @Test

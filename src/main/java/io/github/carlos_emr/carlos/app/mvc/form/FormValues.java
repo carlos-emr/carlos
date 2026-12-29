@@ -117,11 +117,11 @@ final class FormValues {
         decimal.setParseBigDecimal(true);
         decimal.setParseIntegerOnly(whole);
         ParsePosition end = new ParsePosition(0);
-        Number number = decimal.parse(text, end);
-        if (number == null || end.getIndex() != text.length()) {
+        // The signs for "infinite" and "not a number" come back as a Double.
+        if (!(decimal.parse(text, end) instanceof BigDecimal number) || end.getIndex() != text.length()) {
             throw new IllegalArgumentException("Not a number");
         }
-        return (BigDecimal) number;
+        return number;
     }
 
     private static String single(String[] texts) {

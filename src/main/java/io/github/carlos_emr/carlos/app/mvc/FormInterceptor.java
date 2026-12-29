@@ -6,23 +6,31 @@ package io.github.carlos_emr.carlos.app.mvc;
 
 import java.util.List;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.util.WebUtils;
 
+import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest;
+import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.form.FormBinder;
 import io.github.carlos_emr.carlos.app.mvc.upload.MultipartRequest;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadArguments;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusal;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 
 /**
  * Gives a controller what the user sent: first the files, then the marked form fields.
  *
  * <p>When something cannot be used, the handler does not run. The user gets the outcome the handler
- * declares as {@link Outcome#INPUT}, with the reasons as messages, or status 400 without one.</p>
+ * declares as {@link Outcome#INPUT}, with the reasons as messages, or status 400 without one. A form
+ * of which nothing can be used is refused for every handler, also for one that takes no file: it
+ * would take the missing fields for empty ones.</p>
  *
  * @since 2026-12-28
  */
@@ -39,38 +47,61 @@ final class FormInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws RefusedInputException {
-        HandlerMethod method = (HandlerMethod) handler;
-        Object controller = method.getBean();
-        boolean usable = true;
-        if (controller instanceof UploadReceiver receiver) {
-            usable = receive(receiver, MultipartRequest.of(request));
-        }
-        List<String> unreadable = FormBinder.bind(controller, request, LocaleContextHolder.getLocale());
-        if (controller instanceof PageSupport page) {
-            unreadable.forEach(field -> page.addFieldError(field, page.getText("typeMismatch", List.of(field))));
-            usable = !page.hasErrors();
-        } else if (!unreadable.isEmpty()) {
-            usable = false;
-        }
-        if (!usable) {
-            throw new RefusedInputException(
-                    mapping.route(method.getMethod()).outcomes().getOrDefault(Outcome.INPUT, BAD_REQUEST));
-        }
-        return true;
-    }
-
-    private static boolean receive(UploadReceiver receiver, MultipartRequest form) {
-        if (form == null) {
+        if (!mapping.isFormRead(handler)) {
             return true;
         }
-        if (!form.files().isEmpty()) {
-            receiver.withUploadedFiles(form.files());
+        HandlerMethod method = (HandlerMethod) handler;
+        Object controller = method.getBean();
+        List<UploadRefusal> refusals = receive(method, request);
+        List<String> unreadable = FormBinder.bind(controller, request, LocaleContextHolder.getLocale());
+        boolean usable = refusals.isEmpty() && unreadable.isEmpty();
+        if (controller instanceof PageSupport page) {
+            refusals.forEach(refusal -> page.addActionError(page.getText(refusal.key(), refusal.arguments())));
+            unreadable.forEach(field -> page.addFieldError(field, page.getText("typeMismatch", List.of(field))));
+            // A setter may have found something as well.
+            usable = !page.hasErrors();
         }
-        if (receiver instanceof PageSupport page) {
-            for (UploadRefusal refusal : form.refusals()) {
-                page.addActionError(page.getText(refusal.key(), refusal.arguments()));
+        if (usable) {
+            return true;
+        }
+        OutcomeView own = mapping.route(method.getMethod()).outcomes().get(Outcome.INPUT);
+        if (!refusals.isEmpty() && (own == null || !mayShowOwnPage(method))) {
+            throw new UploadRefusedException(refusals);
+        }
+        throw new RefusedInputException(own == null ? BAD_REQUEST : own);
+    }
+
+    /**
+     * A controller that declares no right checks it in its handler, so at this point nobody has asked
+     * whether the user may see its page. The page of an upload is an empty form.
+     */
+    private static boolean mayShowOwnPage(HandlerMethod method) {
+        return method.getBean() instanceof UploadReceiver
+                || AccessInterceptor.mark(method.getMethod(), method.getBeanType()).isPresent();
+    }
+
+    /** @return why nothing of the form can be used, or not every file the controller takes */
+    private static List<UploadRefusal> receive(HandlerMethod method, HttpServletRequest request) {
+        MultipartRequest form = MultipartRequest.of(request);
+        if (form != null) {
+            form.offerFiles(UploadArguments.isTakingFiles(method));
+            if (method.getBean() instanceof UploadReceiver receiver) {
+                return receive(receiver, form);
             }
         }
-        return form.refusals().isEmpty();
+        if (request.getDispatcherType() != DispatcherType.REQUEST) {
+            // The controller or servlet that forwards or includes has dealt with it.
+            return List.of();
+        }
+        MultiReadHttpServletRequest body = WebUtils.getNativeRequest(request, MultiReadHttpServletRequest.class);
+        return body == null ? List.of() : body.texts().refusal().stream().toList();
+    }
+
+    private static List<UploadRefusal> receive(UploadReceiver receiver, MultipartRequest form) {
+        List<UploadRefusal> refusals = form.refusals();
+        if (refusals.isEmpty() && !form.files().isEmpty()) {
+            receiver.withUploadedFiles(form.files());
+        }
+        return refusals;
     }
 }

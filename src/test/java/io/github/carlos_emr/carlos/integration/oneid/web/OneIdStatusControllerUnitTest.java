@@ -149,8 +149,8 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             OneIdStatusController action = new OneIdStatusController(
                     OneIdActionScenario.ontario(), scenario.securityInfoManager);
-            action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
-            action.setRef("ONEID-0123456789ABCDEF");
+            scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
+            scenario.request.setParameter("ref", "ONEID-0123456789ABCDEF");
 
             assertThat(action.execute()).isEqualTo(PageSupport.SUCCESS);
 
@@ -161,8 +161,8 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             OneIdStatusController action = new OneIdStatusController(
                     OneIdActionScenario.ontario(), scenario.securityInfoManager);
-            action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
-            action.setRef("ONEID-<b>injected</b>");
+            scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
+            scenario.request.setParameter("ref", "ONEID-<b>injected</b>");
 
             action.execute();
 
@@ -206,7 +206,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             OneIdStatusController action = new OneIdStatusController(
                     OneIdActionScenario.ontario(), scenario.securityInfoManager);
-            action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
+            scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 
@@ -222,7 +222,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             OneIdStatusController action = new OneIdStatusController(
                     OneIdActionScenario.notOntario(), scenario.securityInfoManager);
-            action.setReason("UAO_TOKEN_CLAIMS_DISAGREE");
+            scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
 
             assertThat(action.execute()).isEqualTo(PageSupport.NONE);
 

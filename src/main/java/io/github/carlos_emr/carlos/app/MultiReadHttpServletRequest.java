@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import org.apache.commons.fileupload2.core.FileUploadSizeException;
 import org.apache.commons.io.IOUtils;
 import org.apache.tomcat.util.http.fileupload.FileItem;
 import org.apache.tomcat.util.http.fileupload.FileUpload;
@@ -43,6 +44,9 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.Part;
+
+import io.github.carlos_emr.carlos.app.mvc.upload.FormTexts;
+
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -52,7 +56,6 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -65,16 +68,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * HttpServletRequestWrapper that allows for multiple reads of multipart/form-data.
  *
- * <p>Also parses multipart text form fields so that {@link #getParameter(String)} works
+ * <p>Also reads the multipart text form fields so that {@link #getParameter(String)} works
  * at the filter level. Without this, Tomcat 11 returns {@code null} for
  * {@code getParameter()} on multipart requests processed outside a
- * {@code @MultipartConfig}-annotated servlet — which breaks CSRFGuard token extraction.</p>
+ * {@code @MultipartConfig}-annotated servlet — which breaks CSRFGuard token extraction.
+ * The pages get their parameters from here too, so that a filter and a page never see two
+ * different forms. A form that breaks a rule has no fields; {@link #texts()} says why.</p>
  *
  * <p>Overrides {@link #getParts()} and {@link #getPart(String)} so that servlet-based
  * upload endpoints (which call {@code request.getParts()} directly) receive properly
@@ -88,40 +91,20 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
 
     private ExposedByteArrayOutputStream cachedBytes;
 
-    /** Maximum request body size (50 MB) to match servlet multipart and Struts upload limits. */
+    /** Maximum request body size (50 MB) to match servlet multipart and page upload limits. */
     static final long MAX_BODY_SIZE = 50L * 1024 * 1024;
 
-    /** Maximum multipart part count to avoid excessive form-field allocation during CSRF extraction. */
-    static final int MAX_MULTIPART_PART_COUNT = 256;
+    /** Maximum number of parts for {@link #getParts()}. */
+    private static final int MAX_PARTS = 256;
 
-    /**
-     * Longest boundary RFC 2046 section 5.1.1 allows: {@code boundary := 0*69<bchars> bcharsnospace}.
-     * A longer or malformed boundary is refused, not searched for.
-     */
-    static final int MAX_BOUNDARY_LENGTH = 70;
+    /** The text fields of the form; {@code null} means not yet read. */
+    private FormTexts texts;
 
-    /**
-     * Longest header block of one part that the field parser reads (10 KiB, the part-header limit
-     * commons-fileupload has long applied). Parsing stops at a part whose blank line is further
-     * away, so a body without one cannot make the parser copy and match megabytes of "headers".
-     */
-    static final int MAX_PART_HEADER_SIZE = 10 * 1024;
-
-    /** The RFC 2046 {@code bchars}: letters, digits, {@code '()+_,-./:=?} and space. */
-    private static final String BOUNDARY_CHARACTERS =
-            "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'()+_,-./:=? ";
-
-    /** Lazily parsed multipart text form field parameters. {@code null} means not yet parsed. */
-    private Map<String, List<String>> multipartParams;
+    /** Why the body could not be received; {@code null} if it was, or if nobody has asked for it. */
+    private IOException receiveFailure;
 
     /** Lazily parsed multipart parts for {@link #getParts()}. {@code null} means not yet parsed. */
     private Collection<Part> cachedParts;
-
-    private static final Pattern FIELD_NAME_PATTERN =
-            Pattern.compile("\\bname=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
-
-    private static final BytePattern HEADER_BODY_SEPARATOR =
-            new BytePattern("\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1));
 
     /**
      * Wraps the given request to allow multiple reads of the body.
@@ -139,9 +122,36 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
      * @throws IOException if the body cannot be read
      */
     void readBody() throws IOException {
-        if (cachedBytes == null) {
-            cacheInputStream();
+        if (receiveFailure != null) {
+            // A second attempt would go on where the first one stopped, and take the rest for the whole.
+            throw receiveFailure;
         }
+        if (cachedBytes == null) {
+            try {
+                cacheInputStream();
+            } catch (IOException e) {
+                receiveFailure = e;
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * The text fields of the posted form, or the reason why nothing of it may be used. Receives the
+     * body if nobody has asked for it before.
+     *
+     * @return no fields for a request that is not multipart
+     */
+    public FormTexts texts() {
+        if (texts == null) {
+            texts = isMultipart() ? FormTexts.read(this) : FormTexts.NONE;
+        }
+        return texts;
+    }
+
+    private boolean isMultipart() {
+        String contentType = getContentType();
+        return contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/");
     }
 
     /**
@@ -153,9 +163,7 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
      */
     @Override
     public ServletInputStream getInputStream() throws IOException {
-        if (cachedBytes == null) {
-            cacheInputStream();
-        }
+        readBody();
         return new CachedServletInputStream(cachedBytes);
     }
 
@@ -177,8 +185,10 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
 
     /**
      * Returns the value of a request parameter. For multipart/form-data requests, this
-     * parses text form fields from the cached body since Tomcat 11 does not make them
-     * available via {@code getParameter()} at the filter level.
+     * takes the text form fields from the cached body since Tomcat 11 does not make them
+     * available via {@code getParameter()} at the filter level. A field of the form replaces a
+     * parameter of the same name in the address; every other name is asked from the wrapped
+     * request each time, because a forward can add parameters later.
      *
      * @param name the parameter name
      * @return the first value, or {@code null} if not found
@@ -186,17 +196,13 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     @Override
     public String getParameter(String name) {
         // Check multipart-parsed params first (these are invisible to the wrapped request)
-        Map<String, List<String>> parsed = getParsedMultipartParams();
-        List<String> values = parsed.get(name);
-        if (values != null && !values.isEmpty()) {
-            return values.get(0);
-        }
-        return super.getParameter(name);
+        List<String> values = texts().values().get(name);
+        return values != null ? values.get(0) : super.getParameter(name);
     }
 
     @Override
     public Map<String, String[]> getParameterMap() {
-        Map<String, List<String>> parsed = getParsedMultipartParams();
+        Map<String, List<String>> parsed = texts().values();
         if (parsed.isEmpty()) {
             return super.getParameterMap();
         }
@@ -213,27 +219,16 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
 
     @Override
     public Enumeration<String> getParameterNames() {
-        Map<String, List<String>> parsed = getParsedMultipartParams();
-        if (parsed.isEmpty()) {
-            return super.getParameterNames();
-        }
-        Set<String> names = new LinkedHashSet<>();
-        Enumeration<String> origNames = super.getParameterNames();
-        while (origNames.hasMoreElements()) {
-            names.add(origNames.nextElement());
-        }
-        names.addAll(parsed.keySet());
+        // The same order as in getParameterMap(): the form first.
+        Set<String> names = new LinkedHashSet<>(texts().values().keySet());
+        names.addAll(Collections.list(super.getParameterNames()));
         return Collections.enumeration(names);
     }
 
     @Override
     public String[] getParameterValues(String name) {
-        Map<String, List<String>> parsed = getParsedMultipartParams();
-        List<String> values = parsed.get(name);
-        if (values != null) {
-            return values.toArray(new String[0]);
-        }
-        return super.getParameterValues(name);
+        List<String> values = texts().values().get(name);
+        return values != null ? values.toArray(new String[0]) : super.getParameterValues(name);
     }
 
     // ------------------------------------------------------------------
@@ -257,20 +252,17 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
             return cachedParts;
         }
 
-        String contentType = getContentType();
-        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
+        if (!isMultipart()) {
             return super.getParts();
         }
 
-        if (cachedBytes == null) {
-            try {
-                cacheInputStream();
-            } catch (IOException e) {
-                LOGGER.error("Failed to cache multipart input stream for getParts() "
-                        + "(URI: {}). File upload will fail for this request.",
-                        getRequestURI(), e);
-                throw e;
-            }
+        try {
+            readBody();
+        } catch (IOException e) {
+            LOGGER.error("Failed to cache multipart input stream for getParts() "
+                    + "(URI: {}). File upload will fail for this request.",
+                    getRequestURI(), e);
+            throw e;
         }
 
         try {
@@ -279,11 +271,11 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
 
             FileUpload upload = new FileUpload();
             upload.setFileItemFactory(factory);
-            // Enforce the same 50 MB ceiling used by servlet multipart-config and
-            // struts.multipart.maxSize so multipart uploads fail consistently.
+            // Enforce the same 50 MB ceiling used by servlet multipart-config and by the
+            // pages so multipart uploads fail consistently.
             upload.setFileSizeMax(MAX_BODY_SIZE);
             upload.setSizeMax(MAX_BODY_SIZE);
-            upload.setFileCountMax(MAX_MULTIPART_PART_COUNT);
+            upload.setFileCountMax(MAX_PARTS);
 
             // Use the internal buffer directly (no copy). The buffer contents are stable
             // after cacheInputStream() completes — freeze() blocks all further writes.
@@ -376,316 +368,36 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
         }
     }
 
-    /**
-     * Lazily parses multipart text form fields from the cached body.
-     * Triggers input stream caching if not already done (CSRFGuard calls
-     * {@code getParameter()} before any stream reads).
-     *
-     * @return parsed parameters (never {@code null}; empty map for non-multipart requests)
-     */
-    private Map<String, List<String>> getParsedMultipartParams() {
-        if (multipartParams != null) {
-            return multipartParams;
-        }
-
-        String contentType = getContentType();
-        if (contentType == null || !contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
-            multipartParams = Collections.emptyMap();
-            return multipartParams;
-        }
-
-        // Ensure the input stream has been cached -- getParameter() may be called before
-        // getInputStream(), e.g. by CSRFGuard's CsrfValidator at the filter level.
-        if (cachedBytes == null) {
-            try {
-                cacheInputStream();
-            } catch (IOException e) {
-                LOGGER.error("Failed to cache multipart input stream for parameter extraction "
-                        + "(URI: {}). CSRF token extraction will fail for this request.",
-                        getRequestURI(), e);
-                multipartParams = Collections.emptyMap();
-                return multipartParams;
-            }
-        }
-
-        try {
-            multipartParams = parseMultipartFormFields(cachedBytes.getBuffer(), cachedBytes.getCount(), contentType);
-        } catch (IllegalStateException e) {
-            LOGGER.error("Buffer not in expected frozen state during multipart param extraction "
-                    + "(URI: {}). CSRF token extraction will fail for this request.",
-                    getRequestURI(), e);
-            multipartParams = Collections.emptyMap();
-        } catch (RuntimeException e) {
-            LOGGER.error("Failed to parse multipart form fields (URI: {}). "
-                    + "CSRF token extraction will fail for this request.",
-                    getRequestURI(), e);
-            multipartParams = Collections.emptyMap();
-        }
-        return multipartParams;
-    }
-
     /** The client sent more than {@link #MAX_BODY_SIZE}. */
-    static final class BodyTooLargeException extends IOException {
+    static final class BodyTooLargeException extends FileUploadSizeException {
 
         private static final long serialVersionUID = 1L;
 
-        BodyTooLargeException(String message) {
-            super(message);
+        BodyTooLargeException(long size) {
+            super("Request body exceeds maximum allowed size of " + (MAX_BODY_SIZE / (1024 * 1024)) + " MB",
+                    MAX_BODY_SIZE, size);
         }
     }
 
     private void cacheInputStream() throws IOException {
+        if (getContentLengthLong() > MAX_BODY_SIZE) {
+            throw new BodyTooLargeException(getContentLengthLong());
+        }
         ExposedByteArrayOutputStream buffer = new ExposedByteArrayOutputStream();
         try {
             ServletInputStream input = super.getInputStream();
             long copied = IOUtils.copyLarge(input, buffer, 0, MAX_BODY_SIZE);
             if (copied >= MAX_BODY_SIZE && input.read() != -1) {
-                throw new BodyTooLargeException("Request body exceeds maximum allowed size of "
-                        + (MAX_BODY_SIZE / (1024 * 1024)) + " MB");
+                throw new BodyTooLargeException(MAX_BODY_SIZE + 1);
             }
             buffer.freeze();
             cachedBytes = buffer; // Only assign after successful freeze
         } catch (UncheckedIOException e) {
             throw new IOException("Failed to cache request body", e);
         }
-        // IOException propagates naturally — cachedBytes remains null so callers
-        // will see uncached state. RuntimeException is not caught: it indicates a
-        // programming bug and must propagate to make the failure visible.
-    }
-
-    // ------------------------------------------------------------------
-    // Multipart form field parser
-    // ------------------------------------------------------------------
-
-    /**
-     * Parses text form fields (fields without a {@code filename} attribute) from a
-     * multipart/form-data body. File upload parts are skipped.
-     *
-     * <p>This exists because Tomcat 11 does not expose multipart form fields via
-     * {@code getParameter()} at the filter level (requires {@code @MultipartConfig}
-     * on the target servlet). CSRFGuard calls {@code getParameter(tokenName)} to
-     * validate tokens, so the CSRF token embedded in the multipart body must be
-     * extractable.</p>
-     *
-     * <p>The body is attacker-shaped, so the work is bounded: a boundary that is not a valid
-     * RFC 2046 boundary yields no fields, both searches run in linear time, a part's header
-     * block may not exceed {@link #MAX_PART_HEADER_SIZE}, and at most
-     * {@link #MAX_MULTIPART_PART_COUNT} parts are read.</p>
-     *
-     * @param body        the raw request body bytes (may be larger than {@code bodyLength})
-     * @param bodyLength  the number of valid bytes in {@code body}
-     * @param contentType the Content-Type header value (must start with "multipart/")
-     * @return a map of field name to list of values (text fields only)
-     */
-    static Map<String, List<String>> parseMultipartFormFields(byte[] body, int bodyLength, String contentType) {
-        String boundary = extractBoundary(contentType);
-        if (boundary == null) {
-            return Collections.emptyMap();
-        }
-
-        Map<String, List<String>> params = new LinkedHashMap<>();
-        BytePattern boundaryMarker = new BytePattern(("--" + boundary).getBytes(StandardCharsets.ISO_8859_1));
-
-        int pos = boundaryMarker.indexIn(body, bodyLength, 0);
-        if (pos < 0) {
-            return Collections.emptyMap();
-        }
-
-        int partCount = 0;
-        while (pos >= 0) {
-            pos += boundaryMarker.length();
-            if (pos + 2 > bodyLength) {
-                break;
-            }
-
-            // Final boundary ends with "--"
-            if (body[pos] == '-' && body[pos + 1] == '-') {
-                break;
-            }
-
-            partCount++;
-            if (partCount > MAX_MULTIPART_PART_COUNT) {
-                throw new IllegalArgumentException("Multipart part count exceeds maximum allowed "
-                        + MAX_MULTIPART_PART_COUNT);
-            }
-
-            // Skip CRLF after boundary marker
-            if (pos + 1 < bodyLength && body[pos] == '\r' && body[pos + 1] == '\n') {
-                pos += 2;
-            }
-
-            // Find the blank line separating headers from body. It must start within
-            // MAX_PART_HEADER_SIZE bytes of the part; a part without one there ends the parse.
-            int headerSearchEnd = (int) Math.min(bodyLength,
-                    (long) pos + MAX_PART_HEADER_SIZE + HEADER_BODY_SEPARATOR.length());
-            int headerEnd = HEADER_BODY_SEPARATOR.indexIn(body, headerSearchEnd, pos);
-            if (headerEnd < 0) {
-                break;
-            }
-
-            String headers = new String(body, pos, headerEnd - pos, StandardCharsets.ISO_8859_1);
-            int bodyStart = headerEnd + HEADER_BODY_SEPARATOR.length();
-
-            // Find the next boundary
-            int nextBoundary = boundaryMarker.indexIn(body, bodyLength, bodyStart);
-            if (nextBoundary < 0) {
-                break;
-            }
-
-            // Part body ends before the CRLF that precedes the next boundary
-            int bodyEnd = nextBoundary - 2;
-            if (bodyEnd < bodyStart) {
-                bodyEnd = bodyStart;
-            }
-
-            // Only extract text fields (parts WITHOUT a filename attribute)
-            String name = extractFieldName(headers);
-            if (name != null && !hasFilename(headers)) {
-                String value = new String(body, bodyStart, bodyEnd - bodyStart, StandardCharsets.UTF_8);
-                params.computeIfAbsent(name, k -> new ArrayList<>()).add(value);
-            }
-
-            pos = nextBoundary;
-        }
-
-        return params;
-    }
-
-    /**
-     * Reports whether a multipart Content-Type carries a boundary this class will parse: present,
-     * and a valid RFC 2046 boundary (1 to {@link #MAX_BOUNDARY_LENGTH} characters from
-     * {@code bchars}, not ending in a space).
-     *
-     * <p>{@link CarlosCsrfGuardFilter} refuses a protected multipart request that fails this
-     * before buffering its body.</p>
-     *
-     * @param contentType the Content-Type header value, may be {@code null}
-     * @return {@code true} if the boundary parameter is present and valid
-     */
-    static boolean hasValidBoundary(String contentType) {
-        return contentType != null && extractBoundary(contentType) != null;
-    }
-
-    /**
-     * Extracts the boundary parameter from a multipart Content-Type header.
-     *
-     * @param contentType e.g. {@code "multipart/form-data; boundary=----WebKit..."}
-     * @return the boundary string, or {@code null} if absent or not a valid RFC 2046 boundary
-     */
-    private static String extractBoundary(String contentType) {
-        for (String part : contentType.split(";")) {
-            String trimmed = part.trim();
-            if (trimmed.toLowerCase(Locale.ROOT).startsWith("boundary=")) {
-                String boundary = trimmed.substring("boundary=".length()).trim();
-                if (boundary.startsWith("\"") && boundary.endsWith("\"") && boundary.length() >= 2) {
-                    boundary = boundary.substring(1, boundary.length() - 1);
-                }
-                return isRfc2046Boundary(boundary) ? boundary : null;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Checks a boundary against RFC 2046 section 5.1.1: 1 to 70 {@code bchars}, the last of
-     * which is not a space.
-     */
-    private static boolean isRfc2046Boundary(String boundary) {
-        int length = boundary.length();
-        if (length == 0 || length > MAX_BOUNDARY_LENGTH || boundary.charAt(length - 1) == ' ') {
-            return false;
-        }
-        for (int i = 0; i < length; i++) {
-            if (BOUNDARY_CHARACTERS.indexOf(boundary.charAt(i)) < 0) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Extracts the {@code name} attribute from a Content-Disposition header.
-     *
-     * @param headers the raw part headers
-     * @return the field name, or {@code null} if not found
-     */
-    private static String extractFieldName(String headers) {
-        Matcher matcher = FIELD_NAME_PATTERN.matcher(headers);
-        return matcher.find() ? matcher.group(1) : null;
-    }
-
-    /**
-     * Checks whether the part headers contain a {@code filename} attribute,
-     * indicating a file upload rather than a text form field.
-     */
-    private static boolean hasFilename(String headers) {
-        return headers.toLowerCase(Locale.ROOT).contains("filename=");
-    }
-
-    /**
-     * A byte sequence searched for in linear time (Knuth-Morris-Pratt).
-     *
-     * <p>The naive search this replaces compared up to the whole pattern at every position, so a
-     * body made of near-copies of the boundary cost body length times boundary length. Here every
-     * byte of the body is compared a bounded number of times, whatever the body holds.</p>
-     *
-     * <p>Package-private so a unit test can pin {@link #fallback}, the table that bound rests on,
-     * without timing the scan.</p>
-     */
-    static final class BytePattern {
-
-        private final byte[] pattern;
-
-        /**
-         * {@code fallback[i]} is the length of the longest proper prefix of
-         * {@code pattern[0..i]} that is also a suffix of it: where a partial match resumes after
-         * a mismatch, without re-reading the body.
-         */
-        final int[] fallback;
-
-        BytePattern(byte[] pattern) {
-            this.pattern = pattern;
-            this.fallback = new int[pattern.length];
-            int matched = 0;
-            for (int i = 1; i < pattern.length; i++) {
-                while (matched > 0 && pattern[i] != pattern[matched]) {
-                    matched = fallback[matched - 1];
-                }
-                if (pattern[i] == pattern[matched]) {
-                    matched++;
-                }
-                fallback[i] = matched;
-            }
-        }
-
-        int length() {
-            return pattern.length;
-        }
-
-        /**
-         * Finds the first occurrence at or after {@code fromIndex} that lies wholly within the
-         * first {@code sourceLength} bytes of {@code source}.
-         *
-         * @param source       the bytes to search
-         * @param sourceLength the number of valid bytes in {@code source}
-         * @param fromIndex    the index to start searching from
-         * @return the index of the first match, or {@code -1} if there is none
-         */
-        int indexIn(byte[] source, int sourceLength, int fromIndex) {
-            int matched = 0;
-            for (int i = fromIndex; i < sourceLength; i++) {
-                while (matched > 0 && source[i] != pattern[matched]) {
-                    matched = fallback[matched - 1];
-                }
-                if (source[i] == pattern[matched]) {
-                    matched++;
-                    if (matched == pattern.length) {
-                        return i - pattern.length + 1;
-                    }
-                }
-            }
-            return -1;
-        }
+        // IOException propagates naturally — readBody() remembers it. RuntimeException is
+        // not caught: it indicates a programming bug and must propagate to make the failure
+        // visible.
     }
 
     /**
@@ -851,8 +563,8 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
 
         // Delegate bulk reads to ByteArrayInputStream.read(byte[], int, int) which does
         // an arraycopy rather than the InputStream default which calls read() byte-by-byte.
-        // Without this, the Struts2 stream-based multipart parser reads large PDFs one
-        // byte at a time, which is several orders of magnitude slower.
+        // Without this, the stream-based multipart parser reads large PDFs one byte at a
+        // time, which is several orders of magnitude slower.
         @Override
         public int read(byte[] b, int off, int len) throws IOException {
             return input.read(b, off, len);

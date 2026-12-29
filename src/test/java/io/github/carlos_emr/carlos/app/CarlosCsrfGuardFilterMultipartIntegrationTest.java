@@ -10,6 +10,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -35,6 +37,8 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
+
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 /**
  * Multipart requests through the real {@link CarlosCsrfGuardFilter} and the shipped
@@ -158,7 +162,9 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
             "multipart/form-data; boundary=-----------------------------------------------------------------------",
             "multipart/form-data; boundary=abc@def",
             "multipart/form-data; boundary=\"abc \"",
-            "multipart/form-data; boundary=abcé"
+            "multipart/form-data; boundary=abcé",
+            // The filter and the page could each follow another one.
+            "multipart/form-data; boundary=" + BOUNDARY + "; boundary=other"
     })
     @DisplayName("should refuse an authenticated multipart POST with a missing or malformed boundary before buffering it")
     void shouldRefuseMultipartPost_whenBoundaryIsMalformed(String contentType) throws Exception {
@@ -299,6 +305,44 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         assertThat(request.bodyRead())
                 .as("downstream getParameter(\"method\") (e.g. HttpMethodGuardFilter) must not read the multipart body")
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("should say why a form that did not arrive whole is refused, instead of a bare 403")
+    void shouldAnswerWithReason_whenFormIsIncomplete() throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        RecordingRequest request = halfSent(session, issueToken(session));
+
+        Outcome outcome = run(request);
+
+        assertThat(outcome.reached()).isFalse();
+        assertThat(outcome.status()).isEqualTo(400);
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("upload.refused.form");
+    }
+
+    @Test
+    @DisplayName("should show no field of a form that did not arrive whole to a page either")
+    void shouldPassNoFields_whenIncompleteFormHasTokenInHeader() throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        String token = issueToken(session);
+        RecordingRequest request = halfSent(session, token);
+        request.addHeader("X-Requested-With", "XMLHttpRequest");
+        request.addHeader("CSRF-TOKEN", token);
+        AtomicReference<Map<String, String[]>> fields = new AtomicReference<>();
+
+        Outcome outcome = run(request, req -> fields.set(req.getParameterMap()));
+
+        assertThat(outcome.reached()).isTrue();
+        assertThat(fields.get()).isEmpty();
+    }
+
+    /** The token and one field arrived, the end of the form did not. */
+    private static RecordingRequest halfSent(MockHttpSession session, String token) {
+        byte[] whole = body(BOUNDARY, "CSRF-TOKEN", token);
+        RecordingRequest request = multipartPost(UPLOAD_PATH, "multipart/form-data; boundary=" + BOUNDARY,
+                Arrays.copyOf(whole, whole.length - 6));
+        request.setSession(session);
+        return request;
     }
 
     @Test
