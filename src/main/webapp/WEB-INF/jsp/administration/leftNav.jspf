@@ -695,7 +695,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 								class="xlink" rel="${ctx}/messenger/DisplayMessages?providerNo=<carlos:encode value='<%= curProvider_no %>' context="uriComponent"/>&amp;userName=<carlos:encode value='<%= userfirstname %>' context="uriComponent"/>%20<carlos:encode value='<%= userlastname %>' context="uriComponent"/>"><fmt:message key="admin.admin.messages"/></a></li>
 								
 							<li>
-								<a href="${ctx}/messenger?method=fetch" class="contentLink">
+								<a href="${ctx}/messenger" class="contentLink">
 									<fmt:message key="admin.admin.btnMessengerAdmin"/>
 								</a>
 							</li>

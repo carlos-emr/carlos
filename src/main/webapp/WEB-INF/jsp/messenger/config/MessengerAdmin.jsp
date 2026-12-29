@@ -38,8 +38,7 @@
   
   Main features:
   - Create new messenger groups
-  - Rename existing groups
-  - Delete groups (with confirmation)
+  - Delete groups
   - Add/remove providers from groups
   - Display hierarchical group structure
   - Support for local groups
@@ -56,8 +55,7 @@
   
   Dependencies:
   - jQuery and jQuery UI libraries
-  - MsgMessengerAdminController for backend processing
-  - MsgMessengerGroupData for data access
+  - MessengerGroupController for backend processing
   
   @since 2003
 --%>
@@ -158,7 +156,7 @@
                 }
 
                 function refreshGroupMembers(groupId) {
-                    $('#group-member-list-' + groupId).load(ctx + '/messenger?method=fetch #group-member-list-' + groupId + ' > *', function (_body, status) {
+                    $('#group-member-list-' + groupId).load(ctx + '/messenger #group-member-list-' + groupId + ' > *', function (_body, status) {
                         if (status === 'error') showMembershipError();
                     });
                 }
@@ -166,7 +164,7 @@
                 function addMember(memberId, groupId, checkbox) {
                     $('#membership-error').addClass('d-none');
                     if (checkbox) $(checkbox).prop('disabled', true);
-                    $.post(ctx + "/messenger?method=add&member=" + encodeURIComponent(memberId)
+                    $.post(ctx + "/messenger/AddMember?member=" + encodeURIComponent(memberId)
                             + "&group=" + encodeURIComponent(groupId)).done(function () {
                         // Reload the group member list to show the new member. Load the list's
                         // children, not the list itself, so the reload does not nest a second
@@ -229,7 +227,7 @@
                     if (memberId) {
                         $('#membership-error').addClass('d-none');
                         if (checkbox) $(checkbox).prop('disabled', true);
-                        $.post(ctx + "/messenger?method=remove&member=" + encodeURIComponent(memberId)).done(function () {
+                        $.post(ctx + "/messenger/RemoveMember?member=" + encodeURIComponent(memberId)).done(function () {
                             $('#manageGroups i[id]').filter(function () {
                                 return this.id.startsWith(memberId + '-');
                             }).closest('.row').remove();
@@ -245,7 +243,7 @@
                 function removeGroupMember(memberId, groupId) {
                     if (memberId) {
                         $('#membership-error').addClass('d-none');
-                        $.post(ctx + "/messenger?method=remove&member=" + encodeURIComponent(memberId)
+                        $.post(ctx + "/messenger/RemoveGroupMember?member=" + encodeURIComponent(memberId)
                                 + "&group=" + encodeURIComponent(groupId)).done(function () {
                             $(document.getElementById(memberId + '-' + groupId)).closest('.row').remove();
                         }).fail(showMembershipError);
@@ -253,7 +251,7 @@
                 }
 
                 function reloadGroups() {
-                    $('#manageGroups').load(ctx + '/messenger?method=fetch #manageGroups > *', function (_body, status) {
+                    $('#manageGroups').load(ctx + '/messenger #manageGroups > *', function (_body, status) {
                         if (status === 'error') {
                             showMembershipError();
                         } else if (window.initProviderAutocomplete) {
@@ -264,13 +262,13 @@
 
                 function createGroup(groupName) {
                     $('#membership-error').addClass('d-none');
-                    $.post(ctx + "/messenger?method=create&groupName=" + encodeURIComponent(groupName))
+                    $.post(ctx + "/messenger/CreateGroup?groupName=" + encodeURIComponent(groupName))
                             .done(reloadGroups).fail(showMembershipError);
                 }
 
                 function deleteGroup(groupId) {
                     $('#membership-error').addClass('d-none');
-                    $.post(ctx + "/messenger?method=remove&group=" + encodeURIComponent(groupId))
+                    $.post(ctx + "/messenger/DeleteGroup?group=" + encodeURIComponent(groupId))
                             .done(reloadGroups).fail(showMembershipError);
                 }
 

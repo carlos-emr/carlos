@@ -25,11 +25,13 @@ import io.github.carlos_emr.carlos.commn.dao.GroupMembersDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupsDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
 import io.github.carlos_emr.carlos.commn.model.GroupMembers;
+import io.github.carlos_emr.carlos.commn.model.Groups;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
 import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -46,6 +48,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
@@ -59,6 +62,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -107,7 +111,7 @@ class MessengerGroupManagerMembershipUnitTest {
     void allowAdmin() {
         lenient().when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin"), any(), isNull()))
                 .thenReturn(true);
-        lenient().when(groupsDao.findForUpdate(GROUP_ID)).thenReturn(new io.github.carlos_emr.carlos.commn.model.Groups());
+        lenient().when(groupsDao.findForUpdate(GROUP_ID)).thenReturn(new Groups());
     }
 
     private static ContactIdentifier contact() {
@@ -189,7 +193,7 @@ class MessengerGroupManagerMembershipUnitTest {
 
     @Test
     void shouldPreserveGroupAndMemberships_whenGroupHasChildren() {
-        when(groupsDao.findByParentId(GROUP_ID)).thenReturn(List.of(new io.github.carlos_emr.carlos.commn.model.Groups()));
+        when(groupsDao.findByParentId(GROUP_ID)).thenReturn(List.of(new Groups()));
         assertThatThrownBy(() -> manager.removeGroup(loggedInInfo, GROUP_ID))
                 .isInstanceOf(MessengerGroupManager.GroupHasChildrenException.class);
         verify(groupsDao, never()).remove(any());
@@ -211,6 +215,42 @@ class MessengerGroupManagerMembershipUnitTest {
         assertThatThrownBy(() -> manager.addGroup(loggedInInfo, name, 0))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(groupsDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldNameTheGroupInTheAddressBook_whenItIsRenamed() {
+        Groups group = new Groups();
+        group.setId(GROUP_ID);
+        when(groupsDao.findForUpdate(GROUP_ID)).thenReturn(group);
+        when(groupsDao.findByParentId(0)).thenReturn(List.of(group));
+        Provider member = new Provider();
+        member.setProviderNo(PROVIDER_NO);
+        member.setStatus("1");
+        when(groupMembersDao.findMembersByGroupId(GROUP_ID)).thenReturn(List.<Object[]>of(new Object[]{null, member}));
+        OscarCommLocations clinic = new OscarCommLocations();
+        when(oscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(clinic));
+
+        try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(GroupsDao.class)).thenReturn(groupsDao);
+            beans.when(() -> SpringUtils.getBean(GroupMembersDao.class)).thenReturn(groupMembersDao);
+            beans.when(() -> SpringUtils.getBean(OscarCommLocationsDao.class)).thenReturn(oscarCommLocationsDao);
+
+            manager.renameGroup(loggedInInfo, GROUP_ID, " FAKE nurses ");
+        }
+
+        assertThat(group.getGroupDesc()).isEqualTo("FAKE nurses");
+        verify(groupsDao).merge(group);
+        assertThat(clinic.getAddressBook()).contains("desc=\"FAKE nurses\"");
+        verify(oscarCommLocationsDao).merge(clinic);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 8})
+    void shouldRenameNothing_whenTheGroupIsUnknown(int groupId) {
+        assertThatThrownBy(() -> manager.renameGroup(loggedInInfo, groupId, "FAKE nurses"))
+                .isInstanceOf(MessengerGroupManager.UnknownGroupException.class);
+
+        verify(groupsDao, never()).merge(any());
     }
 
     @Test

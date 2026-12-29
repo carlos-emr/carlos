@@ -218,7 +218,7 @@ async function waitFor(probe, description, timeoutMs = 30000) {
 async function ensureMessengerContact(context) {
   const page = await context.newPage();
   wirePage(page, 'messenger-admin', recorder);
-  await gotoApp(page, config.baseUrl, '/messenger?method=fetch');
+  await gotoApp(page, config.baseUrl, '/messenger');
   await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
   await assertNotErrorPage(page, 'messenger group admin');
   const box = page.locator(`#local-contacts input[type="checkbox"][value^="${providerNo}-"]`).first();
@@ -226,7 +226,7 @@ async function ensureMessengerContact(context) {
   if (!(await box.isChecked())) {
     const [addResponse] = await Promise.all([
       page.waitForResponse((response) => response.request().method() === 'POST'
-        && /\/messenger\?method=add&member=/.test(response.url()), { timeout: 30000 }),
+        && /\/messenger\/AddMember\?/.test(response.url()), { timeout: 30000 }),
       box.check(),
     ]);
     assert(addResponse.status() < 400, `messenger contact add returned HTTP ${addResponse.status()}`);

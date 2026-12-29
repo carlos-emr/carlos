@@ -42,6 +42,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import io.github.carlos_emr.carlos.messenger.data.ContactIdentifier;
+import io.github.carlos_emr.carlos.messenger.data.MsgAddressBookMaker;
 import io.github.carlos_emr.carlos.messenger.data.MsgProviderData;
 
 import java.util.*;
@@ -353,7 +354,8 @@ public class MessengerGroupManager {
     }
 
     /**
-     * Renames an existing non-root group under the same lock as creation and deletion.
+     * Renames an existing non-root group under the same lock as creation and deletion, and writes the
+     * address book of the clinic anew, which holds the names of the groups.
      *
      * @param info current user; requires administrator write privilege
      * @param groupId existing group identifier, greater than zero
@@ -368,6 +370,7 @@ public class MessengerGroupManager {
         Groups group = groupsDao.findForUpdate(groupId);
         group.setGroupDesc(validGroupName(groupName));
         groupsDao.merge(group);
+        new MsgAddressBookMaker().updateAddressBook();
     }
 
     private static String validGroupName(String name) {

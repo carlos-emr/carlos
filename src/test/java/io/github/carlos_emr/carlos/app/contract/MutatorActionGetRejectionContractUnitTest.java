@@ -257,10 +257,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_demographic",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.messenger.config.pageUtil.MsgMessengerCreateGroupController",
-                        "_admin",
-                        "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
                         "_pref", "w"),
                 Arguments.of(
@@ -1132,8 +1128,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // only POST, as the page sends them. Covered by
                     // QuickBillingBCSessionFormUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
-                    // Messenger admin: rejects GET on form-save method invocations.
-                    "io.github.carlos_emr.carlos.messenger.config.pageUtil.MsgMessengerAdminController",
                     // Provider phone editor: EditPhoneNum -> providerPhone.jsp is dual-purpose. A
                     // GET/HEAD renders
                     // the editor (view); only a POST — or a GET/HEAD carrying the faxNumber

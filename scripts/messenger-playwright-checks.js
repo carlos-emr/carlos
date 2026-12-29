@@ -21,7 +21,7 @@
  * patient's chart and it links appropriately"; nothing in the suite touched
  * /messenger before this check. It drives:
  *
- *   1. Messenger Group Admin (/messenger?method=fetch): enrols the test user
+ *   1. Messenger Group Admin (/messenger): enrols the test user
  *      as a messenger contact by ticking the contact checkbox (the demo seed
  *      ships no contacts, so a fresh install shows an empty recipient list
  *      until an administrator does this), verified in groupMembers_tbl;
@@ -170,7 +170,7 @@ const patientName = () => sql(`SELECT CONCAT(last_name, ', ', first_name) FROM d
 async function ensureMessengerContact(context, recorder) {
   const page = await context.newPage();
   wirePage(page, 'messenger-admin', recorder);
-  await gotoApp(page, config.baseUrl, '/messenger?method=fetch');
+  await gotoApp(page, config.baseUrl, '/messenger');
   await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
   await assertNotErrorPage(page, 'messenger group admin');
   const box = page.locator(`#local-contacts input[type="checkbox"][value^="${providerNo}-"]`).first();
@@ -178,10 +178,10 @@ async function ensureMessengerContact(context, recorder) {
   if (await box.isChecked()) {
     assert(contactRows().some((row) => row[1] === '0'), 'admin page shows the contact enrolled but groupMembers_tbl has no registry row');
   } else {
-    // Ticking the box POSTs method=add&member=<composite>&group=0.
+    // Ticking the box POSTs AddMember with member=<composite>&group=0.
     const [addResponse] = await Promise.all([
       page.waitForResponse((response) => response.request().method() === 'POST'
-        && /\/messenger\?method=add&member=/.test(response.url()), { timeout: 30000 }),
+        && /\/messenger\/AddMember\?/.test(response.url()), { timeout: 30000 }),
       box.check(),
     ]);
     assert(addResponse.status() < 400, `messenger contact add returned HTTP ${addResponse.status()}`);
