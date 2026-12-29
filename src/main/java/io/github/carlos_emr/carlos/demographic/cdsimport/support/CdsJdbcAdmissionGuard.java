@@ -51,7 +51,6 @@ import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.update.Update;
-import net.sf.jsqlparser.util.TablesNamesFinder;
 
 /**
  * Physical JDBC execution barrier shared by JDBC, ORM and background jobs using the application
@@ -974,7 +973,7 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                     parsed instanceof Insert insert && importTable(insert.getTable())
                             || parsed instanceof Update update && importTable(update.getTable())
                             || parsed instanceof Delete delete && importTable(delete.getTable());
-            class Functions extends TablesNamesFinder<Void> {
+            class Functions extends MariaDbSqlParser.TableFinder {
                 private boolean unsupported;
 
                 @Override
@@ -1018,16 +1017,6 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                                                     "is_free_lock")
                                             .contains(name))) {
                         unsupported = true;
-                    }
-                    // TablesNamesFinder skips in-call ordering and keyword arguments. Check
-                    // these too, including tables and routines in GROUP_CONCAT ordering.
-                    if (function.getOrderByElements() != null) {
-                        function.getOrderByElements().forEach(
-                                order -> order.getExpression().accept(this, context));
-                    }
-                    if (function.getKeywordArguments() != null) {
-                        function.getKeywordArguments().forEach(
-                                argument -> argument.getExpression().accept(this, context));
                     }
                     return super.visit(function, context);
                 }

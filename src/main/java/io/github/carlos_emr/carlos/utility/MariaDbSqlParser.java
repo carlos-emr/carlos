@@ -2,12 +2,23 @@
 package io.github.carlos_emr.carlos.utility;
 
 import java.util.BitSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
 
+import com.google.common.base.Ascii;
+
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.AnalyticExpression;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.expression.JsonAggregateFunction;
+import net.sf.jsqlparser.expression.operators.relational.FullTextSearch;
+import net.sf.jsqlparser.expression.operators.relational.IsUnknownExpression;
+import net.sf.jsqlparser.expression.operators.relational.LikeExpression;
 import net.sf.jsqlparser.parser.CCJSqlParser;
 import net.sf.jsqlparser.parser.CCJSqlParserConstants;
 import net.sf.jsqlparser.parser.CCJSqlParserTokenManager;
@@ -19,6 +30,12 @@ import net.sf.jsqlparser.parser.TokenMgrException;
 import net.sf.jsqlparser.parser.feature.Feature;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.Statements;
+import net.sf.jsqlparser.statement.select.Join;
+import net.sf.jsqlparser.statement.select.ParenthesedFromItem;
+import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.SelectVisitor;
+import net.sf.jsqlparser.statement.select.Values;
+import net.sf.jsqlparser.util.TablesNamesFinder;
 
 /**
  * The one way CARLOS parses SQL with JSqlParser. Do not call {@link CCJSqlParserUtil} directly.
@@ -36,16 +53,30 @@ import net.sf.jsqlparser.statement.Statements;
 public final class MariaDbSqlParser {
 
     /**
+     * Words MariaDB allows between SELECT and the first column that do not change what is read. The parser never
+     * gets them: 5.4 took each ({@code ALL} the second time) for a column and the real column for its alias.
+     */
+    public static final Set<String> SKIPPED_SELECT_OPTIONS = Set.of(
+            "all", "high_priority", "sql_big_result", "sql_buffer_result", "sql_small_result");
+
+    /** The options 5.4 reads itself. A skipped one may follow them. */
+    private static final BitSet SELECT_OPTIONS = kinds(
+            CCJSqlParserConstants.K_DISTINCT, CCJSqlParserConstants.K_DISTINCTROW, CCJSqlParserConstants.K_SQL_CACHE,
+            CCJSqlParserConstants.K_SQL_CALC_FOUND_ROWS, CCJSqlParserConstants.K_SQL_NO_CACHE,
+            CCJSqlParserConstants.K_STRAIGHT, CCJSqlParserConstants.K_UNIQUE);
+
+    /**
      * Words 5.4 reserves for other databases' statements. MariaDB accepts each as a bare name, except
      * {@code CONVERT}: there 5.4 expects the type first, so it took {@code NOW()} in {@code CONVERT(NOW(), CHAR)}
      * for a type and no check saw the call. As a name, {@code CONVERT} is a function like any other.
      */
     private static final BitSet PLAIN_NAMES = kinds(
-            CCJSqlParserConstants.K_CONVERT, CCJSqlParserConstants.K_CSV, CCJSqlParserConstants.K_ERRORS,
-            CCJSqlParserConstants.K_FBV, CCJSqlParserConstants.K_FILE, CCJSqlParserConstants.K_IMPORT,
-            CCJSqlParserConstants.K_PREWHERE, CCJSqlParserConstants.K_RETURNS, CCJSqlParserConstants.K_SAFE_CONVERT,
-            CCJSqlParserConstants.K_SCRIPT, CCJSqlParserConstants.K_SETTINGS, CCJSqlParserConstants.K_STATEMENT,
-            CCJSqlParserConstants.K_TRY_CONVERT, CCJSqlParserConstants.K_VERIFY);
+            CCJSqlParserConstants.K_CONNECT_BY_ROOT, CCJSqlParserConstants.K_CONVERT, CCJSqlParserConstants.K_CSV,
+            CCJSqlParserConstants.K_ERRORS, CCJSqlParserConstants.K_FBV, CCJSqlParserConstants.K_FILE,
+            CCJSqlParserConstants.K_IMPORT, CCJSqlParserConstants.K_PREWHERE, CCJSqlParserConstants.K_PRIOR,
+            CCJSqlParserConstants.K_RETURNS, CCJSqlParserConstants.K_SAFE_CONVERT, CCJSqlParserConstants.K_SCRIPT,
+            CCJSqlParserConstants.K_SETTINGS, CCJSqlParserConstants.K_STATEMENT, CCJSqlParserConstants.K_STRUCT,
+            CCJSqlParserConstants.K_TOP, CCJSqlParserConstants.K_TRY_CONVERT, CCJSqlParserConstants.K_VERIFY);
 
     /** What may follow a type word when it starts a typed literal such as {@code DATE '2026-01-31'}. */
     private static final BitSet LITERALS = kinds(
@@ -86,6 +117,92 @@ public final class MariaDbSqlParser {
      */
     public static Statements parseStatements(String sql, ExecutorService executor) throws JSQLParserException {
         return parseWhole(sql, parser -> CCJSqlParserUtil.parseStatements(parser, executor));
+    }
+
+    /**
+     * The library's table finder, and the one to extend for a check. 5.4's own never looks at the parts
+     * visited here, so a function, table, column or variable written there passed every check unseen.
+     */
+    public static class TableFinder extends TablesNamesFinder<Void> {
+
+        @Override
+        public <S> Void visit(IsUnknownExpression test, S context) {
+            return visitExpression(test.getLeftExpression(), context);
+        }
+
+        @Override
+        public <S> Void visit(LikeExpression like, S context) {
+            visitExpression(like.getEscape(), context);
+            return super.visit(like, context);
+        }
+
+        @Override
+        public <S> Void visit(FullTextSearch search, S context) {
+            visitExpressions(search.getMatchColumns(), context); // AGAINST holds only a text or a ?
+            return null;
+        }
+
+        @Override
+        public <S> Void visit(Function function, S context) {
+            visitExpressions(function.getNamedParameters(), context); // SUBSTRING(a FROM b FOR c)
+            visitOrderBy(function.getOrderByElements(), context);
+            visitLimit(function.getLimit(), context);
+            List<Function.KeywordArgument> keywords = function.getKeywordArguments(); // CONVERT(a USING utf8)
+            if (keywords != null) {
+                if (function.getParameters() == null) { // COUNT(absent(a)): 5.4 took the call for a keyword and (a)
+                    visit(new Function(keywords.getFirst().getKeyword()), context);
+                }
+                keywords.forEach(keyword -> visitExpression(keyword.getExpression(), context));
+            }
+            return super.visit(function, context);
+        }
+
+        @Override
+        public <S> Void visit(AnalyticExpression function, S context) {
+            visitExpressions(function.getPartitionExpressionList(), context);
+            visitLimit(function.getLimit(), context);
+            return super.visit(function, context);
+        }
+
+        @Override
+        public <S> Void visit(JsonAggregateFunction function, S context) {
+            if (function.getKey() instanceof Expression key) { // a literal key is kept as text
+                visitExpression(key, context);
+            }
+            if (function.getValue() instanceof Expression value) {
+                visitExpression(value, context);
+            }
+            visitOrderBy(function.getExpressionOrderByElements(), context);
+            visitExpressions(function.getPartitionExpressionList(), context);
+            visitOrderBy(function.getOrderByElements(), context);
+            return super.visit(function, context);
+        }
+
+        @Override
+        public <S> Void visit(PlainSelect select, S context) {
+            visitUsingColumns(select.getJoins(), context);
+            return super.visit(select, context);
+        }
+
+        @Override
+        public <S> Void visit(ParenthesedFromItem group, S context) {
+            visitUsingColumns(group.getJoins(), context);
+            return super.visit(group, context);
+        }
+
+        private <S> void visitUsingColumns(List<Join> joins, S context) {
+            if (joins != null) {
+                joins.forEach(join -> join.getUsingColumns().forEach(column -> visit(column, context)));
+            }
+        }
+
+        @Override
+        public <S> Void visit(Values values, S context) {
+            if (values.getWithItemsList() != null) {
+                values.getWithItemsList().forEach(item -> item.accept((SelectVisitor<Void>) this, context));
+            }
+            return super.visit(values, context);
+        }
     }
 
     private interface Pass<T> {
@@ -189,18 +306,21 @@ public final class MariaDbSqlParser {
 
         /**
          * 5.4 takes a bare type word ({@code uuid}, {@code map}, {@code enum}) for the start of a typed
-         * literal whatever follows it, which loses every column and alias of that name.
+         * literal whatever follows it, which loses every column and alias of that name. {@code BINARY} is
+         * the reverse: an operator in MariaDB, which 5.4 took for a column and its operand for the alias.
+         * As a typed literal it is read before a text or a number, and refused before anything else.
          */
         @Override
         protected boolean isImplicitCastAhead() {
             int first = getToken(1).kind;
-            if (first == CCJSqlParserConstants.K_BINARY) {
-                return getToken(2).kind == CCJSqlParserConstants.S_CHAR_LITERAL; // BINARY 'text', as 5.3 read it
+            int second = getToken(2).kind;
+            if (first == CCJSqlParserConstants.K_BINARY) { // CONVERT(a, BINARY) names the type
+                return second != CCJSqlParserConstants.OPENING_BRACKET
+                        && second != CCJSqlParserConstants.CLOSING_BRACKET;
             }
             if (!super.isImplicitCastAhead()) {
                 return false;
             }
-            int second = getToken(2).kind;
             return first != CCJSqlParserConstants.DATA_TYPE || second == CCJSqlParserConstants.OPENING_BRACKET
                     || LITERALS.get(second);
         }
@@ -209,6 +329,7 @@ public final class MariaDbSqlParser {
     private static final class Lexer extends CCJSqlParserTokenManager {
         private TokenMgrException failure;
         private Token first;
+        private boolean beforeColumns; // after SELECT and its options
 
         Lexer(String sql) {
             super(new SimpleCharStream(new StringProvider(sql), 1, 1));
@@ -236,15 +357,18 @@ public final class MariaDbSqlParser {
         }
 
         private Token readAsMariaDbDoes() {
-            Token token = super.getNextToken();
-            requireSameEnd(token);
-            while (token.kind == CCJSqlParserConstants.ST_SEMICOLON && token.image.isBlank()) {
-                token = super.getNextToken(); // two blank lines end a statement for JSqlParser only
+            Token token;
+            do { // also past two blank lines, which end a statement for JSqlParser only
+                token = super.getNextToken();
                 requireSameEnd(token);
-            }
-            if (PLAIN_NAMES.get(token.kind)) {
+            } while ((token.kind == CCJSqlParserConstants.ST_SEMICOLON && token.image.isBlank())
+                    || (beforeColumns && SKIPPED_SELECT_OPTIONS.contains(Ascii.toLowerCase(token.image))));
+            // 5.4 reads SEL as a short form of SELECT; MariaDB has no such word
+            if (PLAIN_NAMES.get(token.kind) || AsciiStrings.equalsIgnoreCase("sel", token.image)) {
                 token.kind = CCJSqlParserConstants.S_IDENTIFIER;
             }
+            beforeColumns = token.kind == CCJSqlParserConstants.K_SELECT
+                    || (beforeColumns && SELECT_OPTIONS.get(token.kind));
             return token;
         }
 

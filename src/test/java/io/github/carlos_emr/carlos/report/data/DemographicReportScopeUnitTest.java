@@ -25,4 +25,14 @@ class DemographicReportScopeUnitTest {
                 "SELECT y.demographic_no, x.last_name FROM demographic" + between
                         + "JOIN demographic x JOIN demographic y ON y.demographic_no = 1")).isFalse();
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT demographic_no FROM demographic WHERE (%s) IS UNKNOWN",
+            "SELECT demographic_no FROM demographic WHERE last_name LIKE 'A' ESCAPE (%s)",
+            "SELECT demographic_no, JSON_OBJECTAGG(sex, (%s)) FROM demographic"})
+    void shouldRefuseTheReport_whenASubqueryReadsOtherPatients(String sql) {
+        assertThat(DemographicReportScope.hasIndependentlyScopedDemographicRows(
+                sql.formatted("SELECT x.last_name FROM demographic x LIMIT 1"))).isFalse();
+    }
 }

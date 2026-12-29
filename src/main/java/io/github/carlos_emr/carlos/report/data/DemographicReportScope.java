@@ -9,7 +9,6 @@ import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.PlainSelect;
-import net.sf.jsqlparser.util.TablesNamesFinder;
 
 /** Limits patient-restricted QBE reports to rows with demonstrable patient ownership. */
 final class DemographicReportScope {
@@ -45,7 +44,7 @@ final class DemographicReportScope {
         }
     }
 
-    private static final class QueryBlockCounter extends TablesNamesFinder<Void> {
+    private static final class QueryBlockCounter extends MariaDbSqlParser.TableFinder {
         private int count;
 
         @Override

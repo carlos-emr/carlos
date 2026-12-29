@@ -445,7 +445,8 @@ any `import_archived_` field before restoring access.
 - A table created at run time rather than by a Flyway migration is never granted.
 - The grant script is MariaDB-specific (10.4 or later). The application's `SHOW GRANTS` audit also
   understands MySQL's output format.
-- The validator traverses the parser's ordering, grouping, window and aggregate expressions.
+- The validator traverses the parser's ordering, grouping, window and aggregate expressions, and
+  through `MariaDbSqlParser.TableFinder` the parts that the parser's own table finder skips.
   It also refuses text whose count of unquoted SELECT tokens exceeds the number of visited
   query blocks and checks unquoted text for prohibited functions. Database grants are the
   independent enforcement layer for tables and columns.
@@ -453,6 +454,8 @@ any `import_archived_` field before restoring access.
   as a function call it reads as part of a string. `MariaDbSqlParser` corrects or refuses the cases
   known for JSqlParser 5.4. Check them again with `MariaDbSqlParserUnitTest` when the library is
   upgraded.
+- `BINARY` as an operator (`SELECT BINARY last_name`) is refused, because the parser reads a column
+  called `BINARY` there. Write `CAST(last_name AS BINARY)` instead.
 - The audit reads the grants when it opens a reporting connection. A privilege a database
   administrator adds while that one query runs is caught by the next query, not that one. The
   audit finds drift; it is not a lock on `GRANT`, and whoever can grant can already read the data.

@@ -910,6 +910,48 @@ class QueryByExampleSqlValidatorUnitTest {
         assertRefusedByBoth(sql, "The query uses a function outside the allowed set");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT note_id FROM casemgmt_note WHERE %s IS UNKNOWN",
+            "SELECT note_id FROM casemgmt_note WHERE note LIKE 'x' ESCAPE %s",
+            "SELECT JSON_OBJECTAGG(note_id, %s) FROM casemgmt_note",
+            "SELECT JSON_ARRAYAGG(note_id ORDER BY %s) FROM casemgmt_note",
+            "SELECT HIGH_PRIORITY %s FROM casemgmt_note"
+    })
+    @DisplayName("checks the parts of a query that the parser's own table finder skips")
+    void shouldCheckTheExpression_whereTheLibraryDoesNotLook(String query) throws Exception {
+        assertRefusedByBoth(query.formatted("synthetic_forbidden_function(1)"),
+                "The query uses a function outside the allowed set");
+        assertRefusedByBoth(query.formatted("@@datadir"), "Session and system variables are not allowed");
+        assertRefusedByBoth(query.formatted("(SELECT user_name FROM security LIMIT 1)"),
+                "Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(
+                query.formatted("password"), properties("carlos")))
+                .hasMessage("Queries may not read hidden columns");
+        for (String harmless : List.of("note", "'!'", "UPPER(note)", "(SELECT MAX(last_name) FROM provider)")) {
+            String sql = query.formatted(harmless);
+            assertThat(QueryByExampleSqlValidator.validate(sql, properties("carlos")).sql()).isEqualTo(sql);
+            assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql())
+                    .isEqualTo(sql);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT JSON_OBJECTAGG(%s, note_id) FROM casemgmt_note",
+            "SELECT note_id FROM casemgmt_note WHERE MATCH(%s) AGAINST ('x')",
+            "SELECT 1 FROM (casemgmt_note a JOIN casemgmt_note b USING (%s))"
+    })
+    @DisplayName("refuses a hidden column where only a column name can stand")
+    void shouldRefuseTheHiddenColumn_whereTheLibraryDoesNotLook(String query) throws Exception {
+        assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(
+                query.formatted("password"), properties("carlos")))
+                .isInstanceOf(QueryByExampleValidationException.class)
+                .hasMessage("Queries may not read hidden columns");
+        String sql = query.formatted("note");
+        assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")).sql()).isEqualTo(sql);
+    }
+
     private static void assertRefusedByBoth(String sql, String message) {
         assertThatThrownBy(() -> QueryByExampleSqlValidator.validateTemplateStatement(sql, properties("carlos")))
                 .isInstanceOf(QueryByExampleValidationException.class)

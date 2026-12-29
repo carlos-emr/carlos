@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.dashboard.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
@@ -623,6 +624,19 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
                 new java.io.ByteArrayInputStream(betweenBypassXml.getBytes(StandardCharsets.UTF_8)));
         IndicatorTemplateXML xml3 = new IndicatorTemplateXML(doc3);
         assertThatThrownBy(() -> AbstractQueryHandler.validateIndicatorTemplateSql(xml3, props))
+                .isInstanceOf(QueryByExampleValidationException.class);
+
+        // The parser cannot read this date range, so the dashboard checks a copy without the date
+        // calls that read no column. The library's table finder misses the column in IS UNKNOWN.
+        String rangeXml = betweenBypassXml.replace("SELECT ${c}", "SELECT note_id").replace(
+                "</indicatorTemplateXML>", "<drillDownQuery><query/></drillDownQuery></indicatorTemplateXML>");
+        IndicatorTemplateXML xml4 = new IndicatorTemplateXML(factory.newDocumentBuilder().parse(
+                new java.io.ByteArrayInputStream(rangeXml.getBytes(StandardCharsets.UTF_8))));
+        assertThatCode(() -> AbstractQueryHandler.validateIndicatorTemplateSql(xml4, props)).doesNotThrowAnyException();
+        IndicatorTemplateXML xml5 = new IndicatorTemplateXML(factory.newDocumentBuilder().parse(
+                new java.io.ByteArrayInputStream(rangeXml.replace("YEAR(NOW())", "password IS UNKNOWN")
+                        .getBytes(StandardCharsets.UTF_8))));
+        assertThatThrownBy(() -> AbstractQueryHandler.validateIndicatorTemplateSql(xml5, props))
                 .isInstanceOf(QueryByExampleValidationException.class);
     }
 

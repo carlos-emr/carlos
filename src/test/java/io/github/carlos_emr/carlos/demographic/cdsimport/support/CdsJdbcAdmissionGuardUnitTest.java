@@ -653,7 +653,8 @@ class CdsJdbcAdmissionGuardUnitTest {
             "GROUP_CONCAT(my_stored_routine(id))",
             "GROUP_CONCAT(id ORDER BY my_stored_routine(id))",
             "GROUP_CONCAT(id SEPARATOR my_stored_routine(id))",
-            "GROUP_CONCAT(id ORDER BY id LIMIT 10)"
+            "GROUP_CONCAT(id ORDER BY id LIMIT 10)",
+            "GROUP_CONCAT(absent(id))" // JSqlParser 5.4 takes absent for a keyword
     })
     void shouldRefuseUnsupportedCalls_whenInspectingGroupConcat(String expression) {
         assertThatThrownBy(() -> CdsJdbcAdmissionGuard.clinical("SELECT " + expression + " FROM cds_import_run"))
@@ -665,7 +666,8 @@ class CdsJdbcAdmissionGuardUnitTest {
     @ValueSource(strings = {
             "INSERT INTO oceansetting (id, settings) VALUES (?, ?) ON DUPLICATE KEY UPDATE settings = VALUES(settings)",
             "SELECT MAX(id) FROM casemgmt_note WHERE demographic_no = ? GROUP BY uuid",
-            "SELECT map.message_No FROM messagelisttbl map WHERE map.provider_No = ?"
+            "SELECT map.message_No FROM messagelisttbl map WHERE map.provider_No = ?",
+            "SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count FROM patientLabRouting info"
     })
     void shouldAdmitCarlosStatements_forNamesJSqlParserReserves(String sql) {
         assertThatCode(() -> CdsJdbcAdmissionGuard.clinical(sql)).doesNotThrowAnyException();
@@ -678,6 +680,25 @@ class CdsJdbcAdmissionGuardUnitTest {
                 "SELECT CONVERT((SELECT COUNT(*) FROM measurements), CHAR) FROM cds_import_run")).isTrue();
         assertThatThrownBy(() -> CdsJdbcAdmissionGuard.clinical(
                 "SELECT CONVERT(my_stored_routine(id), CHAR) FROM cds_import_run"))
+                .isInstanceOf(SQLException.class)
+                .hasMessage("Stored or unsupported SQL functions require a reviewed maintenance adapter");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM cds_import_run WHERE %s IS UNKNOWN",
+            "SELECT id FROM cds_import_run WHERE state LIKE 'x' ESCAPE %s",
+            "SELECT SUBSTRING(state FROM %s) FROM cds_import_run",
+            "SELECT SUBSTR(state FROM 1 FOR %s) FROM cds_import_run",
+            "SELECT RANK() OVER (PARTITION BY %s) FROM cds_import_run",
+            "SELECT JSON_OBJECTAGG(id, %s) FROM cds_import_run",
+            "SELECT JSON_ARRAYAGG(id ORDER BY %s) FROM cds_import_run",
+            "SELECT HIGH_PRIORITY %s FROM cds_import_run"
+    })
+    void shouldInspectTheExpression_whereTheLibraryDoesNotLook(String sql) throws Exception {
+        assertThat(CdsJdbcAdmissionGuard.clinical(sql.formatted("1"))).isFalse();
+        assertThat(CdsJdbcAdmissionGuard.clinical(sql.formatted("(SELECT COUNT(*) FROM measurements)"))).isTrue();
+        assertThatThrownBy(() -> CdsJdbcAdmissionGuard.clinical(sql.formatted("my_stored_routine(id)")))
                 .isInstanceOf(SQLException.class)
                 .hasMessage("Stored or unsupported SQL functions require a reviewed maintenance adapter");
     }

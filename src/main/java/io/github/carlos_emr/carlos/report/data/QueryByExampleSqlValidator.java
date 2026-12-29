@@ -70,7 +70,6 @@ import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.TableStatement;
 import net.sf.jsqlparser.statement.select.Values;
 import net.sf.jsqlparser.statement.select.WithItem;
-import net.sf.jsqlparser.util.TablesNamesFinder;
 
 /**
  * Fail-closed SQL validation for Query by Example and Report by Template.
@@ -508,7 +507,7 @@ public final class QueryByExampleSqlValidator {
             } else if (endsWith(words, "{", "ts")) {
                 word = word.replace(".0'", "'"); // the parser adds this to a time without a fraction
             }
-            if (!word.equals("all") || !endsWith(words, "select")) { // the parser leaves out this default
+            if (!MariaDbSqlParser.SKIPPED_SELECT_OPTIONS.contains(word) || !endsWith(words, "select")) {
                 words.add(word);
             }
         }
@@ -560,7 +559,7 @@ public final class QueryByExampleSqlValidator {
         return identifier.toLowerCase(Locale.ROOT);
     }
 
-    private static final class SqlSafetyVisitor extends TablesNamesFinder<Void> {
+    private static final class SqlSafetyVisitor extends MariaDbSqlParser.TableFinder {
         private final Set<PlainSelect> queryBlocks = Collections.newSetFromMap(new IdentityHashMap<>());
         // Keep the actual parsed references. A physical table and a CTE can share a name.
         private final Set<Table> cteReferences = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -694,34 +693,14 @@ public final class QueryByExampleSqlValidator {
             List<String> nameParts = function.getMultipartName();
             if (!isSupportedGroupConcat(function)) {
                 checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
-                if (function.getKeywordArguments() != null) {
-                    function.getKeywordArguments().forEach(arg -> inspectExpression(arg.getExpression(), context));
-                }
             }
-            inspectOrderBy(function.getOrderByElements(), context);
-            inspectExpression(function.getNamedParameters(), context);
-            inspectLimit(function.getLimit(), context);
             return super.visit(function, context);
         }
 
         @Override
         public <S> Void visit(AnalyticExpression function, S context) {
             checkFunction(function.getName(), true);
-            inspectExpression(function.getExpression(), context);
-            inspectExpression(function.getDefaultValue(), context);
-            inspectExpression(function.getOffset(), context);
-            inspectExpression(function.getFilterExpression(), context);
-            inspectOrderBy(function.getFuncOrderBy(), context);
-            visitWindow(function.getWindowDefinition(), context);
-            inspectLimit(function.getLimit(), context);
-            return null;
-        }
-
-        @Override
-        public <S> Void visit(MySQLGroupConcat groupConcat, S context) {
-            inspectExpression(groupConcat.getExpressionList(), context);
-            inspectOrderBy(groupConcat.getOrderByElements(), context);
-            return null;
+            return super.visit(function, context);
         }
 
         private void checkFunction(String name, boolean unqualified) {
@@ -762,13 +741,6 @@ public final class QueryByExampleSqlValidator {
                 }
                 if (select.getWindowDefinitions() != null) {
                     select.getWindowDefinitions().forEach(window -> visitWindow(window, context));
-                }
-                if (select.getJoins() != null) {
-                    select.getJoins().forEach(join -> {
-                        if (join.getUsingColumns() != null) {
-                            join.getUsingColumns().forEach(column -> visit(column, context));
-                        }
-                    });
                 }
                 inspectExpression(select.getQualify(), context);
                 return super.visit(select, context);

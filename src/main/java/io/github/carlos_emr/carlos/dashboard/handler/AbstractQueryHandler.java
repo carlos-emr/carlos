@@ -76,7 +76,6 @@ import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.Select;
-import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.springframework.stereotype.Repository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -448,7 +447,7 @@ public abstract class AbstractQueryHandler extends AbstractJpaDao {
                 return false;
             }
             final boolean[] referencesData = {false};
-            TablesNamesFinder<Void> inspector = new TablesNamesFinder<>() {
+            var inspector = new MariaDbSqlParser.TableFinder() {
                 @Override
                 public <S> Void visit(net.sf.jsqlparser.schema.Column column, S context) {
                     referencesData[0] = true;
