@@ -25,6 +25,10 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportSourceCatalogueDao;
@@ -37,8 +41,10 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportIdentityDt
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Row;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryRegistry.Kind;
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock;
 import io.github.carlos_emr.carlos.demographic.cdsexport.validator.CdsExportXmlValidator;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
+import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -53,6 +59,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -248,7 +255,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 patient,
                 patient,
                 EFORM_HTML);
-        // The legacy 1,227-column form (Aria on ON) is read in column groups, and a value
+        // The wide legacy form (Aria on ON) is read in column groups, and a value
         // larger than its group's inline share is read in verified byte ranges.
         sql.update(
                 "insert into formRourke2009(ID,demographic_no,formCreated,formEdited,p4_problems48m)"
@@ -326,10 +333,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
      * table, which pins it for that read.
      */
     private void stableLegacy(Runnable work) {
-        try (var held =
-                io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceReadLock
-                        .guard(
-                                source::openUnpooledCdsMaintenanceConnection)) {
+        try (var held = CdsExportSourceReadLock.guard(source::openUnpooledCdsMaintenanceConnection)) {
             work.run();
         } catch (java.sql.SQLException failed) {
             throw new IllegalStateException("OWNED_SOURCE_SNAPSHOT_LOCK_FAILED", failed);
@@ -374,8 +378,15 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         var plan = new TreeMap<String, CdsExportNativeCaptureReader.Table>();
         var revisions = new TreeMap<String, ReportRevision>();
         var validator = new CdsExportSourceSchemaValidator();
-        for (var reader : readers.values()) {
-            String digest = validator.verify(reader.table(), reader.schema(), reader.columns());
+        for (var entry : readers.entrySet()) {
+            var reader = entry.getValue();
+            var schema = reader.schema();
+            // Like native capture, use the complete regional projection for the locked table.
+            if (CdsExportSourceReadLock.TABLE.equals(reader.table()) && reader instanceof CdsExportDataSummarySourceReader summary) {
+                reader = summary.forColumns(schema.columns().stream().map(c -> c.name()).collect(java.util.stream.Collectors.toSet()));
+                entry.setValue(reader);
+            }
+            String digest = validator.verify(reader.table(), schema, reader.columns());
             assertThat(validator.acceptedSha256(reader.table(), reader.columns())).contains(digest);
             long rows = reader.count(chart);
             // Capture the report choice under the same read lock as the row. A missing pin
@@ -660,16 +671,27 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             assertThat(revision.edition()).isEqualTo("2017");
             assertThat(revision.digest()).isEqualTo(digest);
 
+            // The same number on a second table belongs to an unpinned visit with its own notes.
+            sql.update("insert into formRourke2020(ID,demographic_no,provider_no,formCreated,formEdited,p3_immunization,p4_immunization)"
+                    + " values(?,?,'999998','2024-01-01',now(),'first scalar','second scalar')", patient, patient);
             var captured = capture();
-            assertThat(captured.revisions()).containsEntry("formRourke2017", revision);
+            sql.update("update native_form_note set note_text='later edit' where demographic_no=? and form_id=? and note_key='p3_immunization'",
+                    patient, patient);
+            assertThat(captured.revisions()).containsEntry("formRourke2017", revision)
+                    .containsEntry("formRourke2020", new ReportRevision(patient, "formRourke2020", patient, null, null, null));
             assertThat(captured.rows().get("native_form_note"))
                     .extracting(row -> row.text("note_text"))
                     .containsExactlyInAnyOrder(note, "second note");
             var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
-            assertThat(groups).hasSize(1);
-            assertThat(groups.getFirst().rows()).extracting(Row::table)
-                    .containsExactly("formRourke2017", "native_form_note", "native_form_note");
-            assertThat(emit(groups)).isEqualTo(1L);
+            assertThat(groups).hasSize(2);
+            var saved = groups.stream().filter(group -> "formRourke2017".equals(group.table())).findFirst().orElseThrow();
+            var other = groups.stream().filter(group -> "formRourke2020".equals(group.table())).findFirst().orElseThrow();
+            assertThat(saved.rows()).extracting(Row::table).containsExactly("formRourke2017", "native_form_note", "native_form_note");
+            assertThat(saved.rows().stream().skip(1).collect(Collectors.toMap(row -> row.text("note_key"), row -> row.text("note_text"))))
+                    .containsOnly(Map.entry("p3_immunization", note), Map.entry("p4_immunization", "second note"));
+            assertThat(other.rows().getFirst().text("p3_immunization")).isEqualTo("first scalar");
+            assertThat(other.rows().getFirst().text("p4_immunization")).isEqualTo("second scalar");
+            assertThat(emit(groups)).isEqualTo(2L);
         } finally {
             sql.update("delete from native_form_ledger where native_table='formRourke2017'"
                     + " and demographic_no=? and record_id=? and origin='OSCAR19'"
@@ -713,7 +735,11 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                         .findFirst()
                         .orElseThrow();
         assertThat(legacy.subClass()).isEqualTo("formRourke2009 revision 1 of 1");
-        assertThat(legacy.rows().getFirst().values()).hasSize(1227);
+        // The pinned Ontario and BC schemas differ. Require every column of the installed form.
+        var legacyColumns = sql.queryForList(
+                "select column_name from information_schema.columns where table_schema=database() and table_name='formRourke2009'",
+                String.class);
+        assertThat(legacy.rows().getFirst().values().keySet()).containsExactlyInAnyOrderElementsOf(legacyColumns);
         assertThat(legacy.rows().getFirst().text("p4_problems48m")).isEqualTo(LONG_TEXT);
         assertThat(byKind.get(Kind.EFORM).getFirst().rows().getFirst().text("form_data"))
                 .isEqualTo(EFORM_HTML);
@@ -778,18 +804,22 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         var letter = letterComposer.print(consultation, plan);
         CdsExportDataSummaryPdfService.requirePdf(letter.pdf());
         assertThat(letter.event().lexical()).isEqualTo("2024-07-08");
-        var chartComposer = new CdsExportRourkeChartComposer(references, org.mockito.Mockito.mock(CdsExportEngineFormComposer.class));
-        assertThat(chartComposer.prints(rourke)).isTrue();
-        var chart = chartComposer.print(rourke, plan);
-        CdsExportDataSummaryPdfService.requirePdf(chart.pdf());
+        // Only an installed package prints the Rourke guides. Without one the visit is refused by name.
+        var unprintable = new CdsExportRourkeChartComposer(references, CdsExportEngineFormComposerUnitTest.engine());
+        assertThat(unprintable.prints(rourke)).isTrue();
+        assertThatThrownBy(() -> unprintable.print(rourke, plan))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
+        var engine = mock(CdsExportEngineFormComposer.class);
+        when(engine.print(any(), eq(revision), any())).thenAnswer(call -> {
+            // A later change to the chart must not replace the identity saved with the visit.
+            CapturedRecord rows = call.getArgument(2);
+            assertThat(rows.record()).containsEntry("c_pName", "SAVED, BABY");
+            return letter.pdf();
+        });
+        var chart = new CdsExportRourkeChartComposer(references, engine).print(rourke, plan);
+        assertThat(chart.pdf()).isEqualTo(letter.pdf());
         assertThat(chart.event().lexical()).isEqualTo("2024-01-01");
         assertThat(chart.subClass()).isEqualTo("Rourke Baby Record 2020");
-        try (var pdf = org.apache.pdfbox.Loader.loadPDF(chart.pdf())) {
-            // A later change to the chart must not replace the identity saved with the visit.
-            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
-                    .contains("SAVED, BABY")
-                    .doesNotContain("FIXTURE", "SYNTHETIC");
-        }
 
         // The removed-feature record is listed for this chart and never refused; the unlinked one
         // is listed for the whole job.

@@ -60,15 +60,21 @@ final class ReportValues {
     private final ReportContext context;
     private final Locale locale;
     private final ResourceBundle words;
+    private final boolean referenceOnlyOnOverflow;
 
     ReportValues(ReportRequest request) {
         plan = request.plan();
+        referenceOnlyOnOverflow = request.referenceOnlyOnOverflow();
         language = Objects.requireNonNullElse(request.language(), plan.language());
         locale = Locale.forLanguageTag(language);
         words = ResourceBundle.getBundle(WORDS, locale, ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
         var reasons = new HashMap<>(request.unavailable());
         reasons.put(ReportContext.ORIGIN, word("unreadOrigin"));
         context = new ReportContext(request.context(), new ReportContext.Unread(reasons, plan));
+    }
+
+    boolean referenceOnlyOnOverflow() {
+        return referenceOnlyOnOverflow;
     }
 
     FormPlan plan() {

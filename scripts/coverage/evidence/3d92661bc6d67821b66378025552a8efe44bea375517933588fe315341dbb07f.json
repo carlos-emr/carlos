@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "dacbafaabc734079dde40259a0debbb48aa0d621",
+  "comparisonSha256": "a9418d45e0083e8c58db8d68e68c68d3fb699aab060de1d0295a1632b9fad772",
+  "baselineCommit": "0cd0ace06abc313830f7e41425b50181e7cbcd83",
+  "baselineSourceTree": "dacbafaabc734079dde40259a0debbb48aa0d621",
+  "baselineReportSha256": "87f08f955fbfcfc4cfd15b965e6778eec728dd3fb44a6ceb613581361b728ff6",
+  "baselineLane": "Focused JDK 25 JaCoCo run after review. All 1020 CDS, catalogue, storage and report unit tests passed. MariaDB 11.8.8 passed the CLI bootstrap, Rourke resume in Ontario (modes 0 and 1) and BC (mode 0), and two live table identity checks. No skips or failures.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/cli/CdsExportCliSpringConfiguration.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0811fbdedfd0b7e0ee71d73d0fd75a52687adab7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportCapturedTableDto.java": {
+      "executableLines": 60,
+      "lines": 96.66666666666667,
+      "instructions": 96.85039370078741,
+      "branches": 78.0,
+      "sourceBlob": "0a9c123b7ea7cfbad3f0d12228e6799aa00b1cc7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java": {
+      "executableLines": 100,
+      "lines": 100.0,
+      "instructions": 97.02970297029702,
+      "branches": 83.59375,
+      "sourceBlob": "b0515bc5d469c66f26eeac93c30dafe879fdd1aa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportNativeCaptureService.java": {
+      "executableLines": 706,
+      "lines": 69.8300283286119,
+      "instructions": 69.24552429667519,
+      "branches": 56.21468926553672,
+      "sourceBlob": "2c506138ed4b80f456c0941aa6aa75856898d53f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/InstalledForms.java": {
+      "executableLines": 197,
+      "lines": 94.41624365482234,
+      "instructions": 94.9317738791423,
+      "branches": 86.144578313253,
+      "sourceBlob": "301060ac7b1c7a118b919b1a66369da9c6ff5fec"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/report/ReportRequest.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e38085a79f01195b60d9579528eabc075018745e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/CapturedRecordReader.java": {
+      "executableLines": 36,
+      "lines": 100.0,
+      "instructions": 98.57651245551601,
+      "branches": 71.05263157894737,
+      "sourceBlob": "fbebe59f552c9efc806a55eb606fdb22bb74b545"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/LiveTableLoader.java": {
+      "executableLines": 64,
+      "lines": 82.8125,
+      "instructions": 85.21126760563381,
+      "branches": 68.08510638297872,
+      "sourceBlob": "94f25adf481706bd0e27eafd0b68ff2644d14413"
+    }
+  }
+}
