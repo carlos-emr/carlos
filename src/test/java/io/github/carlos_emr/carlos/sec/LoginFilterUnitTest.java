@@ -82,9 +82,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
     void setUp() {
         accountLivenessResolver = mock(AccountLivenessResolver.class);
         when(accountLivenessResolver.isLoginLive(LIVE_SECURITY_CODE)).thenReturn(true);
-        registerMock(AccountLivenessResolver.class, accountLivenessResolver);
-        filter = new LoginFilter();
-        filter.setAccountLivenessResolver(accountLivenessResolver);
+        filter = new LoginFilter(accountLivenessResolver);
     }
 
     @Nested
@@ -1584,25 +1582,6 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(503);
             assertThat(session.isInvalid()).isFalse();
             assertThat(chain.getRequest()).isNull();
-        }
-
-        @Test
-        @DisplayName("should lazily resolve AccountLivenessResolver from SpringUtils when not pre-injected")
-        void shouldLazilyResolveLivenessResolver_fromSpringUtils() throws ServletException, IOException {
-            LoginFilter freshFilter = new LoginFilter();
-            freshFilter.init(new MockFilterConfig());
-            AccountLivenessResolver lazyResolver = mock(AccountLivenessResolver.class);
-            when(lazyResolver.isLoginLive(LIVE_SECURITY_CODE)).thenReturn(true);
-            registerMock(AccountLivenessResolver.class, lazyResolver);
-
-            MockHttpServletRequest request = authenticatedRequest();
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            MockFilterChain chain = new MockFilterChain();
-
-            freshFilter.doFilter(request, response, chain);
-
-            assertThat(chain.getRequest()).isSameAs(request);
-            verify(lazyResolver).isLoginLive(LIVE_SECURITY_CODE);
         }
 
         @Test

@@ -124,7 +124,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     private final FhirR4ResourcePolicy resourcePolicy;
     private final Clock clock;
     private ObjectProvider<FhirProcessMessageDispatcher> ontarioMessageDispatcherProvider;
-    private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
+    private CdsImportMaintenanceFilter maintenanceFilter;
     private AccountLivenessResolver accountLivenessResolver;
 
     /**
@@ -164,14 +164,12 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Overrides the maintenance filter collaborator (intended for Spring wiring or unit tests).
+     * Sets the filter that also decides here whether clinical access is paused.
      *
      * @param maintenanceFilter CdsImportMaintenanceFilter clinical maintenance checker
      */
     public void setMaintenanceFilter(CdsImportMaintenanceFilter maintenanceFilter) {
-        if (maintenanceFilter != null) {
-            this.maintenanceFilter = maintenanceFilter;
-        }
+        this.maintenanceFilter = maintenanceFilter;
     }
 
     /**

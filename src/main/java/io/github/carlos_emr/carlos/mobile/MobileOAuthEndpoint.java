@@ -36,16 +36,16 @@ class MobileOAuthEndpoint {
 
     private final MobileGrantsService grants;
     private final MobileMetrics metrics;
-    private CdsImportMaintenanceFilter maintenance = new CdsImportMaintenanceFilter();
+    private CdsImportMaintenanceFilter maintenance;
 
     MobileOAuthEndpoint(MobileGrantsService grants, MobileMetrics metrics) {
         this.grants = grants;
         this.metrics = metrics == null ? new MobileMetrics() : metrics;
     }
 
-    @Autowired(required = false)
+    @Autowired
     void setMaintenance(CdsImportMaintenanceFilter maintenance) {
-        if (maintenance != null) this.maintenance = maintenance;
+        this.maintenance = maintenance;
     }
 
     boolean handles(String path) {

@@ -35,8 +35,7 @@ public class MobileStaff extends OncePerRequestFilter {
     private final MobileSettings settings;
     private final MobileGrantsService grants;
     private final MobileAdministrationService admin;
-    // The servlet container owns the filter that web.xml declares; this instance asks the same question.
-    private CdsImportMaintenanceFilter maintenance = new CdsImportMaintenanceFilter();
+    private CdsImportMaintenanceFilter maintenance;
 
     /** Connects the staff-only consent and administration pages to their transactional services. */
     public MobileStaff(MobileSettings settings, MobileGrantsService grants, MobileAdministrationService admin) {
@@ -45,9 +44,9 @@ public class MobileStaff extends OncePerRequestFilter {
         this.admin = admin;
     }
 
-    @Autowired(required = false)
+    @Autowired
     void setMaintenance(CdsImportMaintenanceFilter maintenance) {
-        if (maintenance != null) this.maintenance = maintenance;
+        this.maintenance = maintenance;
     }
 
     @Override

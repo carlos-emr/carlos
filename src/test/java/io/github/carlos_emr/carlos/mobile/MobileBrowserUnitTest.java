@@ -256,7 +256,7 @@ class MobileBrowserUnitTest extends CarlosUnitTestBase {
     private static CdsImportMaintenanceFilter maintenance(boolean closed) {
         var service = mock(CdsImportMaintenanceService.class);
         when(service.isClinicalAccessBlocked()).thenReturn(closed);
-        return new CdsImportMaintenanceFilter(() -> service);
+        return new CdsImportMaintenanceFilter(service);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

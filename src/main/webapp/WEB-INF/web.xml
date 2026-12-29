@@ -306,7 +306,7 @@
          Physical JDBC admission independently covers background feeds and other app nodes. -->
     <filter>
         <filter-name>CdsImportMaintenanceFilter</filter-name>
-        <filter-class>io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter</filter-class>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
     </filter>
     <filter-mapping>
         <filter-name>CdsImportMaintenanceFilter</filter-name>
@@ -322,7 +322,7 @@
          UserActivityFilter, pages, servlets, and web service routes. -->
     <filter>
         <filter-name>OneIdGrantEnforcementFilter</filter-name>
-        <filter-class>io.github.carlos_emr.carlos.integration.oneid.filter.OneIdGrantEnforcementFilter</filter-class>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
     </filter>
     <filter-mapping>
         <filter-name>OneIdGrantEnforcementFilter</filter-name>
@@ -480,7 +480,12 @@
 	</filter>
 	<filter>
 		<filter-name>LoginFilter</filter-name>
-		<filter-class>io.github.carlos_emr.carlos.sec.LoginFilter</filter-class>
+		<filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+		<!-- Passes the start on to the filter, which reads the context path there. -->
+		<init-param>
+			<param-name>targetFilterLifecycle</param-name>
+			<param-value>true</param-value>
+		</init-param>
 	</filter>
   <!-- filter-mapping for DbConnectionFilter is declared earlier in the file, as the first
        application filter, so its cleanup encloses the page controllers and their JSP forwards. -->

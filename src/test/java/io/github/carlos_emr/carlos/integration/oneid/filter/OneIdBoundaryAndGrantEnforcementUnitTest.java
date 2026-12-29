@@ -68,6 +68,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -81,6 +82,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -413,7 +415,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
     @DisplayName("should execute zero SQL on ordinary password sessions in OneIdGrantEnforcementFilter")
     void shouldExecuteZeroSql_onOrdinaryPasswordSessions() throws Exception {
         OneIdGrantEnforcementService mockService = mock(OneIdGrantEnforcementService.class);
-        OneIdGrantEnforcementFilter filter = new OneIdGrantEnforcementFilter(mockService);
+        OneIdGrantEnforcementFilter filter = grantEnforcement(mockService);
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
         req.setContextPath("/carlos");
@@ -440,7 +442,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         req.setCookies(new Cookie(OneIdAssuranceCookie.cookieName(DEPLOY_ID), OneIdAssuranceCookie.mintValue()));
 
         MockHttpServletResponse resp = new MockHttpServletResponse();
-        OneIdGrantEnforcementFilter filter = new OneIdGrantEnforcementFilter(enforcementService);
+        OneIdGrantEnforcementFilter filter = grantEnforcement(enforcementService);
         AtomicBoolean chainCalled = new AtomicBoolean(false);
         filter.doFilter(req, resp, (r, s) -> chainCalled.set(true));
 
@@ -464,7 +466,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         session.setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, rawHandle);
 
         MockHttpServletResponse resp = new MockHttpServletResponse();
-        OneIdGrantEnforcementFilter filter = new OneIdGrantEnforcementFilter(enforcementService);
+        OneIdGrantEnforcementFilter filter = grantEnforcement(enforcementService);
         AtomicBoolean chainCalled = new AtomicBoolean(false);
         filter.doFilter(req, resp, (r, s) -> chainCalled.set(true));
 
@@ -564,7 +566,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest click = clickWith("active-direct-handle");
         AtomicBoolean served = new AtomicBoolean(false);
 
-        new OneIdGrantEnforcementFilter(enforcementService)
+        grantEnforcement(enforcementService)
                 .doFilter(click, new MockHttpServletResponse(), (r, s) -> served.set(true));
 
         assertThat(served.get()).isTrue();
@@ -614,7 +616,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse answer = new MockHttpServletResponse();
         AtomicBoolean served = new AtomicBoolean(false);
 
-        new OneIdGrantEnforcementFilter(enforcementService).doFilter(click, answer, (r, s) -> served.set(true));
+        grantEnforcement(enforcementService).doFilter(click, answer, (r, s) -> served.set(true));
 
         assertThat(answer.getStatus()).isEqualTo(503);
         assertThat(answer.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -632,7 +634,7 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         consent.setRequestURI("/carlos/oauth2/consent");
         AtomicBoolean served = new AtomicBoolean(false);
 
-        new OneIdGrantEnforcementFilter(enforcementService)
+        grantEnforcement(enforcementService)
                 .doFilter(consent, new MockHttpServletResponse(), (r, s) -> served.set(true));
 
         assertThat(served).isTrue();
@@ -775,5 +777,10 @@ class OneIdBoundaryAndGrantEnforcementUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilegeReadOnly(any(), eq(OneIdPrivileges.USE), eq("r"), eq(null)))
                 .thenReturn(true);
         return grant;
+    }
+
+    private static OneIdGrantEnforcementFilter grantEnforcement(OneIdGrantEnforcementService service) {
+        var beans = new StaticListableBeanFactory(Map.of("oneIdGrantEnforcementService", service));
+        return new OneIdGrantEnforcementFilter(beans.getBeanProvider(OneIdGrantEnforcementService.class));
     }
 }

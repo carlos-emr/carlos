@@ -20,7 +20,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissio
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -129,40 +129,38 @@ public class MobileMaintenanceIntegrationTest {
             var filter = new MobileProtocol(settings, grants);
             var hold = mock(CdsImportMaintenanceService.class);
             when(hold.isClinicalAccessBlocked()).thenReturn(true);
-            try (var beans = mockStatic(SpringUtils.class)) {
-                beans.when(() -> SpringUtils.getBean(CdsImportMaintenanceService.class)).thenReturn(hold);
-                String authorize = "/oauth2/authorize";
-                var request = new MockHttpServletRequest("GET", authorize);
-                request.setSecure(true);
-                request.setServletPath(authorize);
-                request.setParameter("client_id", MobileSettings.CLIENT);
-                request.setParameter("redirect_uri", "https://app.example/return");
-                request.setParameter("state", "original-state");
-                var response = new MockHttpServletResponse();
-                filter.doFilter(request, response, (req, res) -> { throw new AssertionError(); });
-                assertThat(response.getStatus()).isEqualTo(303);
-                assertThat(response.getHeader("Location")).isEqualTo("https://app.example/return?error=temporarily_unavailable"
-                        + "&state=original-state&iss=https%3A%2F%2Fclinic.example");
-                assertThat(request.getSession(false)).isNull();
-                assertThat(sql.queryForObject("select count(*) from mobile_authorization", Integer.class)).isOne();
-                // A sign-in staged before the hold is ended through the same gate, so the consent
-                // route can answer the app's callback: only mobile tables are read and written.
-                String staged = MobileProof.random();
-                seed.begin(staged, jkt, "staged-state", MobileProof.random(), "profile.read", now);
-                assertThat(grants.abandon(staged, settings.read())).isEqualTo("staged-state");
-                assertThat(grants.abandon(staged, settings.read())).isNull();
-                assertThat(sql.queryForObject("select count(*) from mobile_authorization", Integer.class)).isOne();
-                sql.execute("ALTER TABLE mobile_revocation ADD CONSTRAINT block_logout CHECK (operation <> 'logout')");
-                var refused = invoke(filter, key, token, "POST", "/mobile/v1/logout");
-                assertThat(refused.getStatus()).isEqualTo(503);
-                assertThat(seed.token(MobileProof.digest(token))).isNotNull();
-                assertThat(seed.deliveries()).isEmpty();
-                sql.execute("ALTER TABLE mobile_revocation DROP CONSTRAINT block_logout");
-                var logout = invoke(filter, key, token, "POST", "/mobile/v1/logout");
-                assertThat(logout.getStatus()).isEqualTo(204);
-                assertThat(seed.token(MobileProof.digest(token))).isNull();
-                assertThat(seed.deliveries()).singleElement().extracting(MobileDao.Event::operation).isEqualTo("logout");
-            }
+            filter.setMaintenance(new CdsImportMaintenanceFilter(hold));
+            String authorize = "/oauth2/authorize";
+            var request = new MockHttpServletRequest("GET", authorize);
+            request.setSecure(true);
+            request.setServletPath(authorize);
+            request.setParameter("client_id", MobileSettings.CLIENT);
+            request.setParameter("redirect_uri", "https://app.example/return");
+            request.setParameter("state", "original-state");
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request, response, (req, res) -> { throw new AssertionError(); });
+            assertThat(response.getStatus()).isEqualTo(303);
+            assertThat(response.getHeader("Location")).isEqualTo("https://app.example/return?error=temporarily_unavailable"
+                    + "&state=original-state&iss=https%3A%2F%2Fclinic.example");
+            assertThat(request.getSession(false)).isNull();
+            assertThat(sql.queryForObject("select count(*) from mobile_authorization", Integer.class)).isOne();
+            // A sign-in staged before the hold is ended through the same gate, so the consent
+            // route can answer the app's callback: only mobile tables are read and written.
+            String staged = MobileProof.random();
+            seed.begin(staged, jkt, "staged-state", MobileProof.random(), "profile.read", now);
+            assertThat(grants.abandon(staged, settings.read())).isEqualTo("staged-state");
+            assertThat(grants.abandon(staged, settings.read())).isNull();
+            assertThat(sql.queryForObject("select count(*) from mobile_authorization", Integer.class)).isOne();
+            sql.execute("ALTER TABLE mobile_revocation ADD CONSTRAINT block_logout CHECK (operation <> 'logout')");
+            var refused = invoke(filter, key, token, "POST", "/mobile/v1/logout");
+            assertThat(refused.getStatus()).isEqualTo(503);
+            assertThat(seed.token(MobileProof.digest(token))).isNotNull();
+            assertThat(seed.deliveries()).isEmpty();
+            sql.execute("ALTER TABLE mobile_revocation DROP CONSTRAINT block_logout");
+            var logout = invoke(filter, key, token, "POST", "/mobile/v1/logout");
+            assertThat(logout.getStatus()).isEqualTo(204);
+            assertThat(seed.token(MobileProof.digest(token))).isNull();
+            assertThat(seed.deliveries()).singleElement().extracting(MobileDao.Event::operation).isEqualTo("logout");
         }
     }
 

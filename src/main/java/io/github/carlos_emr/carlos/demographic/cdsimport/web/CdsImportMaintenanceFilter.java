@@ -24,7 +24,6 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.web;
 
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.ClinicalStartupCoordinator;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -35,7 +34,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
-import java.util.function.Supplier;
+import org.springframework.stereotype.Component;
 
 /**
  * While durable maintenance/holds exist, clinical HTTP reads/egress stay closed as well as writes.
@@ -45,6 +44,7 @@ import java.util.function.Supplier;
  * intent does not grant access through the maintenance barrier or authorize clinical SQL.
  * Pool-level admission independently excludes background/non-HTTP clinical SQL.
  */
+@Component("CdsImportMaintenanceFilter")
 public final class CdsImportMaintenanceFilter implements Filter {
     private static final String SESSION_HEARTBEAT = "/status/SessionHeartbeat";
     private static final Set<String> ROUTES =
@@ -103,14 +103,9 @@ public final class CdsImportMaintenanceFilter implements Filter {
         IMPORT_MAINTENANCE
     }
 
-    private final Supplier<CdsImportMaintenanceService> maintenance;
+    private final CdsImportMaintenanceService maintenance;
 
-    /** Servlet-container compatibility boundary; dependency resolution is deferred until context startup completes. */
-    public CdsImportMaintenanceFilter() {
-        this(() -> SpringUtils.getBean(CdsImportMaintenanceService.class));
-    }
-
-    public CdsImportMaintenanceFilter(Supplier<CdsImportMaintenanceService> maintenance) {
+    public CdsImportMaintenanceFilter(CdsImportMaintenanceService maintenance) {
         this.maintenance = maintenance;
     }
 
@@ -149,7 +144,7 @@ public final class CdsImportMaintenanceFilter implements Filter {
 
     private UnavailableReason reason(HttpServletRequest http) {
         try {
-            if (maintenance.get().isClinicalAccessBlocked()) return UnavailableReason.IMPORT_MAINTENANCE;
+            if (maintenance.isClinicalAccessBlocked()) return UnavailableReason.IMPORT_MAINTENANCE;
         } catch (RuntimeException unavailable) {
             return UnavailableReason.IMPORT_MAINTENANCE;
         }

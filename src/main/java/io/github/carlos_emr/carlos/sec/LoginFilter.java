@@ -60,10 +60,10 @@ import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.status.action.SessionHeartbeatController;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.stereotype.Component;
 
 /**
  * Servlet filter that enforces authentication and session management for CARLOS EMR.
@@ -112,7 +112,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <pre>
  * &lt;filter&gt;
  *     &lt;filter-name&gt;LoginFilter&lt;/filter-name&gt;
- *     &lt;filter-class&gt;io.github.carlos_emr.carlos.sec.LoginFilter&lt;/filter-class&gt;
+ *     &lt;filter-class&gt;org.springframework.web.filter.DelegatingFilterProxy&lt;/filter-class&gt;
  * &lt;/filter&gt;
  * &lt;filter-mapping&gt;
  *     &lt;filter-name&gt;LoginFilter&lt;/filter-name&gt;
@@ -130,6 +130,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @see io.github.carlos_emr.carlos.login.LogoutController for logout and session cleanup
  * @since 2026-02-10
  */
+@Component("LoginFilter")
 public class LoginFilter implements Filter {
 
     /** Logger instance for filter events and debugging */
@@ -155,9 +156,7 @@ public class LoginFilter implements Filter {
         LIVE, DEAD, UNAVAILABLE
     }
 
-    /** Cached liveness resolver resolved lazily via SpringUtils (container-instantiated filter). */
-    private final java.util.concurrent.atomic.AtomicReference<AccountLivenessResolver> accountLivenessResolver =
-            new java.util.concurrent.atomic.AtomicReference<>();
+    private final AccountLivenessResolver accountLivenessResolver;
 
     /** CXF authenticates writes to these endpoints and bounds the form body before binding it. */
     private static final String[] OAUTH_ENDPOINTS = {"/ws/oauth", "/ws/oauth/", "/ws/services", "/ws/services/"};
@@ -165,18 +164,8 @@ public class LoginFilter implements Filter {
     /** Configured context path captured from {@link jakarta.servlet.ServletContext} on init, if available. */
     private volatile String configuredContextPath;
 
-    /** Package-private injection hook for unit tests. */
-    void setAccountLivenessResolver(AccountLivenessResolver accountLivenessResolver) {
-        this.accountLivenessResolver.set(accountLivenessResolver);
-    }
-
-    private AccountLivenessResolver resolveAccountLivenessResolver() {
-        AccountLivenessResolver resolver = this.accountLivenessResolver.get();
-        if (resolver == null) {
-            resolver = SpringUtils.getBean(AccountLivenessResolver.class);
-            this.accountLivenessResolver.set(resolver);
-        }
-        return resolver;
+    public LoginFilter(AccountLivenessResolver accountLivenessResolver) {
+        this.accountLivenessResolver = accountLivenessResolver;
     }
 
     /**
@@ -191,7 +180,7 @@ public class LoginFilter implements Filter {
      *   <li>PDF generation servlets (for external document generation)</li>
      *   <li>Web services (/ws/* for SOAP/REST APIs)</li>
      *   <li>CSRF Guard endpoints (/csrfguard)</li>
-     *   <li>MFA endpoints (/mfa/* for multi-factor authentication)</li>
+     *   <li>The page of the second sign-in step (/mfa/loginMfa)</li>
      * </ul>
      *
      * <p>SECURITY NOTE: Any URL added to this list will be publicly accessible
@@ -257,7 +246,7 @@ public class LoginFilter implements Filter {
             "/css/fontawesome-all.min.css",
             "/loginResource/",
 		"/csrfguard",
-		"/mfa/",
+		"/mfa/loginMfa",
 		// Heartbeat endpoint must be reachable without an active session so windows
 		// can detect server-side logout/timeout even after the session has been destroyed
 		"/status/SessionHeartbeat",
@@ -531,7 +520,7 @@ public class LoginFilter implements Filter {
             // If the requested resource is not exempt, redirect to logout page
             // SECURITY: Root directory auto-exemption was removed to prevent
             // accidental exposure of resources. All exemptions must be explicit.
-            if (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS)
+            if (!isPublic(requestURI, contextPath)
                     && !io.github.carlos_emr.carlos.eform.util.EFormRendererRequestAuthorization
                             .permitsStaticRequest(httpRequest)) {
                 // The PDF render browser must never be sent to the login page. That rejection is a
@@ -653,6 +642,11 @@ public class LoginFilter implements Filter {
      *         path boundaries, false otherwise
      */
     boolean inListOfExemptions(String requestURI, String contextPath, String[] EXEMPT_URLS) {
+        return matchesExemption(requestURI, contextPath, EXEMPT_URLS);
+    }
+
+    /** Whether an address is answered without a sign-in. */
+    static boolean isPublic(String requestURI, String contextPath) {
         return matchesExemption(requestURI, contextPath, EXEMPT_URLS);
     }
 
@@ -898,12 +892,12 @@ public class LoginFilter implements Filter {
         }
         try {
             if (code instanceof Integer securityNo) {
-                return resolveAccountLivenessResolver().isLoginLive(securityNo)
+                return accountLivenessResolver.isLoginLive(securityNo)
                         ? LivenessStatus.LIVE
                         : LivenessStatus.DEAD;
             }
             if (Boolean.TRUE.equals(tokenAuthenticated) && userAttr instanceof String providerNo) {
-                return resolveAccountLivenessResolver().isProviderLive(providerNo)
+                return accountLivenessResolver.isProviderLive(providerNo)
                         ? LivenessStatus.LIVE
                         : LivenessStatus.DEAD;
             }

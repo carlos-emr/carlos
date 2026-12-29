@@ -21,18 +21,12 @@ package io.github.carlos_emr.carlos.form.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.lang.reflect.Constructor;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 import io.github.carlos_emr.carlos.test.support.ApplicationBeans;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.config.DependencyDescriptor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
-import org.springframework.core.MethodParameter;
 
 /**
  * Asks the start-up configuration of CARLOS, which web.xml names, whether every constructor argument of the form engine
@@ -58,21 +52,10 @@ class FormEngineWiringUnitTest {
             // A bean from a @Bean method gets its arguments there. The engine declares its beans by annotation only.
             assertThat(beans.getBeanDefinition(name).getFactoryMethodName()).as("factory method of %s", name).isNull();
             checked.add(name);
-            Constructor<?> constructor = constructor(type);
-            for (int index = 0; index < constructor.getParameterCount(); index++) {
-                application.problem(name, new DependencyDescriptor(new MethodParameter(constructor, index), true)).ifPresent(problems::add);
-            }
+            problems.addAll(application.problems(type));
         }
         assertThat(problems).isEmpty();
         // An empty scan would pass without having looked at anything.
         assertThat(checked).hasSizeGreaterThan(FEWEST_BEANS);
-    }
-
-    private static Constructor<?> constructor(Class<?> type) {
-        Constructor<?>[] all = type.getDeclaredConstructors();
-        if (all.length == 1) return all[0];
-        List<Constructor<?>> marked = Arrays.stream(all).filter(one -> one.isAnnotationPresent(Autowired.class)).toList();
-        assertThat(marked).as("@Autowired constructors of %s, which has %d constructors", type.getSimpleName(), all.length).hasSize(1);
-        return marked.get(0);
     }
 }

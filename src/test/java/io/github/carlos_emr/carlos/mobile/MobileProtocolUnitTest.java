@@ -15,6 +15,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -66,7 +67,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         var response = new MockHttpServletResponse();
         var settings = new MobileSettings(properties);
         settings.initialized();
-        new MobileProtocol(settings, registration).doFilter(request, response,
+        protocol(settings, registration).doFilter(request, response,
                 (req, res) -> fail("protocol must not reach a website filter"));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(request.getSession(false)).isNull();
@@ -98,7 +99,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
             request.setRequestURI(path);
             assertThat(request.getContentLengthLong()).isNegative();
             var response = new MockHttpServletResponse();
-            new MobileProtocol(settings, registration).doFilter(request, response, (req, res) -> fail());
+            protocol(settings, registration).doFilter(request, response, (req, res) -> fail());
             assertThat(response.getStatus()).isEqualTo(400);
             assertThat(response.getContentAsString()).contains("invalid_request");
         }
@@ -248,7 +249,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         request.setRequestURI("/mobile/v1/me");
         var response = new MockHttpServletResponse();
 
-        new MobileProtocol(settings, grants).doFilter(request, response,
+        protocol(settings, grants).doFilter(request, response,
                 (req, res) -> fail("protected call must stay on the protocol endpoint"));
 
         assertThat(response.getStatus()).isEqualTo(401);
@@ -303,7 +304,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         request.addHeader("Authorization", "DPoP " + token);
         request.addHeader("DPoP", jwt.serialize());
         var response = new MockHttpServletResponse();
-        new MobileProtocol(settings, grants).doFilter(request, response,
+        protocol(settings, grants).doFilter(request, response,
                 (req, res) -> fail("protected call must stay on the protocol endpoint"));
         return response;
     }
@@ -353,7 +354,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         request.setSecure(true);
         request.setServletPath("/oauth2/authorize");
         var ok = new MockHttpServletResponse();
-        new MobileProtocol(settings, registration).doFilter(request, ok, (a, b) -> fail());
+        protocol(settings, registration).doFilter(request, ok, (a, b) -> fail());
         assertThat(ok.getStatus()).isEqualTo(303);
         assertThat(ok.getHeader("Location")).startsWith("/?mobileRequest=");
         assertThat(request.getSession(false)).isNotNull();
@@ -362,7 +363,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         wrongMethod.setSecure(true);
         wrongMethod.setServletPath("/.well-known/oauth-authorization-server");
         var methodRes = new MockHttpServletResponse();
-        new MobileProtocol(settings, registration).doFilter(wrongMethod, methodRes, (a, b) -> fail());
+        protocol(settings, registration).doFilter(wrongMethod, methodRes, (a, b) -> fail());
         assertThat(methodRes.getStatus()).isEqualTo(405);
         assertThat(methodRes.getHeader("Allow")).isEqualTo("GET");
     }
@@ -410,6 +411,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         String ninth = "I".repeat(43);
         var config = new MobileSettings.Config("https://clinic.example", "https://app.example/return", true);
         var endpoint = new MobileOAuthEndpoint(registration, null);
+        endpoint.setMaintenance(mock(CdsImportMaintenanceFilter.class));
         when(registration.startForBrowser(any(), any(), any())).thenAnswer(call -> {
             // Verify the critical section directly, without relying on thread scheduling.
             assertThat(Thread.holdsLock(mutex)).isTrue();
@@ -455,7 +457,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
             return new MobileGrantsService.Started(MobileProof.random(), Instant.now().getEpochSecond() + 300, Set.of());
         });
         var response = new MockHttpServletResponse();
-        new MobileProtocol(settings, registration).doFilter(request, response, (a, b) -> fail());
+        protocol(settings, registration).doFilter(request, response, (a, b) -> fail());
         assertThat(response.getStatus()).isEqualTo(503);
         assertThat(response.getHeader("Retry-After")).isEqualTo("1");
         assertThat(response.getHeader("Location")).isNull();
@@ -483,7 +485,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         request.setServletPath("/oauth2/authorize");
 
         var response = new MockHttpServletResponse();
-        new MobileProtocol(settings, registration).doFilter(request, response, (a, b) -> fail());
+        protocol(settings, registration).doFilter(request, response, (a, b) -> fail());
 
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).startsWith("/?mobileRequest=");
@@ -569,7 +571,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         else request.setQueryString("unexpected=value");
 
         var response = new MockHttpServletResponse();
-        new MobileProtocol(settings, registration).doFilter(request, response, (a, b) -> fail());
+        protocol(settings, registration).doFilter(request, response, (a, b) -> fail());
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("invalid_request");
         assertThat(response.getHeader("Location")).isNull();
@@ -596,7 +598,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletResponse postToken(MobileSettings settings, MockHttpServletRequest post) throws Exception {
         var response = new MockHttpServletResponse();
-        new MobileProtocol(settings, registration).doFilter(post, response, (a, b) -> fail());
+        protocol(settings, registration).doFilter(post, response, (a, b) -> fail());
         return response;
     }
 
@@ -708,7 +710,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         badRequest.setServletPath("/oauth2/authorize");
         var response = new MockHttpServletResponse();
 
-        new MobileProtocol(settings, registration).doFilter(badRequest, response, (a, b) -> fail());
+        protocol(settings, registration).doFilter(badRequest, response, (a, b) -> fail());
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).contains("invalid_request");
@@ -753,5 +755,12 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
                 org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt());
         verify(dao).revokeFamily("fam-raced");
         verify(admin).queue("720001", "refresh_replay", "flow-raced", 3, 17);
+    }
+
+    /** The filter as Spring builds it: no import of patients is running. */
+    private static MobileProtocol protocol(MobileSettings settings, MobileGrantsService grants) {
+        var protocol = new MobileProtocol(settings, grants);
+        protocol.setMaintenance(mock(CdsImportMaintenanceFilter.class));
+        return protocol;
     }
 }

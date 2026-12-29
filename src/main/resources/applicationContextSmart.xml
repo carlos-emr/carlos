@@ -189,6 +189,7 @@
         </constructor-arg>
         <constructor-arg ref="fhirR4ResourcePolicy"/>
         <constructor-arg ref="smartClock"/>
+        <property name="maintenanceFilter" ref="CdsImportMaintenanceFilter"/>
         <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
     </bean>
 
@@ -198,6 +199,7 @@
         <constructor-arg ref="smartAuthorizationService"/>
         <constructor-arg ref="smartDirectOneIdVerifier"/>
         <constructor-arg ref="securityInfoManagerImpl"/>
+        <property name="maintenanceFilter" ref="CdsImportMaintenanceFilter"/>
         <property name="caseManagementManager" ref="caseManagementManager"/>
         <property name="demographicDao" ref="demographicDao"/>
         <property name="demographicMergedDao" ref="demographicMergedDaoImpl"/>

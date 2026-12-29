@@ -82,7 +82,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
     private final SmartAuthorizationService authorizationService;
     private final SmartDirectOneIdVerifier directOneIdVerifier;
     private final SecurityInfoManager securityInfoManager;
-    private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
+    private CdsImportMaintenanceFilter maintenanceFilter;
     private CaseManagementManager caseManagementManager;
     private DemographicDao demographicDao;
     private DemographicMergedDao demographicMergedDao;
@@ -112,14 +112,12 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Overrides the maintenance filter collaborator (intended for Spring wiring or unit tests).
+     * Sets the filter that also decides here whether clinical access is paused.
      *
      * @param maintenanceFilter CdsImportMaintenanceFilter clinical maintenance checker
      */
     public void setMaintenanceFilter(CdsImportMaintenanceFilter maintenanceFilter) {
-        if (maintenanceFilter != null) {
-            this.maintenanceFilter = maintenanceFilter;
-        }
+        this.maintenanceFilter = maintenanceFilter;
     }
 
     /** Injects {@link CaseManagementManager} for CAISI program-domain consent checks. */
