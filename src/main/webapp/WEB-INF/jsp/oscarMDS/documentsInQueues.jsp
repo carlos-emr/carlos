@@ -818,39 +818,6 @@
             }
         }
 
-
-        function submitFile() {
-            console.log("File from: documentsInQueues.jsp");
-            aBoxIsChecked = false;
-            submitLabs = true;
-            if (document.reassignForm.flaggedLabs.length == undefined) {
-                if (document.reassignForm.flaggedLabs.checked == true) {
-                    if (document.reassignForm.ackStatus.value == "false") {
-                        aBoxIsChecked = confirm("The lab for " + document.reassignForm.patientName.value + " has not been attached to a demographic, would you like to file it anyways?");
-                    } else {
-                        aBoxIsChecked = true;
-                    }
-                }
-            } else {
-                for (i = 0; i < document.reassignForm.flaggedLabs.length; i++) {
-                    if (document.reassignForm.flaggedLabs[i].checked == true) {
-                        if (document.reassignForm.ackStatus[i].value == "false") {
-                            aBoxIsChecked = confirm("The lab for " + document.reassignForm.patientName[i].value + " has not been attached to a demographic, would you like to file it anyways?");
-                            if (!aBoxIsChecked)
-                                break;
-                        } else {
-                            aBoxIsChecked = true;
-                        }
-                    }
-                }
-            }
-            if (aBoxIsChecked) {
-                document.reassignForm.action = '<%=request.getContextPath()%>/oscarMDS/FileLabs';
-                document.reassignForm.submit();
-            }
-        }
-
-
         function isRowShown(rowid) {
             if ($(rowid).style.display == 'none')
                 return false;

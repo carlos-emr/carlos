@@ -26,42 +26,39 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
-
-
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 
-@PageController
-public class FileLabsController extends PageSupport {
-    private ObjectMapper objectMapper = new ObjectMapper();
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-    public FileLabsController() {
-    }
+/**
+ * Files reports out of the inbox of the user. Every answer is JSON, for a refusal as well, and says in {@code accepted} whether
+ * something may have been filed: only when nothing was may the user try again.
+ */
+@Controller
+@RequiresSignIn("asks for _edoc, _demographic, _hrm and _lab itself, for the patient when the request names one")
+public class FileLabsController {
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
-    @PostMapping("/oscarMDS/FileLabs")
-    @RequiresSignIn("checks _edoc, _demographic, _hrm and _lab, for the patient when the request names one")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        if ("fileLabAjax".equals(request.getParameter("method"))) return fileLabAjax(request, response);
+    /** Files the ticked rows of the inbox, sent as {@code flaggedLabs={"files": ["42:DOC", "43:HL7"]}}. */
+    @PostMapping(path = "/oscarMDS/FileLabs", params = "!method")
+    public void fileSelection(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) {
         ArrayNode files;
         ArrayList<String[]> selection = new ArrayList<>();
         try {
@@ -76,32 +73,31 @@ public class FileLabsController extends PageSupport {
                 selection.add(entry.asText().split(":", -1));
             }
         } catch (IOException | RuntimeException invalid) {
-            writeOutcome(response, 400, false, false, null, null); return NONE;
+            writeOutcome(response, 400, false, false, null, null); return;
         }
         boolean success;
         try {
-            success = CommonLabResultData.fileLabs(selection, LoggedInInfo.getLoggedInInfoFromSession(request));
-        } catch (RuntimeException failure) { writeFailure(response, failure, null); return NONE; }
+            success = CommonLabResultData.fileLabs(selection, user);
+        } catch (RuntimeException failure) { writeFailure(response, failure, null); return; }
         writeOutcome(response, success ? 200 : 500, success, true, null, files);
-        return NONE;
     }
 
-    public String fileLabAjax(HttpServletRequest request, HttpServletResponse response) {
+    @PostMapping("/oscarMDS/FileReport")
+    public void fileReport(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) {
         Integer document = null;
         boolean success;
         try {
             String id = singleParameter(request, "flaggedLabId");
             String type = singleParameter(request, "labType");
-            if (!io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse.positiveId(id)) {
+            if (!IncomingDocumentCapacityResponse.positiveId(id)) {
                 throw new IllegalArgumentException("Invalid filing selection");
             }
-            if ("DOC".equals(type)) document = Integer.valueOf(id);
+            if (LabResultData.DOCUMENT.equals(type)) document = Integer.valueOf(id);
             ArrayList<String[]> selection = new ArrayList<>();
             selection.add(new String[]{id, type});
-            success = CommonLabResultData.fileLabs(selection, LoggedInInfo.getLoggedInInfoFromSession(request));
-        } catch (RuntimeException failure) { writeFailure(response, failure, document); return NONE; }
+            success = CommonLabResultData.fileLabs(selection, user);
+        } catch (RuntimeException failure) { writeFailure(response, failure, document); return; }
         writeOutcome(response, success ? 200 : 500, success, true, document, null);
-        return NONE;
     }
 
     private String singleParameter(HttpServletRequest request, String name) {
@@ -129,7 +125,7 @@ public class FileLabsController extends PageSupport {
         response.setStatus(status); response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
         // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json response serialized by Jackson; numeric IDs, validated filing references and fixed status/error fields, never HTML
-        try { response.getOutputStream().write(result.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+        try { response.getOutputStream().write(result.toString().getBytes(StandardCharsets.UTF_8)); }
         catch (IOException failure) {
             MiscUtils.getLogger().error("Could not report inbox filing outcome", failure);
             if (!response.isCommitted()) response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);

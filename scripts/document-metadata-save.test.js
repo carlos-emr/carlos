@@ -380,7 +380,7 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
     });
     test(host + ': DOC filing requires exact accepted JSON and never sends a redundant queue mutation', async () => {
         const f = fixture(host); f.file(); f.file(); f.unlink(); assert.equal(f.requests.length, 1);
-        assert.equal(f.requests[0].url, '/carlos/oscarMDS/FileLabs'); assert.equal(f.calls.length, 0);
+        assert.equal(f.requests[0].url, '/carlos/oscarMDS/FileReport'); assert.equal(f.calls.length, 0);
         await f.answer(0, {body: {success: true, accepted: true, document: 42, retryable: false}});
         assert.equal(f.requests.length, 1); assert(f.calls.length > 0);
         if (host === 'queue') assert(f.calls.some(call => call[0] === 'removeDocFromQueue' && call[1] === '42'));

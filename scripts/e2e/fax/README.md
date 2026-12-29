@@ -101,7 +101,7 @@ Run them in this order against a freshly provisioned deployment with
    the backbone test and drives the provider workflow through the real server
    actions, asserting each DB transition: redirected-to-inbox → attached to a
    patient (`documentUpdateAjax`, `demog`) → attached to a provider
-   (`documentUpdateAjax`, `flagproviders`, unclaimed routing removed) → provider files it (`fileLabAjax`,
+   (`documentUpdateAjax`, `flagproviders`, unclaimed routing removed) → provider files it (`FileReport`,
    status → `F`). *No SRFax credentials needed.*
 
 3. **`dedup-no-reimport.js`** — the live counterpart to

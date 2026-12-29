@@ -113,7 +113,7 @@ async function runInstalledMetadata(session, fixture, schema) {
           assert(['viewDocPage', 'showPage', 'display'].includes(url.searchParams.get('method')), 'Unexpected metadata document read');
         }
       }
-      assert(!['/documentManager/SplitDocument', '/documentManager/inboxManage', '/oscarMDS/UpdateStatus', '/oscarMDS/FileLabs']
+      assert(!['/documentManager/SplitDocument', '/documentManager/inboxManage', '/oscarMDS/UpdateStatus', '/oscarMDS/FileReport']
         .some(action => url.pathname.endsWith(action)), 'Metadata phase attempted another action through GET');
       if (url.pathname.endsWith('/documentManager/ViewShowDocument')) {
         assert.deepEqual(url.searchParams.getAll('segmentID'), [id]);

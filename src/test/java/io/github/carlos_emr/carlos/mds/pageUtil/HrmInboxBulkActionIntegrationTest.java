@@ -253,7 +253,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private void file() {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", selected());
-        new FileLabsController().execute(request, response);
+        new FileLabsController().fileSelection(user, request, response);
     }
 
     /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
@@ -449,7 +449,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
 
-        new FileLabsController().execute(request, response);
+        new FileLabsController().fileSelection(user, request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(routingRowsOf(missing)).isEmpty();

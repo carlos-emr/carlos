@@ -9,10 +9,10 @@
 //                                  set to the demographic + a chart note created
 //   3. attached to a provider    — documentUpdateAjax(flagproviders) -> a
 //                                  providerLabRouting row for that provider
-//   4. provider interacts (files)— fileLabAjax(DOC) -> that row's status -> 'F'
+//   4. provider interacts (files)— FileReport(DOC) -> that row's status -> 'F'
 //
 // The two server actions (documentManager/ManageDocument!documentUpdateAjax and
-// oscarMDS/FileLabs!fileLabAjax) are the exact endpoints the inbox UI calls;
+// oscarMDS/FileReport) are the exact endpoints the inbox UI calls;
 // they are posted from within an authenticated page so the session cookies and
 // the scraped CSRFGuard token travel with them. Assertions are made against the
 // database via the mariadb CLI, matching backbone-loopback.js.
@@ -96,11 +96,11 @@ async function main({cancellation}={}) {
 
     // STEP 4: the provider files (acknowledges) the item in their inbox.
     cancellation?.throwIfCancelled();
-    const r2 = await postForm(p, c.base + '/oscarMDS/FileLabs', {
-      method: 'fileLabAjax', flaggedLabId: doc, labType: 'DOC',
+    const r2 = await postForm(p, c.base + '/oscarMDS/FileReport', {
+      flaggedLabId: doc, labType: 'DOC',
     });
     cancellation?.throwIfCancelled();
-    must(r2.status === 200, `fileLabAjax returned HTTP ${r2.status} (expected 200)`);
+    must(r2.status === 200, `FileReport returned HTTP ${r2.status} (expected 200)`);
     const filed = sql(`SELECT status FROM providerLabRouting WHERE lab_no=${doc} AND lab_type='DOC' AND provider_no='${provider}' ORDER BY id DESC LIMIT 1`);
     must(filed === 'F', `provider routing status is '${filed}', expected 'F' (filed)`);
     console.log(`STEP 4 provider-files-in-inbox: PASS (routing status -> F)`);

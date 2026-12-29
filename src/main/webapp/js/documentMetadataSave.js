@@ -234,9 +234,9 @@
         id = String(id);
         const entry = actionEntry(id, 'file');
         if (!entry) return false;
-        const data = new URLSearchParams({method: 'fileLabAjax', flaggedLabId: id, labType: 'DOC', 'CSRF-TOKEN': entry.token});
-        // DOC FileLabs confirms provider filing AND queue disposition in one transaction.
-        send(entry, data, () => true, onSuccess, {endpoint: '/oscarMDS/FileLabs'});
+        const data = new URLSearchParams({flaggedLabId: id, labType: 'DOC', 'CSRF-TOKEN': entry.token});
+        // Filing a document confirms provider filing AND queue disposition in one transaction.
+        send(entry, data, () => true, onSuccess, {endpoint: '/oscarMDS/FileReport'});
         return false;
     }
     root.addEventListener('pagehide', function () {
