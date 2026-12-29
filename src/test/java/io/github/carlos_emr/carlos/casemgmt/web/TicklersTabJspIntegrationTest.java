@@ -1,0 +1,59 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.casemgmt.web;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.test.web.JspRenderServer.RenderedPage;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The tab with the ticklers of a patient in the older case management view. */
+@Tag("integration")
+@Tag("casemgmt")
+class TicklersTabJspIntegrationTest {
+
+    private static final String PAGE = "/WEB-INF/jsp/casemgmt/ticklers.jsp";
+
+    @TempDir
+    static Path directory;
+
+    @Test
+    @DisplayName("should show what somebody typed into a tickler as text")
+    void shouldShowMessageAndNamesAsText_whenTheyLookLikeHtml() throws Exception {
+        Tickler tickler = new Tickler();
+        tickler.setMessage("FAKE call <img src=x onerror=alert(1)> & ask");
+        tickler.setProvider(provider("FAKE-<b>Writer"));
+        tickler.setAssignee(provider("FAKE-<i>Reader"));
+
+        try (JspRenderServer server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "_tickler").start()) {
+            RenderedPage page = server.request(PAGE).render(request -> {
+                request.getSession().setAttribute("userrole", "doctor");
+                request.getSession().setAttribute("user", "999998");
+                request.setAttribute("ticklers", List.of(tickler));
+            }).assertOk();
+
+            assertThat(page.document().select("td").eachText()).contains("FAKE call <img src=x onerror=alert(1)> & ask",
+                    "FAKE-<b>Writer,Ann", "FAKE-<i>Reader,Ann");
+            assertThat(page.document().select("img, td b, td i")).isEmpty();
+        }
+    }
+
+    private static Provider provider(String lastName) {
+        Provider provider = new Provider("999998");
+        provider.setLastName(lastName);
+        provider.setFirstName("Ann");
+        return provider;
+    }
+}

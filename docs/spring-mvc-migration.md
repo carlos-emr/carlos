@@ -12,7 +12,7 @@ Where the numbered differences come from. Left the number on this page, right th
 37 = D65        38 = D66   39 = D64       40 = D67
 41 = D70        42 = D61   43 = D62       44 = D68        45 = D69        46 = D71
 47 = D72
-48 = D77, D78   49 = D84   50 = D81   51 = D76   52 = D79, D83   53 = D80   54 = D82   55 = D85
+48 = D77, D78   49 = D84   50 = D81   51 = D76   52 = D79, D83   53 = D80   54 = D82   55 = D85   56 = D86
 The table of addresses: D35, D54
 
 To add a difference, take the next free number, whatever table it goes into, and add its source here. A number is never
@@ -119,6 +119,7 @@ old version.
 | 50 | A patient photo or signature image was refused if the browser wrote its type differently, for example `image/JPEG` | It is accepted |
 | 54 | After an MCEDT upload was cancelled or sent, the page that came next did not say so | It says so |
 | 55 | About 20 pages wrote the messages of an action as they were, so HTML in what a user had typed became part of the page. Others showed `<li>` or `<br/>` in the text | Every page encodes the messages, and their texts have no HTML |
+| 56 | The tab "Ticklers" of the older case management view wrote the text of a tickler as it was, HTML included | It shows the text as it was typed |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
 
 ### Administrators and packagers
