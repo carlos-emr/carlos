@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbSqlParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 151,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.71052631578948,
+    "sourceBlob": "90c08f7c9f94bb08c8d2c73c965c63492a906a23"
+  },
+  "evidenceSha256": "1effb48854c5a2e2e7f89256cfe7a577080ed67d25d0b7edf96a2ebafea4001d"
+}

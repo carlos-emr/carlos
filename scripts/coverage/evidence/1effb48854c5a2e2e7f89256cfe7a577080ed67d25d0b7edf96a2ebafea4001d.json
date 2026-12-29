@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "21778769473d35f732eef7dc72e2f443bb00e1bb",
+  "comparisonSha256": "6405db958c631626bd0fa171e5c7b276ae987801fd5d3b54399edc3d1f124328",
+  "baselineCommit": "6d065c5375b16dfe29269b1499883cd17544c564",
+  "baselineSourceTree": "21778769473d35f732eef7dc72e2f443bb00e1bb",
+  "baselineReportSha256": "a0e76d3531149b8086982bf46212586691f051adf40cc50a2bca7e0a9eb5dcd9",
+  "baselineLane": "Issue #7629, MariaDbSqlParser follow-up. JDK 25 Maven Surefire with JaCoCo 0.8.16. Reporting, dashboard, prevention and CDS suites at 45445bcda with H2 and MariaDB 11.8 integration (10,387 runs, 4 skipped), plus the two test classes changed in 6d065c537 (98 tests). Production sources are the same in both commits. Retain higher floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/AbstractQueryHandler.java": {
+      "executableLines": 573,
+      "lines": 82.89703315881326,
+      "instructions": 84.84500574052812,
+      "branches": 70.29702970297029,
+      "sourceBlob": "f1e7610e4774abadfdb98eb395c91f56a74d36b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "executableLines": 79,
+      "lines": 91.13924050632912,
+      "instructions": 97.79151943462898,
+      "branches": 72.0,
+      "sourceBlob": "9e9b5e85d5c0d0597ece4601ef5be65ab8559148"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "executableLines": 571,
+      "lines": 91.41856392294221,
+      "instructions": 88.6439545758183,
+      "branches": 75.33557046979865,
+      "sourceBlob": "4067ea8a8806762868a75bb5e50177e532f38952"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionReadSafetyService.java": {
+      "executableLines": 26,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.0,
+      "sourceBlob": "00299930ea4166eaf8b9eae6d37aca1a3d4a7587"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/DemographicReportScope.java": {
+      "executableLines": 22,
+      "lines": 95.45454545454545,
+      "instructions": 96.72131147540983,
+      "branches": 69.44444444444444,
+      "sourceBlob": "3a243ab61db756cdeb8c580ad85d1edc36393ccc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 293,
+      "lines": 94.53924914675768,
+      "instructions": 97.2289156626506,
+      "branches": 81.09243697478992,
+      "sourceBlob": "0526aa62adaf1f89885b8d8ff9ca49d7c1e0dc71"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/MariaDbSqlParser.java": {
+      "executableLines": 151,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.71052631578948,
+      "sourceBlob": "90c08f7c9f94bb08c8d2c73c965c63492a906a23"
+    }
+  }
+}
