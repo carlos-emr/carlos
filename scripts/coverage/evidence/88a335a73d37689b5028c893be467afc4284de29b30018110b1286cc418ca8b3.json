@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fabe5a2c175bcc4a0916e8d971396c3fbbe1d16d",
+  "comparisonSha256": "12792c04e0f4a364c4be95a05c6f626f94a3277ccd285eb2f1cbc3b71ac519db",
+  "baselineCommit": "2f804f1a29f1ed0653b0895e962be87589ecfd42",
+  "baselineSourceTree": "fabe5a2c175bcc4a0916e8d971396c3fbbe1d16d",
+  "baselineReportSha256": "af9d7f677edebfa10c432a4513f4a382471a0858ead1734774bd7f17514af0f5",
+  "baselineLane": "Issue #7487, columns an OSCAR 19 import leaves behind. JDK 25 Maven Surefire with JaCoCo 0.8.16. Reporting, dashboard, prevention and CDS suites at 6dda6fdf7 with H2 and MariaDB 10.11 integration (5,954 runs, 388 skipped), plus the 86 report and dashboard test classes run one by one with the test added in 2f804f1a2 (1,813 runs). Production sources are the same in both commits. Retain higher floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/OscarReportProjection.java": {
+      "executableLines": 144,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "635ddf154ec076c6be04635f38f0a19f2e15def8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 309,
+      "lines": 94.8220064724919,
+      "instructions": 97.332817935833,
+      "branches": 82.28346456692914,
+      "sourceBlob": "2a6461f130c2810fffd561240c17b444e31a9198"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportTemplateQueryService.java": {
+      "executableLines": 76,
+      "lines": 76.3157894736842,
+      "instructions": 80.13029315960912,
+      "branches": 63.63636363636363,
+      "sourceBlob": "0da09149bb7c7f978d9cc00da4fd8f8d92d4e3ea"
+    }
+  }
+}
