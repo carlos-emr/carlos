@@ -21,8 +21,6 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Date;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -209,14 +207,6 @@ class LoginRecordControllerUnitTest extends CarlosUnitTestBase {
         private SecurityUpdateOutcome update() throws Exception {
             assertThat(call("update")).isEqualTo("admin/securityupdate");
             return (SecurityUpdateOutcome) request.getAttribute(LoginRecordController.OUTCOME_ATTRIBUTE);
-        }
-
-        @Test
-        void shouldLeaveItsAnswer_underTheNamesOfTheResultPage() throws Exception {
-            assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/securityupdate.jsp"))).contains(
-                    "request.getAttribute(\"" + LoginRecordController.OUTCOME_ATTRIBUTE + "\")",
-                    "request.getAttribute(\"" + LoginRecordController.PASSWORD_ERROR_ATTRIBUTE + "\")",
-                    "${not empty " + LoginRecordController.CONFLICT_NO_ATTRIBUTE + "}");
         }
 
         @Test

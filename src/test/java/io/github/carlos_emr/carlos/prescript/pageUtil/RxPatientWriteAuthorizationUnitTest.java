@@ -356,24 +356,10 @@ class RxPatientWriteAuthorizationUnitTest {
         request.setParameter("deleteRxId", "prefix_77");
         request.setParameter("demoNo", String.valueOf(DEMOGRAPHIC_NO));
 
-        String result = switch (write) {
-            case "rePrescribe.represcribe" -> {
-                RxRePrescribeController action = newController(RxRePrescribeController.class);
-                yield action.represcribe(request, response, "5");
-            }
-            case "rePrescribe.represcribe2" -> newController(RxRePrescribeController.class).represcribe2(request, response);
-            case "rePrescribe.saveReRxDrugIdToStash" -> newController(RxRePrescribeController.class).saveReRxDrugIdToStash(request, response);
-            case "rePrescribe.repcbAllLongTerm" -> newController(RxRePrescribeController.class).repcbAllLongTerm(request, response);
-            case "rePrescribe.represcribeMultiple" -> newController(RxRePrescribeController.class).represcribeMultiple(request, response);
-            case "deleteRx.execute" -> {
-                RxDeleteRxController action = newController(RxDeleteRxController.class);
-                yield action.execute(request, response, "77");
-            }
-            case "deleteRx.Delete2" -> newController(RxDeleteRxController.class).Delete2(request, response);
-            case "deleteRx.Discontinue" -> newController(RxDeleteRxController.class).Discontinue(request, response);
-            case "deleteRx.clearStash" -> newController(RxDeleteRxController.class).clearStash(request, response);
-            default -> newController(RxDeleteRxController.class).clearReRxDrugList(request, response);
-        };
+        request.setParameter(write.startsWith("deleteRx.") ? "parameterValue" : "method", write.substring(write.indexOf('.') + 1));
+        String result = write.startsWith("rePrescribe.")
+                ? PageRequests.answer(newController(RxRePrescribeController.class), "rePrescribe", securityInfoManager, request, response)
+                : PageRequests.answer(newController(RxDeleteRxController.class), securityInfoManager, request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(405);

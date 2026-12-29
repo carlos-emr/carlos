@@ -25,7 +25,9 @@ import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService.Outcome;
 import io.github.carlos_emr.carlos.admin.service.SecurityRecordUpdateService.UpdateResult;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator;
 
@@ -47,7 +49,8 @@ class SecurityUpdateJspIntegrationTest {
         when(targets.mayAdministerLogin(any(), any())).thenReturn(true);
         when(targets.mayAdministerProvider(any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(SecurityUpdateController.class, () -> new SecurityUpdateController(records, targets))
+                .controller(LoginRecordController.class, () -> new LoginRecordController(mock(SecurityDao.class), targets,
+                        records, mock(AccountAccessRevocationService.class)))
                 .grantRole("admin", "x", security)
                 .start();
     }
