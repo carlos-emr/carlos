@@ -671,6 +671,19 @@ path = [
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
+# The JAXB and REST baselines record the JSON representation and XML element
+# order of McMaster transfer objects. Keep the captured files byte-for-byte.
+[[annotations]]
+path = [
+  "test/resources/xml/jaxb-character-json-baseline.json",
+  "test/resources/xml/rest-embedded-release-baseline.json",
+]
+SPDX-FileCopyrightText = [
+  "2001-2002 Department of Family Medicine, McMaster University",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
 # Recorded SOAP response bodies reflect the inherited service interfaces and DTOs.
 [[annotations]]
 path = "test/resources/wsdl/http/bodies.json"
