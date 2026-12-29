@@ -64,8 +64,8 @@ unprivileged account behind an nginx/ModSecurity front door.
 
 ## What remains here
 
-- Reference and dashboard SQL (`OLIS.sql`, `ontarioLab.sql`, `FIT.sql`,
-  `opr2017.sql`, `DoBC_dashboard.sql`, `bc_billing_dashboard.sql`,
+- Reference and dashboard SQL (`ontarioLab.sql`, `FIT.sql`,
+  `DoBC_dashboard.sql`, `bc_billing_dashboard.sql`,
   `indicatorTemplatePANEL.sql`, `tallMAN*.sql`, `RNGPA.sql`, `special.sql`,
   `OfficeCodes.sql`).
 - Demo data (`demo.sql`, `unDemo.sql`) — legacy OSCAR demo data, development
@@ -85,8 +85,6 @@ Before loading the optional eForm SQL, check that the clinic has authorised
 copies of the matching assets in its eForm image library. CARLOS does not
 supply them. Preserve the original filenames when migrating a clinic.
 
-- `opr2017.sql` uses five Ontario Perinatal Record images, `OPR-2017a.png`
-  through `OPR-2017e.png`.
 - `ndss.sql` uses the Nipissing (NDDS) images for each age group,
   `NDDS_new.css` and `NDDS_prompts.js`.
 - `ontarioLab.sql` references `4422-84v11.png` for the laboratory requisition.
