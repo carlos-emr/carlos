@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/EmailConfig.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 21,
+    "executableLines": 62,
     "lines": 80.95238095238095,
     "instructions": 89.65517241379311,
     "branches": 100.0,
-    "sourceBlob": "2238a4b2c198de339d1268ddb814145f4e515e0f"
+    "sourceBlob": "fce378e4a00637a9cb91f0a9dd8987c18252b970"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
 }

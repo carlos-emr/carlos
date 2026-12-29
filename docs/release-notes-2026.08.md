@@ -1,5 +1,12 @@
 # CARLOS 2026.08 release notes
 
+## Beta 12
+
+CARLOS no longer requires ModSecurity 3.0.17. The usual three `.deb` files
+(`carlos-emr`, `carlos-emr-drugref`, `carlos-ctl`) install on Ubuntu 26.04 again.
+Beta 11 itself still needs the two `libmodsecurity` files from its release page.
+[Beta 11 upgrade command](install-deb.md#upgrades)
+
 ## Beta 11 for clinics moving from OSCAR 19
 
 - When editing a saved encounter note, CARLOS retrieves the complete text for that patient. A failed read leaves the current editor open. Cutting an appointment validates and keeps its patient and chart details before removing the source appointment.
@@ -140,15 +147,14 @@ one row of a custom prevention selection, so check compatibility before rollback
   Rourke visits. Ontario's Forms menu shows Rourke 2017 by default, and without
   the package that entry explains that the form is not installed. Saved visits
   stay in the database, and open and print once the package is installed.
-- **Pictures and printed pages of forms.** The pictures and the printed pages of
-  all other forms now come with their packages too, from
-  [carlos-forms](https://github.com/carlos-emr/carlos-forms). Install the package
-  of each form that your clinic prints: laboratory requisitions, BC antenatal and
-  newborn records, growth charts, mental health forms, medication history
-  (BPMH), invoices and the others. Without the package the form still opens and
-  saves, but Print answers that the printed page is not installed. A clinic that
-  keeps its own PDF in the folder of `pdfFORMDIR` still prints on it. The BC
-  Antenatal Record 2020 and the medication history print only from the package.
+- **Printing native forms requires the installed form package.** Before upgrading,
+  [check each edition used for printing and historical reprints](README-form-resources.md#printing).
+  Install only editions approved for the intended clinical use. The public
+  [form definitions](https://github.com/carlos-emr/carlos-forms) currently are for review and testing with invented records.
+  Reopen the form from the chart to print it. CARLOS no longer uses clinic
+  PDFs or layouts in `pdfFORMDIR`. Where an original editor remains available, it
+  can still open and save records without a package. The old PDF print endpoint
+  returns HTTP 422 and produces no PDF. This change does not affect eForms or prescriptions.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 

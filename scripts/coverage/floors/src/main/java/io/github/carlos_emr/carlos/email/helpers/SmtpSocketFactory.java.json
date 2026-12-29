@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/email/helpers/SmtpSocketFactory.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 93.10344827586206,
+    "branches": 50.0,
+    "instructions": 95.04132231404958,
+    "executableLines": 29,
+    "sourceBlob": "6446f51f85ac9b920d3890604f9f3b057541ba2c"
+  },
+  "evidenceSha256": "2ddda8de0d0d340aacb7cac44b0f08da425bafd6b63f35f2e8b73602b65c9a2c"
+}

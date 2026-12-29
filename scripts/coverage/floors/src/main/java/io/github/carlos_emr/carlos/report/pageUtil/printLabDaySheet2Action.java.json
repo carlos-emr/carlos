@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/printLabDaySheet2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 28,
+    "executableLines": 19,
     "lines": 100.0,
     "instructions": 97.03,
     "branches": 70.0,
-    "sourceBlob": "5d0fed0e32adf9049fe92012fcee9297279f8adc"
+    "sourceBlob": "93d34a3f207306e02f96fab61d8b815fe574bbfe"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
 }

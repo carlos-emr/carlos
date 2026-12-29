@@ -26,18 +26,17 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The legacy property and PDF binders use exact column names, including case. */
+/** The original pages use exact column names. */
 @Tag("unit")
 @Tag("form")
 class BcNewbornSignaturesUnitTest {
     @ParameterizedTest
     @CsvSource({"1,Section8DATE", "1,Section8SIGNATURE", "2,Section9Signature", "2,SIGNATURE",
             "3,Section9SignaturePg3", "3,SIGNATUREPg3"})
-    void eachSignatureOrExamDateUsesItsOwnColumnForDisplaySubmissionAndPrint(int page, String column)
+    void eachSignatureOrExamDateUsesItsOwnColumnForDisplayAndSubmission(int page, String column)
             throws IOException {
         var jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg" + page + ".jsp"));
         String field = "name=\"" + column + "\"";
@@ -46,8 +45,6 @@ class BcNewbornSignaturesUnitTest {
         assertEquals(start, jsp.lastIndexOf(field), column);
         String input = jsp.substring(start, jsp.indexOf("@oscar.formDB", start));
         assertTrue(input.contains("SafeEncode.forHtmlAttribute(props.getProperty(\"" + column + "\","), column);
-        var pdf = Files.readString(Path.of("src/main/resources/oscar/form/prop/bcNB2008PrintCfgPg" + page + ".txt"));
-        assertTrue(Pattern.compile("(?m)^\\s*" + Pattern.quote(column) + "\\s*:").matcher(pdf).find(), column);
         if (column.equals("Section8DATE")) {
             assertTrue(input.contains("id=\"Section8Date\""));
             assertTrue(jsp.contains("inputField: \"Section8Date\""));

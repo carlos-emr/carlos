@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdNotificationOutbox
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdNotificationOutbox;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import io.github.carlos_emr.carlos.utility.EmailSendingException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
@@ -153,6 +154,34 @@ class OneIdNotificationOutboxServiceIntegrationTest extends CarlosTestBase {
                 "FAKE-2 PENDING 1 2026-12-01T15:03:20Z MailSendException",
                 "FAKE-3 PENDING 0 2026-12-01T15:00:00Z null",
                 "FAKE-4 PENDING 0 2026-12-01T15:00:00Z null");
+    }
+
+    @Test
+    void shouldRequireManualReview_whenRelayAcceptanceIsUnconfirmed() {
+        waitingNotice("FAKE-1");
+        service.processDueDeliveries((recipient, eventType, body) -> {
+            throw new EmailSendingException(EmailSendingException.Reason.UNCONFIRMED, 0, "synthetic", null);
+        }, 50);
+
+        assertThat(stored()).containsExactly("FAKE-1 EXHAUSTED 1 null UNCONFIRMED");
+        time.set(NOW.plus(Duration.ofDays(1)));
+        service.processDueDeliveries((recipient, eventType, body) -> mailServerIsAsked(), 50);
+        assertThat(storedWhenSent).isEmpty();
+
+        var notices = service.findUnsentNotices(DEPLOYMENT);
+        assertThat(notices).singleElement().matches(OneIdNotificationOutboxService.UnsentNotice::unconfirmed);
+        assertThat(service.requeueExhaustedNotification(DEPLOYMENT, notices.getFirst().outboxId())).contains(990001);
+        assertThat(service.processDueDeliveries((recipient, eventType, body) -> mailServerIsAsked(), 50)).isOne();
+        assertThat(stored()).containsExactly("FAKE-1 SENT 1 null null");
+    }
+
+    @Test
+    void shouldRetainBackoff_whenRelayExplicitlyRefusesOneIdNotice() {
+        waitingNotice("FAKE-1");
+        service.processDueDeliveries((recipient, eventType, body) -> {
+            throw new EmailSendingException(EmailSendingException.Reason.REFUSED, 451, "synthetic", null);
+        }, 50);
+        assertThat(stored()).containsExactly("FAKE-1 PENDING 1 2026-12-01T15:02:00Z EmailSendingException");
     }
 
     private void mailServerIsAsked() {

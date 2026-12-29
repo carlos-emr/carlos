@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "99482ae3859cca8f0082f6924b01f7139bfc1151",
+  "comparisonSha256": "8f18eeb4338f887afe8d2876618fb1cf1b1efa01b400d7930b308f18a1bebb95",
+  "baselineCommit": "77a87b4a1057e1297e09d53f0bb2189b0e63bab0",
+  "baselineSourceTree": "99482ae3859cca8f0082f6924b01f7139bfc1151",
+  "baselineReportSha256": "3875c9f272594b2ac78272272d792d2936308118af9ecc7a3d92d06f4ec107a0",
+  "baselineLane": "Focused form printing, routing, integration and access tests. JaCoCo union of 1557 passing cases and two focused reruns (41 and 25 passed). Metrics on release comparison lines.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 72,
+      "sourceBlob": "5086f52434796be698b23af514ec1ffbdac805b3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/LabCoverage.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 60,
+      "sourceBlob": "4d6a3061ea11e5d2d42b6046859c8c227dacf1e9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/gate/FormViewRoutes.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "8dd2bf412ad1b46622e917b95fb66091887a9f2f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServlet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 10,
+      "sourceBlob": "e958c24fdb4e17f2bc1b5d82da2bd13ab13a10ba"
+    }
+  }
+}

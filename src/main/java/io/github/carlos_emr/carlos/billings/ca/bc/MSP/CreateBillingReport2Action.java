@@ -31,7 +31,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import io.github.carlos_emr.carlos.report.export.BcBillingCsv;
 import io.github.carlos_emr.carlos.report.export.BcRemittanceExportDao;
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -45,7 +44,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.carlos.entities.Provider;
 import io.github.carlos_emr.carlos.entities.S21;
 import org.apache.commons.io.IOUtils;
-import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.db.ReportSession;
+import io.github.carlos_emr.carlos.report.data.ReportBusyNotice;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
@@ -131,6 +131,7 @@ public class CreateBillingReport2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Select a provider with a practitioner number.");
             }
         } catch (Exception failure) {
+            if (ReportBusyNotice.send(request, response, failure)) return NONE;
             MiscUtils.getLogger().error("BC PDF generation failed ({})", failure.getClass().getName());
             if (!response.isCommitted()) {
                 response.reset();
@@ -259,14 +260,15 @@ public class CreateBillingReport2Action extends ActionSupport {
                         }
                     }
                     JasperPrint print;
-                    try (Connection connection = LegacyJdbcQuery.getConnection()) {
-                        print = JasperFillManager.fillReport(jasperReport, reportParams, connection);
+                    try (var session = ReportSession.open(jasperReport.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
+                            Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
+                        print = JasperFillManager.fillReport(jasperReport, reportParams, session.connection());
                     }
                     if (OscarDocumentCreator.PDF.equals(docFmt)) {
                         JasperExportManager.exportReportToPdfStream(print, outputStream);
                     }
-                } catch (SQLException | JRException _) {
-                    throw new IllegalStateException("Remittance summary could not be generated");
+                } catch (SQLException | JRException failure) {
+                    throw new IllegalStateException("Remittance summary could not be generated", failure);
                 }
 
             } else if (repType.equals(MSPReconcile.REP_PAYREF) || repType.equals(MSPReconcile.REP_PAYREF_SUM)) {
@@ -340,6 +342,7 @@ public class CreateBillingReport2Action extends ActionSupport {
             response.setContentLengthLong(Files.size(file));
             Files.copy(file, response.getOutputStream());
         } catch (Exception e) {
+            if (ReportBusyNotice.send(request, response, e)) return NONE;
             // Exception messages from data/parsing/JDBC may include patient values.
             MiscUtils.getLogger().error("BC CSV export failed ({})", e.getClass().getName());
             if (!response.isCommitted()) {
@@ -367,8 +370,8 @@ public class CreateBillingReport2Action extends ActionSupport {
      */
     protected void writeCsv(OutputStream output) throws Exception {
         if (MSPReconcile.REP_MSPREM.equals(getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(getRepType())) {
-            try (Connection connection = LegacyJdbcQuery.getConnection()) {
-                BcRemittanceExportDao dao = new BcRemittanceExportDao(connection);
+            try (var session = ReportSession.open(null, 120)) {
+                BcRemittanceExportDao dao = new BcRemittanceExportDao(session.connection());
                 if (MSPReconcile.REP_MSPREM.equals(getRepType())) {
                     dao.writeBilled(output, getSelPayee(), request.getParameter("rano"));
                 } else {

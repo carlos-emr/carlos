@@ -94,6 +94,21 @@ use AGPL-3.0-or-later. Directions quoted from earlier tests or published
 collections keep their source licences, as recorded in the
 [test data notices](src/test/resources/prescript/sig/REUSE.toml).
 
+## Apache mail components
+
+CARLOS uses Apache Geronimo Jakarta Mail 2.1 :: Spec 1.2.0 (including its relocated
+Apache James Mime4j classes) and Apache Commons Net 3.13.0 under the
+[Apache License 2.0](LICENSES/Apache-2.0.txt).
+
+Apache Geronimo Jakarta Mail 2.1 :: Spec
+Copyright 2026 The Apache Software Foundation
+
+Apache Commons Net
+Copyright 2001-2026 The Apache Software Foundation
+
+This product includes software developed at The Apache Software Foundation
+(https://www.apache.org/).
+
 ## Apache Tomcat transaction types
 
 CARLOS compiles [15 unmodified Java files from Apache Tomcat 11.0.29](third-party/tomcat-transaction/)
@@ -201,8 +216,9 @@ records it for the screenshots in `docs/images/schedule-workspace/` and for the
 plan in `docs/superpowers/plans/`.
 
 Code samples keep the licence of the code they come from. Older documents keep
-their original terms, and material from other organizations, such as the Ministry
-of Health manuals in `docs/billing/`, stays under its owner's terms.
+their original terms. Material from other organizations, including the Ministry
+of Health publications linked from `docs/billing/README.md`, remains subject to
+the owner's terms.
 
 ## Trademark Notice
 

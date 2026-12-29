@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.report.ClinicalReports;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Hashtable;
@@ -40,6 +41,7 @@ import org.apache.commons.csv.CSVFormat;
 import io.github.carlos_emr.carlos.utility.SpreadsheetCsv;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.ReportRun;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
@@ -127,7 +129,24 @@ public class ReportEvaluator {
             this.replaceableValuesSnapshot = java.util.Collections.unmodifiableMap(copy);
         }
         this.metadataSnapshotted = true;
+        try {
+            // One database session for the whole report. A login for every patient and numerator is
+            // slow, and could end the report part way through when other users run reports.
+            ReportRun.call(() -> {
+                evaluatePatients(loggedInInfo, deno, numer, numers, additionalFields, includeFalseResults);
+                return null;
+            });
+        } catch (SQLException e) {
+            throw new IllegalStateException("Clinical report could not be completed; narrow the filters or retry", e);
+        }
+    }
+
+    private void evaluatePatients(LoggedInInfo loggedInInfo, Denominator deno, Numerator numer, Numerator[] numers,
+                                  List<Map.Entry<String, String>> additionalFields, boolean includeFalseResults)
+            throws SQLException {
         List demoList = deno.getDenominatorList();
+        // Some numerators never query SQL. They must not keep the session from other reports.
+        ReportRun.release();
         denominatorCount = demoList.size();
         setReportResultList(new ArrayList<Hashtable<String, Object>>());
         for (int i = 0; i < demoList.size(); i++) {

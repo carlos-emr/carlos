@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1fc6730c444abd6ab49c1c0c70aa8f55ff1b267f",
+  "comparisonSha256": "5abc05733c7b196531aae0ab4c652cc804fe89ab0c04f3c24cb70e2747a2eb61",
+  "baselineCommit": "d2e868dfaedbbe1e0aa84116e84141cbfa049f98",
+  "baselineSourceTree": "1fc6730c444abd6ab49c1c0c70aa8f55ff1b267f",
+  "baselineReportSha256": "fc3f9b128985bd204a63dcb94e6c59edb00601d3754bc0ffe5819d4ffb53ae0b",
+  "baselineLane": "JDK 25 JaCoCo prescribing and CARLOS Rx suites and CdsExportMedicationMapper*Test, EctDisplayRx*Test, MedicationBlockLoader*Test, CdsSpecificationCrosswalkUnitTest, BundledDatabaseApSqlUnitTest,DrugMedicationHistoryUnitTest (10925 passed, none skipped)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigParser.java": {
+      "executableLines": 117,
+      "lines": 96.58119658119658,
+      "instructions": 97.21871049304677,
+      "branches": 83.33333333333333,
+      "sourceBlob": "de79869bd998ef9fb5f61c7e17aa5f571188f247"
+    }
+  }
+}

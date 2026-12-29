@@ -179,7 +179,7 @@ public class PrintDemoAddressLabel2Action extends ActionSupport {
             }
         }
 
-        DemographicLabelPdf.write(response, parameters, ins, exportPdfJavascript);
+        DemographicLabelPdf.write(request, response, parameters, ins, exportPdfJavascript);
         // The response is complete; do not append a Struts result page.
         return NONE;
     }

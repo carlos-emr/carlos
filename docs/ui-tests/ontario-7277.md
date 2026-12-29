@@ -33,8 +33,8 @@ I exercised the browser interactively and captured the additional checks as Node
 
 ### Reference limits
 
-- Ontario Ministry of Health, [Interface to Health Care Systems Technical Specifications v6.2](https://github.com/carlos-emr/carlos/blob/44efa2e31597663769ee6704e8d1003e469b00db/docs/billing/moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf), April 1, 2023. See claims §§4.7, 4.9–4.11, 4.13–4.14, 4.16–4.17 and remittances §5.6. [Ministry PDF address](https://files.ontario.ca/moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf).
-- Ministry [Diagnostic Codes](https://github.com/carlos-emr/carlos/blob/44efa2e31597663769ee6704e8d1003e469b00db/docs/billing/external/diagnostic_codes.pdf), September 2021. [Publisher address recorded with the archive](https://www.health.gov.on.ca/en/pro/programs/ohip/claims_submission/diagnostic_codes.pdf). The GitHub documents matched the local blobs. Replays pin SHA-256 hashes before extracting tables.
+- Ontario Ministry of Health, [Interface to Health Care Systems Technical Specifications v6.2](https://files.ontario.ca/moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf), April 1, 2023. See claims §§4.7, 4.9–4.11, 4.13–4.14, 4.16–4.17 and remittances §5.6.
+- Ministry Diagnostic Codes, September 2021. The [claims submission guide](https://www.ontario.ca/document/resources-for-physicians/claims-submission#section-12) links to a newer edition. The replay verifies the original PDF hashes before extracting tables.
 - Direct publisher access returned HTTP 403 from this environment, including the [OntarioMD specification site](https://www.ontariomd.ca/emr-certification/emr-specifications). The flowsheet crosswalk uses public CARLOS references [#3892](https://github.com/carlos-emr/carlos/issues/3892), [#3893](https://github.com/carlos-emr/carlos/issues/3893) and [#3900](https://github.com/carlos-emr/carlos/pull/3900) and the [implemented templates](https://github.com/carlos-emr/carlos/tree/44efa2e31597663769ee6704e8d1003e469b00db/src/main/resources/oscar/encounter/oscarMeasurements/flowsheets). Only DE16.066 and DE16.098 have requirement identifiers traced here. The rest are application behavior checks. The original OntarioMD text, current effective fee schedule, local exceptions and current regulatory compliance remain unverified.
 
 ## Billing findings
@@ -85,7 +85,10 @@ Open Custom Print, select one measurement, request its latest result, enable Pri
 
 Tested the beta11 WAR on Tomcat 11.0.29 in Ubuntu 26.04 with MariaDB 11.8.8, Chromium 154, Playwright 1.60.0 and Node 24. Use an isolated English Ontario demo with provider 999998, synthetic patients, the local upload directories and the matching SQL database. Install pdftotext from poppler-utils and configure the harness MYSQL_* variables including MYSQL_PASSWORD. This run used a local mysql adapter to the disposable database container. The tests can change stored data. Keep them off production systems.
 
+For the catalogue and required-field checks, provide the [two historical PDFs](../billing/README.md#historical-test-references) in a local directory outside the checkout. Set the path below to that directory.
+
 ```sh
+export OHIP_REFERENCE_DIR=/path/to/authorized/ohip-references
 export QA_7277_DISPOSABLE=yes CHROME_PATH=/usr/bin/chromium
 export BASE_URL=http://127.0.0.1:19081/carlos
 node --test --test-concurrency=1 scripts/exploratory/ohip-*.js scripts/exploratory/omd-*.js

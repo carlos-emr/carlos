@@ -4979,11 +4979,10 @@
         "FORM_PRINT_SEARCH",
         "FORM_PRINT_DEMOGRAPHIC_NO",
         "FORM_PRINT_NAME",
-        "FORM_PRINT_PAGE",
         "FORM_PRINT_TIMEOUT_MS"
       ],
-      "notes": "Drives the registered Ontario lab requisition from the chart: Print saves the order and answers that the printed page is not installed (it comes with the form's package). With FORM_PRINT_PAGE=installed, for a server with the clinic's own PDF, it verifies the content of the PDF instead. Missing table or enabled encounterForm registration is SKIP; an enabled form missing from the menu is FAIL.",
-      "fixtures": "Ontario lab requisition table and enabled encounterForm registration (hidden > 0) for FORM_PRINT_NAME (default Lab Req 2007); configured demo patient; pdftotext with FORM_PRINT_PAGE=installed; MYSQL_* cleanup access."
+      "notes": "Opens the Ontario lab requisition from the chart. Print saves one order and returns the CARLOS HTTP 422 message directing the user to the packaged form, even if a clinic PDF and layout are present. A missing table or disabled registration skips the check. A registered form missing from the menu fails it.",
+      "fixtures": "Ontario lab requisition table and enabled encounterForm registration (hidden > 0) for FORM_PRINT_NAME (default Lab Req 2007), configured demo patient and MYSQL_* cleanup access."
     },
     {
       "name": "page-script-repairs",

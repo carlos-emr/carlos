@@ -332,6 +332,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
             AppointmentArchive apptArchive = new AppointmentArchive();
             String[] ignores = {"id"};
             BeanUtils.copyProperties(appointment, apptArchive, ignores);
+            apptArchive.copyBookingSource(appointment);
             apptArchive.setAppointmentNo(appointment.getId());
             entityManager.persist(apptArchive);
         }

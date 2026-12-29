@@ -21,306 +21,160 @@
  */
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
-import java.io.ByteArrayOutputStream;
-
-import jakarta.servlet.ServletContext;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.openpdf.text.DocumentException;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockServletConfig;
-
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.FrmRecordFactory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletConfig;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Authorization contract for the standard-form PDF servlet.
- *
- * <p>This servlet is mapped at {@code /form/createpdf} and is not exempt from {@code LoginFilter},
- * so authentication was enforced — but authentication is not authorization. The patient whose form
- * is rendered comes straight from the {@code demographic_no} request parameter and is handed to
- * {@code FrmRecord.getFormRecord}, which issues raw SQL with no gate of its own. Any authenticated
- * user, including a role holding no {@code _form} privilege at all, could therefore stream any
- * patient's stored form as a PDF — and the audit line is written only after the bytes are sent.</p>
- */
-@DisplayName("FrmPDFServlet unit tests")
 @Tag("unit")
 @Tag("fast")
 @Tag("security")
 class FrmPDFServletUnitTest extends CarlosUnitTestBase {
-
-    @RegisterExtension
-    final EmptyFormPages pages = new EmptyFormPages("ownForm");
-
-    private SecurityInfoManager securityInfoManager;
+    private final FrmPDFServlet servlet = new FrmPDFServlet();
+    private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/createpdf");
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final LoggedInInfo actor = new LoggedInInfo();
+    private SecurityInfoManager security;
 
     @BeforeEach
-    void registerSecurity() {
-        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-    }
-
-    /** A request carrying an authenticated session, which is all the pre-existing gate required. */
-    private MockHttpServletRequest authenticatedRequest(String demographicNo) {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/createpdf");
-        LoggedInInfo loggedInInfo = new LoggedInInfo();
-        request.getSession().setAttribute(loggedInInfo.LOGGED_IN_INFO_KEY, loggedInInfo);
-        request.setParameter("demographic_no", demographicNo);
-        return request;
-    }
-
-    @Test
-    @DisplayName("should refuse to render a form for a demographic the caller may not read")
-    void shouldRefuseRender_whenDemographicNotReadable() {
-        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
-        MockHttpServletRequest request = authenticatedRequest("999");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        assertThatThrownBy(() -> servlet.doPost(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_form");
-        // No bytes may reach the client: the point is that PHI is withheld, not merely that an
-        // exception is raised somewhere after the stream has started.
-        assertThat(response.getContentAsByteArray()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("should pass the gate when the caller may read the requested demographic")
-    void shouldPassGate_whenDemographicReadable() {
-        // The positive control. Without it, a check that denied unconditionally would satisfy the
-        // test above while breaking every legitimate form print.
-        //
-        // Asserts the GATE, not the rendered bytes. Generation continues past the gate into
-        // LogAction.addLogSynchronous, which needs Spring beans this unit JVM has none of; doPost
-        // catches that and sendError()s, resetting the buffer. Asserting on the body would therefore
-        // be asserting on an unrelated environmental failure, and would go red for reasons that have
-        // nothing to do with authorization.
-        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
-        MockHttpServletRequest request = authenticatedRequest("123");
-        when(securityInfoManager.hasPrivilege(
-                nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(
-                nullable(LoggedInInfo.class), eq(123))).thenReturn(true);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        assertThatCode(() -> servlet.doPost(request, response))
-                .doesNotThrowAnyException();
-        verify(securityInfoManager).hasPrivilege(
-                nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"));
-        verify(securityInfoManager).isAllowedAccessToPatientRecord(
-                nullable(LoggedInInfo.class), eq(123));
-    }
-
-    @Test
-    @DisplayName("should scope the privilege check to the requested patient rather than any patient")
-    void shouldScopeCheck_toRequestedDemographic() {
-        // Granting read on one patient must not release another's form. An unscoped check — passing
-        // null as the demographic, which is the easy mistake here — would pass this test's setup and
-        // then serve patient 999, so this pins the scoping specifically.
-        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
-        when(securityInfoManager.hasPrivilege(
-                nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
-        MockHttpServletRequest request = authenticatedRequest("999");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        assertThatThrownBy(() -> servlet.doPost(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_form");
-        assertThat(response.getContentAsByteArray()).isEmpty();
-    }
-
-    @Test
-    @DisplayName("should reject an unauthenticated request before any privilege lookup")
-    void shouldReject_whenNoAuthenticatedSession() throws Exception {
-        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/form/createpdf");
-        request.setParameter("demographic_no", "123");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        servlet.doPost(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
-        assertThat(response.getContentAsByteArray()).isEmpty();
-    }
-
-    /** The printed page travels with the package of the form, so a print without it explains that and gives no PDF. */
-    @ParameterizedTest
-    @ValueSource(strings = {"bcar1", "labReqForm2010", ""})
-    void shouldExplainThatThePrintedPageIsMissing_whenTheClinicHasNone(String template) throws Exception {
-        MockHttpServletRequest request = readable(authenticatedRequest("123"));
-        request.setParameter("__template", template);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        FrmPDFServlet servlet = new FrmPDFServlet();
+    void registerSecurity() throws Exception {
         servlet.init(new MockServletConfig());
+        security = createAndRegisterMock(SecurityInfoManager.class);
+        actor.setLoggedInProvider(new Provider());
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        request.setParameter("demographic_no", "123");
+    }
 
-        servlet.doPost(request, response);
+    private void allowPatient() {
+        when(security.hasPrivilege(actor, "_form", "r", "123")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(actor, 123)).thenReturn(true);
+    }
 
+    private void assertPackageRequired() throws Exception {
+        try (var records = mockConstruction(FrmRecordFactory.class)) {
+            servlet.service(request, response);
+            assertThat(records.constructed()).isEmpty();
+        }
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNPROCESSABLE_CONTENT);
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.formPrintedPageMissing");
         assertThat(response.getContentType()).isNull();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
         logActionMock.verifyNoInteractions();
     }
 
-    /** Several pages in one print: one page without its paper refuses the whole print. */
-    @Test
-    void shouldPrintNothing_whenOnePageOfSeveralIsMissing() throws Exception {
-        MockHttpServletRequest request = readable(authenticatedRequest("123"));
-        request.setParameter("multiple", "2");
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    void shouldRefuseEvenWithAValidClinicPdfAndMatchingLayout(String method, @TempDir Path clinic) throws Exception {
+        allowPatient();
+        request.setMethod(method);
         request.setParameter("__template", "ownForm");
-        request.setParameter("__template1", "bcar2");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        FrmPDFServlet servlet = new FrmPDFServlet();
-        servlet.init(new MockServletConfig());
-
-        servlet.doPost(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_UNPROCESSABLE_CONTENT);
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        logActionMock.verifyNoInteractions();
-    }
-
-    /** A clinic can still print a form of its own on the page that it keeps in its form folder. */
-    @Test
-    void shouldPrintOnThePageOfTheClinic_whenItKeepsOne() throws Exception {
-        MockHttpServletRequest request = readable(authenticatedRequest("123"));
-        request.setParameter("__template", "ownForm");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        FrmPDFServlet servlet = new FrmPDFServlet();
-        servlet.init(new MockServletConfig());
-
-        servlet.doPost(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(response.getContentAsString()).startsWith("%PDF");
-    }
-
-    private MockHttpServletRequest readable(MockHttpServletRequest request) {
-        var actor = (LoggedInInfo) request.getSession().getAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
-        actor.setLoggedInProvider(new Provider());
-        when(securityInfoManager.hasPrivilege(
-                nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(
-                nullable(LoggedInInfo.class), eq(123))).thenReturn(true);
-        return request;
-    }
-
-    @Test
-    void shouldFailTheResponse_whenPageGenerationFails() throws Exception {
-        FrmPDFServlet servlet = new FrmPDFServlet() {
-            @Override
-            protected ByteArrayOutputStream generatePDFDocumentBytes(
-                    HttpServletRequest request, ServletContext context, ByteArrayOutputStream output, int page)
-                    throws DocumentException {
-                throw new DocumentException("Synthetic form rendering failure");
-            }
-        };
-        servlet.init(new MockServletConfig());
-        MockHttpServletRequest request = authenticatedRequest("123");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        when(securityInfoManager.hasPrivilege(
-                nullable(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(
-                nullable(LoggedInInfo.class), eq(123))).thenReturn(true);
-
-        servlet.doPost(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        assertThat(response.getContentType()).isNull();
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        logActionMock.verifyNoInteractions();
-    }
-
-    @Test
-    @DisplayName("should reject non-canonical demographic_no aliases and patient-record lockouts")
-    void shouldRejectNonCanonicalAliasOrLockedPatient_whenGeneratingFormPdf() throws Exception {
-        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
-        servlet.init(new MockServletConfig()); // the canonical render below reads the servlet context
-        // Every downstream check allows, so an alias can only be refused by canonicalization itself.
-        when(securityInfoManager.hasPrivilege(
-                nullable(LoggedInInfo.class), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.anyString()))
-                .thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(
-                nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
-
-        for (String alias : java.util.List.of("00123", "+123", " 123", "123,_form")) {
-            MockHttpServletResponse aliasResp = new MockHttpServletResponse();
-            assertThatThrownBy(() -> servlet.doPost(authenticatedRequest(alias), aliasResp))
-                    .isInstanceOf(SecurityException.class);
-            assertThat(aliasResp.getContentAsByteArray()).isEmpty();
+        request.setParameter("__cfgfile", "own");
+        request.setParameter("answer", "Synthetic example");
+        try (var pdf = new PDDocument()) {
+            pdf.addPage(new PDPage());
+            pdf.save(clinic.resolve("ownForm.pdf").toFile());
         }
-        verify(securityInfoManager, org.mockito.Mockito.never())
-                .isAllowedAccessToPatientRecord(nullable(LoggedInInfo.class), org.mockito.ArgumentMatchers.anyInt());
-
-        // The canonical identifier is served while the patient is accessible.
-        MockHttpServletResponse canonicalResp = new MockHttpServletResponse();
+        Files.writeString(clinic.resolve("own.txt"), "answer: left, 50, 100, 0, BaseFont.HELVETICA, 12");
+        var properties = CarlosProperties.getInstance();
+        String before = properties.getProperty("pdfFORMDIR");
+        properties.setProperty("pdfFORMDIR", clinic.toString());
         try {
-            servlet.doPost(authenticatedRequest("123"), canonicalResp);
-        } catch (Exception e) {
-            throw new AssertionError("canonical demographic_no must be served", e);
+            assertPackageRequired();
+        } finally {
+            if (before == null) properties.remove("pdfFORMDIR");
+            else properties.setProperty("pdfFORMDIR", before);
         }
-        assertThat(canonicalResp.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        assertThat(canonicalResp.getContentAsByteArray()).containsExactly(1, 2, 3, 4);
-
-        when(securityInfoManager.isAllowedAccessToPatientRecord(
-                nullable(LoggedInInfo.class), eq(123))).thenReturn(false);
-
-        MockHttpServletResponse lockedResp = new MockHttpServletResponse();
-        assertThatThrownBy(() -> servlet.doPost(authenticatedRequest("123"), lockedResp))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("Patient record access denied");
-        assertThat(lockedResp.getContentAsByteArray()).isEmpty();
     }
 
     @Test
-    @DisplayName("should enforce general _form privilege when demographic_no is omitted or empty")
-    void shouldEnforceGeneralFormPrivilege_whenDemographicNoOmittedOrEmpty() throws Exception {
-        FrmPDFServlet servlet = new HeaderOnlyFrmPDFServlet();
-        MockHttpServletRequest omittedDenied = new MockHttpServletRequest("POST", "/form/createpdf");
-        LoggedInInfo.setLoggedInInfoIntoSession(omittedDenied.getSession(), new LoggedInInfo());
-        assertThatThrownBy(() -> servlet.doPost(omittedDenied, new MockHttpServletResponse()))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_form");
-
-        when(securityInfoManager.hasPrivilege(nullable(LoggedInInfo.class), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(true);
-        MockHttpServletRequest emptyAllowed = authenticatedRequest("");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-        assertThatCode(() -> servlet.doPost(emptyAllowed, resp)).doesNotThrowAnyException();
-        verify(securityInfoManager, org.mockito.Mockito.times(2))
-                .hasPrivilege(nullable(LoggedInInfo.class), eq("_form"), eq("r"), org.mockito.ArgumentMatchers.isNull());
+    void shouldRefuseAnOldBatchWithoutLoadingSavedAnswers() throws Exception {
+        allowPatient();
+        request.setParameter("form_class", "LabReq10");
+        request.setParameter("formId", "42");
+        request.setParameter("multiple", "2");
+        assertPackageRequired();
     }
 
-    /**
-     * Replaces the OpenPDF generation so these tests exercise the gate rather than form rendering,
-     * mirroring {@code EFormPDFServletUnitTest}'s HeaderOnlyEFormPDFServlet.
-     */
-    private static final class HeaderOnlyFrmPDFServlet extends FrmPDFServlet {
-        @Override
-        protected ByteArrayOutputStream generatePDFDocumentBytes(
-                HttpServletRequest req, ServletContext ctx, ByteArrayOutputStream baosPDF, int multiple) {
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            output.write(new byte[] {1, 2, 3, 4}, 0, 4);
-            return output;
-        }
+    @Test
+    void shouldRejectUnauthenticatedRequests() throws Exception {
+        request.getSession().invalidate();
+        servlet.service(request, response);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verifyNoInteractions(security);
+    }
+
+    @Test
+    void shouldStopWhenTheUnauthenticatedClientDisconnects() throws IOException {
+        request.getSession().invalidate();
+        var disconnected = mock(HttpServletResponse.class);
+        doThrow(new IOException("Client disconnected")).when(disconnected).sendError(HttpServletResponse.SC_FORBIDDEN);
+        servlet.doPost(request, disconnected);
+        verifyNoInteractions(security);
+    }
+
+    @Test
+    void shouldRequireReadAccessToTheRequestedPatient() {
+        allowPatient();
+        request.setParameter("demographic_no", "999");
+        assertThatThrownBy(() -> servlet.service(request, response))
+                .isInstanceOf(SecurityException.class).hasMessageContaining("_form");
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @Test
+    void shouldRespectThePatientRecordLock() {
+        when(security.hasPrivilege(actor, "_form", "r", "123")).thenReturn(true);
+        assertThatThrownBy(() -> servlet.service(request, response))
+                .isInstanceOf(SecurityException.class).hasMessage("Patient record access denied");
+        assertThat(response.getContentAsByteArray()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"00123", "+123", " 123", "123,_form"})
+    void shouldRejectNonCanonicalPatientNumbers(String alias) {
+        request.setParameter("demographic_no", alias);
+        assertThatThrownBy(() -> servlet.service(request, response)).isInstanceOf(SecurityException.class);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verifyNoInteractions(security);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldRequireGeneralReadPrivilegeWithoutAPatient(String patient) throws Exception {
+        if (patient == null) request.removeParameter("demographic_no");
+        else request.setParameter("demographic_no", patient);
+        assertThatThrownBy(() -> servlet.service(request, response)).isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(actor, "_form", "r", null)).thenReturn(true);
+        assertPackageRequired();
     }
 }

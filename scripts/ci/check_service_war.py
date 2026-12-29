@@ -23,7 +23,24 @@ RETIRED = (
     "com/fasterxml/jackson/jakarta/rs/",
     "com/ctc/wstx/",
 )
+MAIL_TRANSPORT = "io.github.carlos_emr.carlos.email.helpers.CarlosSmtpTransport"
+MAIL_DESCRIPTORS = {
+    "META-INF/javamail.providers": [
+        f"protocol={protocol}; type=transport; class={MAIL_TRANSPORT}; vendor=CARLOS;"
+        for protocol in ("smtp", "smtps")
+    ],
+    "META-INF/javamail.address.map": ["rfc822=smtp"],
+    "META-INF/services/jakarta.mail.util.StreamProvider": ["org.apache.geronimo.mail.util.MailStreamProvider"],
+}
+MAIL_CLASSES = {
+    MAIL_TRANSPORT.replace(".", "/") + ".class",
+    "jakarta/mail/Session.class",
+    "org/apache/geronimo/mail/util/MailStreamProvider.class",
+    "org/apache/commons/net/smtp/AuthenticatingSMTPClient.class",
+}
 REQUIRED = {
+    *MAIL_DESCRIPTORS,
+    *MAIL_CLASSES,
     "org/springframework/web/servlet/DispatcherServlet.class",
     *STAX_CLASSES,
     *STAX_SERVICES,
@@ -32,9 +49,21 @@ REQUIRED = {
 
 def check(war_path):
     missing = REQUIRED.copy()
+    mail_classes = set()
 
     def inspect(origin, name, archive, entry):
         name = VERSIONED.sub("", name)
+        if name in MAIL_DESCRIPTORS:
+            lines = [line.strip() for line in archive.read(entry).decode().splitlines()
+                     if line.strip() and not line.lstrip().startswith("#")]
+            if name not in missing or lines != MAIL_DESCRIPTORS[name]:
+                raise ValueError(f"Unexpected mail registration in {origin}: {name}")
+        if name in {"META-INF/javamail.default.providers", "META-INF/services/jakarta.mail.Provider"}:
+            raise ValueError(f"Competing mail provider in {origin}: {name}")
+        if name in MAIL_CLASSES or (name.startswith("jakarta/mail/") and name.endswith(".class")):
+            if name in mail_classes:
+                raise ValueError(f"Duplicate mail class in {origin}: {name}")
+            mail_classes.add(name)
         if name.startswith("META-INF/services/") and not name.endswith("/"):
             check_descriptor(origin, name, archive.read(entry))
         if name not in missing and (name in STAX_CLASSES or name in STAX_SERVICES):
@@ -51,7 +80,8 @@ def check(war_path):
             if entry.startswith("WEB-INF/lib/") and entry.endswith(".jar"):
                 library = Path(entry).name
                 if WOODSTOX.match(library) or re.match(
-                        r"(?:jaxws-rt|cxf|wsdl4j|ha-api|jersey|hk2|(?:jakarta|javax)\.ws\.rs|jackson-jakarta-rs)(?:-|[.])",
+                        r"(?:jakarta\.mail-api|angus-mail|geronimo-mail_2\.1_(?:provider|mail)|"
+                        r"jaxws-rt|cxf|wsdl4j|ha-api|jersey|hk2|(?:jakarta|javax)\.ws\.rs|jackson-jakarta-rs)(?:-|[.])",
                         library):
                     raise ValueError(f"Retired service library: {entry}")
                 with ZipFile(BytesIO(war.read(item))) as jar:

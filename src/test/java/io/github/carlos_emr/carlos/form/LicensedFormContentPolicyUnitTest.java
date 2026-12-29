@@ -78,6 +78,12 @@ class LicensedFormContentPolicyUnitTest {
                         .matches(".*\\.(pdf|jrxml|png|gif|jpe?g|bmp|svg|webp|tiff?|ico)"));
     }
 
+    @Test
+    void shouldKeepLegacyPrintLayoutsOutOfFormResources() throws IOException {
+        Path layouts = Path.of("src/main/resources/oscar/form/prop");
+        assertThat(files(FORM_FOLDERS)).noneMatch(file -> file.startsWith(layouts));
+    }
+
     private static Map<String, String> movedFiles() throws IOException {
         Map<String, String> moved = new HashMap<>();
         for (String line : Files.readAllLines(DIGESTS, StandardCharsets.UTF_8)) {

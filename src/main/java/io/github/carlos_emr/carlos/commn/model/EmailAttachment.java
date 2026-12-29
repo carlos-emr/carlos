@@ -24,6 +24,7 @@ import jakarta.persistence.*;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate // Keep legacy fallback values out of unrelated writes.
 @Table(name = "emailAttachment")
 public class EmailAttachment extends AbstractModel<Integer> {
 

@@ -50,10 +50,12 @@ A [separate client process](../scripts/ci/wsdl/metro/clients/) generates ports w
 
 ## Outgoing Ontario requests
 
+The comparisons below used the editions listed in the table. The Ministry publishes current EBS, HCV and MCEDT specifications in its [OHIP publications index](https://www.ontario.ca/page/ohip-publications-medical-claims-and-health-card-validation).
+
 | Contract | Offline evidence |
 |---|---|
-| [EBS v3.0, pp. 15–17](billing/external/techspec_ebs.pdf) | The IDP request uses SOAP 1.1 over HTTPS with the empty WSDL action, mandatory Security header, UsernameToken and ten-minute timestamp. The peer verifies the signature over the body, timestamp, UsernameToken, EBS and IDP headers. |
-| [HCV v4.0](billing/external/techspec_hcv_ebs.pdf) and [MCEDT v3.0](billing/external/techspec_mcedt_ebs.pdf) | The clients exercise both HCV ports and all eight EDT operations. The peer validates business headers, request and response payloads and declared faults against the [archived 2021-11-05 WSDLs and schemas](../archive/config/MCEDT-WSDL-SNAPSHOT/). Tests exercise MTOM uploads, multiple downloaded files, signed and encrypted responses, timeouts and cleanup. |
+| EBS v3.0, pp. 15–17 | The IDP request uses SOAP 1.1 over HTTPS with the empty WSDL action, mandatory Security header, UsernameToken and ten-minute timestamp. The peer verifies the signature over the body, timestamp, UsernameToken, EBS and IDP headers. |
+| HCV v4.0 and MCEDT v3.0 | The clients exercise both HCV ports and all eight EDT operations. The peer validates business headers, request and response payloads and declared faults against the [archived 2021-11-05 WSDLs and schemas](../archive/config/MCEDT-WSDL-SNAPSHOT/). Tests exercise MTOM uploads, multiple downloaded files, signed and encrypted responses, timeouts and cleanup. |
 | [OLIS SOAP and HL7](security/cleanroom/track2-olis/olis-v4.4-traceability-matrix.md) | A local HTTPS peer verifies the client certificate, SOAPAction, signature over the SOAP body and timestamp, and HL7 payload. The peer returns a Latin-1 success with empty HTTP parameters, a SOAP fault, an unsupported media type and a response missing the HL7 payload. Fixed-length and chunked replies at the configured byte limit are accepted. One extra byte triggers a local Server fault. |
 
 HCV and MCEDT check mandatory SOAP headers after verifying a response. A mandatory header that the client cannot process for its own role or the next SOAP actor results in a `MustUnderstand` fault. MCEDT uploads declare binary transfer encoding for the MTOM root and every attached file.
