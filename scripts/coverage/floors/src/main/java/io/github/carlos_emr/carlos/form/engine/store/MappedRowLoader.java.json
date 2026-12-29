@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedRowLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 241,
+    "executableLines": 246,
     "lines": 99.16666666666667,
     "instructions": 98.928238583411,
     "branches": 95.54455445544555,
-    "sourceBlob": "c605ed86fe49c4ba0053c5fc32e354b76d1b4f3a"
+    "sourceBlob": "1e413d7732d3835ed2c6027eadc788dd5d27e0ed"
   },
-  "evidenceSha256": "8ebd2ab48861e6e56efc505efcf94ff38cb29a4e9a0fe7e9e4345ac8ddb38960"
+  "evidenceSha256": "05633396ad3181dab90f6b9468f24059b3d7e4a8535a85e2906c3dfce438c455"
 }
