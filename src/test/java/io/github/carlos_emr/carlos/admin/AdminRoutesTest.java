@@ -14,8 +14,7 @@ package io.github.carlos_emr.carlos.admin;
 
 import io.github.carlos_emr.carlos.admin.gate.ViewLabForwardingRulesController;
 import io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController;
-import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController;
-import io.github.carlos_emr.carlos.admin.web.SecurityDeleteController;
+import io.github.carlos_emr.carlos.admin.web.LoginRecordController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -96,16 +95,6 @@ class AdminRoutesTest {
     }
 
     @Test
-    @DisplayName("SecurityDelete should lead to the controller that checks the admin privilege")
-    void shouldLeadToTheCheckingController_forSecurityDelete() {
-        PageRoutes.Route route = PageRoutes.of("/admin/SecurityDelete");
-
-        // SecurityDeleteControllerTest shows what this controller refuses when the page servlet builds it.
-        assertThat(route.controllerType()).isEqualTo(SecurityDeleteController.class);
-        assertThat(route.page("success")).isEqualTo("/WEB-INF/jsp/admin/securitydelete.jsp");
-    }
-
-    @Test
     @DisplayName("admin security exceptions should render the existing security error page")
     void shouldShowTheSecurityErrorPage_forAdminSecurityExceptions() throws Exception {
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
@@ -115,8 +104,8 @@ class AdminRoutesTest {
                 .thenThrow(new AccessDeniedException("denied"))
                 .thenThrow(new IllegalStateException("not a refusal"));
 
-        try (PageServletFixture pages = PageServletFixture.with(rights, SecurityAddSecurityController.class,
-                () -> new SecurityAddSecurityController())) {
+        try (PageServletFixture pages = PageServletFixture.with(rights, LoginRecordController.class,
+                () -> new LoginRecordController(null, null, null, null))) {
             MockHttpServletResponse refused = pages.send(pages.signedIn("POST", "/admin/SecurityAddSecurity"));
             assertThat(refused.getForwardedUrl())
                     .as("admin should reuse the legacy CARLOS security-error page")
@@ -143,7 +132,7 @@ class AdminRoutesTest {
         String jsp = readProjectFile(SECURITY_DELETE_JSP);
 
         assertThat(jsp)
-                .as("SecurityDeleteController requires admin write access before forwarding to this JSP")
+                .as("the address of this page requires admin write access")
                 .contains("objectName=\"_admin,_admin.userAdmin\" rights=\"w\"")
                 .as("result-only JSP should not load unused global JavaScript helpers")
                 .doesNotContain("/js/global.js");

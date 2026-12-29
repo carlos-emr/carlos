@@ -405,7 +405,7 @@ a lock flag or the MFA switch was silently undone (ledger finding 355).
   changed elsewhere after the page was opened (the user's own change, a forced reset at sign-in,
   a hash upgrade at sign-in) also makes the page stale, as does Reset MFA, whose save stamps
   `lastUpdateDate`.
-- `SecurityUpdateController` validates the user name and password as before (a refused value writes
+- `LoginRecordController` validates the user name and password as before (a refused value writes
   nothing and shows its message) and then calls `SecurityRecordUpdateService.update()`. In one
   transaction it locks the row (`SecurityDao.findForUpdate()`, a locking read that is refreshed),
   compares the version and writes. The write is the one the scriptlet made: the password is hashed

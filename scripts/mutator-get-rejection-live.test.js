@@ -42,7 +42,7 @@ test('every class the contract registers resolves to at least one route', () => 
 });
 
 test('a controller resolves to its own addresses', () => {
-  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.SecurityDeleteController'),
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.LoginRecordController#delete'),
     ['admin/SecurityDelete']);
   assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController'),
     ['admin/clinicNbrManage']);

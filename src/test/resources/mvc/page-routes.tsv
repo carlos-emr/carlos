@@ -69,10 +69,10 @@
 /admin/SaveHrmCategory	POST	io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmCategoryController#execute	right:_hrm.administrator,_admin.hrm:w	input=view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
 /admin/SaveHrmConfig	POST	io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmConfigController#execute	right:_hrm.administrator,_admin.hrm:w	input=view:/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp
 /admin/SaveHrmSubClassMapping	POST	io.github.carlos_emr.carlos.integration.hrm.web.SaveHrmSubClassMappingController#execute	right:_hrm.administrator,_admin.hrm:w	input=view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
-/admin/SecurityAddSecurity	POST	io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController#execute	right:_admin,_admin.userAdmin:w	success=view:/WEB-INF/jsp/admin/securityaddsecurity.jsp
-/admin/SecurityDelete	POST	io.github.carlos_emr.carlos.admin.web.SecurityDeleteController#execute	right:_admin,_admin.userAdmin:w	success=view:/WEB-INF/jsp/admin/securitydelete.jsp
-/admin/SecuritySearchResults	GET,POST	io.github.carlos_emr.carlos.admin.web.SecuritySearchResultsController#execute	right:_admin,_admin.userAdmin:r	success=view:/WEB-INF/jsp/admin/securitysearchresults.jsp
-/admin/SecurityUpdate	POST	io.github.carlos_emr.carlos.admin.web.SecurityUpdateController#execute	right:_admin,_admin.userAdmin:w	success=view:/WEB-INF/jsp/admin/securityupdate.jsp
+/admin/SecurityAddSecurity	POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#add	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/securityaddsecurity.jsp
+/admin/SecurityDelete	POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#delete	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/securitydelete.jsp
+/admin/SecuritySearchResults	GET,POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#search	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/securitysearchresults.jsp
+/admin/SecurityUpdate	POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#update	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/securityupdate.jsp
 /admin/TriggerHrmPoll	POST	io.github.carlos_emr.carlos.integration.hrm.web.TriggerHrmPollController#execute	right:_hrm.administrator,_admin.hrm:w	-
 /admin/UnLock	GET,POST	io.github.carlos_emr.carlos.admin.web.UnLockController#execute	right:_admin,_admin.userAdmin,_admin.unlockAccount:r	success=view:/WEB-INF/jsp/admin/unLock.jsp
 /admin/UpdateDemographicProvider	GET,POST	io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController#execute	right:_admin.misc:r	success=view:/WEB-INF/jsp/admin/updatedemographicprovider.jsp
@@ -104,9 +104,9 @@
 /admin/ViewProviderSearchRecordsHtm	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewProviderSearchRecordsHtmController#execute	right:_admin,_admin.userAdmin:r	success=view:/WEB-INF/jsp/admin/providersearchrecordshtm.jsp
 /admin/ViewProviderSearchResults	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewProviderSearchResultsController#execute	right:_admin,_admin.userAdmin:r	success=view:/WEB-INF/jsp/admin/providersearchresults.jsp
 /admin/ViewProviderUpdateProvider	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProviderController#execute	right:_admin,_admin.userAdmin:r	success=view:/WEB-INF/jsp/admin/providerupdateprovider.jsp
-/admin/ViewSecurityAddARecord	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewSecurityAddARecordController#execute	right:_admin,_admin.userAdmin:r	success=view:/WEB-INF/jsp/admin/securityaddarecord.jsp
-/admin/ViewSecuritySearchRecordsHtm	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewSecuritySearchRecordsHtmController#execute	right:_admin,_admin.userAdmin:r	success=view:/WEB-INF/jsp/admin/securitysearchrecordshtm.jsp
-/admin/ViewSecurityUpdateSecurity	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurityController#execute	right:_admin,_admin.userAdmin:r	success=view:/WEB-INF/jsp/admin/securityupdatesecurity.jsp
+/admin/ViewSecurityAddARecord	GET,POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#showAddForm	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/securityaddarecord.jsp
+/admin/ViewSecuritySearchRecordsHtm	GET,POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#showSearch	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/securitysearchrecordshtm.jsp
+/admin/ViewSecurityUpdateSecurity	GET,POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#showEditForm	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/securityupdatesecurity.jsp
 /admin/ViewUpdateDrugref	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewUpdateDrugrefController#execute	right:_admin,_admin.misc:r	success=view:/WEB-INF/jsp/admin/updateDrugref.jsp
 /admin/ViewUsageReport	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewUsageReportController#execute	right:_admin,_admin.reporting:r	success=view:/WEB-INF/jsp/admin/UsageReport.jsp
 /admin/api/clientManage	GET,POST	io.github.carlos_emr.carlos.admin.web.ClientManageController#execute	right:_admin:r	-

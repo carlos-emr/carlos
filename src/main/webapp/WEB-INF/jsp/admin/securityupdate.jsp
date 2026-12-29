@@ -29,12 +29,12 @@
 
 --%>
 <%--
-    Result page of the Security Records edit form (admin/SecurityUpdate, SecurityUpdateController).
+    Result page of the Security Records edit form (admin/SecurityUpdate, LoginRecordController).
 
-    SecurityUpdateController validates the form and saves it through SecurityRecordUpdateService; this
+    LoginRecordController validates the form and saves it through SecurityRecordUpdateService; this
     page only reports what happened. It writes nothing.
 
-    Request attributes (set by SecurityUpdateController):
+    Request attributes (set by LoginRecordController):
         securityUpdateOutcome       a SecurityUpdateOutcome
         securityUpdatePasswordError message key of a refused password (PASSWORD_INVALID only)
         securityUpdateConflictNo    security_no to reopen (EDIT_CONFLICT only)

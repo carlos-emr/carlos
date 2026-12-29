@@ -6,7 +6,7 @@ package io.github.carlos_emr.carlos.admin.service;
 
 /**
  * What the Security Records edit form ({@code securityupdatesecurity.jsp}) posted for one login,
- * already validated by {@code SecurityUpdateController} (user name pattern, password policy).
+ * already validated by {@code LoginRecordController} (user name pattern, password policy).
  *
  * <p>Values keep the form's own conventions, which {@link SecurityRecordUpdateService} applies as
  * the save always has: {@code password} equal to

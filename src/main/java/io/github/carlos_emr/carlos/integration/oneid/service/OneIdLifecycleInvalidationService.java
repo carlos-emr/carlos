@@ -56,8 +56,8 @@ import java.util.Optional;
 
 /**
  * Lifecycle invalidation and post-maintenance reconciliation hooks wired into CARLOS account
- * administration actions ({@code SecurityDeleteController}, {@code SecurityUpdateController},
- * {@code MfaController}, provider/role updates, and admin "Disable &amp; Reconcile Links")
+ * administration actions ({@code LoginRecordController}, {@code MfaController}, provider/role
+ * updates, and admin "Disable &amp; Reconcile Links")
  * (§7.2).
  *
  * <p>Guarantees:</p>
@@ -144,7 +144,7 @@ public class OneIdLifecycleInvalidationService {
     }
 
     /**
-     * Invoked when a {@code Security} account is hard-deleted in {@code SecurityDeleteController}.
+     * Invoked when a {@code Security} account is hard-deleted in {@code LoginRecordController}.
      * Preserves {@code oneid_account_link_history} while removing the active link, bumping
      * {@code account_generation}, and revoking all grants/tokens for {@code securityNo}.
      *
@@ -163,7 +163,7 @@ public class OneIdLifecycleInvalidationService {
     }
 
     /**
-     * Invoked when a {@code Security} record is updated in {@code SecurityUpdateController}. If
+     * Invoked when a {@code Security} record is updated in {@code LoginRecordController}. If
      * {@code provider_no} changed or the account was marked expired, severs the ONE ID link and
      * bumps {@code account_generation} so reassigning away and back never revives old links/grants.
      *

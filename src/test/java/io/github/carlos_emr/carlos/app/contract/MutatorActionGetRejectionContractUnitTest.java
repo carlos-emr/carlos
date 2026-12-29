@@ -24,9 +24,6 @@
 package io.github.carlos_emr.carlos.app.contract;
 
 import io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController;
-import io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController;
-import io.github.carlos_emr.carlos.admin.web.SecurityDeleteController;
-import io.github.carlos_emr.carlos.admin.web.SecurityUpdateController;
 import io.github.carlos_emr.carlos.app.HttpMethodGuardFilter;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageControllers;
@@ -465,15 +462,15 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_appointment",
                         "r"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController",
+                        "io.github.carlos_emr.carlos.admin.web.LoginRecordController#add",
                         "_admin",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.admin.web.SecurityDeleteController",
+                        "io.github.carlos_emr.carlos.admin.web.LoginRecordController#delete",
                         "_admin",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.admin.web.SecurityUpdateController",
+                        "io.github.carlos_emr.carlos.admin.web.LoginRecordController#update",
                         "_admin",
                         "w"),
                 // Provider Linking Rules (issue #3971): the save flips a clinic-wide switch that
@@ -1471,9 +1468,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.appt.web.AppointmentTypeController",
                     "io.github.carlos_emr.carlos.admin.web.ClientManageController",
                     "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
-                    "io.github.carlos_emr.carlos.admin.web.SecurityAddSecurityController",
-                    "io.github.carlos_emr.carlos.admin.web.SecurityDeleteController",
-                    "io.github.carlos_emr.carlos.admin.web.SecurityUpdateController",
                     "io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController",
                     "io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController",
                     "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController",

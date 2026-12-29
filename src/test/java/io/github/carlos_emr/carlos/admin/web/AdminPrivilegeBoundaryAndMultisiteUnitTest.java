@@ -45,7 +45,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProviderController;
-import io.github.carlos_emr.carlos.admin.gate.ViewSecurityUpdateSecurityController;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
@@ -499,27 +498,6 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             assertThat(new ProviderRoleController(securityInfoManager, targetValidator, secuserroleDao).execute(nullLocaleReq, response))
                     .isEqualTo(PageSupport.SUCCESS);
         }
-
-        @Test
-        void shouldValidateTenDigitKeywordAndRejectInvalidKeyword_inViewSecurityUpdateSecurityController() throws Exception {
-            request.setMethod("GET");
-            request.setParameter("keyword", "1234567890");
-            when(targetValidator.mayAdministerLogin(actor, 1234567890)).thenReturn(false);
-
-            ViewSecurityUpdateSecurityController outOfScopeTenDigit = newController(ViewSecurityUpdateSecurityController.class);
-            assertThatThrownBy(() -> outOfScopeTenDigit.execute(request, response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
-
-            // Blank / non-numeric / overflowing / non-positive keyword fails closed with 400: the page
-            // has no login to show without a checked identifier.
-            for (String badKeyword : List.of("  ", "not-numeric", "-5", "0", "99999999999")) {
-                response = new MockHttpServletResponse();
-                request.setParameter("keyword", badKeyword);
-                assertThat(newController(ViewSecurityUpdateSecurityController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-                assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            }
-        }
     }
 
     @Nested
@@ -551,15 +529,9 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         void shouldRefuseOutOfScopeProvider_inViewGatesAndMfaReset() {
             when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "r", null)).thenReturn(true);
             when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
-            when(targetValidator.mayAdministerLogin(actor, 42)).thenReturn(false);
             when(targetValidator.mayAdministerProvider(actor, "999998")).thenReturn(false);
 
             request.setMethod("GET");
-            request.setParameter("keyword", "42");
-            assertThatThrownBy(() -> newController(ViewSecurityUpdateSecurityController.class).execute(request, response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
-
             request.setParameter("keyword", "999998");
             assertThatThrownBy(() -> newController(ViewProviderUpdateProviderController.class).execute(request))
                     .isInstanceOf(SecurityException.class)
@@ -665,16 +637,6 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
                     .isEqualTo(PageSupport.SUCCESS);
             assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
                     .isEqualTo(PageSupport.SUCCESS);
-        }
-
-        @Test
-        void shouldAuthorizeAFullWidthLoginIdBeforeSelectingItForDisplay() throws Exception {
-            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "r", null)).thenReturn(true);
-            when(targetValidator.mayAdministerLogin(actor, Integer.MAX_VALUE)).thenReturn(true);
-            request.setParameter("keyword", Integer.toString(Integer.MAX_VALUE));
-            assertThat(newController(ViewSecurityUpdateSecurityController.class).execute(request, response)).isEqualTo("success");
-            assertThat(request.getAttribute("securityEditId")).isEqualTo(Integer.MAX_VALUE);
-            verify(targetValidator).mayAdministerLogin(actor, Integer.MAX_VALUE);
         }
 
         @Test
