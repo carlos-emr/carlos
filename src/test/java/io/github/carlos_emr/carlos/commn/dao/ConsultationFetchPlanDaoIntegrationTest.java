@@ -32,7 +32,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The same cold loads and detached conversions run against H2 and the MariaDB DAO harness. */
+/**
+ * The same cold loads and detached conversions run against H2 and the MariaDB DAO harness.
+ *
+ * @since 2026-12-29
+ */
 @Tag("integration")
 @Tag("dao")
 @Tag("consultation")
@@ -114,8 +118,14 @@ class ConsultationFetchPlanDaoIntegrationTest extends CarlosTestBase {
             }
         }
 
+        ConsultationServices duplicate = new ConsultationServices(ConsultationServiceDao.REFERRING_DOCTOR);
+        duplicate.setActive("1");
+        em.persist(duplicate);
+        em.flush();
+        em.clear();
         var byName = withStatementCount(1, () -> services.findReferringDoctorService(true));
         em.clear();
+        assertThat(byName.getId()).isEqualTo(referring.getId());
         assertThat(byName.getSpecialists()).extracting(ProfessionalSpecialist::getLastName)
                 .containsExactlyInAnyOrder("One", "Two");
     }
@@ -177,6 +187,7 @@ class ConsultationFetchPlanDaoIntegrationTest extends CarlosTestBase {
 
     private Integer patientWithConsultations(String providerNo) {
         Demographic patient = new Demographic(null, "FAKE", "Chart");
+        patient.setPrefName("");
         patient.setProviderNo(providerNo);
         patient.setSex("F");
         patient.setYearOfBirth("1980");

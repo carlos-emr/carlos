@@ -33,7 +33,11 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-/** The two requests that open a chart. Refreshes, exports and single-form reads always go to storage. */
+/**
+ * The two requests that open a chart. Refreshes, exports and single-form reads always go to storage.
+ *
+ * @since 2026-12-29
+ */
 public enum ChartOpening {
     TIMELINE, SIDEBAR;
 

@@ -9,7 +9,11 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import java.util.List;
 import org.hibernate.Hibernate;
 
-/** Prepares the embedded patient for detached consultation request and response search results. */
+/**
+ * Prepares the embedded patient for detached consultation request and response search results.
+ *
+ * @since 2026-12-29
+ */
 final class ConsultationSearchPatients {
     private ConsultationSearchPatients() { }
 

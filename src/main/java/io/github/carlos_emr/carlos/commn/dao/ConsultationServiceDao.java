@@ -47,7 +47,11 @@ public interface ConsultationServiceDao extends AbstractDao<ConsultationServices
 
     public List<ConsultationServices> findActive();
 
-    /** @return active services with complete specialist lists for detached REST conversion */
+    /**
+     * Loads active services and their complete specialist lists for detached REST conversion.
+     *
+     * @return a {@code List<ConsultationServices>} ordered by description, including services without specialists
+     */
     List<ConsultationServices> findActiveWithSpecialists();
 
     public List<ConsultationServices> findActiveNames();
@@ -55,8 +59,10 @@ public interface ConsultationServiceDao extends AbstractDao<ConsultationServices
     public ConsultationServices findByDescription(String description);
 
     /**
-     * @param description service name
-     * @return the active service with its full specialist list, or null if absent
+     * Loads the active service with the lowest service ID when several share the same description.
+     *
+     * @param description the service name as a {@code String}
+     * @return the matching {@code ConsultationServices} with its full specialist list, or {@code null} if absent
      */
     ConsultationServices findByDescriptionWithSpecialists(String description);
 
