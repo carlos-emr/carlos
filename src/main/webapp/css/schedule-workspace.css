@@ -387,14 +387,15 @@ body.sw-page {
     outline-offset: -2px;
 }
 
-/* Month view: week numbers and day numbers open the week and the day sheet. */
-.sw-page [role="link"]:not([aria-disabled="true"]) {
+/* Month view: week numbers and day numbers open the week and the day sheet.
+   Keep the exclusion at zero specificity so .sw-calendar .sw-month-date still sets the date colour. */
+.sw-page [role="link"]:where(:not([aria-disabled="true"])) {
     color: #00283c;
     cursor: pointer;
 }
 
-.sw-page [role="link"]:not([aria-disabled="true"]):hover,
-.sw-page [role="link"]:not([aria-disabled="true"]):focus-visible {
+.sw-page [role="link"]:where(:not([aria-disabled="true"])):hover,
+.sw-page [role="link"]:where(:not([aria-disabled="true"])):focus-visible {
     color: #486ebd;
     text-decoration: underline;
 }
