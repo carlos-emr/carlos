@@ -28,17 +28,34 @@ the BOM's major.minor version (`2.22`), the scheme Jackson uses since 2.20.
 | `DependencyConvergenceUnitTest` | unit tests | a split Jackson or HttpComponents family in `dependencies-lock.json`, and a jsr310 jar on the test class path from another Jackson release |
 
 The guarded families are those `pom.xml` keeps on one version property or BOM: Jackson
-(except `jackson-annotations`), HttpClient 5, HttpCore 5, CXF, Spring Framework, Spring
+(except `jackson-annotations`), HttpClient 5, HttpCore 5, Spring Framework, Spring
 Security, Log4j 2, Bouncy Castle, HAPI HL7 v2, HAPI FHIR, FHIR core, Drools with KIE, Struts,
 JasperReports, POI and Tomcat.
 
 `dependencyConvergence` is deliberately not used: it also fails every harmless upward mediation
-(SLF4J, the Commons libraries, Guava and others) in the CXF, HAPI and Drools trees, which would
+(SLF4J, the Commons libraries, Guava and others) in the HAPI and Drools trees, which would
 turn each library bump into a list of unrelated pins.
+
+[Spring Web MVC handles SOAP, REST and OAuth requests](soap-wsdl-provider.md).
+The `ban-jersey-hk2-jaxrs` rule rejects Jersey, HK2, the JAX-RS APIs and Jackson's
+Jakarta REST providers in every project scope.
 
 The FHIR utilities and test validation paths exclude Saxon (#7429). Enforcer bans
 both Saxon and its XML resolver in every scope. The WAR check rejects bundled Saxon
 classes and transformer service registrations. See [DOM serialization](dom-serialization.md).
+
+### Streaming XML
+
+The Enforcer execution `ban-woodstox-core` rejects `com.fasterxml.woodstox:woodstox-core`
+in every project scope ([#7633](https://github.com/carlos-emr/carlos/issues/7633)).
+JasperReports (Jackson XML), Metro's test runtime, Santuario, WSS4J (including
+OpenSAML) and the FHIR validation tests exclude the implementation and its bundled
+validators. CARLOS uses the Java 25 reader for bounded input and Aalto XML 1.4.0
+for StAX discovery and writing.
+Keep `org.codehaus.woodstox:stax2-api:4.3.2` for the writer delegates and Jackson XML.
+The Maven group name belongs to the API too. The trusted checksums also cover
+Maven plugins, which resolve their own dependencies outside the application classpath.
+See [XML providers](cds-xml-providers.md).
 
 ### Report and rule compilers
 
@@ -58,7 +75,6 @@ before regenerating the lock.
 
 | Artifact | Resolved | Asked for | Why it stays |
 |----------|----------|-----------|--------------|
-| `com.fasterxml.woodstox:woodstox-core` | 7.2.0 | 7.2.2 (CXF) | release-line maintenance pin holding the version this line resolved |
 | `com.github.javaparser:javaparser-core` | 3.25.10 | 3.27.0 (Drools) | release-line maintenance pin holding the version this line resolved |
 | `org.apache.logging.log4j:log4j-api` | `${log4j2.version}` | 2.26.1 (Struts) | Log4j moves as one family |
 | `org.ehcache:ehcache` | 3.10.8 (CXF) | 3.12.0 (WSS4J) | not yet reviewed for a move |

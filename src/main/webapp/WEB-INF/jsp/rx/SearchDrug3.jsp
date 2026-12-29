@@ -2129,10 +2129,9 @@ function popForm2(scriptId, saveAndPrint){
 				//
 				// #statusDisplay is the CONTAINER of the DrugRef name/version/date
 				// spans (TopLinks2.jspf), so assigning to its innerHTML deletes all
-				// three -- and since getDrugRefStatus() only runs on DOMContentLoaded,
-				// nothing ever puts them back short of a full page reload. Append a
-				// dedicated node instead, reuse it on repeated failures, and remove it
-				// once a search succeeds.
+				// three. getDrugRefStatus() needs them both at page load and when
+				// rechecking a cached result. Reuse a dedicated search alert node
+				// on repeated failures and remove it once a search succeeds.
 				function setDrugSearchAlert(text) {
 					var panel = document.getElementById('statusDisplay');
 					if (!panel) {
@@ -2773,8 +2772,5 @@ function updateLongTerm(rand,repeatEl) {
 
 
 </script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/css.js"></script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/common.js"></script>
-    <script language="javascript" src="<%= request.getContextPath() %>/commons/scripts/sort_table/standardista-table-sorting.js"></script>
 </body>
 </html>

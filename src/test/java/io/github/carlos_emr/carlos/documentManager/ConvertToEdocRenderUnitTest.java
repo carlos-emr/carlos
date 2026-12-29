@@ -91,7 +91,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
         registerMock(HtmlPdfRenderService.class, service);
         registerMock(NioFileManager.class, files);
         registerMock(ServletContext.class, servletContext);
-        when(service.render(any())).thenReturn(new HtmlPdfRenderResult("%PDF-1.4 FAKE".getBytes(), Set.of()));
+        when(service.renderConversion(any())).thenReturn(new HtmlPdfRenderResult("%PDF-1.4 FAKE".getBytes(), Set.of()));
         when(files.saveTempFile(anyString(), any(ByteArrayOutputStream.class))).thenReturn(directory.resolve("saved.pdf"));
     }
 
@@ -121,7 +121,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
 
     private HtmlPdfRenderRequest requestSentToService() throws Exception {
         ArgumentCaptor<HtmlPdfRenderRequest> request = ArgumentCaptor.forClass(HtmlPdfRenderRequest.class);
-        verify(service, times(1)).render(request.capture());
+        verify(service, times(1)).renderConversion(request.capture());
         return request.getValue();
     }
 
@@ -211,7 +211,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
         ConvertToEdoc.saveAsTempPDF(eform);
 
         ArgumentCaptor<HtmlPdfRenderRequest> requests = ArgumentCaptor.forClass(HtmlPdfRenderRequest.class);
-        verify(service, times(3)).render(requests.capture());
+        verify(service, times(3)).renderConversion(requests.capture());
         assertThat(requests.getAllValues()).extracting(HtmlPdfRenderRequest::source).containsExactly(HtmlPdfRenderSource.FORM,
                 HtmlPdfRenderSource.EMAIL, HtmlPdfRenderSource.HRM);
     }
@@ -236,7 +236,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
     @DisplayName("should return null and retain diagnostics without filename or HTML content")
     void shouldReturnNullAndLogNoHtml_whenRenderFails() throws Exception {
         ConvertToEdoc.setWebappRoot(directory.toString());
-        when(service.render(any())).thenThrow(new PDFGenerationException("FAKE-secret body text from the engine"));
+        when(service.renderConversion(any())).thenThrow(new PDFGenerationException("FAKE-secret body text from the engine"));
 
         try (LogCapture capture = LogCapture.forLogger(ConvertToEdoc.class)) {
             Path saved = ConvertToEdoc.saveAsTempPDF(form(page("<p>FAKE-secret body text</p>"), directory.toString(), "FAKE-name\n[forged]"));
@@ -247,14 +247,14 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
             assertThat(capture.messages()).noneMatch(message -> message.contains("FAKE-secret") || message.contains("FAKE-name") || message.contains("[forged]"));
         }
         verify(files, never()).saveTempFile(anyString(), any(ByteArrayOutputStream.class));
-        verify(service, times(1)).render(any());
+        verify(service, times(1)).renderConversion(any());
     }
 
     @Test
     @DisplayName("should return null and log only the class of the cause when the service fails unexpectedly")
     void shouldReturnNullAndLogNoMessage_whenServiceFailsUnexpectedly() throws Exception {
         ConvertToEdoc.setWebappRoot(directory.toString());
-        when(service.render(any())).thenThrow(new IllegalStateException("FAKE-secret body text from the engine"));
+        when(service.renderConversion(any())).thenThrow(new IllegalStateException("FAKE-secret body text from the engine"));
 
         try (LogCapture capture = LogCapture.forLogger(ConvertToEdoc.class)) {
             assertThat(ConvertToEdoc.saveAsTempPDF(form(page("<p>FAKE-secret body text</p>"), directory.toString(), "FAKE-name"))).isNull();
@@ -264,7 +264,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
             assertThat(capture.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
         }
         verify(files, never()).saveTempFile(anyString(), any(ByteArrayOutputStream.class));
-        verify(service, times(1)).render(any());
+        verify(service, times(1)).renderConversion(any());
     }
 
     @Test
@@ -276,7 +276,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
         assertThat(ConvertToEdoc.saveAsTempPDF(form("", directory.toString(), "FAKE-name"))).isNull();
         assertThat(ConvertToEdoc.saveAsTempPDF(form(null, directory.toString(), "FAKE-name"))).isNull();
 
-        verify(service, never()).render(any());
+        verify(service, never()).renderConversion(any());
     }
 
     @Test
@@ -293,7 +293,7 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
         }
 
         verify(files, times(1)).saveTempFile(anyString(), any(ByteArrayOutputStream.class));
-        verify(service, times(1)).render(any());
+        verify(service, times(1)).renderConversion(any());
     }
 
     @Test
@@ -309,5 +309,97 @@ class ConvertToEdocRenderUnitTest extends CarlosUnitTestBase {
         ConvertToEdoc.saveAsTempPDF(form(page("<p>FAKE-body</p>"), directory.toString(), "FAKE-name"));
 
         assertThat(saved).singleElement().isEqualTo("%PDF-1.4 FAKE".getBytes());
+    }
+
+    @Test
+    void shouldPreserveDefaultRoot_whenParsingWithExplicitRoot() {
+        ConvertToEdoc.setWebappRoot(directory.toString());
+        String otherRoot = directory.resolve("other").toString();
+
+        ConvertToEdoc.getDocument("<p>one</p>", otherRoot);
+        assertThat(ConvertToEdoc.webappRoot()).isEqualTo(directory.toString());
+        ConvertToEdoc.tidyDocument("<p>two</p>", null);
+        assertThat(ConvertToEdoc.webappRoot()).isEqualTo(directory.toString());
+    }
+
+    @Test
+    @DisplayName("should bound preparation and preserve interrupts without leaking conversion slots")
+    void shouldBoundPreparationAndReleaseSlots_whenInterruptedOrSavingFails() throws Exception {
+        var slots = (java.util.concurrent.Semaphore) ReflectionTestUtils.getField(ConvertToEdoc.class, "CONVERSION_SLOTS");
+        assertThat(slots.availablePermits()).isEqualTo(2);
+        var input = form(page("<p>FAKE</p>"), directory.toString(), "FAKE");
+        Thread.currentThread().interrupt();
+        try {
+            assertThat(ConvertToEdoc.saveAsTempPDF(input)).isNull();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+        verify(service, never()).renderConversion(any());
+        when(files.saveTempFile(anyString(), any(ByteArrayOutputStream.class))).thenAnswer(invocation -> {
+            assertThat(slots.availablePermits()).isOne();
+            throw new IOException("FAKE");
+        });
+        assertThat(ConvertToEdoc.saveAsTempPDF(input)).isNull();
+        assertThat(slots.availablePermits()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("should isolate per-call webapp roots across concurrent renders without global serialization")
+    void shouldIsolateWebappRoots_acrossConcurrentRenders() throws Exception {
+        Path rootA = Files.createDirectory(directory.resolve("webapp-a"));
+        Path rootB = Files.createDirectory(directory.resolve("webapp-b"));
+        Files.createFile(rootA.resolve("logo-a.png"));
+        Files.createFile(rootB.resolve("logo-b.png"));
+        ConvertToEdoc.setWebappRoot(null);
+
+        java.util.concurrent.CountDownLatch bothInRender = new java.util.concurrent.CountDownLatch(2);
+        java.util.Map<Path, HtmlPdfRenderRequest> seenByBase = new java.util.concurrent.ConcurrentHashMap<>();
+        when(service.renderConversion(any())).thenAnswer(invocation -> {
+            HtmlPdfRenderRequest req = invocation.getArgument(0);
+            seenByBase.put(req.baseDirectory(), req);
+            bothInRender.countDown();
+            assertThat(bothInRender.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    .as("both renders should enter HtmlPdfRenderService concurrently without a global RENDER_LOCK")
+                    .isTrue();
+            return new HtmlPdfRenderResult("%PDF-1.4 FAKE".getBytes(), Set.of());
+        });
+
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Path> renderA = () -> {
+                try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(HtmlPdfRenderService.class))
+                            .thenReturn(service);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(NioFileManager.class))
+                            .thenReturn(files);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ServletContext.class))
+                            .thenReturn(servletContext);
+                    return ConvertToEdoc.saveAsTempPDF(
+                            form(page("<img src=\"logo-a.png\">"), rootA.toString(), "FAKE-a"));
+                }
+            };
+            java.util.concurrent.Callable<Path> renderB = () -> {
+                try (var spring = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(HtmlPdfRenderService.class))
+                            .thenReturn(service);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(NioFileManager.class))
+                            .thenReturn(files);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(ServletContext.class))
+                            .thenReturn(servletContext);
+                    return ConvertToEdoc.saveAsTempPDF(
+                            form(page("<img src=\"logo-b.png\">"), rootB.toString(), "FAKE-b"));
+                }
+            };
+            var f1 = pool.submit(renderA);
+            var f2 = pool.submit(renderB);
+            assertThat(f1.get(10, java.util.concurrent.TimeUnit.SECONDS)).isNotNull();
+            assertThat(f2.get(10, java.util.concurrent.TimeUnit.SECONDS)).isNotNull();
+        }
+
+        Path normA = rootA.toAbsolutePath().normalize();
+        Path normB = rootB.toAbsolutePath().normalize();
+        assertThat(seenByBase).containsOnlyKeys(normA, normB);
+        assertThat(seenByBase.get(normA).html()).contains(rootA.resolve("logo-a.png").toUri().toString());
+        assertThat(seenByBase.get(normB).html()).contains(rootB.resolve("logo-b.png").toUri().toString());
     }
 }

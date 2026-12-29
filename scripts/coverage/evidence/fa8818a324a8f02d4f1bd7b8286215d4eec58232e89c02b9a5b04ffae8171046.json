@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "62bcf28a21bfd8d2bd49314f9b80ba0376561ece",
+  "comparisonSha256": "5e8c3475f574031f30bb1f1ad81aff5a71c34fab75e3690ce6d1c6c8a44a4aee",
+  "baselineCommit": "a5fb0edee57d1dce6a050a4b422d507653e37c1a",
+  "baselineSourceTree": "62bcf28a21bfd8d2bd49314f9b80ba0376561ece",
+  "baselineReportSha256": "a1f349bc1bf71b7914c26760ee9f6a7a6974987fcd7375dbf215fe092e5572a9",
+  "baselineLane": "PR #7547, OpenJDK 25.0.3 with JaCoCo 0.8.16. Focused CML, lab display, export and round-trip tests. 684 passed with no skips. Retain the existing full-suite thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CMLHandler.java": {
+      "executableLines": 274,
+      "lines": 75.54744525547446,
+      "instructions": 84.9862258953168,
+      "branches": 76.99115044247787,
+      "sourceBlob": "557f1b4875a6ae997790ec2cd99b35531784f017"
+    }
+  }
+}

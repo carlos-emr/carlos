@@ -30,7 +30,11 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean;
 
+import java.util.Comparator;
+
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -51,11 +55,74 @@ public class EctMeasurementTypeBeanHandler {
     public EctMeasurementTypeBeanHandler() {
     }
 
-    public EctMeasurementTypesBean getMeasurementType(String mType) {
-        log.debug(" calling get MeasurementType");
-        MeasurementTypes mt = MeasurementTypes.getInstance();
-        return mt.getByType(mType);
+    /** A missing clinic type is expected. A failed lookup needs a visible warning in Health Tracker. */
+    public record EntryType(EctMeasurementTypesBean type, boolean unavailable) { }
 
+    public EntryType getEntryType(String type) {
+        try {
+            return new EntryType(getMeasurementType(type), false);
+        } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                | jakarta.persistence.PersistenceException unavailable) {
+            log.warn("Unable to load measurement entry rule ({})", unavailable.getClass().getSimpleName());
+            return new EntryType(null, true);
+        }
+    }
+
+    /**
+     * Chart and print views need only a label. A confirmed missing type is omitted,
+     * while a lookup outage leaves existing readings visible under the measurement code.
+     */
+    public String getMeasurementDisplayName(String type) {
+        try {
+            EctMeasurementTypesBean bean = lookup(type, false);
+            if (bean == null) {
+                return null;
+            }
+            String label = bean.getTypeDisplayName();
+            return label == null || label.isBlank() ? type : label;
+        } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                | jakarta.persistence.PersistenceException unavailable) {
+            log.warn("Unable to load measurement label ({})", unavailable.getClass().getSimpleName());
+            return type;
+        }
+    }
+
+    public EctMeasurementTypesBean getMeasurementType(String mType) {
+        return lookup(mType, true);
+    }
+
+    private EctMeasurementTypesBean lookup(String mType, boolean includeValidationName) {
+        try {
+            MeasurementTypes types = MeasurementTypes.getInstance();
+            if (!types.shouldUseDirectLookup()) {
+                // Only a read-only label may use a stale hit. Entry and export must
+                // recheck even hits because the type or its instruction may have changed.
+                boolean stale = types.isStale();
+                EctMeasurementTypesBean cached = types.getByType(mType);
+                if (!stale || (!includeValidationName && cached != null)) {
+                    return cached;
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            // A failed bulk read need not hide a measurement or the rest of its sheet.
+            // Look up just this type without publishing a partial catalog.
+            log.warn("Measurement catalog unavailable, reading stored type ({})",
+                    unavailable.getClass().getSimpleName());
+        }
+        return SpringUtils.getBean(MeasurementTypeDao.class).findByType(mType).stream()
+                .filter(row -> row.getType().equals(mType))
+                .max(Comparator.comparing(MeasurementType::getId))
+                .map(row -> toBean(row, includeValidationName))
+                .orElse(null);
+    }
+
+    private EctMeasurementTypesBean toBean(MeasurementType row, boolean includeValidationName) {
+        var bean = new EctMeasurementTypesBean(row.getId(), row.getType(), row.getTypeDisplayName(),
+                row.getTypeDescription(), row.getMeasuringInstruction(), row.getValidation());
+        if (includeValidationName) {
+            bean.setValidationName(getValidation(row.getValidation()));
+        }
+        return bean;
     }
 
     public String getValidation(String val) {

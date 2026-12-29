@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister.EntryOutcome;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister.ValidationFailure;
 
@@ -95,6 +97,35 @@ class HealthTrackerSubmissionServiceUnitTest {
         lenient().when(security.isAllowedAccessToPatientRecord(actor, 111)).thenReturn(true);
         service = new HealthTrackerSubmissionService(
                 parser, persister, new HealthTrackerNoteComposer(), caseManagementManager, secRoleDao, security);
+    }
+
+    @Test
+    void shouldRejectChangedDeletedAndUnavailableDefinitionsButSaveUnchangedRows_whenTheFormWasAlreadyOpen() {
+        var types = mock(EctMeasurementTypeBeanHandler.class);
+        when(types.getEntryType(anyString())).thenCallRealMethod();
+        when(types.getMeasurementType("BP")).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
+        when(types.getMeasurementType("WT")).thenReturn(new EctMeasurementTypesBean(22, "WT", "Weight", "", "lb", "1"));
+        when(types.getMeasurementType("HT")).thenReturn(new EctMeasurementTypesBean(33, "HT", "Height", "", "cm", "2"));
+        when(flowSheet.getMeasurementList()).thenReturn(List.of("WT", "OLD", "BP", "HT"));
+        for (String code : flowSheet.getMeasurementList()) {
+            when(flowSheet.getMeasurementFlowSheetInfo(code)).thenReturn(Map.of("measurement_type", code, "display_name", code));
+        }
+        var fields = Map.of("WT", "72.5", "WT_definition", "11", "WT_note", "addtonote",
+                "OLD", "41", "OLD_definition", "40", "BP", "120/80", "BP_note", "addtonote",
+                "HT", "180", "HT_definition", "33");
+        when(persister.persist(any(), anyInt(), anyString(), anyInt())).thenReturn(new EntryOutcome(true, List.of()));
+        service = new HealthTrackerSubmissionService(new HealthTrackerSubmissionParser(types), persister,
+                new HealthTrackerNoteComposer(), caseManagementManager, secRoleDao, security);
+
+        var result = service.submit(flowSheet, fields::get, 111, actor, 42, "10", "2026-09-20");
+        var saved = ArgumentCaptor.forClass(HealthTrackerEntry.class);
+        verify(persister).persist(saved.capture(), anyInt(), anyString(), anyInt());
+        assertThat(saved.getValue().measurementType()).isEqualTo("HT");
+        assertThat(result.persistedCount()).isOne();
+        assertThat(result.noteText()).isEmpty();
+        assertThat(result.rejected()).containsExactly("WT: 72.5", "OLD: 41", "BP: 120/80");
+        assertThat(result.failures()).extracting(ValidationFailure::messageKey)
+                .containsOnly("oscarEncounter.healthTracker.definitionChanged");
     }
 
     @Test
@@ -264,7 +295,8 @@ class HealthTrackerSubmissionServiceUnitTest {
     }
 
     private void givenParsed(HealthTrackerEntry... entries) {
-        when(parser.parse(any(), any(), anyString())).thenReturn(List.of(entries));
+        when(parser.parseRows(any(), any(), anyString())).thenReturn(java.util.Arrays.stream(entries)
+                .map(entry -> new HealthTrackerSubmissionParser.ParsedRow(entry, null)).toList());
     }
 
     private static HealthTrackerEntry eqEntry(HealthTrackerEntry entry) {

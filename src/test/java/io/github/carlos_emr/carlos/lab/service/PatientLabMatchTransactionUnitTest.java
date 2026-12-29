@@ -104,7 +104,9 @@ class PatientLabMatchTransactionUnitTest extends CarlosUnitTestBase {
         matching.close();
         versions.close();
         try {
-            jdbc.execute("shutdown");
+            // Let Hikari close the last connection and dispose of the in-memory database.
+            // SHUTDOWN invalidates a borrowed connection and races eviction against pool shutdown.
+            jdbc.execute("SET DB_CLOSE_DELAY 0");
         } finally {
             dataSource.close();
         }

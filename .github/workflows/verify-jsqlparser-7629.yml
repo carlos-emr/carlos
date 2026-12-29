@@ -1,0 +1,173 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+# One-time verification of the issue 7629 candidate. Remove once results are attached.
+name: JSqlParser 5.4 candidate verification
+on:
+  push:
+    branches: ['codex/issue-7629']
+    paths: ['.github/workflows/verify-jsqlparser-7629.yml']
+permissions:
+  contents: read
+env:
+  MAVEN_OPTS: -Xmx3700m -XX:ActiveProcessorCount=3
+jobs:
+  comparison-diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Identify the error category from this PR's failed compatibility step
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # No source checkout, log uploads or raw test output. Read just our prior H2 job.
+          gh api repos/carlos-emr/carlos/actions/jobs/161995076909/logs > "$RUNNER_TEMP/h2.log"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          log = (Path(os.environ["RUNNER_TEMP"])/"h2.log").read_text(errors='replace')
+          tail = re.sub(r'\x1b\[[0-9;]*m','',log[-1000000:])
+          step = tail[tail.rfind('for artifact in com.eatthepath:java-otp:'):] if 'for artifact in com.eatthepath:java-otp:' in tail else tail[-60000:]
+          types = r'(?:\b[\w.$]+(?:Exception|Error)\b|\bshouldMatch\w+|\bshouldProduceByteIdenticalQrPngs\w+|status code: [0-9]{3}|429 Too Many Requests|Could not (?:resolve|transfer|find)|Connection reset|Connection timed out|No space left|BUILD (?:FAILURE|SUCCESS)|Legacy compatibility cases missing|Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \d+|exit code \d+)'
+          print("Legacy check diagnostics",re.findall(types,step)[-32:])
+          print("Legacy goal started", "Running io.github.carlos_emr.carlos.login.LegacyDependencyCompatibilityUnitTest" in step)
+          print("Failed Maven goals", re.findall(r'Failed to execute goal ([a-zA-Z0-9_.:-]+)',step)[-6:])
+          PY
+  legacy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Start dev container (Maven cache restore-only)
+        uses: ./.github/actions/dev-container
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          maven-cache: restore
+      - name: Compile release sources and fixtures for isolated comparison
+        run: |
+          set -euo pipefail
+          docker exec carlos-tomcat-dev bash -euc '
+            if [ -f src/test/resources/over_ride_config.properties.template ] && [ ! -f src/test/resources/over_ride_config.properties ]; then
+              cp src/test/resources/over_ride_config.properties.template src/test/resources/over_ride_config.properties
+            fi
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp test-compile
+          ' > "$RUNNER_TEMP/compile.log" 2>&1 || { tail -30 "$RUNNER_TEMP/compile.log"; exit 1; }
+          python3 -m venv "$RUNNER_TEMP/h2-report-venv"
+          "$RUNNER_TEMP/h2-report-venv/bin/python" -m pip install \
+            --disable-pip-version-check --require-hashes -r scripts/ci/requirements.txt
+      - name: Exercise removed-library compatibility oracles
+        run: |
+          docker exec carlos-tomcat-dev bash -euc '
+            for artifact in com.eatthepath:java-otp:0.4.0 org.apache.ant:ant:1.10.18 com.google.zxing:javase:3.5.4 org.apache.velocity.tools:velocity-tools-generic:3.1; do
+              /workspace/.github/actions/dev-container/bin/mvn -B -ntp dependency:get -Dartifact="$artifact" -Dtransitive=false
+            done
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp jacoco:prepare-agent surefire:test -Dtest=LegacyDependencyCompatibilityUnitTest -Dtest.forkCount=1 \
+              -Dlegacy.compatibility.repo=/root/.m2/repository -Dtest.reportsDirectory=target/ci-legacy-reports
+          '
+          "$RUNNER_TEMP/h2-report-venv/bin/python" scripts/ci/verify-h2-reports.py --legacy-reports target/ci-legacy-reports
+
+  archives:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+          overwrite-settings: false
+      - name: Use the release Maven 3.9.12
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          # Apache Maven binary SHA-512 from docker-maven 24545bfd7924e1d3de9997040dd46a55e579da38.
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.12/apache-maven-3.9.12-bin.tar.gz -o maven.tgz
+          echo '0a1be79f02466533fc1a80abbef8796e4f737c46c6574ede5658b110899942a94db634477dfd3745501c80aef9aac0d4f841d38574373f7e2d24cce89d694f70  maven.tgz' | sha512sum -c -
+          tar -xzf maven.tgz
+          echo "$RUNNER_TEMP/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
+          echo "MAVEN_HOME=$RUNNER_TEMP/apache-maven-3.9.12" >> "$GITHUB_ENV"
+      - name: Record trusted downloads and repeat the release build through the mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          mvn -v | tee "$RUNNER_TEMP/version.txt"
+          grep -F "Apache Maven 3.9.12 " "$RUNNER_TEMP/version.txt"
+          git rev-parse HEAD
+          python3 scripts/maven_trusted_checksums.py record carlos --check-mirror > "$RUNNER_TEMP/record.log" 2>&1 || {
+            tail -45 "$RUNNER_TEMP/record.log" | cut -c1-290
+            exit 1
+          }
+          grep -E 'Recorded [0-9]+ artifacts|delivered the same bytes|BUILD SUCCESS|^Wrote ' "$RUNNER_TEMP/record.log"
+          git fetch --no-tags --depth=1 origin 4b014d560bb2adaa67b9eed49b91360200987d55
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          key=".mvn/checksums/checksums.sha512"
+          def original(ref):
+              return set(subprocess.check_output(['git','show',ref+':'+key],text=True).splitlines())
+          base=original('4b014d560bb2adaa67b9eed49b91360200987d55')
+          head=original('HEAD')
+          fresh=set(Path(key).read_text().splitlines())
+          assert not fresh-head, "The clean build used an unpinned artifact or a different digest"
+          assert (head-fresh)<=base, "A new pin was not consumed by the build"
+          paths=[line.split()[1] for line in head^base]
+          assert len(paths)==4 and all(p.startswith('com/github/jsqlparser/jsqlparser/') for p in paths)
+          print(len(fresh),'audited digests agree, pre-existing unused pins retained:',len(head-fresh))
+          print('Pin changes:',sorted(paths))
+          PY
+      - name: Verify the WAR, nested JAR, selected licence and CycloneDX identity
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/check_service_war.py target/*.war
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/com/github/jsqlparser/jsqlparser/5.3/jsqlparser-5.3.jar -o target/parser53.jar
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/openjdk/jmh/jmh-core/1.37/jmh-core-1.37.jar -o target/core137.jar
+          python3 - <<'PY'
+          import hashlib, io, json
+          from pathlib import Path
+          from zipfile import ZipFile
+          out=Path("target")
+          war,=out.glob("*.war")
+          with ZipFile(war) as archive:
+              assert archive.testzip() is None
+              libs=[s for s in archive.namelist() if s.endswith(".jar")]
+              parsers=[s for s in libs if "jsqlparser" in s.lower()]
+              assert parsers==["WEB-INF/lib/jsqlparser-5.4.jar"],parsers
+              assert not any("jmh" in s.lower() for s in libs)
+              data=archive.read(parsers[0])
+              for name in ["src/main/webapp/WEB-INF/licenses/jsqlparser.txt","LICENSES/Apache-2.0.txt"]:
+                  assert archive.read("WEB-INF/licenses/"+Path(name).name)==Path(name).read_bytes()
+              for name in ["NOTICE.md", "LICENSES/Apache-2.0.txt", "LICENSES/BSD-2-Clause.txt"]:
+                  assert archive.read("META-INF/"+name)==Path(name).read_bytes()
+              for name in libs:
+                  with ZipFile(io.BytesIO(archive.read(name))) as jar:
+                      assert not any(n.startswith("org/openjdk/jmh/") for n in jar.namelist()),name
+                      if name!=parsers[0]:
+                          assert "net/sf/jsqlparser/parser/CCJSqlParserUtil.class" not in jar.namelist(),name
+          sha=hashlib.sha512(data).hexdigest()
+          assert sha=="eff0ecc430d4718b33ca89ac54112d2eaf48445e7a4b99ed0d39fb6f126072d1f216a4eb2450755b01e7fafd804054e3566703eb128bfd2bef5d8c89149d0c37"
+          print(war,len(libs),"JARs",parsers,"licence and attribution OK",sha)
+          with ZipFile(out/"parser53.jar") as old,ZipFile(out/"core137.jar") as core,ZipFile(io.BytesIO(data)) as new:
+              shared={n:old.read(n) for n in set(old.namelist())&set(core.namelist()) if "/" not in n and old.read(n)==core.read(n)}
+              assert len(shared)==8 and set(shared).isdisjoint(new.namelist())
+              assert not any(new.read(n) in shared.values() for n in new.namelist() if not n.endswith("/"))
+              print("JMH files removed by name and content",sorted(shared))
+          sbom,=out.glob("*cyclonedx.json")
+          bom=json.loads(sbom.read_bytes())
+          assert bom["bomFormat"]=="CycloneDX" and bom["specVersion"]=="1.6"
+          assert "org.openjdk.jmh" not in str(bom) and "jsqlparser@5.3" not in str(bom)
+          parser,=[x for x in bom["components"] if x["name"]=="jsqlparser"]
+          assert parser["version"]=="5.4"
+          assert any(x["alg"]=="SHA-512" and x["content"]==sha for x in parser["hashes"])
+          print(sbom,len(bom["components"]),"components",parser["purl"],"matches WAR, no JMH")
+          PY

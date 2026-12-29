@@ -62,6 +62,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestSearchResult;
@@ -920,6 +921,33 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
     @Tag("read")
     @Tag("search")
     class SearchOperations {
+
+        @Test
+        void shouldAuditOnlyRowsAlreadyRead_whenALaterPatientCheckFails() {
+            var requests = new ConsultationRequestSearchFilter();
+            var responses = new ConsultationResponseSearchFilter();
+            int nextPatient = TEST_DEMOGRAPHIC_NO + 1;
+            var nextRequest = buildRequestSearchRow(101, new Date());
+            ((ConsultationRequest) nextRequest[0]).setDemographicId(nextPatient);
+            var nextResponse = buildResponseSearchRow(201);
+            ((ConsultationResponse) nextResponse[0]).setDemographicNo(nextPatient);
+            when(mockConsultRequestDao.search(requests)).thenReturn(List.of(
+                    buildRequestSearchRow(TEST_REQUEST_ID, new Date()), nextRequest));
+            when(mockConsultResponseDao.search(responses)).thenReturn(List.of(
+                    buildResponseSearchRow(TEST_RESPONSE_ID), nextResponse));
+            when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, nextPatient))
+                    .thenThrow(new IllegalStateException("policy unavailable"));
+
+            assertThatThrownBy(() -> consultationManager.search(mockLoggedInInfo, requests))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("policy unavailable");
+            assertThatThrownBy(() -> consultationManager.search(mockLoggedInInfo, responses))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("policy unavailable");
+
+            logActionMock.verify(() -> LogAction.addLogsSynchronous(mockLoggedInInfo,
+                    "ConsultationManager.searchRequest", List.of("id=" + TEST_REQUEST_ID)));
+            logActionMock.verify(() -> LogAction.addLogsSynchronous(mockLoggedInInfo,
+                    "ConsultationManager.searchResponse", List.of("id=" + TEST_RESPONSE_ID)));
+        }
 
         @Test
         @DisplayName("should return request search results when matching records exist")

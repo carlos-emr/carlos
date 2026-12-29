@@ -79,10 +79,11 @@ Rules, as in [billing-ontario-module.md](billing-ontario-module.md) §3 and
 [architecture/layer-names.md](architecture/layer-names.md):
 
 - **Few stateless singletons.** Fields are `private final`, set by the constructor, which does no I/O
-  (fonts are extracted on first use). The only JVM-wide state is the render slots (a fair
-  `Semaphore`) and the verified font set. A per-render object (the jsoup DOM, the set of
-  degradations, the renderer, the user agent, the temporary directories) lives on the calling
-  thread for one attempt and is never kept in a field.
+  (fonts are extracted on first use). The verified font set and three fair semaphores are shared.
+  `ConvertToEdoc` allows two conversions in flight. The rendering service admits one of those
+  conversions at a time to compete for its two render slots. The 10-second wait for a slot
+  starts after admission. Each render attempt keeps its jsoup DOM, degradations, renderer,
+  user agent and temporary directories on the calling thread.
 - **One public entry point.** Outside the module, use `HtmlPdfRenderService` and the `dto` types.
   Component scanning instantiates the package-private beans; `support` and `engine` types are public
   only because the service package needs them.
@@ -171,8 +172,9 @@ it out.
 
 | Bound | Value | Why |
 |---|---|---|
-| Render slots | 2, fair | `ConvertToEdoc` is serialised, so one form render and one Messenger render can overlap |
-| Wait for a slot | 10 s, once per render | The only wait in the module; a fax with several attachments queued behind `ConvertToEdoc`'s lock stays far inside the proxy's 300 s read timeout |
+| Render slots | 2, fair | `ConvertToEdoc` uses at most one render slot so Messenger and native reports retain access to a slot |
+| In-flight conversions | 2, fair | `ConvertToEdoc` queues before parsing to bound memory use. HTML preparation and file saving can overlap with rendering |
+| Wait for a slot | 10 s, once per render | After admission from the conversion queue, the same 10 s limit applies if other workflows hold both slots |
 | Image memory | a quarter of the heap, shared equally by the slots (256 MB per slot at the 2 GB default) | How a document's images are reduced depends only on the document and the heap size, never on load, so output is deterministic |
 | Decoded image | 25 megapixels; a header declaring more than 250 is a box; a file used as is up to 32 MB; a file read by the user agent up to 128 MB | Measured; see `ImageDecoding`, `PrintImageService`, `LocalOnlyUserAgent` |
 | HTML size | 1,000,000 characters, not counting `data:` payloads, then straight to `TEXT_ONLY` | Measured when the module was added (below) |

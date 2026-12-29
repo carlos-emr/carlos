@@ -404,10 +404,12 @@ class HrmInboxVersionsIntegrationTest extends CarlosTestBase {
     }
 
     private void searchByDateReceived() {
-        preferences.upsertPreference(
-                SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType, "receivedCreated");
+        // Change the mode through the clinic's normal cache-evicting preference write.
+        var key = SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS.inboxDateSearchType;
+        preferences.upsertPreference(key, "receivedCreated");
         em.flush();
         em.clear();
+        assertThat(preferences.findPreferenceByName(key).getValue()).isEqualTo("receivedCreated");
     }
 
     private List<String> chartList() {

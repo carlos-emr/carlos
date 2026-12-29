@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "118a2035721f9d34cb5683a67e3dd9ddbb06f758",
+  "comparisonSha256": "f39129418fe814aba1b2a29ed89a56be483b9d3aeefee298dfb2c9dfde03dd0c",
+  "baselineCommit": "95361ab4b8eabc49d66d66d1a0db7b9b9a2268b4",
+  "baselineSourceTree": "118a2035721f9d34cb5683a67e3dd9ddbb06f758",
+  "baselineReportSha256": "7534b66812a1f2ef9768af10dc35756e3aa4dcbe69b940059f2d6fd2d7d64fb3",
+  "baselineLane": "PR #7547 merged with release/2026.08, OpenJDK 25.0.5.1, JaCoCo 0.8.16. Focused chart, CPP, session, response filter, lab, HRM and audit run, 161 classes, 4890 cases, zero failures, errors or skips.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/LogoutBroadcastFilter.java": {
+      "executableLines": 304,
+      "lines": 95.39473684210526,
+      "instructions": 96.3,
+      "branches": 86.93181818181819,
+      "sourceBlob": "d7cf8909a8cb3db29e5d28e2b5b405ae75add14c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "executableLines": 1265,
+      "lines": 75.41501976284584,
+      "instructions": 74.9747219413549,
+      "branches": 61.21621621621622,
+      "sourceBlob": "b8e32cd316baf3357df0b45c977d169994b82b66"
+    }
+  }
+}

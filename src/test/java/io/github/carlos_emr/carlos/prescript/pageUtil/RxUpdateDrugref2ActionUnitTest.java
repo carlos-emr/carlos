@@ -14,10 +14,16 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -36,8 +44,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -80,6 +90,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        RxUpdateDrugref2Action.resetVerifyCacheForTesting();
         mocks = MockitoAnnotations.openMocks(this);
         mockRequest = new MockHttpServletRequest();
         mockRequest.setMethod("POST");
@@ -100,6 +111,7 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void tearDown() throws Exception {
+        RxUpdateDrugref2Action.resetVerifyCacheForTesting();
         if (servletActionContextMock != null) {
             servletActionContextMock.close();
         }
@@ -505,11 +517,351 @@ class RxUpdateDrugref2ActionUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("w"), isNull()))
                 .thenReturn(false);
         mockRequest.setParameter("method", "UPDATEDB");
+        var client = mock(RxDrugRef.class);
+        when(client.getLastUpdateTime()).thenReturn("2026-12-25");
 
-        action.execute();
+        actionWithClient(client).execute();
 
         assertThat(mockResponse.getContentAsString())
+                .contains("2026-12-25")
                 .as("a case variant must reach a read-only status branch, never the rebuild")
                 .doesNotContain("\"result\"");
+    }
+
+    private static RxUpdateDrugref2Action actionWithClient(RxDrugRef mockDrugRef) {
+        return new RxUpdateDrugref2Action() {
+            @Override
+            RxDrugRef createDrugRefClient() {
+                return mockDrugRef;
+            }
+        };
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"updateDB", "status", "verify"})
+    @DisplayName("should discard a late verify result when an admin request invalidates the cache")
+    void shouldDiscardLateVerifyResult_whenAdminRequestInvalidatesCache(String method) throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        RxDrugRef prescriberClient = mock(RxDrugRef.class);
+        RxDrugRef adminClient = mock(RxDrugRef.class);
+        RxUpdateDrugref2Action prescriber = actionWithClient(prescriberClient);
+        RxUpdateDrugref2Action admin = actionWithClient(adminClient);
+        MockHttpServletRequest adminRequest = new MockHttpServletRequest("POST", "/rx/updateDrugrefDB");
+        adminRequest.setParameter("method", method);
+        adminRequest.setParameter("fresh", "1");
+        admin.request = adminRequest;
+        admin.response = new MockHttpServletResponse();
+        when(adminClient.getUpdateStatus()).thenReturn(RxDrugRef.unavailableStatus());
+        when(adminClient.updateDB()).thenReturn("running");
+        when(adminClient.verify()).thenReturn(Map.of("lastUpdate", "updating"));
+
+        // Interleave the requests deterministically while the initial verify RPC is outstanding.
+        when(prescriberClient.verify()).thenAnswer(invocation -> {
+            admin.execute();
+            return Map.of("lastUpdate", "2026-12-25 00:00:00");
+        }).thenReturn(Map.of("lastUpdate", "updating"));
+        mockRequest.setParameter("method", "verify");
+        prescriber.execute();
+        assertThat(mockResponse.getContentAsString()).contains("2026-12-25");
+        mockResponse = new MockHttpServletResponse();
+        prescriber.response = mockResponse;
+        prescriber.execute();
+        assertThat(mockResponse.getContentAsString()).contains("updating");
+        verify(prescriberClient, times(2)).verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"updateDB", "status", "verify"})
+    @DisplayName("should prevent a prescriber from caching an old timestamp during an admin probe")
+    void shouldDiscardOverlappingVerify_whenAdminProbeFinishesLast(String method) throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        RxDrugRef prescriberClient = mock(RxDrugRef.class);
+        RxDrugRef adminClient = mock(RxDrugRef.class);
+        var prescriber = actionWithClient(prescriberClient);
+        var admin = actionWithClient(adminClient);
+        mockRequest.setParameter("method", "verify");
+        var adminRequest = new MockHttpServletRequest("POST", "/rx/updateDrugrefDB");
+        adminRequest.setParameter("method", method);
+        adminRequest.setParameter("fresh", "1");
+        admin.request = adminRequest;
+        admin.response = new MockHttpServletResponse();
+        when(prescriberClient.verify()).thenReturn(Map.of("lastUpdate", "old"))
+                .thenReturn(Map.of("lastUpdate", "updating"));
+        // A regular request finishes while the admin is still waiting for DrugRef.
+        when(adminClient.verify()).thenAnswer(invocation -> {
+            prescriber.execute();
+            return Map.of("lastUpdate", "updating");
+        });
+        when(adminClient.getUpdateStatus()).thenAnswer(invocation -> {
+            prescriber.execute();
+            return Map.of("state", "RUNNING");
+        });
+        when(adminClient.updateDB()).thenAnswer(invocation -> {
+            prescriber.execute();
+            return "running";
+        });
+        admin.execute();
+        assertThat(mockResponse.getContentAsString()).contains("old");
+        mockResponse = new MockHttpServletResponse();
+        prescriber.response = mockResponse;
+        prescriber.execute();
+        assertThat(mockResponse.getContentAsString()).contains("updating");
+        verify(prescriberClient, times(2)).verify();
+    }
+
+    @Test
+    void shouldKeepCacheEmpty_whenASecondStatusCallFinishesBeforeTheFirst() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        RxDrugRef prescriberClient = mock(RxDrugRef.class);
+        var prescriber = actionWithClient(prescriberClient);
+        mockRequest.setParameter("method", "verify");
+        when(prescriberClient.verify()).thenReturn(Map.of("lastUpdate", "old"))
+                .thenReturn(Map.of("lastUpdate", "updating"))
+                .thenReturn(Map.of("lastUpdate", "ready"));
+        var statusRequest = new MockHttpServletRequest("POST", "/rx/updateDrugrefDB");
+        statusRequest.setParameter("method", "status");
+        RxDrugRef firstClient = mock(RxDrugRef.class);
+        RxDrugRef secondClient = mock(RxDrugRef.class);
+        var first = actionWithClient(firstClient);
+        var second = actionWithClient(secondClient);
+        first.request = statusRequest;
+        second.request = statusRequest;
+        first.response = new MockHttpServletResponse();
+        second.response = new MockHttpServletResponse();
+        when(secondClient.getUpdateStatus()).thenReturn(Map.of("state", "IDLE"));
+        when(firstClient.getUpdateStatus()).thenAnswer(invocation -> {
+            second.execute();
+            prescriber.execute();
+            return Map.of("state", "RUNNING");
+        });
+        first.execute();
+        assertThat(mockResponse.getContentAsString()).contains("old");
+        mockResponse = new MockHttpServletResponse();
+        prescriber.response = mockResponse;
+        prescriber.execute();
+        assertThat(mockResponse.getContentAsString()).contains("updating");
+        // Once both admin calls finish, healthy results should be cacheable again.
+        for (int i = 0; i < 2; i++) {
+            mockResponse = new MockHttpServletResponse();
+            prescriber.response = mockResponse;
+            prescriber.execute();
+            assertThat(mockResponse.getContentAsString()).contains("ready");
+        }
+        verify(prescriberClient, times(3)).verify();
+    }
+
+    @Test
+    @DisplayName("should refresh a cached verify result exactly at expiry and retry an unavailable probe")
+    void shouldRefreshAtExpiryAndRetryUnavailableProbe() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        RxDrugRef client = mock(RxDrugRef.class);
+        when(client.verify()).thenReturn(Map.of("lastUpdate", "old")).thenReturn(null)
+                .thenReturn(Map.of("lastUpdate", "new"));
+        var now = new java.util.concurrent.atomic.AtomicLong();
+        var probe = new RxUpdateDrugref2Action() {
+            @Override
+            RxDrugRef createDrugRefClient() {
+                return client;
+            }
+
+            @Override
+            long verifyTimeNanos() {
+                return now.get();
+            }
+        };
+        mockRequest.setParameter("method", "verify");
+        probe.execute();
+        assertThat(mockResponse.getHeader("X-DrugRef-Verify-Cache")).isNull();
+        now.set(java.util.concurrent.TimeUnit.SECONDS.toNanos(60) - 1);
+        probe.response = mockResponse = new MockHttpServletResponse();
+        probe.execute();
+        assertThat(mockResponse.getHeader("X-DrugRef-Verify-Cache")).isEqualTo("HIT");
+        verify(client).verify();
+        now.incrementAndGet();
+        probe.response = mockResponse = new MockHttpServletResponse();
+        probe.execute();
+        assertThat(mockResponse.getHeader("X-DrugRef-Verify-Cache")).isNull();
+        assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":null");
+        probe.response = mockResponse = new MockHttpServletResponse();
+        probe.execute();
+        assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":\"new\"");
+        verify(client, times(3)).verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "true", "TRUE"})
+    @DisplayName("should bypass a healthy never-updated cache entry for each supported fresh flag")
+    void shouldCacheHealthyVerifyPayloadAndBypass_whenFreshRequested(String fresh) throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        RxDrugRef mockDrugRef = mock(RxDrugRef.class);
+        Map<String, String> neverUpdated = new HashMap<>();
+        neverUpdated.put("lastUpdate", null);
+        neverUpdated.put("drugDatabase", "DPD");
+        neverUpdated.put("version", "2026.1");
+        when(mockDrugRef.verify()).thenReturn(neverUpdated);
+        RxUpdateDrugref2Action cachedAction = actionWithClient(mockDrugRef);
+
+        mockRequest.setParameter("method", "verify");
+        cachedAction.execute();
+        assertThat(mockResponse.getContentAsString()).contains("\"drugDatabase\":\"DPD\"").contains("\"lastUpdate\":null");
+
+        // Second verify without fresh=1 serves from cache without calling DrugRef again.
+        mockResponse = new MockHttpServletResponse();
+        cachedAction.response = mockResponse;
+        cachedAction.execute();
+        assertThat(mockResponse.getContentAsString()).contains("\"drugDatabase\":\"DPD\"");
+        verify(mockDrugRef).verify();
+
+        mockRequest.setParameter("fresh", fresh);
+        mockResponse = new MockHttpServletResponse();
+        cachedAction.response = mockResponse;
+        cachedAction.execute();
+        verify(mockDrugRef, times(2)).verify();
+    }
+
+    @Test
+    @DisplayName("should not cache updating or unavailable verify responses and should evict on status and updateDB")
+    void shouldNotCacheUpdatingOrErrorsAndEvict_onStatusAndUpdateDb() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
+        RxDrugRef mockDrugRef = mock(RxDrugRef.class);
+
+        Map<String, String> updatingPayload = new HashMap<>();
+        updatingPayload.put("lastUpdate", "updating");
+        updatingPayload.put("drugDatabase", "DPD");
+        updatingPayload.put("version", "2026.1");
+        Map<String, String> readyPayload = new HashMap<>();
+        readyPayload.put("lastUpdate", "2026-12-25 00:00:00");
+        readyPayload.put("drugDatabase", "DPD");
+        readyPayload.put("version", "2026.1");
+        when(mockDrugRef.verify())
+                .thenReturn(updatingPayload)
+                .thenThrow(new java.io.IOException("DrugRef down"))
+                .thenReturn(readyPayload)
+                .thenReturn(readyPayload)
+                .thenReturn(readyPayload);
+        when(mockDrugRef.getUpdateStatus()).thenReturn(RxDrugRef.unavailableStatus());
+        when(mockDrugRef.updateDB()).thenReturn("running");
+
+        RxUpdateDrugref2Action stubbedAction = actionWithClient(mockDrugRef);
+
+        mockRequest.setParameter("method", "verify");
+        stubbedAction.execute(); // updating -> not cached
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute(); // error -> not cached
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute(); // ready -> cached
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute(); // cache hit
+        verify(mockDrugRef, times(3)).verify();
+
+        // status() evicts verify cache
+        mockRequest.setParameter("method", "status");
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute();
+
+        mockRequest.setParameter("method", "verify");
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute();
+        verify(mockDrugRef, times(4)).verify();
+
+        // updateDB() evicts verify cache
+        mockRequest.setParameter("method", "updateDB");
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute();
+
+        mockRequest.setParameter("method", "verify");
+        mockResponse = new MockHttpServletResponse();
+        stubbedAction.response = mockResponse;
+        stubbedAction.execute();
+        verify(mockDrugRef, times(5)).verify();
+    }
+
+    @Test
+    void shouldKeepFreshSuccess_whenAnOlderOrdinaryProbeFailsLate() throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        mockRequest.setParameter("method", "verify");
+        var freshClient = mock(RxDrugRef.class);
+        when(freshClient.verify()).thenReturn(Map.of("lastUpdate", "new"));
+        var fresh = actionWithClient(freshClient);
+        var request = new MockHttpServletRequest("GET", "/rx/updateDrugrefDB");
+        request.setParameter("method", "verify");
+        request.setParameter("fresh", "1");
+        fresh.request = request;
+        fresh.response = new MockHttpServletResponse();
+        var slowClient = mock(RxDrugRef.class);
+        when(slowClient.verify()).thenAnswer(call -> {
+            fresh.execute();
+            return Map.of("lastUpdate", "updating");
+        });
+        var ordinary = actionWithClient(slowClient);
+        ordinary.execute();
+        assertThat(mockResponse.getContentAsString()).contains("updating");
+        ordinary.response = mockResponse = new MockHttpServletResponse();
+        ordinary.execute();
+        assertThat(mockResponse.getContentAsString()).contains("\"lastUpdate\":\"new\"");
+        verify(slowClient).verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRetryDrugRef_whenALaterOrdinaryProbeReportsAnOutage(boolean firstIsFresh) throws Exception {
+        when(mockSecurityInfoManager.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        mockRequest.setParameter("method", "verify");
+        if (firstIsFresh) {
+            mockRequest.setParameter("fresh", "1");
+        }
+        var started = new CountDownLatch(1);
+        var overlapping = new CountDownLatch(1);
+        var published = new CountDownLatch(1);
+        var seconds = TimeUnit.SECONDS;
+        var healthy = mock(RxDrugRef.class);
+        var down = mock(RxDrugRef.class);
+        when(healthy.verify()).thenAnswer(call -> {
+            started.countDown();
+            assertThat(overlapping.await(5, seconds)).isTrue();
+            return Map.of("lastUpdate", "2026-12-25", "drugDatabase", "TEST", "version", "1");
+        });
+        when(down.verify()).thenAnswer(call -> {
+            overlapping.countDown();
+            assertThat(published.await(5, seconds)).isTrue();
+            throw new java.io.IOException("Synthetic DrugRef outage");
+        });
+        var first = actionWithClient(healthy);
+        var second = actionWithClient(down);
+        var request = new MockHttpServletRequest("GET", "/rx/updateDrugrefDB");
+        request.setParameter("method", "verify");
+        second.request = request;
+        var failure = new MockHttpServletResponse();
+        second.response = failure;
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var success = pool.submit(() -> {
+                String result = first.execute();
+                published.countDown();
+                return result;
+            });
+            assertThat(started.await(5, seconds)).isTrue();
+            var outage = pool.submit(() -> second.execute());
+            success.get(10, seconds);
+            outage.get(10, seconds);
+        }
+        assertThat(mockResponse.getContentAsString()).contains("2026-12-25");
+        assertThat(failure.getContentAsString()).contains("\"lastUpdate\":null");
+
+        var next = actionWithClient(down);
+        next.request = request;
+        var nextResponse = new MockHttpServletResponse();
+        next.response = nextResponse;
+        next.execute();
+        assertThat(nextResponse.getContentAsString()).contains("\"lastUpdate\":null");
+        verify(down, times(2)).verify();
     }
 }

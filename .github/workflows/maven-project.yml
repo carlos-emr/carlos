@@ -237,8 +237,9 @@ jobs:
     # `tests` check name.
     name: H2 unit and integration tests
     runs-on: ubuntu-24.04
-    # Includes the full H2 suite plus permission, compatibility and time-zone retakes.
-    timeout-minutes: 60
+    # On busy runners, checkout and the full H2 suite can consume an hour.
+    # Leave time for both billing exports, permission and compatibility checks, and coverage.
+    timeout-minutes: 75
     permissions:
       contents: read
       packages: read

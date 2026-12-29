@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -79,8 +78,8 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
         registerMock(DemographicManager.class, mock(DemographicManager.class));
         importMeasurementTypes = mockConstruction(ImportMeasurementTypes.class);
         measurementTypeLookups = mockConstruction(EctMeasurementTypeBeanHandler.class, (types, context) ->
-                when(types.getMeasurementType(anyString())).thenAnswer(call -> knownTypes.contains(call.<String>getArgument(0))
-                        ? new EctMeasurementTypesBean(1, call.getArgument(0), "FAKE", "FAKE", "", "") : null));
+                when(types.getMeasurementDisplayName(anyString())).thenAnswer(call -> knownTypes.contains(call.<String>getArgument(0))
+                        ? "FAKE" : null));
     }
 
     @AfterEach
@@ -102,6 +101,18 @@ class FlowsheetDisplayedItemsUnitTest extends CarlosUnitTestBase {
         assertThat(sheet.getDisplayedMeasurementList(new MeasurementInfo("1")))
                 .as("a row needs its measurement type; preventions have none, hidden items stay out")
                 .containsExactly("A1C", "Flu");
+    }
+
+    @ParameterizedTest
+    @CsvSource({", FAKE", "'', FAKE", "'   ', FAKE", "Patient weight, Patient weight"})
+    void shouldUseCatalogLabelForHeading_unlessTheFlowsheetNamesTheRow(String title, String expected) {
+        String attribute = title == null ? "" : " display_name='" + title + "'";
+        MeasurementFlowSheet sheet = parse("<flowsheet name='fake'><item measurement_type='WT'" + attribute + "/></flowsheet>");
+
+        MeasurementFlowSheet.DisplayedItem displayed = sheet.getDisplayedItems(new MeasurementInfo("1")).get(0);
+
+        assertThat(displayed.rowHeading(sheet.getFlowSheetItem("WT"))).isEqualTo(expected);
+        assertThat(displayed.displayName()).as("catalog label for selection and popups").isEqualTo("FAKE");
     }
 
     @Test

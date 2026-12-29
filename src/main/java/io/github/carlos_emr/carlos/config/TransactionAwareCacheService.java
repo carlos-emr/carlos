@@ -262,6 +262,17 @@ public class TransactionAwareCacheService extends TransactionAwareCacheManagerPr
             return invalidationGeneration;
         }
 
+        // A writer advances the generation before it clears the store. Wait for that
+        // clear to finish before starting or validating a read spanning multiple keys.
+        long snapshotGeneration() {
+            lock.readLock().lock();
+            try {
+                return invalidationGeneration;
+            } finally {
+                lock.readLock().unlock();
+            }
+        }
+
         long captureGeneration() {
             if (TransactionSynchronizationManager.isSynchronizationActive()) {
                 return getOrCreateSynchronization().baselineGenerationFor(this);

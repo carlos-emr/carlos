@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "77548cb32ebaad6d3c97f931ab06898fcc7991c1",
+  "comparisonSha256": "2bd9bb723d10d55aca487c64b69a3a2dcff8fa0a01671d3650fb94023fa9907e",
+  "baselineCommit": "92500254c3440cb2d4f066f3cbd2b6d01e6dd296",
+  "baselineSourceTree": "77548cb32ebaad6d3c97f931ab06898fcc7991c1",
+  "baselineReportSha256": "9cee279c1faec4fd55069152e341d9ae7baacc43d297f6ebe6eea07c110af082",
+  "baselineLane": "Focused JDK 25 Maven flowsheet unit, H2 DAO and JSP integration tests (PR 7535)",
+  "baselineTests": {
+    "tests": 162,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FlowsheetDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 20,
+      "sourceBlob": "467dc91dae315043345b6318b9ab60f42e1cf102"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java": {
+      "lines": 86.25592417061611,
+      "instructions": 87.28854519091348,
+      "branches": 81.61764705882354,
+      "executableLines": 422,
+      "sourceBlob": "b25d1c4b096fa6e10dd24c5402c77d486ea0e718"
+    }
+  }
+}

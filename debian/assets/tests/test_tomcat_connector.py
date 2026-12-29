@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
-"""Request-target rules of the packaged Tomcat connector (debian/assets/tomcat/server.xml).
+"""Request-target and timeout rules of the packaged Tomcat connector (debian/assets/tomcat/server.xml).
 
   * rejectSuspiciousURIs on every connector: Tomcat refuses (400) the paths
     the Servlet 6 specification calls suspicious (an empty segment carrying a
@@ -9,6 +9,10 @@
     the nginx front door did not match.
   * relaxedQueryChars keeps "[" and "]" (Ocean Toolbar URLs) and "|{}^", and
     no longer admits a raw quote, "<", ">" or "`" in a query string.
+  * connectionTimeout is as long as nginx's own limit on the connection, so
+    Tomcat does not cut off a large download that a slow browser is still
+    taking. PackagedProxyKeepAliveRegressionTest holds the rule for idle
+    connections.
 
 Run (from the repository root):
     python3 -m unittest discover -s debian/assets/tests
@@ -88,6 +92,19 @@ class TestConnectorRequestTargets(unittest.TestCase):
             proxy_params,
             re.compile(r"^\s*proxy_set_header\s+X-Forwarded-Proto\s+\$scheme;", re.MULTILINE),
         )
+
+
+class TestConnectorTimeouts(unittest.TestCase):
+
+    def test_tomcat_waits_for_nginx_as_long_as_nginx_waits_for_tomcat(self):
+        # With proxy_max_temp_file_size 0, a large download makes Tomcat wait for
+        # the browser, and connectionTimeout is how long. At 20 s, and at 65 s on
+        # the slowest lines, it cut off downloads that nginx was still sending.
+        proxy_params = NGINX_PROXY_PARAMS.read_text(encoding="utf-8")
+        nginx_waits = re.search(r"^\s*proxy_read_timeout\s+([0-9]+)s;", proxy_params, re.MULTILINE)
+        for connector in connectors():
+            with self.subTest(port=connector.get("port")):
+                self.assertGreaterEqual(int(connector.get("connectionTimeout")), int(nginx_waits[1]) * 1000)
 
 
 if __name__ == "__main__":
