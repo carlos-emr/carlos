@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.ResolvableType;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -171,17 +172,24 @@ final class PageDeclaration {
     }
 
     private void checkArguments() {
+        boolean afterForm = false;
         for (Parameter argument : method.getParameters()) {
             Class<?> type = argument.getType();
+            if (type == BindingResult.class && !afterForm) {
+                // Spring gives the handler what stands last in the model, and tells it of a mistake only there.
+                mistakes.add("a BindingResult belongs directly after the form object it is about");
+            }
+            afterForm = argument.isAnnotationPresent(ModelAttribute.class);
             if (argument.isAnnotationPresent(ModelAttribute.class)) {
                 try {
                     FormClass.fields(type);
                 } catch (IllegalArgumentException noForm) {
                     mistakes.add(noForm.getMessage());
                 }
-            } else if (argument.isAnnotationPresent(RequestParam.class)
-                    || argument.isAnnotationPresent(PathVariable.class)) {
-                checkValue(argument, type);
+            } else if (argument.isAnnotationPresent(PathVariable.class)) {
+                checkPlaceInAddress(argument);
+            } else if (argument.isAnnotationPresent(RequestParam.class)) {
+                checkParameter(argument, type);
             } else if (!PLAIN_ARGUMENTS.contains(type)) {
                 mistakes.add("nothing says where the argument " + type.getSimpleName() + " " + argument.getName()
                         + " comes from");
@@ -189,13 +197,21 @@ final class PageDeclaration {
         }
     }
 
-    private void checkValue(Parameter argument, Class<?> type) {
-        if (!FormClass.isReadable(type)) {
+    private void checkPlaceInAddress(Parameter argument) {
+        if (!FormClass.isSingleValue(argument.getType())) {
+            mistakes.add("the argument " + argument.getName() + " cannot be read from an address as "
+                    + FormClass.nameOf(ResolvableType.forType(argument.getParameterizedType())));
+        }
+    }
+
+    private void checkParameter(Parameter argument, Class<?> type) {
+        ResolvableType declaredType = ResolvableType.forType(argument.getParameterizedType());
+        if (!FormClass.isReadable(declaredType)) {
             mistakes.add("the argument " + argument.getName() + " cannot be read from a request as "
-                    + type.getSimpleName());
+                    + FormClass.nameOf(declaredType));
         }
         RequestParam parameter = argument.getAnnotation(RequestParam.class);
-        if (parameter != null && !parameter.required() && type.isPrimitive() && type != boolean.class
+        if (!parameter.required() && type.isPrimitive() && type != boolean.class
                 && parameter.defaultValue().equals(ValueConstants.DEFAULT_NONE)) {
             mistakes.add("the argument " + argument.getName() + " can be missing, and there is no "
                     + type.getSimpleName() + " for that");

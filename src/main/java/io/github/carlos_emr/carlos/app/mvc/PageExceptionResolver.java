@@ -19,6 +19,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.method.annotation.MethodArgumentConversionNotSupportedException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
@@ -154,9 +155,13 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
         return ExceptionUtils.getThrowableList(failure).getLast().getCause() != null;
     }
 
-    /** What Spring throws without a status when it cannot give a handler its arguments. */
+    /**
+     * What Spring throws without a status when it cannot give a handler its arguments. That there is no way
+     * from what was sent to an argument is a mistake in the code for Spring. Here it can only be a file under
+     * the name of a text, because {@link PageDeclaration} lets no other argument through.
+     */
     private static boolean isUnreadableRequest(Throwable cause) {
-        return cause instanceof MultipartException
+        return cause instanceof MultipartException || cause instanceof MethodArgumentConversionNotSupportedException
                 || cause instanceof TypeMismatchException && !(cause instanceof ConversionNotSupportedException);
     }
 

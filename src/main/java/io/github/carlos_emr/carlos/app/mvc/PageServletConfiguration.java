@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
+import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.annotation.ErrorsMethodArgumentResolver;
 import org.springframework.web.method.annotation.InitBinderDataBinderFactory;
 import org.springframework.web.method.annotation.ModelMethodProcessor;
@@ -88,7 +89,13 @@ class PageServletConfiguration {
                 new ModelMethodProcessor(),
                 new RequestParamMethodArgumentResolver(false),
                 new PathVariableMethodArgumentResolver(),
-                new ServletModelAttributeMethodProcessor(false),
+                new ServletModelAttributeMethodProcessor(false) {
+                    /** Spring would take a parameter with the name of the form object for the object itself. */
+                    @Override
+                    protected String getRequestValueForAttribute(String form, NativeWebRequest request) {
+                        return null;
+                    }
+                },
                 new ErrorsMethodArgumentResolver());
     }
 

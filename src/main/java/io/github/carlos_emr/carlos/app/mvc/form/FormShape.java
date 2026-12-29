@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.app.mvc.form;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -19,7 +18,9 @@ import java.util.TreeMap;
 
 import io.github.carlos_emr.carlos.app.mvc.InvalidPageException;
 
+import org.springframework.beans.BeanUtils;
 import org.springframework.core.BridgeMethodResolver;
+import org.springframework.util.ReflectionUtils;
 
 /**
  * The closed list of request parameters one controller class takes, read from its
@@ -220,8 +221,9 @@ public final class FormShape {
             return setter.getParameterTypes()[0];
         }
 
-        void set(Object controller, Object value) throws IllegalAccessException, InvocationTargetException {
-            setter.invoke(holder == null ? controller : holder.formObject(controller), value);
+        /** The object whose setter it is; a form object is created when its first value arrives. */
+        Object target(Object controller) {
+            return holder == null ? controller : holder.formObject(controller);
         }
     }
 
@@ -234,21 +236,17 @@ public final class FormShape {
      */
     record Holder(Method getter, Method setter, Constructor<?> constructor) {
 
-        Object formObject(Object controller) throws IllegalAccessException, InvocationTargetException {
-            Object existing = getter.invoke(controller);
+        Object formObject(Object controller) {
+            Object existing = ReflectionUtils.invokeMethod(getter, controller);
             if (existing != null) {
                 return existing;
             }
             if (setter == null) {
                 throw new IllegalStateException(getter + " gave no form object, and there is no setter for a new one");
             }
-            try {
-                Object created = constructor.newInstance();
-                setter.invoke(controller, created);
-                return created;
-            } catch (InstantiationException abstractClass) {
-                throw new IllegalStateException(constructor.getName() + " is abstract", abstractClass);
-            }
+            Object created = BeanUtils.instantiateClass(constructor);
+            ReflectionUtils.invokeMethod(setter, controller, created);
+            return created;
         }
     }
 }

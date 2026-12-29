@@ -66,11 +66,16 @@ public final class FormBinder {
         if (value == FormValues.UNCHANGED) {
             return true;
         }
+        // Not within the try: without the form object, the controller cannot go on with the other values.
+        Object target = slot.target(controller);
         try {
-            slot.set(controller, value);
+            slot.setter().invoke(target, value);
         } catch (InvocationTargetException refused) {
             if (refused.getCause() instanceof Error error) {
                 throw error;
+            }
+            if (refused.getCause() instanceof SecurityException refusal) {
+                throw refusal;
             }
             // The field keeps its value and the controller goes on, which is what it was written
             // for. The exception's message can hold the posted text, so only its type is logged.

@@ -230,14 +230,17 @@ The list is complete. An argument of any other kind stops the start.
 A `@RequestParam` that may be missing says `required = false` or has a `defaultValue`. A number that may be missing is an
 `Integer` or `Long`: there is no `int` for "nothing".
 
+The types are those of [form fields](#form-objects), and for an address only those that hold one value. A text that is no
+such value, or a file under the name of a text, is a 400.
+
 ## Form objects
 
 Up to three plain values are arguments of the handler, each with `@RequestParam`. For more, write a form class.
 
 A form class is made for one form. It is named `XxxForm`, is in the package of its controller, and is a record or, if the
 handler has to change it, a class with setters. Whoever sends a request can fill in every field of it. So it has exactly the
-fields of the form, and it never is or contains an entity: a sender could then also set what the page does not show.
-Start-up refuses an entity.
+fields of the form, and it never is, extends or contains an entity: a sender could then also set what the page does not
+show. Start-up refuses it.
 
 | Field type | Value | Not sent |
 |---|---|---|
@@ -246,9 +249,14 @@ Start-up refuses an entity.
 | `boolean`, `Boolean` | True for `true` in any case, otherwise false. A box to tick needs `value="true"` | `false`, `null` |
 | `Integer`, `Long`, `BigDecimal` | A number as it is written in the user's language, with or without grouping | `null` |
 | An enum | The constant with that name | `null` |
+| `List` of `Boolean`, `Integer`, `Long`, `BigDecimal` or an enum | Each text of that name, read as one such value | `null` |
 | `MultipartFile`, `List<MultipartFile>` | The uploaded files | `null` |
 
-- An empty number, `Boolean` or enum field is `null` as well. An empty text field is an empty text.
+- The table is complete, also for what a list is made of. Spring would make many other things out of a text, for example
+  load a class or open a file with that name, so any other type stops the start.
+- A class with setters has a constructor without arguments. Spring would fill in the arguments of another one, too.
+- An empty number, `Boolean` or enum field is `null` as well, and in a list it is a `null` in its place. An empty text
+  field is an empty text.
 - Nothing is guessed. `7 mg`, `7.5` for a whole number, two texts for one number and `12,5` on an English page are not
   readable.
 - With a `BindingResult` after the form the handler decides what an unreadable value means, usually with
@@ -500,8 +508,11 @@ io.github.carlos_emr.carlos.admin.web.ClinicNoticesController.save: nothing says
 | `a handler that returns nothing needs the response to write its answer to` | Add the argument `HttpServletResponse` |
 | `nothing says where the argument … comes from` | Use an argument from [the list](#what-a-handler-can-take), or add `@RequestParam` or `@ModelAttribute` |
 | `the argument … can be missing, and there is no int for that` | Use `Integer` |
-| `… is not a class made for a form` | Write [a form class](#form-objects) instead of using an entity |
+| `… is not a class made for a form` | Write [a form class](#form-objects): no entity and nothing that extends one, no abstract class and no enum |
+| `… needs a constructor without arguments` | Give the form class one, or make it a record |
 | `… cannot be read from a request as …`, `… but an empty field has no number` | Use a field type from [the table](#form-objects) |
+| `… cannot be read from an address as …` | Use a type for one value. An address has no place for a list or a file |
+| `a BindingResult belongs directly after the form object it is about` | Move it there. Anywhere else Spring would answer an unreadable value itself, or fail |
 | `nothing acts on @Transactional on a page controller` | Remove the annotation, whatever its name is. What it promises would not happen; it belongs on a service |
 
 The start does not create the controllers. A constructor argument that no bean fits, or more than one, would only fail when

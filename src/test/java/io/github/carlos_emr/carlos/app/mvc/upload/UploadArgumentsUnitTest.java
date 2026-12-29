@@ -56,6 +56,10 @@ class UploadArgumentsUnitTest {
     public record ScanForm(String note, MultipartFile scan) {
     }
 
+    /** As many files as the user has chosen. */
+    public record ScansForm(String note, List<MultipartFile> scans) {
+    }
+
     /** Has no answer of its own for a refused form. */
     @Controller
     @PublicPage
@@ -78,6 +82,36 @@ class UploadArgumentsUnitTest {
         @PostMapping("/form")
         public void form(@ModelAttribute ScanForm form, HttpServletResponse response) {
             seen = form.note() + "|" + (form.scan() == null ? "none" : form.scan().getOriginalFilename());
+        }
+
+        @PostMapping("/form-with-several")
+        public void formWithSeveral(@ModelAttribute ScansForm form, HttpServletResponse response) {
+            seen = form.note() + "|" + (form.scans() == null ? "none"
+                    : String.join("|", form.scans().stream().map(MultipartFile::getOriginalFilename).toList()));
+        }
+
+        @PostMapping("/text-and-file")
+        public void textAndFile(@RequestParam("note") String note, @RequestParam("scan") MultipartFile scan,
+                                HttpServletResponse response) {
+            seen = note;
+        }
+
+        @PostMapping("/number-and-file")
+        public void numberAndFile(@RequestParam("note") int note, @RequestParam("scan") MultipartFile scan,
+                                  HttpServletResponse response) {
+            seen = "" + note;
+        }
+
+        @PostMapping("/texts-and-file")
+        public void textsAndFile(@RequestParam("note") String[] notes, @RequestParam("scan") MultipartFile scan,
+                                 HttpServletResponse response) {
+            seen = String.join("|", notes);
+        }
+
+        @PostMapping("/list-and-file")
+        public void listAndFile(@RequestParam("note") List<String> notes, @RequestParam("scan") MultipartFile scan,
+                                HttpServletResponse response) {
+            seen = String.join("|", notes);
         }
 
         @PostMapping("/texts-only")
@@ -178,6 +212,36 @@ class UploadArgumentsUnitTest {
 
         pages.send(upload("/form", text("note", "x"), file("scan", "", "")));
         assertThat(seen).as("no file chosen").isEqualTo("x|none");
+    }
+
+    @Test
+    @DisplayName("should put one or several files into the list of a form object")
+    void shouldFillForm_withFiles() throws Exception {
+        pages.send(upload("/form-with-several", text("note", "x"), file("scans", "1.txt", "a")));
+        assertThat(seen).isEqualTo("x|1.txt");
+
+        pages.send(upload("/form-with-several", file("scans", "1.txt", "a"), text("note", "x"), file("scans", "2.txt", "b")));
+        assertThat(seen).isEqualTo("x|1.txt|2.txt");
+
+        pages.send(upload("/form-with-several", text("note", "x")));
+        assertThat(seen).isEqualTo("x|none");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/text-and-file", "/number-and-file", "/texts-and-file", "/list-and-file", "/form",
+            "/form-with-several"})
+    @DisplayName("should refuse a file where a text belongs")
+    void shouldAnswerBadRequest_forFileInPlaceOfText(String address) throws Exception {
+        String scan = file("scan", "1.txt", "a");
+
+        assertThat(pages.send(upload(address, text("note", "1"), scan)).getStatus()).isEqualTo(200);
+        assertThat(seen).startsWith("1");
+        seen = null;
+
+        assertThat(pages.send(upload(address, file("note", "2.txt", "1"), scan)).getStatus()).isEqualTo(400);
+        assertThat(pages.send(upload(address, file("note", "2.txt", "1"), file("note", "3.txt", "1"), scan)).getStatus())
+                .isEqualTo(400);
+        assertThat(seen).isNull();
     }
 
     @ParameterizedTest

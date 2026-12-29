@@ -13,14 +13,17 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.Level;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 
+import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -188,6 +191,27 @@ class FormBinderUnitTest {
         void shouldPassOnError_fromSetter() {
             assertThatThrownBy(() -> bind("broken", "FAKE")).isInstanceOf(StackOverflowError.class);
         }
+
+        @Test
+        @DisplayName("should not go on when a setter says that the user may not do this")
+        void shouldPassOnRefusal_fromSetter() {
+            assertThatThrownBy(() -> bind("guarded", "FAKE")).isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_fake)");
+        }
+
+        @ParameterizedTest
+        @ValueSource(classes = {FailingGetter.class, FailingStore.class, FailingConstructor.class})
+        @DisplayName("should not go on without the form object, nor blame the setter of a value for it")
+        void shouldPassOnFailure_ofFormObject(Class<?> type) throws Exception {
+            Object controller = type.getConstructor().newInstance();
+            try (LogCapture log = LogCapture.forLogger(FormBinder.class)) {
+                assertThatThrownBy(() -> FormBinder.bind(controller, request("address.city", "FAKE City"), Locale.ENGLISH))
+                        .extracting(NestedExceptionUtils::getMostSpecificCause, as(InstanceOfAssertFactories.THROWABLE))
+                        .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage("FAKE");
+
+                assertThat(log.events()).isEmpty();
+            }
+        }
     }
 
     @Nested
@@ -298,6 +322,8 @@ class FormBinderUnitTest {
         @FormField
         private String broken;
         @FormField
+        private String guarded;
+        @FormField
         private String first;
         @FormField
         private String second;
@@ -336,6 +362,10 @@ class FormBinderUnitTest {
 
         public void setBroken(String broken) {
             throw new StackOverflowError();
+        }
+
+        public void setGuarded(String guarded) {
+            throw new SecurityException("missing required sec object (_fake)");
         }
 
         public void setFirst(String first) {
@@ -378,6 +408,58 @@ class FormBinderUnitTest {
 
         public void setOwner(Address owner) {
             this.owner = owner;
+        }
+    }
+
+    /** Cannot say whether it has a form object. */
+    public static class FailingGetter {
+        @FormField
+        private Address address;
+
+        public Address getAddress() {
+            throw new IllegalArgumentException("FAKE");
+        }
+
+        public void setAddress(Address address) {
+            this.address = address;
+        }
+    }
+
+    /** Does not take the new form object. */
+    public static class FailingStore {
+        @FormField
+        private Address address;
+
+        public Address getAddress() {
+            return address;
+        }
+
+        public void setAddress(Address address) {
+            throw new IllegalArgumentException("FAKE");
+        }
+    }
+
+    /** Cannot be made. */
+    public static class Unmade {
+        public Unmade() {
+            throw new IllegalArgumentException("FAKE");
+        }
+
+        public void setCity(String city) {
+            // Never called.
+        }
+    }
+
+    public static class FailingConstructor {
+        @FormField
+        private Unmade address;
+
+        public Unmade getAddress() {
+            return address;
+        }
+
+        public void setAddress(Unmade address) {
+            this.address = address;
         }
     }
 

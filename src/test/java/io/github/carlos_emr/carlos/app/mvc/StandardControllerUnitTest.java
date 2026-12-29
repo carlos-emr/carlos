@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import java.io.File;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
@@ -33,14 +34,17 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.multipart.MultipartFile;
 
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
@@ -351,7 +355,22 @@ class StandardControllerUnitTest {
                 Arguments.of(Silent.class, "needs the response to write its answer to"),
                 Arguments.of(Data.class, "nothing acts on @ResponseBody"),
                 Arguments.of(InTransaction.class, "nothing acts on @Transactional"),
-                Arguments.of(Mixed.class, "nothing acts on @Outcome"));
+                Arguments.of(Mixed.class, "nothing acts on @Outcome"),
+                Arguments.of(ListInForm.class, "ListForm.files cannot be read from a request as List<File>"),
+                Arguments.of(OpenListInForm.class, "OpenListForm.values cannot be read from a request as List"),
+                Arguments.of(ListsInForm.class, "ListsForm.rows cannot be read from a request as List<List<String>>"),
+                Arguments.of(StrangeList.class, "cannot be read from a request as List<Clinic>"),
+                Arguments.of(AbstractForm.class, "UnfinishedForm is not a class made for a form"),
+                Arguments.of(EnumForm.class, "Colour is not a class made for a form"),
+                Arguments.of(EntityByInheritance.class, "ClinicForm is not a class made for a form"),
+                Arguments.of(ConstructorInForm.class, "ConstructedForm needs a constructor without arguments"),
+                Arguments.of(ChoiceOfConstructors.class, "TwiceConstructedForm needs a constructor without arguments"),
+                Arguments.of(SeveralInAddress.class, "id cannot be read from an address as String[]"),
+                Arguments.of(ListInAddress.class, "id cannot be read from an address as List<String>"),
+                Arguments.of(FileInAddress.class, "id cannot be read from an address as MultipartFile"),
+                Arguments.of(ProblemsOfNothing.class, "BindingResult belongs directly after the form object"),
+                Arguments.of(ProblemsBefore.class, "BindingResult belongs directly after the form object"),
+                Arguments.of(ProblemsLater.class, "BindingResult belongs directly after the form object"));
     }
 
     @ParameterizedTest
@@ -537,6 +556,196 @@ class StandardControllerUnitTest {
         @Outcome(view = "/WEB-INF/jsp/page.jsp")
         public String page() {
             return "success";
+        }
+    }
+
+    public record ListForm(List<File> files) {
+    }
+
+    @Controller
+    @PublicPage
+    public static class ListInForm {
+        @GetMapping("/mistake")
+        public String page(@ModelAttribute ListForm form) {
+            return "page";
+        }
+    }
+
+    @SuppressWarnings("rawtypes")
+    public record OpenListForm(List values) {
+    }
+
+    @Controller
+    @PublicPage
+    public static class OpenListInForm {
+        @GetMapping("/mistake")
+        public String page(@ModelAttribute OpenListForm form) {
+            return "page";
+        }
+    }
+
+    public static class ListsForm {
+        public void setRows(List<List<String>> rows) {
+            // Never called.
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class ListsInForm {
+        @GetMapping("/mistake")
+        public String page(@ModelAttribute ListsForm form) {
+            return "page";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class StrangeList {
+        @GetMapping("/mistake")
+        public String page(@RequestParam("clinics") List<Clinic> clinics) {
+            return "page";
+        }
+    }
+
+    public abstract static class UnfinishedForm {
+        public void setName(String name) {
+            // Never called.
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class AbstractForm {
+        @GetMapping("/mistake")
+        public String page(@ModelAttribute UnfinishedForm form) {
+            return "page";
+        }
+    }
+
+    public enum Colour {
+        RED;
+
+        public void setName(String name) {
+            // Never called.
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class EnumForm {
+        @GetMapping("/mistake")
+        public String page(@ModelAttribute Colour form) {
+            return "page";
+        }
+    }
+
+    public static class ClinicForm extends Clinic {
+    }
+
+    @Controller
+    @PublicPage
+    public static class EntityByInheritance {
+        @GetMapping("/mistake")
+        public String page(@ModelAttribute ClinicForm form) {
+            return "page";
+        }
+    }
+
+    /** Spring would fill in what the constructor takes. */
+    public static class ConstructedForm {
+        public ConstructedForm(LoggedInInfo user) {
+            // Never called.
+        }
+
+        public void setName(String name) {
+            // Never called.
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class ConstructorInForm {
+        @GetMapping("/mistake")
+        public String page(@ModelAttribute ConstructedForm form) {
+            return "page";
+        }
+    }
+
+    public static class TwiceConstructedForm extends ConstructedForm {
+        public TwiceConstructedForm(LoggedInInfo user) {
+            super(user);
+        }
+
+        public TwiceConstructedForm(LoggedInInfo user, String name) {
+            super(user);
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class ChoiceOfConstructors {
+        @GetMapping("/mistake")
+        public String page(@ModelAttribute TwiceConstructedForm form) {
+            return "page";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class SeveralInAddress {
+        @GetMapping("/mistake/{id}")
+        public String page(@PathVariable("id") String[] id) {
+            return "page";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class ListInAddress {
+        @GetMapping("/mistake/{id}")
+        public String page(@PathVariable("id") List<String> id) {
+            return "page";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class FileInAddress {
+        @GetMapping("/mistake/{id}")
+        public String page(@PathVariable("id") MultipartFile id) {
+            return "page";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class ProblemsOfNothing {
+        @GetMapping("/mistake")
+        public String page(BindingResult problems) {
+            return "page";
+        }
+    }
+
+    public record NameForm(String name) {
+    }
+
+    @Controller
+    @PublicPage
+    public static class ProblemsBefore {
+        @GetMapping("/mistake")
+        public String page(BindingResult problems, @ModelAttribute NameForm form) {
+            return "page";
+        }
+    }
+
+    /** The messages come into the model between the two. */
+    @Controller
+    @PublicPage
+    public static class ProblemsLater {
+        @GetMapping("/mistake")
+        public String page(@ModelAttribute NameForm form, PageMessages messages, BindingResult problems) {
+            return "page";
         }
     }
 }

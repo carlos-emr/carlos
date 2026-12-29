@@ -124,7 +124,8 @@ final class FormValues {
         return number;
     }
 
-    private static String single(String[] texts) {
+    /** @throws IllegalArgumentException if there are several */
+    static String single(String[] texts) {
         if (texts.length != 1) {
             throw new IllegalArgumentException("More than one text for one value");
         }
