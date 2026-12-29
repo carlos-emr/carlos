@@ -447,22 +447,19 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
         return q.getResultList();
     }
 
-    @SuppressWarnings("unchecked")
     @Override
     public List<Hl7TextInfo> findByLabIdList(List<Integer> labIds) {
-
-        StringBuilder stringBuilder = new StringBuilder();
-        for (Integer labId : labIds) {
-            stringBuilder.append("'" + labId + "'");
+        if (labIds == null || labIds.isEmpty()) {
+            return Collections.emptyList();
         }
 
-        String sql = "SELECT x FROM " + modelClass.getName() + " x WHERE x.labNumber IN (" + stringBuilder.toString() + ") ORDER BY x.labNumber DESC";
-        Query query = entityManager.createQuery(sql);
-        List<Hl7TextInfo> resultList = query.getResultList();
-        if (resultList == null) {
-            resultList = Collections.emptyList();
-        }
-        return resultList;
+        return entityManager.createQuery("""
+                SELECT h FROM Hl7TextInfo h
+                WHERE h.labNumber IN :labIds
+                ORDER BY h.labNumber DESC
+                """, Hl7TextInfo.class)
+                .setParameter("labIds", labIds)
+                .getResultList();
     }
 
     @Override
