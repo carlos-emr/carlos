@@ -103,7 +103,10 @@ final class AnswerTables {
     }
 
     /** Every question of the form in order, answered or not, but no box that nobody ticked: its name alone could be read as an answer. */
-    void questions() {
+    private boolean complete;
+
+    void questions(boolean complete) {
+        this.complete = complete;
         FormPlan plan = values.plan();
         var groups = new HashSet<String>();
         String page = null;
@@ -123,7 +126,7 @@ final class AnswerTables {
             }
             List<Place> places = printed.places(question, null);
             // A hidden answer is listed behind the report, with the others that have no question on the form.
-            if (question.isHidden()) continue;
+            if (!complete && question.isHidden()) continue;
             if (list == null) list = list();
             entry(list, question, null);
             places.forEach(printed::add);
@@ -163,12 +166,12 @@ final class AnswerTables {
 
     private void entry(PdfPTable list, Question question, Row row) {
         String text = shown(question, row);
-        if (question.isTick() && text.isEmpty()) openBoxes = true;
+        if (!complete && question.isTick() && text.isEmpty()) openBoxes = true;
         else entry(list, values.label(question), text);
     }
 
     private String shown(Question member, Row row) {
-        String value = printed.places(member, row).stream().map(place -> values.listed(member, place.answer())).findFirst().orElse("");
+        String value = printed.places(member, row).stream().map(place -> complete ? values.shown(member, place.answer()) : values.listed(member, place.answer())).findFirst().orElse("");
         return (value + printed.remark(member, row)).strip();
     }
 

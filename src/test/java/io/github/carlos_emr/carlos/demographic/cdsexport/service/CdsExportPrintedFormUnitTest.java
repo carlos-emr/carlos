@@ -290,12 +290,12 @@ class CdsExportPrintedFormUnitTest {
 
     @Test
     void shouldKeepRourkeSummaries_andExplainRefusalsOnlyOnEachLatestRevision() {
-        var printer = new CdsExportRourkeChartComposer(mock(CdsExportPrintedFormReadDao.class),
+        var printer = new CdsExportEncounterFormComposer(mock(CdsExportPrintedFormReadDao.class),
                 CdsExportEngineFormComposerUnitTest.engine());
         var summaries = service(printer);
         var asked = new ArrayList<String>();
         var identities = new java.util.HashSet<CdsExportIdentityDto>();
-        for (String table : List.of("formRourke2017", "formRourke2020")) {
+        for (String table : List.of("formRourke2017", "formRourke2020", "formInvoice")) {
             var first = new Group(Kind.ENCOUNTER_FORM, table, "11",
                     List.of(row(table, 11, "ID", "11", "demographic_no", "27")), 1, 2, null, false);
             var last = new Group(Kind.ENCOUNTER_FORM, table, "12",
@@ -314,8 +314,8 @@ class CdsExportPrintedFormUnitTest {
             identities.add(CdsExportDataSummaryOccurrenceService.identity(KEY, last));
             identities.add(CdsExportDataSummaryOccurrenceService.printedIdentity(KEY, last));
         }
-        assertThat(asked).containsExactly("27_form", "27_form", "27_form", "27_form");
-        assertThat(identities).hasSize(6);
+        assertThat(asked).containsExactly("27_form", "27_form", "27_form", "27_form", "27_form", "27_form");
+        assertThat(identities).hasSize(9);
     }
 
     @Test

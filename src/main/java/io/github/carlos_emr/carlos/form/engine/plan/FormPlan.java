@@ -86,6 +86,19 @@ public record FormPlan(String id, String edition, String release, String specifi
         return registration == null ? Registration.FORM : registration.right();
     }
 
+    /**
+     * The paper an authenticated chart capture may request. An absent report means an ordered
+     * answer list. Multiple layouts need an explicit choice, never map iteration order.
+     */
+    public java.util.Optional<Registration.ChartExport> chartExport() {
+        if (registration != null && registration.chartExport() != null)
+            return java.util.Optional.of(registration.chartExport());
+        if (reports == null || reports.reports().isEmpty())
+            return java.util.Optional.of(new Registration.ChartExport(null, null));
+        if (reports.reports().size() != 1) return java.util.Optional.empty();
+        return java.util.Optional.of(new Registration.ChartExport(reports.reports().keySet().iterator().next(), null));
+    }
+
     /** Whether the line with the patient's name also stands above the printed pages. Otherwise the page names the patient itself. */
     public boolean printsPatientLine() {
         return layout == null || !layout.path("patientLine").asText().equals("screen");

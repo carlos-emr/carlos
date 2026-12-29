@@ -237,7 +237,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
 
             boolean primary = alternates.values().stream().noneMatch(alternate -> alternate == source);
             var registrations = new RegistrationCompiler(layoutCheck.another(), source.registration, pageIds,
-                    primary ? alternates.keySet() : keys(manifest.at("alternates")), keys(source.reports.at("reports")));
+                    primary ? alternates.keySet() : keys(manifest.at("alternates")), source.reports.at("reports"));
             var registration = findings.get(registrations::compile);
             var behaviour = new BehaviourCompiler(behaviourCheck, source.behaviour, catalogue);
             var rules = findings.get(() -> {

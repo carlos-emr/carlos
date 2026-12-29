@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestSe
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.compiler.SampleRourke;
+import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
@@ -159,6 +160,71 @@ class CapturedRecordReaderUnitTest {
         assertThat(text).containsOnlyOnce("FAKE Tick").containsOnlyOnce("FAKE first").containsOnlyOnce("endMarker")
                 .containsOnlyOnce("FAKE second").contains("FAKE Saved", "2025-12-25").doesNotContain("FAKE Growth", "FAKE changed");
         assertThat(capture.toString()).doesNotContain("FAKE Saved", LONG_NOTE);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldPrintAnUnfamiliarQuestionnaire_withOrWithoutAReport(boolean layout) throws Exception {
+        var sample = SamplePackage.of("first-form")
+                .edit("manifest.json", file -> file.put("id", "lantern").put("title", "Evening walk").put("edition", "autumn"))
+                .edit(SamplePackage.QUESTIONNAIRE, file -> {
+                    file.put("url", "https://carlos-emr.github.io/native-forms/Questionnaire/lantern").put("title", "Evening walk");
+                    file.set("item", SamplePackage.parse("""
+                            [{'linkId':'page-1','text':'Walk','type':'group','item':[
+                              {'linkId':'path','type':'string','text':'Which path did you take?'},
+                              {'linkId':'light','type':'boolean','text':'Did you need a light?'},
+                              {'linkId':'notes','type':'text','text':'What did you notice?'}]}]
+                            """));
+                })
+                .layout(file -> file.removeAll().putArray("pages").addObject().put("id", "walk").put("label", "Walk"))
+                .edit("assets/behaviour.json", file -> file.removeAll().put("format", 1))
+                .edit("assets/registration.json", file -> {
+                    file.removeAll().put("format", 1).putArray("entries").addObject().put("id", "lantern").put("label", "Evening walk");
+                    if (layout) file.putObject("chartExport").put("report", "trail").put("selection", "saved");
+                });
+        if (layout) {
+            sample.set("reports", "/reports", """
+                    {'trail':{'title':'Evening route','file':'walk',
+                      'sheets':[{'id':'route','body':[{'kind':'element','tag':'h1','items':['Route log']},
+                           {'kind':'element','tag':'p','items':['Trail: ',{'kind':'field','item':'path'}]},
+                           {'kind':'element','tag':'p','items':['Light: ',{'kind':'field','item':'light'}]},
+                           {'kind':'element','tag':'p','items':['Observations: ',{'kind':'field','item':'notes'}]}]},
+                           {'id':'unused','body':[{'kind':'element','tag':'p','items':['Do not export']}]}],
+                      'selections':{'saved':{'label':'Record','sheets':['route']}}}}
+                    """);
+        } else {
+            sample.remove("assets/reports.json").attachment(SamplePackage.QUESTIONNAIRE,
+                    file -> ((com.fasterxml.jackson.databind.node.ObjectNode) file.get("companions")).remove("reports"));
+        }
+        sample.write(directory);
+        FormPlan plan = SamplePackage.compiler().compile(directory);
+        String note = "Along the river. ".repeat(900) + "lastMarker";
+        var snapshot = Snapshot.of(new Answers(Map.of("path", Answer.of("River loop"), "light", Answer.NO,
+                "notes", Answer.of(note)), Map.of()), List.of()).json(plan);
+        String digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(Fingerprint.sha256(snapshot));
+        var row = Map.of("revision_id", "42", "demographic_no", "7", "provider_no", "5",
+                "snapshot", snapshot, "snapshot_sha256", "sha256:" + digest);
+        var capture = new CapturedRecord("native_form_revision", plan.manifest(), row, Map.of(), true);
+        var user = new LoggedInInfo();
+        user.setLoggedInProvider(new Provider("5"));
+        var security = mock(SecurityInfoManager.class);
+        var granted = mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(granted.hasPrivilege(any(), eq("r"), eq("7"))).thenReturn(true);
+        when(granted.isAllowedAccessToPatientRecord(7)).thenReturn(true);
+        when(security.readOnlySnapshot(eq(user), any())).thenReturn(granted);
+        var catalog = mock(FormCatalog.class);
+        when(catalog.release(plan.manifest())).thenReturn(Optional.of(plan));
+        var service = new CapturedReportService(new FormAccess(security), catalog, mock(RecordDirectory.class),
+                new PdfReportRenderer(HtmlPdfTestServices.newService()), new MessageComposer(),
+                new CapturedRecordReader(mock(LiveTableLoader.class)), mock(ProviderDao.class));
+        var choice = plan.chartExport().orElseThrow();
+        var command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), null, null, choice.report(), choice.selection());
+        var pages = PrintedPdf.pages(service.render(user, plan, command, capture));
+        String text = String.join(" ", pages);
+        assertThat(pages.size()).isGreaterThan(1);
+        assertThat(text).containsOnlyOnce("River loop").containsOnlyOnce("lastMarker").doesNotContain("Do not export");
+        if (layout) assertThat(text).contains("Route log");
+        else assertThat(text).containsSubsequence("Which path did you take?", "River loop", "Did you need a light?", "No", "What did you notice?");
     }
 
     private static FormPersistence server(Integer mode) {

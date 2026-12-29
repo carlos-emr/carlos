@@ -85,6 +85,11 @@ public interface CdsExportNativeSourceReader {
         return forCapture(patient, control);
     }
 
+    /** Shared engine storage can hold more than one form on a chart. */
+    default java.util.List<ReportRevision> engineRevisions(int patient) {
+        return java.util.List.of();
+    }
+
     /** Optional latest form revision for the protected print receipt, read in the source snapshot. */
     default ReportRevision reportRevision(int patient) {
         return null;

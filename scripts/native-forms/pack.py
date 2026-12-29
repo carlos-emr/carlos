@@ -314,6 +314,7 @@ def parts(package):
         resource = read_json(package[path], path)
         attachment = decode(resource, path)
         SCHEMAS.require('attachment.schema.json', attachment, path + '!native-layout')
+        companions = {}
         use_media(attachment['layout'], package, used, path + '!native-layout')
         for role, link in companion_links(attachment):
             if listed.get(link['path']) != link['sha256']:
@@ -321,9 +322,18 @@ def parts(package):
             schema = 'locale.schema.json' if '/' in role else role + '.schema.json'
             content = read_json(package[link['path']], link['path'])
             SCHEMAS.require(schema, content, link['path'])
+            companions[role] = (link['path'], content)
             if role in ('reports', 'behaviour'):
                 use_media(content, package, used, link['path'])
             used.add(link['path'])
+        registration, settings = companions.get('registration', (None, {}))
+        if 'chartExport' in settings:
+            export = settings['chartExport']
+            reports = companions.get('reports', (None, {}))[1].get('reports', {})
+            if export['report'] not in reports:
+                raise Refused(registration, '/chartExport/report', 'unknown report')
+            if 'selection' in export and export['selection'] not in reports[export['report']].get('selections', {}):
+                raise Refused(registration, '/chartExport/selection', 'unknown selection of this report')
         used.add(path)
         presentations[name] = path, resource, attachment
     for path in sorted(listed.keys() - used):

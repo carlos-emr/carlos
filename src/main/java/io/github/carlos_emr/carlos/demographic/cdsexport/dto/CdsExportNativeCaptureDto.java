@@ -50,6 +50,10 @@ public record CdsExportNativeCaptureDto(int protocol, String runId, long epoch, 
             if (revision != null && (!entry.getKey().equals(revision.table()) || patient != revision.patient())) {
                 throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
             }
+            for (var pin : entry.getValue().engineRevisions()) {
+                if (!entry.getKey().equals(pin.table()) || patient != pin.patient())
+                    throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
+            }
             var noteAccess = entry.getValue().noteAccess();
             if (entry.getKey().equals("casemgmt_note") ? noteAccess.size() != entry.getValue().rows()
                     || noteAccess.stream().anyMatch(scope -> scope.patient() != patient) : !noteAccess.isEmpty()) {

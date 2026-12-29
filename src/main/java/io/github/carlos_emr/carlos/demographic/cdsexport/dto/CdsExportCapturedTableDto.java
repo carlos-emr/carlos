@@ -33,9 +33,17 @@ public record CdsExportCapturedTableDto(
         String schemaSha256,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Column> receiptColumns,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<CdsExportNoteAccessDto> noteAccess,
-        @JsonInclude(JsonInclude.Include.NON_NULL) ReportRevision reportRevision) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) ReportRevision reportRevision,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ReportRevision> engineRevisions) {
+
+    /** Original capture shape, including the single revision of a mapped form. */
+    public CdsExportCapturedTableDto(Set<String> columns, long rows, String schemaSha256, List<Column> receiptColumns,
+                                    List<CdsExportNoteAccessDto> noteAccess, ReportRevision revision) {
+        this(columns, rows, schemaSha256, receiptColumns, noteAccess, revision, List.of());
+    }
+
     /**
-     * Only the latest revision produces a printed guide. Capture its identity together with the
+     * Only the latest revision produces a printed form. Capture its identity together with the
      * optional immutable release pin. An absent revision means a pre-provenance capture. A legacy
      * visit has no ledger digest, even when an approved package is selected to print it.
      */
@@ -48,7 +56,7 @@ public record CdsExportCapturedTableDto(
         }
 
         public ReportRevision {
-            if (patient <= 0 || record <= 0 || table == null || !Set.of("formRourke2017", "formRourke2020").contains(table)
+            if (patient <= 0 || record <= 0 || table == null || !COLUMN.matcher(table).matches()
                     || ((form != null || edition != null || digest != null)
                             && (form == null || edition == null || digest == null
                                     || !form.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
@@ -66,12 +74,16 @@ public record CdsExportCapturedTableDto(
     }
 
     /**
-     * The approved reader and guide selection at capture, or a fixed print refusal. The protected
+     * The approved reader and report selection at capture, or a fixed print refusal. The protected
      * chart fingerprint includes refusals for visits without an installed package. Installing one
      * later cannot turn a refused print into a PDF when replaying the capture.
      */
     public record ReportRendering(
             String form, String edition, String digest, String source, String report, String selection, String refusal) {
+        // Outside the spec identifier alphabet. The original six-field pin stays complete.
+        public static final String ANSWERS = ":answers";
+        public static final String DEFAULT = ":default";
+
         /**
          * Records exactly one outcome. An approved rendering has all six package and report fields and a
          * null refusal. A refusal has only a reason code. Identifiers start with an ASCII letter or digit
@@ -81,15 +93,17 @@ public record CdsExportCapturedTableDto(
          * @param edition String identifier of the edition read from the source
          * @param digest String SHA-256 of the presenting manifest in lowercase hexadecimal
          * @param source String identifier of the granted source
-         * @param report String report name, always {@code print} for an approved rendering
-         * @param selection String guide selection, always {@code all} for an approved rendering
+         * @param report String report name, or {@link #ANSWERS}
+         * @param selection String named selection or {@link #DEFAULT}
          * @param refusal String reason matching {@code [A-Z][A-Z0-9_]{0,63}} or null on success
          * @throws IllegalArgumentException if the outcome is incomplete, contradictory or malformed
          */
         public ReportRendering {
             if (refusal == null) {
                 if (!identifier(form) || !identifier(edition) || digest == null || !SHA256.matcher(digest).matches()
-                        || !identifier(source) || !"print".equals(report) || !"all".equals(selection)) {
+                        || !identifier(source) || !(identifier(report) || ANSWERS.equals(report))
+                        || !(identifier(selection) || DEFAULT.equals(selection))
+                        || ANSWERS.equals(report) && !DEFAULT.equals(selection)) {
                     throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_RENDERING_INVALID");
                 }
             } else if (form != null || edition != null || digest != null || source != null || report != null
@@ -138,7 +152,14 @@ public record CdsExportCapturedTableDto(
 
     public CdsExportCapturedTableDto {
         columns = Set.copyOf(columns);
-        if (reportRevision != null && (rows < 1 || !columns.containsAll(Set.of("ID", "demographic_no")))) {
+        engineRevisions = engineRevisions == null ? List.of() : List.copyOf(engineRevisions);
+        if (!engineRevisions.isEmpty() && (reportRevision != null || engineRevisions.size() > rows
+                || !columns.containsAll(Set.of("revision_id", "demographic_no", "snapshot", "snapshot_sha256"))
+                || engineRevisions.stream().anyMatch(pin -> pin.digest() == null)
+                || engineRevisions.stream().map(ReportRevision::record).distinct().count() != engineRevisions.size()))
+            throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
+        if (reportRevision != null && (rows < 1 || !columns.contains("demographic_no")
+                || !columns.contains("ID") && !columns.contains("id"))) {
             throw new IllegalArgumentException("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
         }
         receiptColumns = receiptColumns == null ? List.of() : List.copyOf(receiptColumns);

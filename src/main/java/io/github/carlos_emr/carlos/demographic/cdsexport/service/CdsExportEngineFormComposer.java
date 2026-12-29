@@ -19,7 +19,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
-import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportRourkeChartComposer.MAPPING_MISMATCH;
+import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportEncounterFormComposer.MAPPING_MISMATCH;
 
 import com.google.common.base.Ascii;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRendering;
@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -55,7 +54,7 @@ public class CdsExportEngineFormComposer {
     static final String RELEASE_MISSING = "FORM_RELEASE_MISSING";
     static final String RELEASE_UNAVAILABLE = "FORM_RELEASE_UNAVAILABLE";
     static final String REPORT_REFUSED = "FORM_REPORT_REFUSED";
-    private static final List<String> GUIDES = List.of("page1", "page2", "page3", "page4");
+    record Paper(byte[] pdf, String title) { }
 
     private final ObjectProvider<CapturedReportService> reports;
     private final ObjectProvider<FormCatalog> catalogs;
@@ -102,17 +101,23 @@ public class CdsExportEngineFormComposer {
     }
 
     /** Resolve again on use. A removed or replaced reader must never change the paper chosen at capture. */
-    byte[] print(Supplier<LoggedInInfo> reader, ReportRevision revision, CapturedRecord rows) throws PrintRefusal {
+    Paper print(Supplier<LoggedInInfo> reader, ReportRevision revision, CapturedRecord rows) throws PrintRefusal {
         ReportRendering pin = revision.rendering();
         if (pin != null && pin.refusal() != null) throw new PrintRefusal(pin.refusal());
         Presenter presenter = presenter(revision);
         if (!presenter.rendering().equals(pin)) throw new PrintRefusal(RELEASE_UNAVAILABLE);
         var command = new ReportCommand(pin.form(), revision.patient(), Integer.toString(revision.record()), pin.source(),
-                null, null, pin.report(), pin.selection());
+                null, null, ReportRendering.ANSWERS.equals(pin.report()) ? null : pin.report(),
+                ReportRendering.DEFAULT.equals(pin.selection()) ? null : pin.selection());
         try {
             byte[] pdf = requireReports().render(reader.get(), presenter.plan(), command, rows);
             if (pdf == null || pdf.length == 0) throw new PrintRefusal(REPORT_REFUSED);
-            return pdf;
+            FormPlan shown = presenter.plan().readerFor(pin.source());
+            String title = shown.title().strip();
+            if (!title.endsWith(shown.edition())) title += " " + shown.edition();
+            // Reports/SubClass has room for 60 characters. Never cut a surrogate pair.
+            if (title.length() > 60) title = title.substring(0, Character.isHighSurrogate(title.charAt(59)) ? 59 : 60);
+            return new Paper(pdf, title);
         } catch (FormRefusal refused) {
             throw new PrintRefusal(switch (refused.code()) {
                 case UNAVAILABLE -> RELEASE_UNAVAILABLE;
@@ -144,12 +149,15 @@ public class CdsExportEngineFormComposer {
             if (release.isPresent()) {
                 FormPlan plan = release.get();
                 if (!plan.id().equals(revision.form())) throw new PrintRefusal(RELEASE_MISSING);
+                if (CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(table)) {
+                    return paper(plan, plan.numbering(), revision);
+                }
                 var keys = Stream.concat(Stream.of(plan), plan.alternates().values().stream()).map(FormPlan::numbering).distinct()
                         .filter(key -> directory.source(key).filter(source -> isKeptIn(source, table)).isPresent()).toList();
                 if (keys.size() != 1) throw new PrintRefusal(MAPPING_MISMATCH);
                 if (problems.stream().anyMatch(problem -> problem.formId() == null && keys.contains(problem.label())))
                     throw new PrintRefusal(RELEASE_UNAVAILABLE);
-                return guides(plan, keys.getFirst(), revision);
+                return paper(plan, keys.getFirst(), revision);
             }
             if (catalog.releaseProblem(digest).filter(problem -> problem.state() != HandlerState.RELEASE_MISSING).isPresent())
                 throw new PrintRefusal(RELEASE_UNAVAILABLE);
@@ -158,6 +166,7 @@ public class CdsExportEngineFormComposer {
                 throw new PrintRefusal(RELEASE_MISSING);
         }
 
+        if (CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(table)) throw new PrintRefusal(RELEASE_MISSING);
         return sourceReader(catalog, directory, revision);
     }
 
@@ -175,12 +184,16 @@ public class CdsExportEngineFormComposer {
             // A retired release may remain revoked alongside its approved successor.
             if (catalog.sourceProblem(key).filter(problem -> reader.isEmpty() || problem.state() != HandlerState.REVOKED).isPresent())
                 throw new PrintRefusal(RELEASE_UNAVAILABLE);
-            if (reader.isPresent()) readers.add(guides(reader.get(), key, revision));
+            if (reader.isPresent()) {
+                if (directory.source(key).filter(source -> isKeptIn(source, table)).isEmpty()) throw new PrintRefusal(MAPPING_MISMATCH);
+                readers.add(paper(reader.get(), key, revision));
+            }
         }
         if (readers.size() > 1) throw new PrintRefusal(MAPPING_MISMATCH);
         if (readers.isEmpty()) {
             if (catalog.sourceProblem(table).isPresent() || catalog.installed().stream().anyMatch(entry -> entry.sources().contains(table)
-                    || entry.sources().stream().anyMatch(sources::contains) || entry.formId().equals("rourke-" + edition(table))))
+                    || entry.sources().stream().anyMatch(sources::contains) || directory.savedReleases().values().stream()
+                            .anyMatch(saved -> saved.formKey().equals(entry.formId()) && entry.sources().isEmpty())))
                 throw new PrintRefusal(RELEASE_UNAVAILABLE);
             throw new PrintRefusal(revision.digest() == null ? PACKAGE_NOT_INSTALLED : RELEASE_MISSING);
         }
@@ -193,28 +206,13 @@ public class CdsExportEngineFormComposer {
         return records != null && Ascii.equalsIgnoreCase(records.table(), table);
     }
 
-    private static String edition(String table) {
-        return table.substring("formRourke".length());
-    }
-
-    /** The renderer walks report order and skips conditional sheets. Require exactly the four unconditional guides.
-     * Continuation pages for long answers are generated separately by the renderer. */
-    private static Presenter guides(FormPlan plan, String source, ReportRevision revision) throws PrintRefusal {
+    private static Presenter paper(FormPlan plan, String source, ReportRevision revision) throws PrintRefusal {
         FormPlan shown = plan.readerFor(source);
-        if (!source.equals(shown.numbering()) || !edition(revision.table()).equals(shown.edition())
-                || revision.edition() != null && !revision.edition().equals(shown.edition()))
+        if (!source.equals(shown.numbering()) || revision.edition() != null && !revision.edition().equals(shown.edition()))
             throw new PrintRefusal(MAPPING_MISMATCH);
-        var report = shown.reports() == null ? null : shown.reports().reports().get("print");
-        var all = report == null ? null : report.selections().get("all");
-        if (all == null || !GUIDES.equals(all.sheets())) throw new PrintRefusal(REPORT_REFUSED);
-        var actual = new ArrayList<String>();
-        for (var sheet : report.source().path("sheets")) {
-            String id = sheet.path("id").asText();
-            if (!GUIDES.contains(id)) continue;
-            if (sheet.has("when")) throw new PrintRefusal(REPORT_REFUSED);
-            actual.add(id);
-        }
-        if (!GUIDES.equals(actual)) throw new PrintRefusal(REPORT_REFUSED);
-        return new Presenter(plan, new ReportRendering(plan.id(), shown.edition(), plan.manifest(), source, "print", "all", null));
+        var choice = shown.chartExport().orElseThrow(() -> new PrintRefusal(REPORT_REFUSED));
+        return new Presenter(plan, new ReportRendering(plan.id(), shown.edition(), plan.manifest(), source,
+                Objects.requireNonNullElse(choice.report(), ReportRendering.ANSWERS),
+                Objects.requireNonNullElse(choice.selection(), ReportRendering.DEFAULT), null));
     }
 }

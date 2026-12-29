@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryRegistry;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportListedSourceDto;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportRawCellDto;
 import io.github.carlos_emr.carlos.commn.dto.CdsExportTableSchemaDto;
@@ -297,6 +298,32 @@ public class CdsExportDataSummaryReadDao {
         return new CdsExportTableSchemaDto(plan.table(), engine, captured, primary);
     }
 
+    /** The release foreign key of each latest engine snapshot, in the same transaction as the capture.
+     * The planner combines continuations with the original history and chooses which latest rows print. */
+    public List<ReportRevision> engineRevisions(int patient) {
+        patient(patient);
+        String statement = """
+                SELECT r.revision_id, i.form_key, l.edition, l.manifest_sha256
+                  FROM native_form_revision r
+                  JOIN native_form_instance i ON i.instance_id=r.instance_id AND i.demographic_no=r.demographic_no
+                  JOIN native_form_release l ON l.release_id=r.release_id AND BINARY l.form_key=BINARY i.form_key
+                 WHERE r.demographic_no=:patient AND r.revision_id=(
+                       SELECT MAX(n.revision_id) FROM native_form_revision n
+                        WHERE n.instance_id=r.instance_id AND n.demographic_no=r.demographic_no)
+                 ORDER BY r.revision_id
+                """;
+        var result = new ArrayList<ReportRevision>();
+        for (var row : rows(CdsExportPatientTableReadSupport.query(entityManager, statement).setParameter(PATIENT_PARAMETER, patient))) {
+            try {
+                result.add(new ReportRevision(patient, CdsExportDataSummaryRegistry.ENGINE_REVISIONS, Math.toIntExact(number(row[0])),
+                        (String) row[1], (String) row[2], java.util.HexFormat.of().formatHex((byte[]) row[3])));
+            } catch (IllegalArgumentException malformed) {
+                // No approved pin for this revision. Its summary will report a mapping mismatch.
+            }
+        }
+        return List.copyOf(result);
+    }
+
     /**
      * Capture the sole printable revision in the same snapshot as its clinical rows. The planner
      * orders these tables by numeric ID. Operational retry and operator metadata never enter
@@ -304,19 +331,18 @@ public class CdsExportDataSummaryReadDao {
      */
     public ReportRevision reportRevision(Plan plan, int patient) {
         patient(patient);
-        String root = switch (plan.table()) {
-            case "formRourke2017" -> "formRourke2017";
-            case "formRourke2020" -> "formRourke2020";
-            default -> null;
-        };
-        if (root == null) return null;
-        // This query requires InnoDB on native_form_ledger so snapshot isolation covers the ledger pin.
-        // For a captured 2017 revision its companion note table must also be available in the snapshot, even if this visit has no notes.
+        String root = plan.table();
+        if (!CdsExportDataSummaryRegistry.formRoot(root) || !plan.numericIdentity()
+                || !Set.of("id", "ID").contains(plan.keys().getFirst())) return null;
+        // The identifier comes only from the reviewed registry. The ledger and every
+        // companion relation must participate in the capture's repeatable-read snapshot.
         if (!"InnoDB".equals(engine("native_form_ledger"))) throw invalid();
-        if ("formRourke2017".equals(root) && !"InnoDB".equals(engine("native_form_note"))) throw invalid();
+        for (String child : CdsExportDataSummaryRegistry.formChildren(root)) {
+            if (!"InnoDB".equals(engine(child))) throw invalid();
+        }
         String statement = """
                 SELECT f.ID, l.form_key, l.edition, l.manifest_sha256
-                  FROM (SELECT ID, demographic_no FROM %s WHERE demographic_no = :patient ORDER BY ID DESC LIMIT 1) f
+                  FROM (SELECT ID, demographic_no FROM `%s` WHERE demographic_no = :patient ORDER BY ID DESC LIMIT 1) f
                   LEFT JOIN native_form_ledger l
                     ON l.native_table = :table AND l.demographic_no = f.demographic_no AND l.record_id = f.ID
                 """.formatted(root);
@@ -324,9 +350,16 @@ public class CdsExportDataSummaryReadDao {
                 .setParameter("table", root).setParameter(PATIENT_PARAMETER, patient));
         if (result.size() != 1) throw invalid();
         var row = result.getFirst();
-        return new ReportRevision(patient, root, Math.toIntExact(number(row[0])),
-                (String) row[1], (String) row[2],
-                row[3] == null ? null : java.util.HexFormat.of().formatHex((byte[]) row[3]));
+        long id = number(row[0]);
+        if (id <= 0 || id > Integer.MAX_VALUE) return null;
+        try {
+            return new ReportRevision(patient, root, (int) id,
+                    (String) row[1], (String) row[2],
+                    row[3] == null ? null : java.util.HexFormat.of().formatHex((byte[]) row[3]));
+        } catch (IllegalArgumentException malformedLedger) {
+            // Never reinterpret a corrupt pin as a pre-ledger record.
+            return null;
+        }
     }
 
     /**

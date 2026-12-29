@@ -114,7 +114,7 @@ class CdsExportEngineFormComposerUnitTest {
     @Test
     void shouldPrintSavedRecord_withTheReleaseThatWroteIt() throws Exception {
         var visit = capture(saved(plan.manifest()));
-        assertThat(composer.print(() -> reader, visit, rows(visit))).isEqualTo(PAPER);
+        assertThat(composer.print(() -> reader, visit, rows(visit)).pdf()).isEqualTo(PAPER);
         verify(reports).render(reader, plan, new ReportCommand(plan.id(), 27, "12", TABLE, null, null, "print", "all"), rows(visit));
     }
 
@@ -124,7 +124,7 @@ class CdsExportEngineFormComposerUnitTest {
         var visit = capture(saved(MISSING));
         assertThat(visit.digest()).isEqualTo(MISSING);
         assertThat(visit.rendering().digest()).isEqualTo(plan.manifest());
-        assertThat(composer.print(() -> reader, visit, rows(visit))).isEqualTo(PAPER);
+        assertThat(composer.print(() -> reader, visit, rows(visit)).pdf()).isEqualTo(PAPER);
     }
 
     @Test
@@ -153,7 +153,7 @@ class CdsExportEngineFormComposerUnitTest {
         assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_PACKAGE_NOT_INSTALLED");
         when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
         for (var visit : List.of(legacy(), saved(EARLIER), new ReportRevision(27, TABLE, 12, "earlier-name", "2017", EARLIER))) {
-            assertThat(composer.print(() -> reader, capture(visit), rows(visit))).isEqualTo(PAPER);
+            assertThat(composer.print(() -> reader, capture(visit), rows(visit)).pdf()).isEqualTo(PAPER);
         }
     }
 
@@ -188,8 +188,8 @@ class CdsExportEngineFormComposerUnitTest {
     void shouldRejectSelection_whenItIncludesGrowthCharts(@TempDir Path temp) throws Exception {
         SampleRourke.of("2017").set("reports", "/reports/print/selections/all/sheets/-", "'page5'").write(temp);
         var unsafe = SamplePackage.compiler().compile(temp);
-        when(catalog.reader(TABLE)).thenReturn(Optional.of(unsafe));
-        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_REPORT_REFUSED");
+        assertThat(unsafe.reports().reports().get("print").selections().get("all").sheets()).contains("page5");
+        refuseChangedGuides(unsafe);
         verifyNoInteractions(reports);
     }
 
@@ -200,9 +200,23 @@ class CdsExportEngineFormComposerUnitTest {
             "/reports/print/selections/all/sheets | ['page1','page2','page3']"}, quoteCharacter = '"')
     void shouldRefuseThePackage_unlessItAlwaysPrintsAllFourGuidesInOrder(String pointer, String value, @TempDir Path temp) throws Exception {
         SampleRourke.of("2017").set("reports", pointer, value).write(temp);
-        when(catalog.reader(TABLE)).thenReturn(Optional.of(SamplePackage.compiler().compile(temp)));
-        assertThat(composer.resolve(legacy()).refusal()).isEqualTo("FORM_REPORT_REFUSED");
+        refuseChangedGuides(SamplePackage.compiler().compile(temp));
         verifyNoInteractions(reports);
+    }
+
+    private void refuseChangedGuides(FormPlan changed) {
+        var choice = plan.chartExport().orElseThrow();
+        var report = plan.reports().reports().get(choice.report());
+        var sheets = report.selections().get(choice.selection()).sheets();
+        assertThat(sheets).containsExactly("page1", "page2", "page3", "page4");
+        for (var sheet : report.source().path("sheets")) {
+            if (sheets.contains(sheet.path("id").asText())) assertThat(sheet.has("when")).isFalse();
+        }
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
+        var pinned = capture(legacy());
+        when(catalog.reader(TABLE)).thenReturn(Optional.of(changed));
+        assertThatThrownBy(() -> composer.print(() -> reader, pinned, rows(pinned)))
+                .isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_UNAVAILABLE");
     }
 
     @Test
@@ -235,7 +249,7 @@ class CdsExportEngineFormComposerUnitTest {
                 HandlerProblem.of(HandlerState.INVALID, "another", null, "FAKE")));
         when(catalog.reader(TABLE)).thenReturn(Optional.of(plan));
         for (var visit : List.of(legacy(), saved(plan.manifest()))) {
-            assertThat(composer.print(() -> reader, capture(visit), rows(visit))).isEqualTo(PAPER);
+            assertThat(composer.print(() -> reader, capture(visit), rows(visit)).pdf()).isEqualTo(PAPER);
         }
     }
 

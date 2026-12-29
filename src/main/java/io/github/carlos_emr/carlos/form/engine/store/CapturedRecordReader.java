@@ -42,11 +42,12 @@ public class CapturedRecordReader {
 
     /** Use the same grants, column codecs, unknown values and undisplayed answers as a saved form. */
     public StoredRecord read(FormPlan plan, HistorySource source, int patient, int id, CapturedRecord capture) throws StorageMismatch {
-        if (plan.storage().backend() != Storage.Backend.MAPPED || !source.key().equals(plan.storage().source())) throw mismatch();
+        if (capture.engineSnapshot()) return snapshot(plan, source, patient, id, capture);
+        if (plan.storage().backend() == Storage.Backend.GENERIC || !source.key().equals(plan.storage().source())) throw mismatch();
         var names = source.relations().values().stream().map(HistorySource.Relation::table).toList();
         var layout = tables.withFreshTables(names, () -> MappedLayout.resolveCaptured(plan, source, tables));
         if (!tables.sameTable(layout.record().table().name(), capture.table()) || !layout.unavailable().isEmpty() || !layout.lost().isEmpty()
-                || !layout.unstored().isEmpty() || !layout.groups().isEmpty() || !layout.lists().isEmpty()) throw mismatch();
+                || !layout.unstored().isEmpty() || !layout.groups().isEmpty()) throw mismatch();
 
         var record = checked(layout.record(), capture.record(), patient, id);
         var children = new LinkedHashMap<String, List<Map<String, String>>>();
@@ -70,6 +71,31 @@ public class CapturedRecordReader {
         if (!remaining.isEmpty()) throw mismatch();
         var rows = new MappedRowLoader.Rows(id, record, children, cells);
         return MappedRowLoader.captured(plan, layout, rows, patient, capture.manifest());
+    }
+
+    /** Use the saved snapshot, including repeated and retained answers. The export represents
+     * binary fields by the SHA-256 of their bytes, including the saved digest itself. */
+    private static StoredRecord snapshot(FormPlan plan, HistorySource source, int patient, int id, CapturedRecord capture) throws StorageMismatch {
+        var row = capture.record();
+        String text = row.get("snapshot");
+        if (text == null || capture.manifest() == null || !Integer.toString(patient).equals(row.get("demographic_no"))
+                || !Integer.toString(id).equals(row.get("revision_id"))) throw mismatch();
+        String digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(Fingerprint.sha256(text));
+        if (!("sha256:" + digest).equals(row.get("snapshot_sha256"))) throw mismatch();
+        var saved = AnswerJson.parse(text);
+        if (!plan.id().equals(saved.path("form").textValue()) || !capture.manifest().equals(saved.path("manifest").textValue())) throw mismatch();
+        int address = id;
+        String origin = RecordChain.OWN;
+        if (plan.storage().backend() == Storage.Backend.CONTINUED) {
+            if (source == null || !source.key().equals(row.get("source_key")) || !source.key().equals(plan.numbering())) throw mismatch();
+            address = Integer.parseInt(row.get("source_record_id"));
+            origin = RecordChain.UNKNOWN;
+        } else if (plan.storage().backend() != Storage.Backend.GENERIC || row.get("source_key") != null
+                || row.get("source_record_id") != null) throw mismatch();
+        var view = Snapshot.parse(text).view(plan);
+        return new StoredRecord(new RecordRef(plan.numbering(), address), patient, row.get("provider_no"), null,
+                AnswerText.moment(row.get("recorded_at")), capture.manifest(), origin, view.answers(), view.undisplayed(),
+                digest, true, true, "1".equals(row.get("is_complete")));
     }
 
     /** Repeat the predicates of the mapped SELECT. A missing column cannot stand for a captured SQL null. */

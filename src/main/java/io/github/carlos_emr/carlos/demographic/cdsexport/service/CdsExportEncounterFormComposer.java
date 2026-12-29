@@ -25,8 +25,6 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTa
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
 import io.github.carlos_emr.carlos.form.engine.store.CapturedRecord;
-import io.github.carlos_emr.carlos.form.model.FormRourke2017;
-import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.io.IOException;
 import java.time.LocalDate;
@@ -41,32 +39,21 @@ import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 
 /**
- * Prints the current revision of a Rourke Baby Record 2017 or 2020 (the latest saved row of the
- * form for the patient) beside the revision's data summary. The guides come only from an approved
- * installed package, through the form engine ({@link CdsExportEngineFormComposer}). They are licensed
- * work, so no page or image kept in CARLOS may stand in for the package. Earlier revisions stay data
- * summaries only.
- *
- * <p>The engine receives the captured revision row with its captured checkbox and note rows.
- * Nothing is read from the form table again. A chart that cannot be printed, including one with no
- * package installed, is refused with its category. The data summary still carries every value exactly.
+ * Prints only the latest encounter form beside its data summary. The engine
+ * verifies the captured record and its child rows against the installed package.
  *
  * @since 2026-11-13
  */
 @Service
-public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurrenceService.Printer {
+public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccurrenceService.Printer {
     private static final String DEMOGRAPHIC_COLUMN = "demographic_no";
 
-    static final Map<String, String> SUB_CLASSES =
-            Map.of(
-                    FormRourke2017.FORM_TABLE, "Rourke Baby Record 2017",
-                    FormRourke2020.FORM_TABLE, "Rourke Baby Record 2020");
     static final String MAPPING_MISMATCH = "FORM_MAPPING_MISMATCH";
 
     private final CdsExportPrintedFormReadDao references;
     private final CdsExportEngineFormComposer engine;
 
-    public CdsExportRourkeChartComposer(CdsExportPrintedFormReadDao references, CdsExportEngineFormComposer engine) {
+    public CdsExportEncounterFormComposer(CdsExportPrintedFormReadDao references, CdsExportEngineFormComposer engine) {
         this.references = Objects.requireNonNull(references);
         this.engine = Objects.requireNonNull(engine);
     }
@@ -74,7 +61,7 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
     @Override
     public boolean prints(CdsExportDataSummaryPlanner.Group group) {
         return group.kind() == CdsExportDataSummaryRegistry.Kind.ENCOUNTER_FORM
-                && SUB_CLASSES.containsKey(group.table())
+                && (CdsExportDataSummaryRegistry.formRoot(group.table()) || snapshot(group))
                 && !group.detached()
                 && group.revisions() > 0
                 && group.revision() == group.revisions();
@@ -102,31 +89,42 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         // prints one is never adopted by a resumed export (CdsExportChartInputs).
         CdsExportChartInputs.uncaptured();
         var root = group.rows().getFirst();
-        var revision = plan.reportRevisions().get(group.table());
+        var revision = plan.reportRevisions().get(snapshot(group) ? group.table() + "#" + group.id() : group.table());
         String patient = root.text(DEMOGRAPHIC_COLUMN);
         if (patient == null || !patient.equals(plan.demographic().get(DEMOGRAPHIC_COLUMN))
-                || !group.id().equals(root.text("ID"))) {
+                || !group.id().equals(identity(root))) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
         requireRevision(group, revision);
-        byte[] pdf = engine.print(reader, revision, captured(group, revision));
+        var paper = engine.print(reader, revision, captured(group, revision));
         var metadata = new LinkedHashMap<String, String>();
-        CdsExportDateDto event = date(root.text("formCreated"));
-        if (event != null) metadata.put("formCreated", "Reports/EventDateTime");
+        String created = snapshot(group) ? "recorded_at" : "formCreated";
+        CdsExportDateDto event = snapshot(group) ? group.event() : date(root.text(created));
+        if (event != null) metadata.put(created, "Reports/EventDateTime");
         String providerNo = root.text("provider_no");
         var provider = providerNo == null || providerNo.isBlank() ? null : references.provider(providerNo);
         String author = provider == null ? null : provider.lastName() + ", " + provider.firstName();
         if (author != null) metadata.put("provider_no", "Reports/SourceAuthorPhysician");
         return new CdsExportDataSummaryOccurrenceService.Printed(
-                pdf, SUB_CLASSES.get(group.table()), event, author, metadata, List.of());
+                paper.pdf(), paper.title(), event, author, metadata, List.of());
     }
 
     /** Preserve SQL nulls and blank strings separately. No defaults from today's demographics. */
     private static CapturedRecord captured(CdsExportDataSummaryPlanner.Group group, ReportRevision revision)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
+        if (snapshot(group)) {
+            // The authoritative content of an engine revision is its snapshot. Answer rows
+            // are its search index. The summary includes both, even on a digest failure.
+            var row = group.rows().getFirst();
+            var digest = row.values().get("snapshot_sha256");
+            if (digest == null || digest.storage() != CdsExportDataSummaryPlanner.Storage.BINARY || digest.bytes() != 32)
+                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+            return new CapturedRecord(group.table(), revision.digest(), row.assessed().fields(), Map.of(), true);
+        }
         var children = new HashMap<String, List<Map<String, String>>>();
-        children.put("form_boolean_value", new ArrayList<>());
-        if (FormRourke2017.FORM_TABLE.equals(group.table())) children.put("native_form_note", new ArrayList<>());
+        for (String table : CdsExportDataSummaryRegistry.formChildren(group.table())) {
+            children.put(table, new ArrayList<>());
+        }
         var root = group.rows().getFirst();
         for (var row : group.rows()) {
             if (row.values().values().stream().anyMatch(value -> value.storage() == CdsExportDataSummaryPlanner.Storage.BINARY))
@@ -139,12 +137,21 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         return new CapturedRecord(group.table(), revision.digest(), root.assessed().fields(), children);
     }
 
+    private static boolean snapshot(CdsExportDataSummaryPlanner.Group group) {
+        return CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(group.table());
+    }
+
+    private static String identity(CdsExportDataSummaryPlanner.Row row) {
+        if (CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(row.table())) return row.text("revision_id");
+        return row.text(row.values().containsKey("ID") ? "ID" : "id");
+    }
+
     private static void requireRevision(CdsExportDataSummaryPlanner.Group group, ReportRevision revision)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
         var root = group.rows().getFirst();
         if (revision == null || !group.table().equals(root.table()) || !revision.table().equals(group.table())
                 || !group.id().equals(Integer.toString(revision.record()))
-                || !group.id().equals(root.text("ID"))
+                || !group.id().equals(identity(root))
                 || !Integer.toString(revision.patient()).equals(root.text(DEMOGRAPHIC_COLUMN))) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }

@@ -84,7 +84,7 @@ import org.mockito.ArgumentCaptor;
 @Tag("unit")
 @Tag("cds-export")
 @Tag("report")
-class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
+class CdsExportEncounterFormComposerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void reportRevisionRoundTripsWithoutPrivateLedgerMetadataAndPreservesOldManifestShape() throws Exception {
@@ -112,7 +112,7 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         var missingPatientColumn = Set.of("ID");
         assertThatThrownBy(() -> new CdsExportCapturedTableDto(missingPatientColumn, 1, digest, null, null, visit))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("CDS_EXPORT_CAPTURE_REPORT_REVISION_INVALID");
-        assertThatThrownBy(() -> new ReportRendering("rourke-2017", "2017", digest, table, "print", "growth", null))
+        assertThatThrownBy(() -> new ReportRendering("rourke-2017", "2017", digest, table, "print", "growth,other", null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ReportRendering("rourke-2017", "2017", digest, table, "print", "all", "FORM_RELEASE_MISSING"))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -236,6 +236,30 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(engine);
     }
 
+    @Test
+    void shouldKeepPackageIdentitiesOutOfPrinting_whenAddingFormsOrEditions() throws Exception {
+        Path root = Path.of("src/main/java/io/github/carlos_emr/carlos");
+        var service = root.resolve("demographic/cdsexport/service");
+        for (var file : List.of(service.resolve("CdsExportEncounterFormComposer.java"),
+                service.resolve("CdsExportEngineFormComposer.java"),
+                root.resolve("demographic/cdsexport/dto/CdsExportCapturedTableDto.java"),
+                root.resolve("form/engine/lifecycle/CapturedReportService.java"),
+                root.resolve("form/engine/store/CapturedRecordReader.java"),
+                root.resolve("commn/dao/CdsExportDataSummaryReadDao.java"))) {
+            String code = Files.readString(file);
+            if (file.endsWith("CdsExportDataSummaryReadDao.java"))
+                code = code.substring(code.indexOf("public ReportRevision reportRevision("), code.indexOf("public boolean continuesAnotherChart("));
+            assertThat(code).as(file.toString()).doesNotContainIgnoringCase("rourke")
+                    .doesNotContainPattern("(?i)(?<!@since )\\b(?:19|20)[0-9]{2}\\b(?! CARLOS Contributors)|page[0-9]+");
+            for (String table : CdsExportDataSummaryRegistry.FORMS) {
+                assertThat(code).as(file.toString()).doesNotContainIgnoringCase(table);
+                for (String child : CdsExportDataSummaryRegistry.formChildren(table)) {
+                    assertThat(code).doesNotContainIgnoringCase(child);
+                }
+            }
+        }
+    }
+
     /** The guides are licensed work. An export may print them only from the installed package. */
     @Test
     void shouldNeverReferToTheBundledGuides_inAnyExportSource() throws Exception {
@@ -300,14 +324,14 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
                 demographic, null, Map.of(group.table(), new ReportRevision(27, group.table(), 12, null, null, null)));
     }
 
-    private static CdsExportRourkeChartComposer composer() {
+    private static CdsExportEncounterFormComposer composer() {
         return composer(CdsExportEngineFormComposerUnitTest.engine());
     }
 
-    private static CdsExportRourkeChartComposer composer(CdsExportEngineFormComposer engine) {
+    private static CdsExportEncounterFormComposer composer(CdsExportEngineFormComposer engine) {
         var references = mock(CdsExportPrintedFormReadDao.class);
         when(references.provider("101")).thenReturn(new CdsExportPrintedFormReadDao.Provider("Pat", "PEDIATRIC", "1"));
-        return new CdsExportRourkeChartComposer(references, engine);
+        return new CdsExportEncounterFormComposer(references, engine);
     }
 
     @ParameterizedTest
@@ -353,7 +377,7 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     /** What the engine receives for a visit whose patient now has another name. */
     private static CapturedRecord handedOver(Group group) throws Exception {
         var engine = mock(CdsExportEngineFormComposer.class);
-        when(engine.print(any(), any(), any())).thenReturn("%PDF".getBytes(StandardCharsets.US_ASCII));
+        when(engine.print(any(), any(), any())).thenReturn(new CdsExportEngineFormComposer.Paper("%PDF".getBytes(StandardCharsets.US_ASCII), "FAKE"));
         composer(engine).print(group, plan(group, "NEW"));
         var captured = ArgumentCaptor.forClass(CapturedRecord.class);
         verify(engine).print(any(), any(), captured.capture());
@@ -365,7 +389,8 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     void shouldPrintOnlyTheLatestRevision_forTheFormReadRight(String table) {
         assertThat(composer().prints(group(table, 3, 3, Map.of("ID", "12")))).isTrue();
         assertThat(composer().prints(group(table, 2, 3, Map.of("ID", "12")))).isFalse();
-        assertThat(composer().prints(group("formRourke2009", 1, 1, Map.of()))).isFalse();
+        assertThat(composer().prints(group("formRourke2009", 1, 1, Map.of()))).isTrue();
+        assertThat(composer().prints(group("formRourke2009", 1, 2, Map.of()))).isFalse();
         assertThat(composer().readObject()).isEqualTo("_form");
     }
 

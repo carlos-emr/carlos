@@ -101,6 +101,13 @@ class CapturedReportServiceUnitTest {
     }
 
     @Test
+    void shouldForbidOtherValidSelections_whenThePackageNamesTheChartReport() {
+        command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), null, null, "print", "growth");
+        refused(FormRefusal.Code.INVALID);
+        verifyNoInteractions(reader, renderer);
+    }
+
+    @Test
     void shouldRejectAnEditorOrAnUnselectedReport_beforeReading() {
         command = new ReportCommand(plan.id(), 7, "42", plan.numbering(), "editor", null, "print", "all");
         refused(FormRefusal.Code.INVALID);

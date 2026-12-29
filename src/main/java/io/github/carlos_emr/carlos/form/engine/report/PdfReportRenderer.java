@@ -79,10 +79,19 @@ public class PdfReportRenderer implements ReportRenderer {
         this.clock = clock;
     }
 
+    /** One flowing sheet, using the same pagination, fonts and undisplayed answers as a package report. */
+    private static Reports.Report answerList(FormPlan plan) {
+        var source = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        source.put("title", plan.title());
+        source.putArray("sheets").addObject();
+        return new Reports.Report("", io.github.carlos_emr.carlos.form.engine.plan.Message.of(plan.title()), null, false, source, Map.of());
+    }
+
     @Override
     public byte[] render(ReportRequest request) throws ReportRefused {
         FormPlan plan = request.plan();
-        Reports.Report report = plan.reports().reports().get(request.report());
+        boolean answers = request.report() == null && request.selection() == null && plan.reports().reports().isEmpty();
+        Reports.Report report = answers ? answerList(plan) : plan.reports().reports().get(request.report());
         if (report == null) throw new IllegalArgumentException("Unknown report");
         var values = new ReportValues(request);
         var source = new Located(report.source(), "/reports/" + report.id());
@@ -163,7 +172,7 @@ public class PdfReportRenderer implements ReportRenderer {
                 float width = sheet.has("size") ? (float) sheet.node().get("size").get(0).asDouble() : 612;
                 float height = sheet.has("size") ? (float) sheet.node().get("size").get(1).asDouble() : 792;
                 paper.flow(width, height, tables.heading(values.message(source.at("title"), values.context()), source));
-                tables.questions();
+                tables.questions(request.report() == null);
             }
         }
         if (nothing) throw new ReportRefused(values.word("nothing"), List.of());

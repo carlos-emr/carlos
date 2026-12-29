@@ -749,7 +749,7 @@ Fix the cause, then resume (`--resume RUN_ID`, or **Resume export**). The resume
 through the whole roster again: every chart is read, authorized and audited exactly as before,
 and a kept chart is adopted only when the patient's records, rows and stored document files
 alike, are exactly the ones it was built from. A chart whose records changed, a patient who was
-held, and a chart printed from live reference data (a consultation letter or a Rourke chart) are
+held, and a chart printed from live reference data (a consultation letter or an encounter form) are
 built again; a patient no longer selected is not exported. Adopted charts are copied into the
 new attempt, recorded in the chart audit and counted: the status reports `adoptedCharts` and
 `builtCharts`, and the page "N chart(s) adopted unchanged from a stopped attempt; M built from
@@ -965,12 +965,13 @@ entry beside their data summary (which stays the complete record):
 - each consultation request: the consultation letter CARLOS prints (Report class
   Other Letter, SubClass "Consultation request letter", the referral date and the
   referring provider);
-- the latest eligible Rourke Baby Record revision in each of 2017 and 2020. Each
-  edition gets at most one printed PDF with guides 1–4, plus continuation pages
-  when needed, without growth charts (Report class Medical Records Report,
-  SubClass "Rourke Baby Record 2017"/"2020", the form date and the form's provider).
-  The guides come only from an approved Rourke package installed at the site. Without one the
-  visit is exported as its data summary. Earlier revisions keep their data summaries. See [Rourke package rollout and recovery](#rourke-package-rollout-and-recovery).
+- the latest eligible revision of each encounter form. Reports includes one additional
+  PDF when an approved package can print it. Earlier revisions keep their summaries.
+  The package selects the report and sheets. A package without a print layout produces
+  a list of questions and answers in order. The summary always contains the stored fields.
+  Check the package's [chart export setting](native-forms/spec/README.md#registration)
+  if it offers several reports. The site must grant access to every required source,
+  and both providers must meet any extra package or source restrictions for this patient.
 
 The printed entry is made only when the exporting provider (and the operator, for a
 delegated export) holds read rights on consultations (`_con`) or forms (`_form`) for
@@ -1093,9 +1094,12 @@ package-created `_carlos_demo_seed_complete` marker is ruled local operational.
 
 The Rourke Baby Record guides are licensed work. The export prints them only with the
 layout, wording and artwork of an approved installed package. CARLOS never substitutes
-pages of its own. Install and approve the Rourke packages before an upgrade if the clinic
-needs the printed guides in its exports. Without a package, each eligible revision
-keeps its data summary. For the latest revision, check the summary's Notes.
+pages of its own. Upgrade both readers before installing packages with `chartExport`.
+For 2017 and 2020 verify that `print` with selection `all` produces only guides 1–4
+and any continuation pages. The 2006 and 2009 packages use the same selection and
+2000 selects the answers sheet. Check that no growth charts appear. Keep the writing
+packages or approve compatible presenters for existing records. Without a package,
+check the latest summary's Notes.
 A legacy visit with no configured reader gives `FORM_PACKAGE_NOT_INSTALLED`.
 A missing saved release gives `FORM_RELEASE_MISSING`. A process without the form
 engine gives `FORM_ENGINE_NOT_RUNNING`.

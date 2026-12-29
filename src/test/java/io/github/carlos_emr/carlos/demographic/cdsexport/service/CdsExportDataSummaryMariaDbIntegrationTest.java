@@ -805,7 +805,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         CdsExportDataSummaryPdfService.requirePdf(letter.pdf());
         assertThat(letter.event().lexical()).isEqualTo("2024-07-08");
         // Only an installed package prints the Rourke guides. Without one the visit is refused by name.
-        var unprintable = new CdsExportRourkeChartComposer(references, CdsExportEngineFormComposerUnitTest.engine());
+        var unprintable = new CdsExportEncounterFormComposer(references, CdsExportEngineFormComposerUnitTest.engine());
         assertThat(unprintable.prints(rourke)).isTrue();
         assertThatThrownBy(() -> unprintable.print(rourke, plan))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
@@ -814,9 +814,9 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             // A later change to the chart must not replace the identity saved with the visit.
             CapturedRecord rows = call.getArgument(2);
             assertThat(rows.record()).containsEntry("c_pName", "SAVED, BABY");
-            return letter.pdf();
+            return new CdsExportEngineFormComposer.Paper(letter.pdf(), "Rourke Baby Record 2020");
         });
-        var chart = new CdsExportRourkeChartComposer(references, engine).print(rourke, plan);
+        var chart = new CdsExportEncounterFormComposer(references, engine).print(rourke, plan);
         assertThat(chart.pdf()).isEqualTo(letter.pdf());
         assertThat(chart.event().lexical()).isEqualTo("2024-01-01");
         assertThat(chart.subClass()).isEqualTo("Rourke Baby Record 2020");

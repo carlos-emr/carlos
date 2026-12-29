@@ -79,6 +79,7 @@ public final class SampleRourke {
                 .edit("assets/registration.json", file -> {
                     file.removeAll().put("format", 1).putObject("names").put("en", title);
                     file.putArray("entries").addObject().put("id", id).put("label", title);
+                    file.putObject("chartExport").put("report", "print").put("selection", "all");
                     file.putObject("history").putArray("sources").add(source);
                 })
                 .edit("assets/behaviour.json", file -> file.removeAll().put("format", 1))

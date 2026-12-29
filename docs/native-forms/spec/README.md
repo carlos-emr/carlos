@@ -335,6 +335,23 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 
 `entries[0]` is the form. More entries are presets of it: they share its history and differ in `parameters`. `offerNew` and `order` are defaults that the site's Select Forms screen overrides. `provinces` decides what is offered where the clinic has no row of its own in its list of forms; with a row, the row decides in every province. `label` has one language: the lists of forms show it to every user, or the name that the site gives the form in Select Forms. `aliases.names`, `classes` and `paths` are the original identities. They are matched exactly, must be unique across the installed generation, and select a definition; they never select a file. An address alias states which request parameter carries the patient and the record if they are not `demographic_no` and `formId`.
 
+**Printing a captured chart.** In `registration.json`, choose the saved report and optionally one of its named selections.
+
+```json
+"chartExport": {"report": "visit", "selection": "summary"}
+```
+
+The selection in `reports.json` lists the sheet IDs. Sheets print in report order with their conditions and continuation rules.
+Omit `selection` to use the report's `defaultSelection`, or all sheets if it has none. The packer and compiler check
+both names against this presentation. The chart uses only captured answers. A report that requires a live operation
+can refuse the print. This leaves the complete data summary and the reason in Reports.
+
+Without `chartExport`, one report supplies the default print. Several reports require an explicit choice for the chart.
+With no report the engine lists all questions in Questionnaire order, including unanswered questions and unticked boxes.
+Give each question meaningful text and supply display text for choices. A broken layout never triggers the answer list.
+The optional `attachable` setting still controls the separate, site-wide attachment feature. Any number of forms can declare
+`chartExport`. Install a reader supporting this key before installing packages that use it.
+
 **The right of a form.** A form is opened with `_form` and `_demographic`: read to see, print and export a record, write to save one, both for the patient. `"right": "_billing"` in `registration.json` puts `_billing` in the place of `_form`, for a form that was always part of billing. It holds for everything of this form: opening, saving, drafts, paper, export, its pictures and its rows in every list and count. So a user who has only `_billing` sees the records of such forms and no others. There is no third value. An operation or a link that reaches into other forms or another part of the chart keeps its own right; one that only serves the open form, such as a code search, asks for the right of that form ([operations.md](operations.md) says which). `access` can add limits to either right. All presentations of a package have the same right, and a record whose package is no longer installed keeps the opening right and access restrictions recorded when that release saved it (failing closed if the stored policy cannot be read).
 
 **Addresses and names need a grant.** The compiler cannot know whether an address belongs to a page that CARLOS itself still serves. So the site's [`policy.json`](runtime.md#installed-generation) lists in `addresses` every `aliases.paths[].path` and in `names` every entry of `aliases.names` and `aliases.classes`, like the `operations`, `settings` and `sources`. Without a grant the package is `NOT_APPROVED` and the message names what is missing.

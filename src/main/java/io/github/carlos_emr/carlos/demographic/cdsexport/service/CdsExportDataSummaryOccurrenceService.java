@@ -64,8 +64,8 @@ import org.springframework.stereotype.Service;
  * summary by default, and a faithful rendering can replace it for one kind without changing
  * capture or emission.
  *
- * <p>A record a {@link Printer} prints (a current consultation request, the current Rourke 2017 or
- * 2020 revision) also gets the clinician's own printed document as a second Reports entry beside
+ * <p>A record a {@link Printer} prints (a current consultation request, a current encounter-form
+ * revision) also gets the clinician's own printed document as a second Reports entry beside
  * its data summary, which stays the lossless accounting. The printed entry is made only when every
  * current identity may read the record's own security object, and a printed form that cannot be
  * produced never holds the patient: the data summary is exported with a note naming the reason
@@ -600,6 +600,7 @@ public class CdsExportDataSummaryOccurrenceService {
             var reportRevisions = new java.util.HashMap<String, ReportRevision>();
             source.capture().tables().forEach((name, scope) -> {
                 if (scope.reportRevision() != null) reportRevisions.put(name, scope.reportRevision());
+                for (var pin : scope.engineRevisions()) reportRevisions.put(name + "#" + pin.record(), pin);
             });
             var plan =
                     new Plan(

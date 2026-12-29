@@ -31,7 +31,12 @@ import java.util.stream.Collectors;
  *
  * @param manifest writing release of the record, null for an unpinned visit
  */
-public record CapturedRecord(String table, String manifest, Map<String, String> record, Map<String, List<Map<String, String>>> children) {
+public record CapturedRecord(String table, String manifest, Map<String, String> record, Map<String, List<Map<String, String>>> children,
+                             boolean engineSnapshot) {
+    public CapturedRecord(String table, String manifest, Map<String, String> record, Map<String, List<Map<String, String>>> children) {
+        this(table, manifest, record, children, false);
+    }
+
     public CapturedRecord {
         record = snapshot(record);
         children = children.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,

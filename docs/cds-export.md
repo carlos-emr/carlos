@@ -2365,7 +2365,7 @@ attempt keeps them) and `keptUntil` (the earliest time a kept attempt is due for
 **What is not reused, and what adoption does not repeat.**
 
 - A chart whose build read something its capture does not hold is never adopted: a printed
-  consultation letter and a printed Rourke chart read live reference rows
+  consultation letter and a printed encounter form read live reference rows
   (`CdsExportChartInputs.uncaptured`). Such a chart is built again in every attempt.
 - A rendered eForm is part of the capture, so a chart is adopted only when the rendering's bytes
   are identical. A renderer that stamps a time on its output makes every capture differ and the
@@ -3080,31 +3080,25 @@ stays the lossless accounting. Two printers are registered (web context by compo
   `ConsultationPDFCreatorRequestPathUnitTest` (page text, drawing instructions and images) and
   prints a directory specialist's letter exactly as before; its health-care-team letter is the
   corrected one above.
-- `CdsExportRourkeChartComposer` prints at most one attachment for each of
-  `formRourke2017` and `formRourke2020` when Reports is selected. Earlier revisions
-  keep their summaries. The patient, table and latest numeric ID must match the
-  captured `ReportRevision`. A missing identity always refuses the print.
-- `CdsExportEngineFormComposer` resolves a ledger digest to its approved presenter
-  or original release. A missing known release cannot be replaced with the active
-  release. For older CARLOS digests never registered here and identified legacy
-  rows without a digest, the catalogue must supply one approved reader for the
-  captured table and edition. Capture stores the rendering manifest, source,
-  edition, form and selection (or refusal) separately from the visit. Recheck the
-  choice before rendering. A stale rendering pin cannot authorize a different
-  package. A fresh attempt recaptures the chart.
-- Both web and CLI use `CapturedReportService` and the engine's mapped column
-  and child codecs. The report uses the saved name, birth date, FSA, stored
-  ticks, 2017 supplemental notes and 2020 note columns from the summary snapshot.
-  No clinical rows are reloaded, suggested answers applied or ledger entries
-  created. The summary preserves blank, SQL NULL and unknown values. Report
-  `print`, selection `all`, must select only `page1` through `page4` in order.
-  Long answers may add continuation pages. Growth charts are excluded.
-- The guides are licensed work, so an approved installed package is their only
-  source. The export must never read the pages or artwork bundled with the
-  original forms. A legacy visit with no package for its table refuses the print
-  with `FORM_PACKAGE_NOT_INSTALLED`, a process without the engine with
-  `FORM_ENGINE_NOT_RUNNING`. A faulty or ambiguous package refuses it too. See the
-  [operator rollout and rollback procedure](cds-export-operator-guide.md#rourke-package-rollout-and-recovery).
+- `CdsExportEncounterFormComposer` prints the latest eligible revision in each encounter-form
+  history. The summary planner groups child rows and continuations before deciding which revision
+  is latest. The printer checks the patient and record identity and supplies every registered
+  companion relation, including empty ones. The approved inventory and package must match the capture.
+- `CdsExportEngineFormComposer` resolves a saved manifest to its approved presenter or original
+  release. A known missing or revoked release cannot silently switch to the active package. A
+  pre-ledger visit or an unregistered earlier digest needs one approved reader for its physical
+  source. Any recorded edition must match. Capture pins the rendering manifest, form, edition,
+  source, report and selection or a fixed refusal, independently of the writing release.
+  The optional `engineRevisions` list carries pins for independent histories sharing the engine
+  table. Older manifests retain their JSON shape. A missing pin never grants a new print.
+- Both web and CLI call `CapturedReportService`, which checks the current grant, package and
+  patient permissions for each reader. It decodes captured mapped rows or checks the saved
+  engine snapshot against its digest. No defaults, chart refresh, live operations or ledger writes
+  are involved. [Package registration](native-forms/spec/README.md#registration) can choose a
+  report and selection. Otherwise the only report supplies the paper, several reports are
+  ambiguous, and forms without reports print ordered questions and answers. A renderer failure
+  keeps the data summary and a code. Package artwork stays outside CARLOS. See the
+  [operator procedure](cds-export-operator-guide.md#rourke-package-rollout-and-recovery).
 
 A printed entry is expected and emitted only when `CdsExportRunControl.recordReadable` answers that
 every current identity holds the record's read object (`_con`, `_form`) at role and patient level
@@ -3135,7 +3129,7 @@ identifier and a random six-letter tag on each font subset. The export removes t
 derives the identifier from the table and record id, and renames the subset tags in file order.
 The data summary PDF itself (`HtmlPdfRenderService`) is not normalized.
 
-Consultation responses, archived consultation request versions, other encounter forms and every
+Consultation responses, archived consultation request versions, and every
 earlier form revision remain data summaries only.
 
 **Archived consultation request versions.** Each update of a consultation request first copies

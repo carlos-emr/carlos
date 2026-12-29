@@ -54,10 +54,10 @@ final class RegistrationCompiler {
     private final Cursor registration;
     private final Set<String> pages;
     private final Set<String> alternates;
-    private final Set<String> reports;
+    private final Cursor reports;
 
     /** @param alternates names of the other presentations in the manifest */
-    RegistrationCompiler(Checker check, Cursor registration, Set<String> pages, Set<String> alternates, Set<String> reports) {
+    RegistrationCompiler(Checker check, Cursor registration, Set<String> pages, Set<String> alternates, Cursor reports) {
         this.check = check;
         this.registration = registration;
         this.pages = pages;
@@ -152,12 +152,22 @@ final class RegistrationCompiler {
             check.scope().names().read().use(badge.text());
         }
         var attachable = registration.at("attachable");
-        if (attachable.exists() && !reports.contains(attachable.text())) throw attachable.unknown("report");
+        if (attachable.exists() && !reports.at(attachable.text()).exists()) throw attachable.unknown("report");
+        var chart = registration.at("chartExport");
+        Registration.ChartExport export = null;
+        if (chart.exists()) {
+            var report = chart.at("report");
+            var selection = chart.at("selection");
+            var definition = reports.at(report.text());
+            if (!definition.exists()) throw report.unknown("report");
+            if (selection.exists() && !definition.at("selections").at(selection.text()).exists()) throw selection.unknown("selection");
+            export = new Registration.ChartExport(report.text(), selection.text());
+        }
         return new Registration(Collections.unmodifiableMap(names), entries, Collections.unmodifiableSet(aliases.texts("names")),
                 Collections.unmodifiableSet(aliases.texts("classes")), paths(aliases.at("paths"), entries), Collections.unmodifiableMap(parameters),
                 access(registration.at("access")),
                 "longitudinal".equals(registration.text("capture", "snapshot")), presentations(), Collections.unmodifiableSet(history.texts("sources")),
-                badge.text(), attachable.text(), registration.text("right", Registration.FORM));
+                badge.text(), attachable.text(), registration.text("right", Registration.FORM), export);
     }
 
     private List<Entry> entries(Map<String, Parameter> parameters) throws SpecException {

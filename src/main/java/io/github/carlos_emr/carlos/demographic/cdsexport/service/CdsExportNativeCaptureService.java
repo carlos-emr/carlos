@@ -953,12 +953,14 @@ public class CdsExportNativeCaptureService {
             throw new IOException("CDS_EXPORT_SELECTED_PATIENT_MISSING");
         var receiptColumns = List.copyOf(reader.receiptColumns());
         verifyReceiptColumns(reader.table(), columns, receiptColumns);
-        // Only the two Rourke readers return a revision. Pin the reader independently of the
+        // Pin the approved rendering for each encounter form independently of the
         // ledger in this capture's manifest. Replaying the manifest never resolves a new reader.
         var revision = count == 0 ? null : reader.reportRevision(patient);
         if (revision != null && engine != null) revision = revision.withRendering(engine.resolve(revision));
         return new CdsExportCapturedTableDto(
-                columns, count, schema, receiptColumns, reader.noteAccess(), revision);
+                columns, count, schema, receiptColumns, reader.noteAccess(), revision,
+                count == 0 ? List.of() : reader.engineRevisions(patient).stream()
+                        .map(pin -> engine == null ? pin : pin.withRendering(engine.resolve(pin))).toList());
     }
 
     /**

@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRefused;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRequest;
@@ -79,15 +80,18 @@ public class CapturedReportService {
                 || !command.record().matches("[1-9][0-9]{0,9}") || Long.parseLong(command.record()) > Integer.MAX_VALUE) throw invalid();
         requireInstalled(plan, command.source(), generation);
         FormPlan shown = plan.readerFor(command.source());
-        var report = shown.reports() == null || command.report() == null ? null : shown.reports().reports().get(command.report());
-        if (report == null || command.selection() == null || report.chosen(command.selection()).isEmpty()) throw invalid();
-        HistorySource source = directory.source(command.source()).orElseThrow(CapturedReportService::invalid);
+        var paper = shown.chartExport().orElseThrow(CapturedReportService::invalid);
+        if (!Objects.equals(command.report(), paper.report()) || !Objects.equals(command.selection(), paper.selection())) throw invalid();
+        boolean generic = shown.storage().backend() == Storage.Backend.GENERIC;
+        if (generic && (!capture.engineSnapshot() || !shown.numbering().equals(command.source()))) throw invalid();
+        HistorySource source = generic ? null : directory.source(command.source()).orElseThrow(CapturedReportService::invalid);
         var readers = readers(user, patient);
-        String author = capture.record().get(source.relations().get("record").author());
+        String authorColumn = capture.engineSnapshot() ? "provider_no" : source.relations().get("record").author();
+        String author = authorColumn == null ? null : capture.record().get(authorColumn);
         requireAccess(readers, plan, source, author);
         StoredRecord record;
         try {
-            record = records.read(shown, source, patient, Integer.parseInt(command.record()), capture);
+            record = records.read(shown, source, patient, Integer.parseInt(command.record()), mappedRows(source, capture));
         } catch (StorageMismatch mismatch) {
             throw new FormRefusal(mismatch.reason() == StorageMismatch.Reason.UNAVAILABLE ? Code.UNAVAILABLE : Code.INVALID, mismatch.getMessage());
         }
@@ -111,10 +115,20 @@ public class CapturedReportService {
         }
     }
 
+    /** The summary can also own related planner records outside the form inventory.
+     * Never pass them to a package. A missing mapped relation must still fail the reader. */
+    private static CapturedRecord mappedRows(HistorySource source, CapturedRecord capture) {
+        if (capture.engineSnapshot() || capture.children().isEmpty()) return capture;
+        var children = new HashMap<>(capture.children());
+        children.keySet().removeIf(table -> source.relations().values().stream().noneMatch(relation -> table.equals(relation.table())));
+        return new CapturedRecord(capture.table(), capture.manifest(), capture.record(), children);
+    }
+
     /** The plan itself owns the verified artwork. A reload must not replace either it or the source grant during the print. */
     private void requireInstalled(FormPlan plan, String source, String generation) throws FormRefusal {
         // A failed reload retains the previous generation and the same plan objects.
-        if (catalog.release(plan.manifest()).orElse(null) != plan || !catalog.grantedSources(plan.manifest()).contains(source)
+        if (catalog.release(plan.manifest()).orElse(null) != plan || plan.readerFor(source).storage().backend() != Storage.Backend.GENERIC
+                && !catalog.grantedSources(plan.manifest()).contains(source)
                 || catalog.problems().stream().anyMatch(problem -> problem.formId() == null
                         && (problem.label() == null || source.equals(problem.label())))
                 || !Objects.equals(generation, catalog.generation())) {
@@ -139,9 +153,12 @@ public class CapturedReportService {
     }
 
     private void requireAccess(List<FormAccess.Chart> readers, FormPlan plan, HistorySource source, String author) throws FormRefusal {
-        String right = catalog.current(plan.id()).map(FormPlan::right).orElse(Registration.FORM);
+        var current = catalog.current(plan.id());
+        String right = current.map(FormPlan::right).orElse(Registration.FORM);
         for (var reader : readers) {
-            if (!reader.readable(right) || !reader.mayRead(plan, author) || !reader.mayRead(source.access(), plan.right(), author)) throw denied();
+            if (!reader.readable(Registration.FORM) || !reader.readable(right) || !reader.mayRead(plan, author)
+                    || current.isPresent() && !reader.mayRead(current.get(), author)
+                    || source != null && !reader.mayRead(source.access(), plan.right(), author)) throw denied();
         }
     }
 
