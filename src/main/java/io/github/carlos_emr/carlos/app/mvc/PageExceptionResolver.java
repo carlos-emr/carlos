@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import java.io.IOException;
-import java.util.List;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
