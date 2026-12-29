@@ -1280,9 +1280,11 @@
                                                                        value="<fmt:message key="demographic.demographiceditdemographic.btnUpdate"/>">
                                                             </c:if>
                                                         </span>
-                                                        <% if (io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService.mayOpen(
+                                                        <% if (io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportWebService.mayReplaceLegacy(
                                                                 io.github.carlos_emr.carlos.utility.LoggedInInfo.getLoggedInInfoFromSession(request),
-                                                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class))) { %>
+                                                                io.github.carlos_emr.carlos.utility.SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class),
+                                                        () -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                                                                io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportConfigurationService.class).enabled())) { %>
                                                             <input type="button" class="btn-toolbar-secondary"
                                                                    value="<fmt:message key="demographic.demographiceditdemographic.msgExport"/>"
                                                                    data-record-click="open" data-url="<%= request.getContextPath() %>/form/cdsExport#patient=<%=SafeEncode.forUriComponent(demographic.getDemographicNo().toString())%>"/>

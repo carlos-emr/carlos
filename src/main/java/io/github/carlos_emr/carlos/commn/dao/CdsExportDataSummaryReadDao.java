@@ -303,7 +303,8 @@ public class CdsExportDataSummaryReadDao {
     public List<ReportRevision> engineRevisions(int patient) {
         patient(patient);
         String statement = """
-                SELECT r.revision_id, i.form_key, l.edition, l.manifest_sha256
+                SELECT r.revision_id, i.form_key, l.edition, l.manifest_sha256,
+                       r.source_key, DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s.%f')
                   FROM native_form_revision r
                   JOIN native_form_instance i ON i.instance_id=r.instance_id AND i.demographic_no=r.demographic_no
                   JOIN native_form_release l ON l.release_id=r.release_id AND BINARY l.form_key=BINARY i.form_key
@@ -316,7 +317,8 @@ public class CdsExportDataSummaryReadDao {
             if (id <= 0 || id > Integer.MAX_VALUE) continue;
             try {
                 result.add(new ReportRevision(patient, CdsExportDataSummaryRegistry.ENGINE_REVISIONS, (int) id,
-                        (String) row[1], (String) row[2], java.util.HexFormat.of().formatHex((byte[]) row[3])));
+                        (String) row[1], (String) row[2], java.util.HexFormat.of().formatHex((byte[]) row[3]),
+                        null, (String) row[4], (String) row[5]));
             } catch (IllegalArgumentException malformed) {
                 // No approved pin for this revision. Its summary will report a mapping mismatch.
             }

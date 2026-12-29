@@ -124,6 +124,21 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
+    void shouldPinTheAlternateReader_forAContinuedSnapshot() throws Exception {
+        var primary = org.mockito.Mockito.spy(SamplePackage.plan("first-form"));
+        var alternate = org.mockito.Mockito.spy(SamplePackage.plan("first-form"));
+        org.mockito.Mockito.doReturn("continued").when(alternate).numbering();
+        org.mockito.Mockito.doReturn(Map.of("additional", alternate)).when(primary).alternates();
+        when(catalog.release(primary.manifest())).thenReturn(Optional.of(primary));
+        var revision = capture(new ReportRevision(27, CdsExportDataSummaryRegistry.ENGINE_REVISIONS, 12,
+                primary.id(), primary.edition(), primary.manifest(), null, "continued", "2026-01-01"));
+        var snapshot = new CapturedRecord(revision.table(), revision.digest(), Map.of("source_key", "continued"), Map.of(), true);
+        assertThat(composer.print(() -> reader, revision, snapshot).pdf()).isEqualTo(PAPER);
+        verify(reports).render(reader, primary, new ReportCommand(primary.id(), 27, "12", "continued",
+                null, null, "diary", null), snapshot);
+    }
+
+    @Test
     void shouldStillAttachAnswers_whenThePackageHasNoUniquePrint() throws Exception {
         var diary = org.mockito.Mockito.spy(SamplePackage.plan("first-form"));
         org.mockito.Mockito.doReturn(Optional.empty()).when(diary).chartExport(null);

@@ -635,8 +635,17 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             String digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(form);
             assertThat(captured.revisions()).containsOnlyKeys(latest.table() + "#" + latest.id(),
                             groups.getFirst().table() + "#" + groups.getFirst().id())
-                    .containsValue(new ReportRevision(patient, latest.table(), Integer.parseInt(groups.getFirst().id()), form, "1", digest))
-                    .containsValue(new ReportRevision(patient, latest.table(), Integer.parseInt(latest.id()), form, "1", digest));
+                    .containsValue(new ReportRevision(patient, latest.table(), Integer.parseInt(groups.getFirst().id()), form, "1", digest,
+                            null, null, "2026-12-01 09:00:00.000000"))
+                    .containsValue(new ReportRevision(patient, latest.table(), Integer.parseInt(latest.id()), form, "1", digest,
+                            null, null, "2026-12-01 09:00:00.000000"));
+            var plan = new CdsExportDataSummaryOccurrenceService.Plan(groups, null, List.of(), Map.of(), Map.of());
+            assertThat(plan.previousCompletion(latest.id())).containsEntry("revision_id", groups.getFirst().id());
+            assertThat(plan.previousCompletion(groups.getFirst().id())).isEmpty();
+            sql.update("update native_form_revision set is_complete=0 where demographic_no=? and revision_no=1", patient);
+            var afterDraft = CdsExportDataSummaryPlanner.plan(capture().rows(), ZoneId.of("America/Toronto"));
+            assertThat(new CdsExportDataSummaryOccurrenceService.Plan(afterDraft, null, List.of(), Map.of(), Map.of())
+                    .previousCompletion(latest.id())).isEmpty();
         } finally {
             cleanupEngine(patient, patient + 1);
         }

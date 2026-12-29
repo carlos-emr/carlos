@@ -406,8 +406,44 @@ public class CdsExportDataSummaryOccurrenceService {
             Map<String, String> demographic,
             CdsExportDataSummaryRowsReader.Result stored,
             Map<String, ReportRevision> reportRevisions,
-            java.time.ZoneId zone)
+            java.time.ZoneId zone,
+            Map<String, CdsExportDataSummaryPlanner.Row> precedingCompletions)
             implements AutoCloseable {
+        Plan(List<CdsExportDataSummaryPlanner.Group> groups, CdsExportDataSummaryHtmlComposer.Patient patient,
+             List<Hidden> withheld, Map<String, CdsExportEformRenderings.Rendering> renderings, Map<String, String> demographic,
+             CdsExportDataSummaryRowsReader.Result stored, Map<String, ReportRevision> reportRevisions, java.time.ZoneId zone) {
+            this(groups, patient, withheld, renderings, demographic, stored, reportRevisions, zone, completions(groups));
+        }
+
+        /** Index only row references. Snapshots stay in the protected capture until a response needs them. */
+        private static Map<String, CdsExportDataSummaryPlanner.Row> completions(List<CdsExportDataSummaryPlanner.Group> groups) {
+            var histories = new java.util.HashMap<String, TreeMap<Long, CdsExportDataSummaryPlanner.Row>>();
+            for (var group : groups) {
+                if (!group.first() || group.detached() || !CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(group.table())) continue;
+                var row = group.root();
+                String number = row.text("revision_no");
+                if (!"1".equals(row.text("is_complete")) || row.text("instance_id") == null
+                        || number == null || !number.matches("[1-9][0-9]{0,9}")) continue;
+                histories.computeIfAbsent(row.text("instance_id"), ignored -> new TreeMap<>())
+                        .put(Long.valueOf(number), row);
+            }
+            var previous = new java.util.HashMap<String, CdsExportDataSummaryPlanner.Row>();
+            for (var history : histories.values()) {
+                CdsExportDataSummaryPlanner.Row last = null;
+                for (var row : history.values()) {
+                    if (last != null) previous.put(row.text("revision_id"), last);
+                    last = row;
+                }
+            }
+            return Map.copyOf(previous);
+        }
+
+        Map<String, String> previousCompletion(String revision) throws IOException {
+            var previous = precedingCompletions.get(revision);
+            if (previous == null) return Map.of();
+            return (stored == null ? previous : stored.load(previous)).assessed().fields();
+        }
+
         Plan(List<CdsExportDataSummaryPlanner.Group> groups, CdsExportDataSummaryHtmlComposer.Patient patient,
              List<Hidden> withheld, Map<String, CdsExportEformRenderings.Rendering> renderings, Map<String, String> demographic,
              CdsExportDataSummaryRowsReader.Result stored, Map<String, ReportRevision> reportRevisions) {

@@ -38,6 +38,11 @@ async function main() {
             page.waitForURL(url => !['/carlos/index', '/carlos/login'].includes(url.pathname)),
             page.locator('form[name="loginForm"] input[type="submit"]').first().click()
         ]);
+        stage = 'NATIVE_FORM_TOKEN';
+        await page.goto(options.base + '/form/exportForms', {waitUntil: 'domcontentloaded'});
+        await page.waitForFunction(() => document.querySelector('form[method="post"] input[name="CSRF-TOKEN"]')?.value);
+        assert.equal(await page.locator('form[method="post"] input[name="CSRF-TOKEN"]').count(), 1);
+
         stage = 'AUTHENTICATED_EXPORT_PAGE';
         await page.goto(options.base + '/form/cdsExport', {waitUntil: 'domcontentloaded'});
         await page.locator('#cdsExport').waitFor();

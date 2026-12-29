@@ -204,7 +204,13 @@ class CapturedRecordReaderUnitTest {
         String digest = org.apache.commons.codec.digest.DigestUtils.sha256Hex(Fingerprint.sha256(snapshot));
         var row = Map.of("revision_id", "42", "demographic_no", "7", "provider_no", "5",
                 "snapshot", snapshot, "snapshot_sha256", "sha256:" + digest);
-        var capture = new CapturedRecord("native_form_revision", plan.manifest(), row, Map.of(), true);
+        var completed = new HashMap<>(row);
+        completed.putAll(Map.of("instance_id", "21", "revision_no", "3", "is_complete", "1", "recorded_at", "2026-03-02 09:30:00"));
+        String created = "2026-02-01 11:00:00.000000";
+        var capture = new CapturedRecord("native_form_revision", plan.manifest(), completed, Map.of(), true, created, Map.of());
+        var stored = new CapturedRecordReader(mock(LiveTableLoader.class)).read(plan, null, 7, 42, capture);
+        assertThat(stored.created()).isEqualTo("2026-02-01T11:00:00");
+        assertThat(stored.edited()).isEqualTo("2026-03-02T09:30:00");
         var user = new LoggedInInfo();
         user.setLoggedInProvider(new Provider("5"));
         var security = mock(SecurityInfoManager.class);
@@ -223,6 +229,23 @@ class CapturedRecordReaderUnitTest {
         byte[] json = service.answers(user, plan, command, capture, java.time.ZoneId.of("America/Toronto"));
         var answer = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
         assertThat(answer.path("resourceType").asText()).isEqualTo("QuestionnaireResponse");
+        assertThat(answer.path("status").asText()).isEqualTo("completed");
+        var earlier = new HashMap<>(completed);
+        earlier.putAll(Map.of("revision_id", "40", "revision_no", "1"));
+        for (boolean changed : List.of(false, true)) {
+            if (changed) {
+                String prior = snapshot.replace("River loop", "Other route");
+                earlier.put("snapshot", prior);
+                earlier.put("snapshot_sha256", "sha256:" + org.apache.commons.codec.digest.DigestUtils.sha256Hex(Fingerprint.sha256(prior)));
+            }
+            var history = new CapturedRecord(capture.table(), plan.manifest(), completed, Map.of(), true, created, earlier);
+            var response = service.answers(user, plan, command, history, java.time.ZoneOffset.UTC);
+            assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response).path("status").asText())
+                    .isEqualTo(changed ? "amended" : "completed");
+        }
+        earlier.put("instance_id", "22");
+        assertThatThrownBy(() -> CapturedRecordReader.amended(new CapturedRecord(capture.table(), plan.manifest(), completed,
+                Map.of(), true, created, earlier))).isInstanceOf(StorageMismatch.class);
         assertThat(answer.path("extension").toString()).contains(plan.manifest(), "Evening walk", "autumn");
         assertThat(answer.path("item").toString()).contains("River loop", "lastMarker", "valueBoolean");
         String text = String.join(" ", pages);
@@ -271,6 +294,27 @@ class CapturedRecordReaderUnitTest {
         var capture = new CapturedRecord("routes", null, root, Map.of("days", days));
         var saved = new CapturedRecordReader(tables).read(plan, source, 7, 42, capture);
         assertThat(saved.answers().rows().get("walks")).extracting(Answers.Row::key).containsExactly("4", "3");
+
+        // A database using case-insensitive ordering can return 'apple' before 'Zebra'.
+        var textDays = days.stream().map(day -> {
+            Map<String, String> text = new HashMap<>(day);
+            text.put("position", "3".equals(day.get("ID")) ? "apple" : "Zebra");
+            return text;
+        }).toList();
+        var columns = new HashMap<>(Visit.table("days", textDays.getFirst()).columns());
+        var position = new LiveTable.Column("position", "varchar", false, true, null, false, false, "utf8mb4", 32, 128, 0, 0);
+        columns.put("position", position);
+        var textTables = new LiveTableLoader(mock(FormPersistence.class)) {
+            @Override void load(Collection<String> names) { }
+            @Override Optional<LiveTable> find(String name) {
+                return Optional.of(name.equals("days") ? new LiveTable(name, true, columns) : Visit.table(name, root));
+            }
+        };
+        var live = textDays.stream().sorted(MappedRowLoader.repeatedOrder(position, columns.get("ID"))).map(day -> day.get("ID")).toList();
+        assertThat(live).containsExactly("4", "3");
+        var textCapture = new CapturedRecord("routes", null, root, Map.of("days", textDays));
+        assertThat(new CapturedRecordReader(textTables).read(plan, source, 7, 42, textCapture).answers().rows().get("walks"))
+                .extracting(Answers.Row::key).containsExactlyElementsOf(live);
     }
 
     @Test

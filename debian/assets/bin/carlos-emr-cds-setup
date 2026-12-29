@@ -53,17 +53,19 @@ def settings(text):
     return values
 
 
-def safe_path(path):
+def safe_path(path, data_owner=0):
     if not path.is_absolute() or ".." in path.parts:
         raise ValueError("invalid path")
     for parent in reversed(path.parents):
         info = parent.lstat()
-        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, data_owner) or info.st_mode & 0o022:
             raise ValueError("untrusted parent")
 
 
 def directory(path, owner, group, mode, create):
-    safe_path(path)
+    # Only an existing data path may sit below a service-owned directory.
+    # Creating a default, or validating privileged files, requires root ancestry.
+    safe_path(path, owner if not create else 0)
     if create and not path.is_symlink() and not path.exists():
         path.mkdir(mode=0o700)
         os.chown(path, owner, group)

@@ -176,7 +176,7 @@ public class CdsExportEngineFormComposer {
                 FormPlan plan = release.get();
                 if (!plan.id().equals(revision.form())) throw new PrintRefusal(RELEASE_MISSING);
                 if (CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(table)) {
-                    return paper(plan, plan.numbering(), revision);
+                    return paper(plan, Objects.requireNonNullElse(revision.source(), plan.numbering()), revision);
                 }
                 var keys = Stream.concat(Stream.of(plan), plan.alternates().values().stream()).map(FormPlan::numbering).distinct()
                         .filter(key -> directory.source(key).filter(source -> isKeptIn(source, table)).isPresent()).toList();

@@ -136,6 +136,10 @@ class CdsExportWebActionsUnitTest {
         assertThat(CdsExportWebService.mayOpen(actor, security)).isFalse();
         when(security.hasPrivilege(actor, "_cds_export", "w", (String) null)).thenReturn(true);
         assertThat(CdsExportWebService.mayOpen(actor, security)).isTrue();
+        assertThat(CdsExportWebService.mayReplaceLegacy(actor, security, () -> true)).isTrue();
+        assertThat(CdsExportWebService.mayReplaceLegacy(actor, security, () -> false)).isFalse();
+        assertThat(CdsExportWebService.mayReplaceLegacy(actor, security, () -> { throw new IllegalStateException(); })).isFalse();
+        assertThat(CdsExportWebService.mayReplaceLegacy(null, security, () -> true)).isFalse();
         when(security.hasPrivilege(actor, "_demographic", "r", (String) null)).thenReturn(false);
         assertThat(CdsExportWebService.mayOpen(actor, security)).isFalse();
         var administrator = mock(LoggedInInfo.class);
@@ -452,7 +456,7 @@ class CdsExportWebActionsUnitTest {
     }
 
     @Test
-    void shouldRequireCurrentAdminRightsAndInstallerOptInForSettings() throws Exception {
+    void shouldRequireCurrentAdminRightsAndInstallerOptIn_forSettings() throws Exception {
         var config = mock(CdsExportConfigurationService.class);
         var settings = mock(CdsExportClinicSettings.class);
         when(config.clinic()).thenReturn(settings);
@@ -469,7 +473,7 @@ class CdsExportWebActionsUnitTest {
     }
 
     @Test
-    void shouldShowAndSaveSettingsWithoutPassingPathsOrSecrets() throws Exception {
+    void shouldShowAndSaveSettings_withoutPassingPathsOrSecrets() throws Exception {
         var config = mock(CdsExportConfigurationService.class);
         var settings = mock(CdsExportClinicSettings.class);
         when(config.clinic()).thenReturn(settings);
@@ -499,7 +503,7 @@ class CdsExportWebActionsUnitTest {
     }
 
     @Test
-    void shouldRefuseAnUnacknowledgedUnprotectedPackage() throws Exception {
+    void shouldRefuseUnprotectedDelivery_withoutAcknowledgement() throws Exception {
         request.setMethod("POST");
         var action = submission();
         action.setRecipientId("clinic-unprotected-acknowledged");
@@ -525,7 +529,7 @@ class CdsExportWebActionsUnitTest {
     }
 
     @Test
-    void shouldRefuseMixedSetAndPatientSelection() throws Exception {
+    void shouldRefuseAPatientSet_withAnIndividualPatient() throws Exception {
         request.setMethod("POST");
         request.addParameter("patientSet", "Morning");
         submission().execute();

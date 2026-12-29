@@ -85,6 +85,23 @@ public class CdsExportWebService {
                 && exportRight(actor, security);
     }
 
+    /**
+     * Keep the legacy chart button available under its own rights when CDS is unavailable.
+     *
+     * @param actor LoggedInInfo session identity
+     * @param security SecurityInfoManager for the same session
+     * @param enabled BooleanSupplier for the current clinic's admission policy
+     * @return boolean true only if the user may open an enabled CDS export
+     */
+    public static boolean mayReplaceLegacy(LoggedInInfo actor, SecurityInfoManager security, java.util.function.BooleanSupplier enabled) {
+        if (!mayOpen(actor, security)) return false;
+        try {
+            return enabled.getAsBoolean();
+        } catch (IllegalStateException | org.springframework.beans.BeansException unavailable) {
+            return false;
+        }
+    }
+
     private static boolean exportRight(LoggedInInfo actor, SecurityInfoManager security) {
         return security.hasPrivilege(actor, "_admin", "w", (String) null)
                 || security.hasPrivilege(actor, "_cds_export", "w", (String) null);

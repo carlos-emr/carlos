@@ -49,7 +49,14 @@ public record CdsExportCapturedTableDto(
      */
     public record ReportRevision(
             int patient, String table, int record, String form, String edition, String digest,
-            @JsonInclude(JsonInclude.Include.NON_NULL) ReportRendering rendering) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) ReportRendering rendering,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String source,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String created) {
+        /** Mapped records and older authenticated captures have no engine instance metadata. */
+        public ReportRevision(int patient, String table, int record, String form, String edition, String digest, ReportRendering rendering) {
+            this(patient, table, record, form, edition, digest, rendering, null, null);
+        }
+
         /** The ledger identity alone, including manifests captured before rendering pins. */
         public ReportRevision(int patient, String table, int record, String form, String edition, String digest) {
             this(patient, table, record, form, edition, digest, null);
@@ -67,7 +74,7 @@ public record CdsExportCapturedTableDto(
 
         /** Keep the visit's provenance unchanged even when a different release presents it. */
         public ReportRevision withRendering(ReportRendering choice) {
-            return new ReportRevision(patient, table, record, form, edition, digest, choice);
+            return new ReportRevision(patient, table, record, form, edition, digest, choice, source, created);
         }
 
         @Override public String toString() { return "ReportRevision[protected]"; }

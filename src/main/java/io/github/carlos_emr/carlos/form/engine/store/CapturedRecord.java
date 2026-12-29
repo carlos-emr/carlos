@@ -32,12 +32,35 @@ import java.util.stream.Collectors;
  * @param manifest writing release of the record, null for an unpinned visit
  */
 public record CapturedRecord(String table, String manifest, Map<String, String> record, Map<String, List<Map<String, String>>> children,
-                             boolean engineSnapshot) {
+                             boolean engineSnapshot, String created, Map<String, String> previousCompletion) {
+    /**
+     * Wrap an authenticated mapped record. The caller must authorize any use of its contents.
+     *
+     * @param table String physical record table
+     * @param manifest String writing checksum or null before release tracking
+     * @param record Map of column names to captured String values including SQL nulls
+     * @param children Map of physical table names to their complete lists of captured rows
+     */
     public CapturedRecord(String table, String manifest, Map<String, String> record, Map<String, List<Map<String, String>>> children) {
         this(table, manifest, record, children, false);
     }
 
+    /**
+     * Wrap a capture from before creation time and completion history were supplied.
+     *
+     * @param table String physical record table
+     * @param manifest String writing checksum or null for an untracked mapped record
+     * @param record Map of String column names and values from an authenticated capture
+     * @param children Map of complete child tables, empty for an engine snapshot
+     * @param engineSnapshot boolean indicating an engine revision instead of mapped columns
+     */
+    public CapturedRecord(String table, String manifest, Map<String, String> record, Map<String, List<Map<String, String>>> children,
+                          boolean engineSnapshot) {
+        this(table, manifest, record, children, engineSnapshot, null, Map.of());
+    }
+
     public CapturedRecord {
+        previousCompletion = snapshot(previousCompletion);
         record = snapshot(record);
         children = children.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
                 entry -> entry.getValue().stream().map(CapturedRecord::snapshot).toList()));

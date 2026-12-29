@@ -100,7 +100,7 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
         requireRevision(group, revision);
-        var paper = engine.print(reader, revision, captured(group, revision));
+        var paper = engine.print(reader, revision, captured(group, revision, Map.of()));
         var metadata = new LinkedHashMap<String, String>();
         String created = snapshot(group) ? "recorded_at" : "formCreated";
         CdsExportDateDto event = snapshot(group) ? group.event() : date(root.text(created));
@@ -122,11 +122,12 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
         requireRevision(group, revision);
         if (!Integer.toString(revision.patient()).equals(plan.demographic().get(DEMOGRAPHIC_COLUMN)))
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-        return engine.answers(reader, revision, captured(group, revision), plan.zone());
+        return engine.answers(reader, revision, captured(group, revision,
+                snapshot(group) ? plan.previousCompletion(group.id()) : Map.of()), plan.zone());
     }
 
     /** Preserve SQL nulls and blank strings separately. No defaults from today's demographics. */
-    private static CapturedRecord captured(CdsExportDataSummaryPlanner.Group group, ReportRevision revision)
+    private static CapturedRecord captured(CdsExportDataSummaryPlanner.Group group, ReportRevision revision, Map<String, String> previous)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
         if (snapshot(group)) {
             // The authoritative content of an engine revision is its snapshot. Answer rows
@@ -135,7 +136,7 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
             var digest = row.values().get("snapshot_sha256");
             if (digest == null || digest.storage() != CdsExportDataSummaryPlanner.Storage.BINARY || digest.bytes() != 32)
                 throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-            return new CapturedRecord(group.table(), revision.digest(), row.assessed().fields(), Map.of(), true);
+            return new CapturedRecord(group.table(), revision.digest(), row.assessed().fields(), Map.of(), true, revision.created(), previous);
         }
         var children = new HashMap<String, List<Map<String, String>>>();
         for (String table : CdsExportDataSummaryRegistry.formChildren(group.table())) {

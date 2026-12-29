@@ -53,7 +53,7 @@ class CdsExportDisclosurePolicyServiceUnitTest {
         manifest();
     }
     @Test
-    void shouldProtectTheWholeArchiveAndRecheckTheAcceptedPolicy(@org.junit.jupiter.api.io.TempDir Path folder) throws Exception {
+    void shouldProtectTheWholeArchive_withARecheckOfTheAcceptedPolicy(@org.junit.jupiter.api.io.TempDir Path folder) throws Exception {
         settings.setProperty(CdsExportClinicSettings.ROOT, folder.toString());
         settings.setProperty("cds.export.masterKeyRoot", ROOT.toString());
         byte[] key = new byte[32];

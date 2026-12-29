@@ -17,6 +17,12 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
 --%>
+<%--
+    Export an installed form as PDF, FHIR R4 or package-defined XML. The plans and
+    patientSets request attributes populate the selectors. POST sends apiVersion, choice,
+    either patient or patientSet, and acknowledged for the unprotected download.
+    @since 2026-12-29
+--%>
 <%@ page contentType="text/html; charset=UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -39,8 +45,6 @@
     <p><fmt:message key="forms.intro"/></p>
     <c:if test="${empty plans}"><p role="status" class="alert alert-info"><fmt:message key="forms.empty"/></p></c:if>
     <form class="card card-body p-4" method="post" action="${carlos:forHtmlAttribute(ctx)}/form/exportForms">
-        <input type="hidden" name="CSRF-TOKEN" value="">
-        <%-- CSRFGuard fills this control on native POST. A script before it can trigger a second injection. --%>
         <input type="hidden" name="apiVersion" value="1">
         <fieldset <c:if test="${empty plans}">disabled</c:if>>
             <label for="choice" class="form-label fw-semibold"><fmt:message key="forms.format"/></label>

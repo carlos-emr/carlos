@@ -22,9 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.Scope;
-import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -70,7 +68,7 @@ public class CapturedRecordReader {
                 }
                 rows.add(row);
             }
-            if (repeated) rows.sort(order(child.order()).thenComparing(order(child.identity())).thenComparing(row -> row.values().toString()));
+            if (repeated) rows.sort(MappedRowLoader.repeatedOrder(child.order(), child.identity()));
             else cells.put(entry.getKey(), indexed);
             children.put(entry.getKey(), rows);
         }
@@ -79,15 +77,24 @@ public class CapturedRecordReader {
         return MappedRowLoader.captured(plan, layout, rows, patient, capture.manifest());
     }
 
-    /** The live loader orders a repeating child by its position and identity. These are
-     * numbers in a mapped row even though the chart capture carries them as SQL text. */
-    private static Comparator<Map<String, String>> order(LiveTable.Column column) {
-        if (column == null) return (a, b) -> 0;
-        Comparator<String> values = switch (column.kind()) {
-            case INTEGER, DECIMAL, FLOAT -> Comparator.comparing(BigDecimal::new);
-            default -> Comparator.naturalOrder();
-        };
-        return Comparator.comparing(row -> row.get(column.name()), Comparator.nullsFirst(values));
+    /**
+     * Compare authenticated answers using the standalone export's completion rules.
+     *
+     * @param capture CapturedRecord already read and authorized for this patient and release
+     * @return boolean true only for a later completion with changed answers
+     * @throws StorageMismatch when the preceding completion is corrupt or belongs to another record
+     */
+    public static boolean amended(CapturedRecord capture) throws StorageMismatch {
+        var current = capture.record();
+        var previous = capture.previousCompletion();
+        if (!capture.engineSnapshot() || !"1".equals(current.get("is_complete")) || previous.isEmpty()) return false;
+        String text = previous.get("snapshot");
+        if (text == null || !"1".equals(previous.get("is_complete")) || current.get("instance_id") == null
+                || !current.get("instance_id").equals(previous.get("instance_id"))
+                || !Objects.equals(current.get("demographic_no"), previous.get("demographic_no"))
+                || !("sha256:" + org.apache.commons.codec.digest.DigestUtils.sha256Hex(Fingerprint.sha256(text)))
+                        .equals(previous.get("snapshot_sha256"))) throw mismatch();
+        return RevisionDao.differentAnswers(Snapshot.parse(text), Snapshot.parse(current.get("snapshot")));
     }
 
     /** Use the saved snapshot, including repeated and retained answers. The export represents
@@ -110,7 +117,7 @@ public class CapturedRecordReader {
         } else if (plan.storage().backend() != Storage.Backend.GENERIC || row.get("source_key") != null
                 || row.get("source_record_id") != null) throw mismatch();
         var view = Snapshot.parse(text).view(plan);
-        return new StoredRecord(new RecordRef(plan.numbering(), address), patient, row.get("provider_no"), null,
+        return new StoredRecord(new RecordRef(plan.numbering(), address), patient, row.get("provider_no"), AnswerText.moment(capture.created()),
                 AnswerText.moment(row.get("recorded_at")), capture.manifest(), origin, view.answers(), view.undisplayed(),
                 digest, true, true, "1".equals(row.get("is_complete")));
     }

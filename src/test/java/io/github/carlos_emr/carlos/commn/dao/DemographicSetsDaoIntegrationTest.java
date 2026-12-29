@@ -260,6 +260,13 @@ public class DemographicSetsDaoIntegrationTest extends CarlosTestBase {
     class FindSetNames {
 
         @Test
+        void shouldKeepBothExactSetNames_whenTheyDifferOnlyByCase() throws Exception {
+            createSet("Morning", "0");
+            createSet("morning", "0");
+            assertThat(dao.findSetNames()).containsExactlyInAnyOrder("Morning", "morning");
+        }
+
+        @Test
         @Tag("query")
         @DisplayName("should return distinct set names across all sets")
         void shouldReturnDistinctSetNames_acrossAllSets() throws Exception {

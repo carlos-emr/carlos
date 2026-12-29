@@ -54,7 +54,7 @@ class TestCdsExportSetup(unittest.TestCase):
             values = list(st)
             if path in self.root.parents:
                 values[0] &= ~0o022
-            values[4] = 12345 if path.parent == self.state else 0
+            values[4] = 12345 if path.parent == self.state or self.state / "custom" in path.parents else 0
             values[5] = 23456
             return os.stat_result(values)
 
@@ -113,6 +113,22 @@ class TestCdsExportSetup(unittest.TestCase):
         self.assertNotIn(b"Vancouver", original)
         self.run_setup(True)
         self.assertEqual(original, self.props.read_bytes())
+
+    def test_service_ancestry_is_only_valid_for_existing_private_data(self):
+        self.run_setup(True)
+        custom = self.state / "custom"
+        custom.mkdir(mode=0o700)
+        store = custom / "records"
+        store.mkdir(mode=0o700)
+        self.props.write_text(self.props.read_text().replace(str(self.state / "store"), str(store)))
+        self.run_setup(True)
+        self.run_setup(False)
+        custom.chmod(0o770)
+        self.assertIn("CDS_SETUP_DIRECTORY cds.export.store.local.root", self.run_setup(False, 2))
+        custom.chmod(0o700)
+        self.props.write_text(self.props.read_text().replace(str(self.keys), str(custom / "keys")))
+        self.assertIn("CDS_SETUP_DIRECTORY cds.export.masterKeyRoot", self.run_setup(True, 2))
+        self.assertFalse((custom / "keys").exists())
 
     def test_invalid_zone_and_symlink_leave_existing_files_alone(self):
         self.props.write_text("cds.export.clinicalZone=Nowhere/Fictional\n")

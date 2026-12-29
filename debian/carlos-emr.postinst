@@ -2214,6 +2214,7 @@ OAUTH_ACCESS_DEFAULTS
             }
             if [ "${CHART_DEFAULTS_CONFIGURE_FAILED}" = 0 ]; then
                 /usr/lib/carlos-emr/carlos-emr-cds-setup repair-setup || {
+                    mark_incomplete "CDS export setup needs attention"
                     echo "carlos-emr: CDS export setup needs attention. Run sudo carlos-ctl cds-export setup-status." >&2
                 }
             fi

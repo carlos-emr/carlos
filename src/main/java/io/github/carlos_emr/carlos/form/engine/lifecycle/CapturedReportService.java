@@ -108,7 +108,12 @@ public class CapturedReportService {
     public byte[] answers(LoggedInInfo user, FormPlan plan, ReportCommand command, CapturedRecord capture, ZoneId zone) throws FormRefusal {
         String generation = catalog.generation();
         var record = read(user, plan, command, capture, generation, false);
-        var exported = new ExportedForm(plan.readerFor(command.source()), record, zone);
+        ExportedForm exported;
+        try {
+            exported = new ExportedForm(plan.readerFor(command.source()), record, zone, CapturedRecordReader.amended(capture));
+        } catch (StorageMismatch mismatch) {
+            throw new FormRefusal(Code.INVALID, mismatch.getMessage());
+        }
         byte[] answer = io.github.carlos_emr.carlos.form.engine.web.QuestionnaireResponseComposer.captured(exported);
         requireInstalled(plan, command.source(), generation);
         return answer;

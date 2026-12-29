@@ -71,9 +71,13 @@ class ExportFormsUnitTest {
         other.setDemographicNo(7);
         when(dao.findSetNames()).thenReturn(List.of("Day", "day"));
         when(dao.findBySetName("Day")).thenReturn(List.of(other, one, one));
+        when(dao.findBySetName("day")).thenReturn(List.of(other, one));
+        assertThat(sets.names()).containsExactly("Day", "day");
+        assertThat(sets.patients("", "day")).containsExactly(7);
         assertThat(sets.patients("", "Day")).containsExactly(5);
         assertThat(sets.patients("7", "")).containsExactly(7);
         assertThatThrownBy(() -> sets.patients("7", "Day")).isInstanceOf(IllegalArgumentException.class);
+        when(dao.findBySetName("day")).thenReturn(List.of(one));
         assertThatThrownBy(() -> sets.patients(null, "day")).isInstanceOf(IllegalArgumentException.class);
     }
 

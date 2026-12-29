@@ -89,13 +89,15 @@ class NativeFormListsJspIntegrationTest {
     }
 
     @Test
-    void shouldExposeTheTokenBeforeAnyBlockingScript_onBothNativePostForms() throws Exception {
+    void shouldAllowAutomaticTokenInjection_onBothNativePostForms() throws Exception {
         for (String jsp : List.of(EXPORT, SETTINGS)) {
             var page = server.render(jsp, request -> {}).assertOk().document();
             var form = page.selectFirst("form[method=post]");
             assertThat(form).isNotNull();
-            assertThat(form.select("input[name=CSRF-TOKEN]")).hasSize(1);
-            assertThat(form.child(0).attr("name")).isEqualTo("CSRF-TOKEN");
+            assertThat(page.select("form")).hasSize(1);
+            assertThat(form.attr("action")).startsWith("/").doesNotStartWith("//")
+                    .endsWith(jsp.equals(EXPORT) ? "/form/exportForms" : "/form/cdsExportSettings");
+            assertThat(form.select("input[name=CSRF-TOKEN]")).isEmpty();
             assertThat(form.select("script")).isEmpty();
         }
     }
@@ -110,7 +112,7 @@ class NativeFormListsJspIntegrationTest {
         assertThat(page.select("img")).isEmpty();
         assertThat(page.select("#choice optgroup option").eachAttr("value")).containsExactly("trail/pdf", "trail/fhir", "trail/xml-trip");
         assertThat(page.select("#patientSet option").last().val()).isEqualTo(HOSTILE);
-        assertThat(page.select("form input[name=CSRF-TOKEN]")).hasSize(1);
+        assertThat(page.select("form input[name=CSRF-TOKEN]")).isEmpty();
         assertThat(page.select("form input[name=acknowledged][required]")).hasSize(1);
     }
 
