@@ -1020,6 +1020,34 @@ users together hold at most an eighth of the server's maximum heap (256 MiB with
 packaged 2 GiB); beyond it the oldest results are dropped and their users asked to run the
 report again. Downloads are never cached by the browser.
 
+### Reports wait in line when many run at once
+
+Clinical and form reports, printed labels, a clinic's own day sheet and the British
+Columbia remittance files now use database connections of their own. A long report can
+no longer take the connections that charts and schedules need. Each server runs four of
+these reports at a time, and twenty more can wait in line. A clinical report made of many
+queries lets waiting reports take turns, so a label need not wait until it has finished.
+The next report in a full line, and one that is still waiting after a minute, is answered
+with "The server is busy with other reports" and can be tried again. Waiting never uses up
+a query's time limit, and nothing is ever shown or downloaded in part.
+
+| Setting in `carlos.properties` | Default | Range |
+|---|---|---|
+| `db_report_max_active` | 4 | 1 to 64 |
+| `db_report_max_waiting` | 20 | 0 to 100 |
+
+**Check your database limit before upgrading.** Each server needs `db_report_max_active`
+connections besides `db_max_active`. The packaged single server fits within the packaged
+`max_connections = 100`. Two servers that share one database may not.
+
+Labels, a clinic's own day sheet and the British Columbia remittance summary keep the time
+limit on each of their queries. The whole printout now gets five minutes, or longer if its
+template allows one query more. A remittance CSV gets five minutes as well. A day sheet that
+fails shows an error page instead of a blank window.
+
+See [report sessions](architecture/persistence-boundaries.md) for the details and for advice
+on sizing.
+
 ### British Columbia billing
 
 - Administration ▸ Reports ▸ Usage Report works on British Columbia and other
@@ -1649,8 +1677,9 @@ expired during a long lease or a series of checkouts without SQL. Set
 `db_test_on_borrow=true` to check every checkout instead.
 
 **Capacity and monitoring.** Budget one `db_max_active` per web instance,
-four slots per active CDS CLI process, and separate capacity for dedicated
-lock sessions, reporting connections, other clients and database administration.
+one `db_report_max_active` per web instance for reports and printed labels, four slots
+per active CDS CLI process, and separate capacity for dedicated lock sessions,
+the restricted reporting account, DrugRef (up to 32), other clients and database administration.
 Compare that total with MariaDB's `max_connections` before rollout. Read
 `getNumActive()`, `getNumIdle()` and `getNumWaiters()` on the Spring
 `dataSource` bean for current demand. `getCheckoutTimeoutCount()` counts

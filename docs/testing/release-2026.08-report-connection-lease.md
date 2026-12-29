@@ -70,7 +70,7 @@ after observing a 25-second query. All three connections must remain active
 and the report must finish within its own deadline. A second case holds an
 uncommitted transaction in a one-connection pool. After another borrower times
 out, the original owner must still be able to commit on the same session.
-The MariaDB gate requires all eleven cases, including rollback with unread
+The MariaDB gate requires all sixteen cases, including rollback with unread
 streaming write results. They also check that request cleanup
 respects a cursor transferred to asynchronous cleanup, invalidated connections
 leave the pool, and retained CDS binary reads stop working once a lease closes.

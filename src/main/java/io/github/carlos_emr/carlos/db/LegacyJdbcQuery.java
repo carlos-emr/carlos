@@ -204,6 +204,20 @@ public final class LegacyJdbcQuery {
      * @throws SQLException if isolation is unavailable, admission fails or the deadline expires
      */
     public static Connection openReportConnection(long deadlineNanos) throws SQLException {
+        return reportSource().openReportConnection(deadlineNanos);
+    }
+
+    /**
+     * Waits until the current {@link io.github.carlos_emr.carlos.utility.ReportRun} has a session for its next
+     * query. Call this before that query's time limit starts, so that waiting for others does not use it up.
+     *
+     * @throws SQLException if isolation is unavailable, or no session comes free in time
+     */
+    public static void awaitReportTurn() throws SQLException {
+        reportSource().awaitReportTurn();
+    }
+
+    private static io.github.carlos_emr.carlos.utility.CarlosDataSource reportSource() throws SQLException {
         var source = dataSource();
         if (!(source instanceof io.github.carlos_emr.carlos.utility.CarlosDataSource clinical)) {
             throw new SQLException("Isolated report connections unavailable");
@@ -212,7 +226,7 @@ public final class LegacyJdbcQuery {
                 || org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(source)) {
             throw new SQLException("Report cannot run inside a clinical transaction");
         }
-        return clinical.openReportConnection(deadlineNanos);
+        return clinical;
     }
 
     /**

@@ -17,9 +17,8 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
  * Tells the user that a report, label or export was refused because others were using every report session.
  *
  * <p>Nothing is wrong with the report and trying again usually works, so {@code errorpage.jsp} says that,
- * under a 503, instead of showing a bare error. The log gets one warning without a stack trace. If the time
- * limit of a configured report ended it, {@link ReportLimitNotice} is shown instead: its message already
- * says that the server may have been busy.</p>
+ * under a 503, instead of showing a bare error. The log gets one warning without a stack trace. A report
+ * that ran out of time while it was running is not busy; {@link ReportLimitNotice} answers that.</p>
  *
  * @since 2026-12-29
  */
@@ -34,8 +33,7 @@ public final class ReportBusyNotice {
      * @return true when a full report queue is what stopped the report
      */
     public static boolean causedBy(Throwable failure) {
-        return ReportLimitNotice.find(failure) == null
-                && ExceptionUtils.indexOfType(failure, ReportCapacityException.class) >= 0;
+        return ExceptionUtils.indexOfType(failure, ReportCapacityException.class) >= 0;
     }
 
     /**
@@ -49,7 +47,8 @@ public final class ReportBusyNotice {
         if (!causedBy(failure)) {
             return false;
         }
-        MiscUtils.getLogger().warn("Report refused: all report sessions are in use (setting db_report_max_active)");
+        MiscUtils.getLogger().warn("Report refused: all report sessions are in use "
+                + "(settings db_report_max_active and db_report_max_waiting)");
         request.setAttribute(ATTRIBUTE, Boolean.TRUE);
         return true;
     }

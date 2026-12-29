@@ -43,8 +43,7 @@ final class DemographicLabelPdf {
             }
             JasperPrint print;
             failureContext = "opening label database connection";
-            try (var session = ReportSession.open(report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
-                    Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
+            try (var session = ReportSession.open(report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY))) {
                 failureContext = "filling label report";
                 print = JasperFillManager.fillReport(report, new HashMap<>(parameters), session.connection());
                 failureContext = "closing label database connection";

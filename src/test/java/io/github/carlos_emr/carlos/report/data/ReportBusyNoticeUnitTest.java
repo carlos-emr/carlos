@@ -42,7 +42,7 @@ class ReportBusyNoticeUnitTest {
             assertThat(log.events()).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.WARN);
                 assertThat(event.getThrown()).isNull();
-                assertThat(event.getMessage().getFormattedMessage()).contains("db_report_max_active");
+                assertThat(event.getMessage().getFormattedMessage()).contains("db_report_max_active", "db_report_max_waiting");
             });
         }
         assertThat(response.getStatus()).isEqualTo(503);
@@ -52,9 +52,9 @@ class ReportBusyNoticeUnitTest {
 
     @Test
     @DisplayName("should leave a report's own time limit to its more specific message")
-    void shouldLeaveTheReportLimitMessage_whenTheTimeLimitEndedTheWait() throws Exception {
+    void shouldLeaveTheReportLimitMessage_whenTheQueryItselfTookTooLong() throws Exception {
         assertNotSent(new ConfiguredReportQuery.LimitExceededException(ConfiguredReportQuery.Limit.TIME, 30,
-                new SQLTimeoutException("Report acquisition deadline exceeded", new ReportCapacityException())));
+                new SQLTimeoutException("Report deadline exceeded")));
     }
 
     @Test

@@ -141,8 +141,7 @@ public final class ConfiguredReportQuery {
     }
 
     /**
-     * Seconds one query may take, including the wait for a connection ({@code configured_report.timeout_seconds}).
-     * A report already under way ({@link ReportRun}) waits for its later queries outside this limit.
+     * Seconds one query may take once the report has its turn ({@code configured_report.timeout_seconds}).
      */
     public static int timeoutSeconds() {
         return Limit.TIME.configured();
@@ -242,18 +241,20 @@ public final class ConfiguredReportQuery {
     }
 
     /**
-     * The JDBC deadline (waiting for a connection, the statement, or a streaming read) is this report's
-     * time limit, so it is reported as that limit instead of as a database failure. The query's clock has
-     * to start inside {@code query}: a report already under way may first wait for its next turn, and that
-     * wait must not end it part way through.
+     * The JDBC deadline (the statement or a streaming read) is this report's time limit, so it is reported
+     * as that limit instead of as a database failure. The query's clock has to start inside {@code query},
+     * once the report has its turn: waiting for others is neither its own time nor its own fault, so a
+     * report that gets no session is refused as busy.
      */
     private static <T> T withinTimeLimit(int timeoutSeconds, BoundedRead<T> query) throws SQLException {
-        ReportRun.awaitTurn();
-        try {
-            return query.read();
-        } catch (SQLTimeoutException e) {
-            throw new LimitExceededException(Limit.TIME, timeoutSeconds, e);
-        }
+        return ReportRun.call(() -> {
+            LegacyJdbcQuery.awaitReportTurn();
+            try {
+                return query.read();
+            } catch (SQLTimeoutException e) {
+                throw new LimitExceededException(Limit.TIME, timeoutSeconds, e);
+            }
+        });
     }
 
     /** Reads the first matching row only, for clinical numerator existence/output checks. */

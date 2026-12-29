@@ -204,8 +204,9 @@ public class CarlosExceptionMappingInterceptor extends ExceptionMappingIntercept
             LOGGER.warn("Authorization refused [incident {}] {} in action {} ({}) provider={}: {}",
                     incidentId, exceptionType, actionName, method, provider, refusal);
         } else if (classification == Classification.BUSY) {
-            LOGGER.warn("Report refused [incident {}]: all report sessions are in use (setting db_report_max_active)"
-                    + " in action {} ({}) provider={}", incidentId, actionName, method, provider);
+            LOGGER.warn("Report refused [incident {}]: all report sessions are in use "
+                    + "(settings db_report_max_active and db_report_max_waiting) in action {} ({}) provider={}",
+                    incidentId, actionName, method, provider);
         } else {
             LOGGER.error("Unhandled {} [incident {}] in action {} ({}) provider={}{}",
                     exceptionType, incidentId, actionName, method, provider, LogSafe.exceptionTrace(e));

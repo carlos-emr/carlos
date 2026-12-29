@@ -97,8 +97,7 @@ public class PrintReferralLabel2Action extends ActionSupport {
         HashMap<String, Object> parameters = new HashMap<>();
         parameters.put("billingreferral_no", id);
         JasperPrint print;
-        try (var session = ReportSession.open(template.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
-                    Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
+        try (var session = ReportSession.open(template.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY))) {
             print = JasperFillManager.fillReport(template, parameters, session.connection());
         }
         if (print.getPages().isEmpty()) throw new MissingReferralException();

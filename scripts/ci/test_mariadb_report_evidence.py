@@ -426,6 +426,8 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
             'shouldInitializeEachReportLikeClinicalSessions_whenSetupIsConfigured',
             'shouldRejectClinicalLeaseBeforeAdmission_whenReportCapacityIsAvailable',
             'shouldCommitClinicalWorkAndRejectOverflow_whileReportSlotsAreFull',
+            'shouldServeEveryReportInLine_withTheShippedLimits',
+            'shouldReadWhatIsStoredNow_throughoutALongReport',
             'shouldRetainActiveReportConnection_untilItsQueryDeadline',
             'shouldRetainTheOwnersTransaction_whenThePoolIsExhausted',
             'shouldReleaseOnlyRequestOwnedLeases_whenACursorHasTransferredToAsyncCleanup',

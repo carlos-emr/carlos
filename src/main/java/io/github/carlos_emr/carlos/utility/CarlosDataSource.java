@@ -86,6 +86,8 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
     private static final StackTraceElement[] EMPTY_STACK_TRACE = new StackTraceElement[0];
     private static final String CLOSED_DATA_SOURCE_ERROR = "Data source is closed";
     private static final String SQL_STATE_CONNECTION_CLOSED = "08003";
+    private static final int DEFAULT_REPORT_MAX_ACTIVE = 4;
+    private static final int DEFAULT_REPORT_MAX_WAITING = 20;
 
     private final AtomicReference<io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionState> cdsAdmissionState = new AtomicReference<>();
     private volatile boolean cdsMetadataGuardReady;
@@ -276,25 +278,57 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
         this.defaultTransactionIsolation = defaultTransactionIsolation;
     }
 
-    private int reportMaxActive = 2;
+    private int reportMaxActive = DEFAULT_REPORT_MAX_ACTIVE;
+    private int reportMaxWaiting = DEFAULT_REPORT_MAX_WAITING;
     private ReportConnectionGate reports;
 
     /**
-     * Sets the report slot limit, and with it how many new reports can wait, before first use.
+     * Sets how many report sessions this node may open besides the clinical pool, before first use.
+     * A value outside 1 to 64 keeps the default of {@value #DEFAULT_REPORT_MAX_ACTIVE} and logs a warning.
      *
      * @param limit int number of report sessions per node, 1 to 64 inclusive
-     * @throws IllegalArgumentException if the limit is out of range
      * @throws IllegalStateException if the source is already initialized or closed
      */
     public synchronized void setReportMaxActive(int limit) {
         requireUninitialized("Report connection limit");
-        if (limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid report capacity");
-        reportMaxActive = limit;
+        reportMaxActive = reportLimit("db_report_max_active", limit, 1, 64, DEFAULT_REPORT_MAX_ACTIVE);
+    }
+
+    /**
+     * Sets how many new reports may wait in line while every report session is in use, before first use.
+     * Each one keeps a web request open, so the maximum stays well below Tomcat's 200 request threads.
+     * A value outside 0 to 100 keeps the default of {@value #DEFAULT_REPORT_MAX_WAITING} and logs a warning.
+     *
+     * @param limit int number of waiting reports per node, 0 to 100 inclusive; 0 refuses instead of waiting
+     * @throws IllegalStateException if the source is already initialized or closed
+     */
+    public synchronized void setReportMaxWaiting(int limit) {
+        requireUninitialized("Report waiting limit");
+        reportMaxWaiting = reportLimit("db_report_max_waiting", limit, 0, 100, DEFAULT_REPORT_MAX_WAITING);
+    }
+
+    public synchronized int getReportMaxActive() {
+        return reportMaxActive;
+    }
+
+    public synchronized int getReportMaxWaiting() {
+        return reportMaxWaiting;
+    }
+
+    // A report limit out of range must not keep the clinic's whole server from starting.
+    private static int reportLimit(String setting, int value, int minimum, int maximum, int fallback) {
+        if (value >= minimum && value <= maximum) return value;
+        logger.warn("Unsupported report limit. Set {} to a number from {} to {}. Using {}={}.",
+                setting, minimum, maximum, setting, fallback);
+        return fallback;
     }
 
     private synchronized ReportConnectionGate reports() throws SQLException {
         if (closed) throw new SQLException(CLOSED_DATA_SOURCE_ERROR);
-        if (reports == null) reports = new ReportConnectionGate(reportMaxActive, this::newReportSession, this::initializeReportSession);
+        if (reports == null) {
+            reports = new ReportConnectionGate(reportMaxActive, reportMaxWaiting,
+                    this::newReportSession, this::initializeReportSession);
+        }
         return reports;
     }
 
@@ -318,6 +352,17 @@ public class CarlosDataSource implements DataSource, AutoCloseable {
      */
     public Connection openReportConnection(long deadlineNanos) throws SQLException {
         return ReportRun.connect(this, deadlineNanos);
+    }
+
+    /**
+     * Waits until the current {@link ReportRun} has a session for its next query. Does nothing outside a run.
+     *
+     * @throws ReportCapacityException if this is a new report, and the slots and the waiting queue are full
+     * @throws SQLException on clinical lease conflict, shutdown or setup failure, or if no session comes free
+     *         in time
+     */
+    public void awaitReportTurn() throws SQLException {
+        ReportRun.awaitTurn(this);
     }
 
     /** The report queue, for a thread that holds no clinical loan: one that does must not wait in it. */

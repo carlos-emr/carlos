@@ -26,8 +26,7 @@ final class ConfiguredJasperTemplateRenderer {
             report.setProperty(JDBC_QUERY_TIMEOUT_PROPERTY, DEFAULT_QUERY_TIMEOUT_SECONDS);
         }
         Map<String, Object> mutableParameters = parameters == null ? new HashMap<>() : new HashMap<>(parameters);
-        try (var session = ReportSession.open(report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
-                    Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
+        try (var session = ReportSession.open(report.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY))) {
             return JasperFillManager.fillReport(report, mutableParameters, session.connection());
         }
     }

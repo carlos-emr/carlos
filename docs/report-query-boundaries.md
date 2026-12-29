@@ -53,10 +53,8 @@ legacy datasource. Moving those templates to the restricted reporting account
 requires a separate compatibility and grant review; the Query by Example policy
 must not be widened to accommodate them. Configured JDBC queries run on separate report sessions, not on
 the clinical pool ([report sessions](architecture/persistence-boundaries.md#which-connection-runs-a-query)).
-A query's monotonic deadline starts before it asks for a session, so the wait consumes its budget and an
-expired budget prevents statement execution. The later queries of a report that is already under way are the
-exception: `ReportRun` waits for the report's next turn first, and their deadlines start after that wait.
-Once a session is acquired, connection cancellation covers
+A query's monotonic deadline starts when its report has a session, because `ReportRun` waits in line first.
+Waiting for other reports therefore never uses up a query's time limit. Connection cancellation covers
 statement setup, execution and streaming reads; a rounded-up JDBC `setQueryTimeout` is a fallback.
 Closing an unread streaming cursor aborts it before asynchronous resource release so cleanup does
 not drain an unbounded result. The fixed antenatal birth-summary DAO also enforces the 100,000-ID
@@ -89,7 +87,7 @@ value switches a limit off. Query by Example keeps its own fixed limits.
 | --- | ---: | --- |
 | Rows one report or export may return | 10,000 | `configured_report.max_rows` (100,000) |
 | Patients or records one internal selection may hold (clinical denominators, form-report sub-queries, the birth-summary cohort) | 100,000 | `configured_report.max_identifier_rows` (1,000,000) |
-| Deadline of each query, including the first query's wait for a connection | 30 seconds | `configured_report.timeout_seconds` (300) |
+| Deadline of each query, without the wait in line for a session | 30 seconds | `configured_report.timeout_seconds` (300) |
 | Characters of text one query may return | 5,242,880 | `configured_report.max_output_chars` (52,428,800) |
 | Form-report CSV download, UTF-8 | 5 MiB | `configured_report.max_csv_mb` (50) |
 
@@ -110,8 +108,9 @@ number and the setting's name are published: never the exception, SQL or a value
 
 A report refused because others were using every report session is not a breach. It
 fails with status 503, and `ReportBusyNotice` shows "The server is busy with other
-reports. Please wait a moment and try again." in the user's language. The number of
-sessions is `db_report_max_active` ([sizing](architecture/persistence-boundaries.md#sizing-observing-and-reversing-deployment)).
+reports. Please wait a moment and try again." in the user's language. The settings are
+`db_report_max_active` and `db_report_max_waiting`
+([sizing](architecture/persistence-boundaries.md#sizing-observing-and-reversing-deployment)).
 
 ## Jasper and remaining legacy APIs
 

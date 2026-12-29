@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *
  * <p>Sharing stays fair. A run that has held its session for a second gives it up when another report is
  * waiting, and queues again behind that report. Once its first query has been admitted, a run is not refused
- * for a full queue, and waiting for its next turn does not use up a query's time limit.</p>
+ * for a full queue. Waiting for its turn never uses up a query's time limit.</p>
  *
  * <p>The calling thread runs every query. Queries started on another thread are not part of the run.</p>
  *
@@ -26,11 +26,13 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class ReportRun {
     private static final ScopedValue<ReportRun> CURRENT = ScopedValue.newInstance();
     private static final long TURN_NANOS = TimeUnit.SECONDS.toNanos(1);
+    /** A new report that is still in line by then is told that the server is busy. */
+    public static final int FIRST_WAIT_SECONDS = 60;
     /** The packaged proxy stops waiting for a response after 300 seconds. */
-    private static final long LONGEST_WAIT_NANOS = TimeUnit.SECONDS.toNanos(300);
+    private static final int LONGEST_WAIT_SECONDS = 300;
 
     private final long turnNanos;
-    /** Set once the first query has a session. Only the report's own thread uses it. */
+    /** Set once the run has had a session. Only the report's own thread uses it. */
     private CarlosDataSource source;
     // A cancelled query returns its session from another thread, so these three are guarded by this.
     private ReportConnectionGate.Lease session;
@@ -75,14 +77,9 @@ public final class ReportRun {
         if (CURRENT.isBound()) CURRENT.get().closeIdleSession();
     }
 
-    /**
-     * Makes sure a run that has started holds a session, waiting for its turn if it has to. Call this before
-     * a query's time limit starts. The first query of a run, and a query outside one, wait within their own limit.
-     *
-     * @throws SQLException if no slot comes free in time, or the login fails
-     */
-    public static void awaitTurn() throws SQLException {
-        if (CURRENT.isBound()) CURRENT.get().takeTurn();
+    /** Makes sure the current run holds a session for its next query, waiting in line if it has to. */
+    static void awaitTurn(CarlosDataSource from) throws SQLException {
+        if (CURRENT.isBound()) CURRENT.get().takeTurn(from);
     }
 
     /** Lends the current run's session, or opens one that belongs to the caller alone. */
@@ -93,8 +90,7 @@ public final class ReportRun {
     private Connection lend(CarlosDataSource from, long deadline) throws SQLException {
         var gate = from.reportGate();
         boolean started = source == from;
-        // The run has one session. A query inside another query, or on another database, gets its own.
-        if (isLent() || (source != null && !started)) return gate.open(deadline, started);
+        if (needsItsOwnSession(from)) return gate.open(deadline, started);
         var idle = takeIdleSession();
         if (idle == null) {
             idle = gate.open(deadline, started);
@@ -104,16 +100,26 @@ public final class ReportRun {
         return lendOut(idle);
     }
 
-    private void takeTurn() throws SQLException {
-        if (source == null || isLent()) return;
-        var gate = source.reportGate();
+    private void takeTurn(CarlosDataSource from) throws SQLException {
+        if (needsItsOwnSession(from)) return;
+        var gate = from.reportGate();
         var idle = takeIdleSession();
         if (idle != null && idle.heldNanos() >= turnNanos && gate.metrics().waiting() > 0) {
             idle.close();
             idle = null;
         }
-        if (idle == null) idle = gate.open(System.nanoTime() + LONGEST_WAIT_NANOS, true);
+        if (idle == null) {
+            boolean started = source != null;
+            int wait = started ? LONGEST_WAIT_SECONDS : FIRST_WAIT_SECONDS;
+            idle = gate.open(System.nanoTime() + TimeUnit.SECONDS.toNanos(wait), started);
+            source = from;
+        }
         keep(idle);
+    }
+
+    /** The run has one session. A query inside another query, or on another database, cannot use it. */
+    private boolean needsItsOwnSession(CarlosDataSource from) {
+        return isLent() || (source != null && source != from);
     }
 
     private synchronized boolean isLent() {

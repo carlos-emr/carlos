@@ -260,8 +260,7 @@ public class CreateBillingReport2Action extends ActionSupport {
                         }
                     }
                     JasperPrint print;
-                    try (var session = ReportSession.open(jasperReport.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY),
-                            Integer.parseInt(DEFAULT_QUERY_TIMEOUT_SECONDS))) {
+                    try (var session = ReportSession.open(jasperReport.getProperty(JDBC_QUERY_TIMEOUT_PROPERTY))) {
                         print = JasperFillManager.fillReport(jasperReport, reportParams, session.connection());
                     }
                     if (OscarDocumentCreator.PDF.equals(docFmt)) {
@@ -370,7 +369,7 @@ public class CreateBillingReport2Action extends ActionSupport {
      */
     protected void writeCsv(OutputStream output) throws Exception {
         if (MSPReconcile.REP_MSPREM.equals(getRepType()) || MSPReconcile.REP_MSPREMSUM.equals(getRepType())) {
-            try (var session = ReportSession.open(null, 120)) {
+            try (var session = ReportSession.open(null)) {
                 BcRemittanceExportDao dao = new BcRemittanceExportDao(session.connection());
                 if (MSPReconcile.REP_MSPREM.equals(getRepType())) {
                     dao.writeBilled(output, getSelPayee(), request.getParameter("rano"));

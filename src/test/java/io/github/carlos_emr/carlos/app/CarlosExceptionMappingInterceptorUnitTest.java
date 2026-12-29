@@ -150,7 +150,7 @@ class CarlosExceptionMappingInterceptorUnitTest {
                 assertThat(event.getThrown()).isNull();
                 assertThat(event.getMessage().getFormattedMessage())
                         .contains((String) request.getAttribute(CarlosExceptionMappingInterceptor.INCIDENT_ID_ATTRIBUTE))
-                        .contains("db_report_max_active", "Some2Action", "POST", "provider=999998")
+                        .contains("db_report_max_active", "db_report_max_waiting", "Some2Action", "POST", "provider=999998")
                         .doesNotContain("Clinical report could not be completed");
             });
         }

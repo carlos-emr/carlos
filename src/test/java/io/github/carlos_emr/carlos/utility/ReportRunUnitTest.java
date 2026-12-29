@@ -53,6 +53,7 @@ class ReportRunUnitTest extends CarlosUnitTestBase {
             }
         };
         created.setReportMaxActive(slots);
+        created.setReportMaxWaiting(slots);
         return created;
     }
 
@@ -62,7 +63,7 @@ class ReportRunUnitTest extends CarlosUnitTestBase {
 
     /** What every report query does: wait for its turn, then open, use and close a connection. */
     private void query() throws SQLException {
-        ReportRun.awaitTurn();
+        source.awaitReportTurn();
         try (var connection = source.openReportConnection(end())) {
             connection.createStatement();
         }
@@ -181,7 +182,7 @@ class ReportRunUnitTest extends CarlosUnitTestBase {
                 running.close();
                 return null;
             });
-            if (awaitsTurn) ReportRun.awaitTurn();
+            if (awaitsTurn) source.awaitReportTurn();
             source.openReportConnection(end()).close();
             finished.get(5, TimeUnit.SECONDS);
             assertThat(waiting.get(5, TimeUnit.SECONDS)).isTrue();
@@ -326,8 +327,6 @@ class ReportRunUnitTest extends CarlosUnitTestBase {
     void shouldTryAgain_whenTheFirstQueryNeverGotASession() throws Exception {
         var held = source.openReportConnection(end());
         ReportRun.call(() -> {
-            // Nothing has run yet, so this report is still a new one: it waits within its query's own limit.
-            ReportRun.awaitTurn();
             assertThatThrownBy(() -> source.openReportConnection(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(20)))
                     .hasCauseInstanceOf(ReportCapacityException.class);
             held.close();
@@ -335,6 +334,36 @@ class ReportRunUnitTest extends CarlosUnitTestBase {
             return null;
         });
         assertThat(logins).hasSize(2).allSatisfy(raw -> verify(raw).close());
+        assertNothingHeld();
+    }
+
+    @Test
+    void shouldHoldItsSessionForTheFirstQuery_onceItsTurnHasCome() throws Exception {
+        var held = source.openReportConnection(end());
+        var report = others.submit(() -> ReportRun.call(() -> {
+            source.awaitReportTurn();
+            // The wait is over by now, so the time a query is given is all its own.
+            assertThat(source.getReportMetrics()).extracting(ReportConnectionGate.Metrics::waiting,
+                    ReportConnectionGate.Metrics::active).containsExactly(0, 1);
+            query();
+            return logins.size();
+        }));
+        ReportConnectionGateUnitTest.awaitWaiting(source.reportGate(), 1);
+        held.close();
+        assertThat(report.get(5, TimeUnit.SECONDS)).isEqualTo(2);
+        assertNothingHeld();
+    }
+
+    @Test
+    void shouldRefuseANewReportThatAsksForItsTurn_whenTheLineIsFull() throws Exception {
+        var held = source.openReportConnection(end());
+        var waiting = anotherReport();
+        ReportRun.call(() -> {
+            assertThatThrownBy(source::awaitReportTurn).isInstanceOf(ReportCapacityException.class);
+            return null;
+        });
+        held.close();
+        assertThat(waiting.get(5, TimeUnit.SECONDS)).isTrue();
         assertNothingHeld();
     }
 }

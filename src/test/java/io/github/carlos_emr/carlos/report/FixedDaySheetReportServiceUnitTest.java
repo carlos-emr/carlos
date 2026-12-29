@@ -201,4 +201,45 @@ class FixedDaySheetReportServiceUnitTest {
         assertThat(recordedTimeouts).containsExactlyInAnyOrder(expectedTimeout, expectedTimeout, 3);
         assertThat(raw.isClosed()).isTrue();
     }
+
+    @Test
+    void shouldFinishATemplateWithSeveralQueries_whenTogetherTheyOutlastTheLimitOfOne() throws Exception {
+        // A clinic's own day sheet can run a query for each patient. The limit in the template is for one
+        // query, so four queries of 0.4 seconds must all finish under a limit of one second.
+        String jrxml = """
+                <jasperReport name="severalQueries" pageWidth="300" pageHeight="200" columnWidth="300" leftMargin="0" rightMargin="0" topMargin="0" bottomMargin="0">
+                  <property name="net.sf.jasperreports.jdbc.query.timeout" value="1"/>
+                  <dataset name="Patient">
+                    <query><![CDATA[SELECT 'checked' AS LABEL, WAIT_MS(400) AS WAITED]]></query>
+                    <field name="LABEL" class="java.lang.String"/>
+                  </dataset>
+                  <query><![CDATA[SELECT X AS PATIENT FROM SYSTEM_RANGE(1, 4)]]></query>
+                  <field name="PATIENT" class="java.lang.Long"/>
+                  <detail><band height="20">
+                    <element kind="component" x="0" y="0" width="280" height="20">
+                      <component kind="list">
+                        <datasetRun subDataset="Patient"><connectionExpression>$P{REPORT_CONNECTION}</connectionExpression></datasetRun>
+                        <contents height="20"><element kind="textField" x="0" y="0" width="280" height="20"><expression>$F{LABEL}</expression></element></contents>
+                      </component>
+                    </element>
+                  </band></detail>
+                </jasperReport>
+                """;
+        var compiled = net.sf.jasperreports.engine.JasperCompileManager.compileReport(
+                new java.io.ByteArrayInputStream(jrxml.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        var connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:severalQueries");
+        try (var statement = connection.createStatement()) {
+            statement.execute("CREATE ALIAS WAIT_MS FOR 'java.lang.Thread.sleep(long)'");
+        }
+        try (var jdbc = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.db.LegacyJdbcQuery.class)) {
+            jdbc.when(() -> io.github.carlos_emr.carlos.db.LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenReturn(connection);
+            var print = ConfiguredJasperTemplateRenderer.fill(compiled, java.util.Map.of());
+            var pdf = net.sf.jasperreports.engine.JasperExportManager.exportReportToPdf(print);
+            try (var document = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+                assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document).split("checked", -1)).hasSize(5);
+            }
+        }
+        assertThat(connection.isClosed()).isTrue();
+    }
 }

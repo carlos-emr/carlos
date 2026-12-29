@@ -19,7 +19,8 @@ import java.util.function.BooleanSupplier;
 /**
  * One admission queue per clinical datasource. Only admitted reports can start a login.
  * Slots cover login, streaming, delayed abort and physical close, even after the caller leaves.
- * As many new reports can wait as can run. A report already under way always gets a place in the queue.
+ * New reports wait in the order they came, up to a second limit. One that is already under way always
+ * gets a place in the queue.
  *
  * @since 2026-12-28
  */
@@ -34,6 +35,7 @@ public final class ReportConnectionGate {
     private final CarlosConnectionFactory factory;
     private final Initializer initializer;
     private final int limit;
+    private final int waitLimit;
     private final ArrayDeque<Object> waiting = new ArrayDeque<>();
     // Keep the same slot through login, setup, handoff and any asynchronous cleanup.
     private final Set<CompletableFuture<Lease>> active = new HashSet<>();
@@ -44,9 +46,13 @@ public final class ReportConnectionGate {
     private final LongAdder discarded = new LongAdder();
     private boolean closed;
 
-    ReportConnectionGate(int limit, CarlosConnectionFactory factory, Initializer initializer) {
-        if (limit < 1 || limit > 64) throw new IllegalArgumentException("Invalid report connection limit (1-64)");
+    /**
+     * @param limit int sessions that may exist at once
+     * @param waitLimit int new reports that may wait while every slot is taken; 0 refuses them at once
+     */
+    ReportConnectionGate(int limit, int waitLimit, CarlosConnectionFactory factory, Initializer initializer) {
         this.limit = limit;
+        this.waitLimit = waitLimit;
         this.factory = factory;
         this.initializer = initializer;
     }
@@ -77,7 +83,7 @@ public final class ReportConnectionGate {
         if (closed) throw new SQLException("Report admission closed");
         // Count running and waiting reports together. After a close, the next report in line keeps its
         // place in the queue until its thread wakes, so the queue can look full while a slot is free.
-        if (!started && waiting.size() + active.size() >= 2 * limit) {
+        if (!started && waiting.size() + active.size() >= limit + waitLimit) {
             rejected.increment();
             throw new ReportCapacityException();
         }

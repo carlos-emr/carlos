@@ -1,23 +1,33 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility;
 
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.util.ArrayList;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @Tag("unit")
 class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
     private static ReportConnectionGate gate(CarlosConnectionFactory factory) {
-        return new ReportConnectionGate(1, factory, (raw, cancelled) -> raw);
+        return gate(1, 1, factory);
+    }
+
+    private static ReportConnectionGate gate(int active, int waiting, CarlosConnectionFactory factory) {
+        return new ReportConnectionGate(active, waiting, factory, (raw, cancelled) -> raw);
     }
 
     private static CarlosDataSource source(Connection raw) {
@@ -90,6 +100,96 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseOnlyTheReportBeyondBothLimits_whenSlotsAndLineAreFull() throws Exception {
+        var gate = gate(2, 3, () -> mock(Connection.class));
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var finish = new CountDownLatch(1);
+            var reports = new ArrayList<Future<Boolean>>();
+            for (int report = 0; report < 5; report++) {
+                reports.add(executor.submit(() -> {
+                    try (var lease = gate.open(end())) {
+                        return finish.await(5, TimeUnit.SECONDS) && !lease.isClosed();
+                    }
+                }));
+            }
+            awaitWaiting(gate, 3);
+            assertThatThrownBy(() -> gate.open(end())).isInstanceOf(ReportCapacityException.class);
+            finish.countDown();
+            for (var report : reports) assertThat(report.get(5, TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(gate.metrics()).isEqualTo(new ReportConnectionGate.Metrics(0, 0, 1, 0, 0, 0));
+    }
+
+    @Test
+    void shouldServeReportsInOrder_whenSeveralWait() throws Exception {
+        var gate = gate(1, 3, () -> mock(Connection.class));
+        var served = new ConcurrentLinkedQueue<Integer>();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var running = gate.open(end());
+            for (int report = 0; report < 3; report++) {
+                int place = report;
+                executor.submit(() -> {
+                    try (var lease = gate.open(end())) {
+                        if (!lease.isClosed()) served.add(place);
+                    }
+                    return null;
+                });
+                awaitWaiting(gate, place + 1);
+            }
+            running.close();
+        }
+        assertThat(served).containsExactly(0, 1, 2);
+    }
+
+    @Test
+    void shouldLetTheNextReportMoveUp_whenAWaiterIsInterrupted() throws Exception {
+        var gate = gate(1, 2, () -> mock(Connection.class));
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var running = gate.open(end());
+            var interrupted = executor.submit(() -> gate.open(end()));
+            awaitWaiting(gate, 1);
+            var next = executor.submit(() -> gate.open(end()));
+            awaitWaiting(gate, 2);
+            interrupted.cancel(true);
+            awaitWaiting(gate, 1);
+            running.close();
+            next.get(5, TimeUnit.SECONDS).close();
+        }
+        assertThat(gate.metrics()).isEqualTo(new ReportConnectionGate.Metrics(0, 0, 0, 0, 0, 0));
+    }
+
+    @Test
+    void shouldRefuseAtOnce_whenWaitingIsSwitchedOff() throws Exception {
+        var gate = gate(1, 0, () -> mock(Connection.class));
+        try (var running = gate.open(end())) {
+            assertThat(running.isClosed()).isFalse();
+            assertThatThrownBy(() -> gate.open(end())).isInstanceOf(ReportCapacityException.class);
+        }
+        gate.open(end()).close();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,0,1,0", "64,100,64,100", "0,-1,4,20", "65,101,4,20"})
+    void shouldKeepTheDefaults_forReportLimitsOutOfRange(int active, int waiting, int usedActive, int usedWaiting)
+            throws Exception {
+        try (var pool = new CarlosDataSource(); var log = LogCapture.forLogger(CarlosDataSource.logger.getName())) {
+            pool.setReportMaxActive(active);
+            pool.setReportMaxWaiting(waiting);
+            assertThat(pool.getReportMaxActive()).isEqualTo(usedActive);
+            assertThat(pool.getReportMaxWaiting()).isEqualTo(usedWaiting);
+            if (active == usedActive) {
+                assertThat(log.messages()).isEmpty();
+            } else {
+                assertThat(log.messages()).containsExactly(
+                        "Unsupported report limit. Set db_report_max_active to a number from 1 to 64. "
+                                + "Using db_report_max_active=4.",
+                        "Unsupported report limit. Set db_report_max_waiting to a number from 0 to 100. "
+                                + "Using db_report_max_waiting=20.");
+            }
+        }
+    }
+
+    @Test
     void shouldNameFullCapacityAsTheCause_whenNoSlotFreesBeforeTheDeadline() throws Exception {
         var gate = gate(() -> mock(Connection.class));
         try (var held = gate.open(end())) {
@@ -111,7 +211,7 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
     void shouldUseGuardedSessionForAbortAndClose_whenInitializationDecoratesTheConnection() throws Exception {
         Connection raw = mock(Connection.class);
         Connection guarded = mock(Connection.class);
-        var gate = new ReportConnectionGate(1, () -> raw, (session, cancelled) -> {
+        var gate = new ReportConnectionGate(1, 1, () -> raw, (session, cancelled) -> {
             assertThat(session).isSameAs(raw);
             return guarded;
         });
@@ -134,7 +234,7 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
         assertThat(login.metrics().active()).isZero();
 
         Connection raw = mock(Connection.class);
-        var setup = new ReportConnectionGate(1, () -> raw, (session, cancelled) -> { throw failure; });
+        var setup = new ReportConnectionGate(1, 1, () -> raw, (session, cancelled) -> { throw failure; });
         assertThatThrownBy(() -> setup.open(end())).isSameAs(failure);
         verify(raw).close();
         assertThat(setup.metrics().active()).isZero();
