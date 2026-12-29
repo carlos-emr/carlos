@@ -53,6 +53,8 @@ class FormViewRoutesTest {
 
     @Test
     void shouldKeepLabEntryButRetireTheHtmlPrintPage() {
+        assertThat(FormViewRoutes.isOriginalView(null)).isFalse();
+        assertThat(FormViewRoutes.isOriginalView("formlabreq")).isFalse();
         assertThat(FormViewRoutes.isOriginalView("form/formlabreq")).isTrue();
         assertThat(FormViewRoutes.isOriginalView("form/formlabreqprint")).isFalse();
         assertThat(FormViewRoutes.resolveActionPath("/form/formlabreqprint.jsp")).isNull();

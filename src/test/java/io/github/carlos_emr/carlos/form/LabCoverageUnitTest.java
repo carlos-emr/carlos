@@ -73,6 +73,9 @@ class LabCoverageUnitTest {
                 Map.of("psa_insured", "on", "vitd_uninsured", "checked='checked'")));
         assertDoesNotThrow(() -> LabCoverage.validateSubmission("LabReq10",
                 Map.of("aci", "FAKE routine panel")));
+        assertThat(LabCoverage.flag(null)).isFalse();
+        assertDoesNotThrow(() -> LabCoverage.validateSubmission("LabReq10",
+                Map.of("psa_insured", "on", "psa_uninsured", "off")));
         var validProps = new Properties();
         validProps.setProperty("psa_insured", "on");
         assertDoesNotThrow(() -> LabCoverage.validateSubmission("LabReq07", validProps));

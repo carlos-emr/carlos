@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.struts2.ActionSupport;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -163,6 +165,38 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), isNull());
         verify(security).hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"));
         verifyNoInteractions(record);
+    }
+
+    @Test
+    void shouldRejectMalformedSaveAndPrintBeforeWriting() {
+        request.setMethod("POST");
+        request.setParameter("submit", "printall");
+        request.setParameter("formId", "invalid");
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(record);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReportAStaleSaveAndPrintEvenWhenPackageAdviceIsUnavailable(boolean advisoryAvailable) throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", "printall");
+        when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
+                .thenThrow(new StaleFormRevisionException());
+        if (advisoryAvailable) {
+            when(removedForms.explainUnsaved(request, response, "Rourke2017"))
+                    .thenThrow(new IOException("Unable to show the explanation"));
+        } else {
+            springUtilsMock.when(() -> SpringUtils.getBean(RemovedForms.class)).thenReturn(null);
+        }
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
