@@ -373,9 +373,10 @@ operation it had without the parameter, and refuses the parameter:
 @RequestMapping(path = "/admin/ManageClinic", method = {RequestMethod.GET, RequestMethod.POST}, params = "!method")
 ```
 
-A caller that was forgotten then gets 400, and a line in the log names the address. Addresses that installed eForms, other
-systems or settings of a clinic use also keep the old form and call the new handlers. Such a handler still chooses a write
-from a parameter, so it refuses GET and HEAD itself before it does anything, and
+A caller that was forgotten then gets 400, and a line in the log names the address. Where the address goes on taking other
+values of the parameter, it refuses only those that chose an operation: `params = "method!=update"`. Addresses that
+installed eForms, other systems or settings of a clinic use also keep the old form and call the new handlers. Such a
+handler still chooses a write from a parameter, so it refuses GET and HEAD itself before it does anything, and
 `MutatorActionGetRejectionContractUnitTest` lists it.
 
 Keep an address that is already in use when you give it a better name. A handler can have several:

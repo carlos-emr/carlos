@@ -105,7 +105,7 @@ class MovedOperationsUnitTest {
     void shouldRefuseTheParameter_atTheOldAddress() throws IOException {
         assertThat(table().stream().filter(row -> !row.kept())).allSatisfy(row ->
                 assertThat(mappings(row.old())).as(row.toString()).allSatisfy(mapping ->
-                        assertThat(mapping.params()).contains("!" + row.parameter())));
+                        assertThat(mapping.params()).containsAnyOf("!" + row.parameter(), row.parameter() + "!=" + row.value())));
     }
 
     @Test

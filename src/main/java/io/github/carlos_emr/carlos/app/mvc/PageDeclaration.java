@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -58,6 +59,12 @@ final class PageDeclaration {
 
     private static final Set<Class<?>> PLAIN_ARGUMENTS = Set.of(HttpServletRequest.class, HttpServletResponse.class,
             LoggedInInfo.class, Locale.class, Model.class, BindingResult.class, PageMessages.class);
+
+    /**
+     * {@code "!name"} refuses a parameter altogether; {@code "name!=value"} refuses one value, where the address
+     * goes on taking others. Both only say no: which handler answers is never chosen by a parameter.
+     */
+    private static final Pattern RETIRED_PARAMETER = Pattern.compile("![A-Za-z_]+|[A-Za-z_]+!=.+");
 
     private final Method method;
     private final Class<?> controller;
@@ -106,8 +113,9 @@ final class PageDeclaration {
             mistakes.add("a page is chosen by address and HTTP method only");
         }
         for (String parameter : declared.params()) {
-            if (!standard || !parameter.matches("![A-Za-z_]+")) {
-                mistakes.add("params can only refuse a parameter the address no longer takes, as in \"!method\"");
+            if (!standard || !RETIRED_PARAMETER.matcher(parameter).matches()) {
+                mistakes.add("params can only refuse a parameter the address no longer takes, "
+                        + "as in \"!method\" or \"method!=save\"");
             }
         }
         Set<RequestMethod> methods = Set.of(declared.method());

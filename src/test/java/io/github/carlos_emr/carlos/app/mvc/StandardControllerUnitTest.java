@@ -121,6 +121,11 @@ class StandardControllerUnitTest {
         public void noLonger(HttpServletResponse response) {
             seen = "ran";
         }
+
+        @GetMapping(path = "/some-no-longer", params = {"method!=save", "method!=Settle Bill"})
+        public void someNoLonger(HttpServletResponse response) {
+            seen = "ran";
+        }
     }
 
     /** On the way from the older form to the standard one: outcomes, but already with arguments and a right. */
@@ -286,10 +291,24 @@ class StandardControllerUnitTest {
         assertThat(last == null ? null : last.seen).isEqualTo(status == 200 ? "ran" : null);
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"-, 200", "view, 200", "'', 200", "SAVE, 200", "save, 400", "Settle Bill, 400"})
+    @DisplayName("should refuse only the values that the address no longer takes")
+    void shouldRefuse_retiredValues(String value, int status) throws Exception {
+        MockHttpServletRequest request = pages.request("GET", "/some-no-longer");
+        if (value != null) {
+            request.addParameter("method", value);
+        }
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(status);
+        assertThat(last == null ? null : last.seen).isEqualTo(status == 200 ? "ran" : null);
+    }
+
     static Stream<Arguments> mistakes() {
         return Stream.of(
                 Arguments.of(OpenToWhom.class, "nothing says who may use it"),
                 Arguments.of(Chooses.class, "params can only refuse a parameter"),
+                Arguments.of(ChoosesByName.class, "params can only refuse a parameter"),
                 Arguments.of(Session.class, "nothing says where the argument HttpSession"),
                 Arguments.of(Unnamed.class, "nothing says where the argument String"),
                 Arguments.of(EntityAsForm.class, "Clinic is not a class made for a form"),
@@ -326,6 +345,15 @@ class StandardControllerUnitTest {
     @PublicPage
     public static class Chooses {
         @GetMapping(path = "/mistake", params = "method=save")
+        public String page() {
+            return "page";
+        }
+    }
+
+    @Controller
+    @PublicPage
+    public static class ChoosesByName {
+        @GetMapping(path = "/mistake", params = "save")
         public String page() {
             return "page";
         }
