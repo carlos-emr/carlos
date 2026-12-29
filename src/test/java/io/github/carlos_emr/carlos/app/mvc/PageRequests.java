@@ -5,16 +5,14 @@
 package io.github.carlos_emr.carlos.app.mvc;
 
 import io.github.carlos_emr.carlos.app.mvc.form.FormDataBinderFactory;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.ServletContext;
@@ -39,6 +37,8 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.method.annotation.ModelFactory;
 import org.springframework.web.method.annotation.RequestParamMethodArgumentResolver;
+import org.springframework.web.method.support.ModelAndViewContainer;
+import org.springframework.web.servlet.mvc.method.annotation.ServletModelAttributeMethodProcessor;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -110,9 +110,9 @@ public final class PageRequests {
      * messages and the form) is found in the attributes of the request afterwards, as the page finds it.
      *
      * @param handler the name of the method, usually {@code execute}
-     * @param more    messages, a form and the like that the test fills or reads; the handler gets an empty one of
-     *                its own for what is not here, single values from the parameters of the request, and the user
-     *                of its session
+     * @param more    messages, a form and the like that the test fills or reads, two of one type in the order of the
+     *                handler. What is not here, the handler gets as from the page servlet: single values and the form
+     *                with the parameters of the request, the user of its session, and empty messages
      * @return the outcome
      */
     public static String call(Object controller, String handler, HttpServletRequest request,
@@ -120,16 +120,22 @@ public final class PageRequests {
         Method method = handler(controller.getClass(), handler);
         ExtendedModelMap model = Arrays.stream(more).filter(ExtendedModelMap.class::isInstance)
                 .map(ExtendedModelMap.class::cast).findFirst().orElseGet(ExtendedModelMap::new);
+        List<Object> given = new ArrayList<>(Arrays.asList(more));
+        ModelAndViewContainer read = new ModelAndViewContainer();
         Object[] arguments = new Object[method.getParameterCount()];
         for (int i = 0; i < arguments.length; i++) {
             Parameter taken = method.getParameters()[i];
             Class<?> type = taken.getType();
             arguments[i] = type == HttpServletRequest.class ? request : type == HttpServletResponse.class ? response
                     : type == Model.class ? model
-                    : isValue(taken, more) ? value(request, method, i)
-                    : Arrays.stream(more).filter(type::isInstance).findFirst()
-                            .orElseGet(() -> type == LoggedInInfo.class ? LoggedInInfo.getLoggedInInfoFromSession(request)
-                                    : empty(taken));
+                    : taken.isAnnotationPresent(RequestParam.class) ? value(request, method, i)
+                    : given.stream().anyMatch(type::isInstance) ? next(type, given)
+                    : type == LoggedInInfo.class ? LoggedInInfo.getLoggedInInfoFromSession(request)
+                    : type == PageMessages.class ? messages()
+                    : type == BindingResult.class ? problems(read)
+                    // A method that several handlers share takes a value without the annotation.
+                    : BeanUtils.isSimpleProperty(type) ? value(request, method, i)
+                    : form(request, method, i, read);
             if (arguments[i] instanceof PageMessages messages) {
                 messages.publish(model);
             } else if (taken.isAnnotationPresent(ModelAttribute.class)) {
@@ -151,38 +157,44 @@ public final class PageRequests {
         return outcome;
     }
 
-    /** Whether the request has it. A method that several handlers share takes a value without the annotation. */
-    private static boolean isValue(Parameter taken, Object... more) {
-        return taken.isAnnotationPresent(RequestParam.class)
-                || BeanUtils.isSimpleProperty(taken.getType()) && Arrays.stream(more).noneMatch(taken.getType()::isInstance);
+    private static Object next(Class<?> type, List<Object> given) {
+        Object next = given.stream().filter(type::isInstance).findFirst().orElseThrow();
+        given.remove(next);
+        return next;
     }
 
     /** A single value, read from the parameters of the request as the page servlet does it. */
     public static Object value(HttpServletRequest request, Method method, int i) throws Exception {
-        MethodParameter taken = new MethodParameter(method, i);
-        taken.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
-        return new RequestParamMethodArgumentResolver(null, false).resolveArgument(taken, null,
+        return new RequestParamMethodArgumentResolver(null, false).resolveArgument(argument(method, i), null,
                 new ServletWebRequest(request), new FormDataBinderFactory(List.of()));
     }
 
-    private static Object empty(Parameter taken) {
-        Class<?> type = taken.getType();
-        if (type == PageMessages.class) {
-            return messages();
+    /**
+     * A form, filled in with the parameters of the request as the page servlet does it. Also a method that several
+     * handlers share takes one, without the annotation of a handler.
+     *
+     * @param read gets the form and what could not be read
+     */
+    private static Object form(HttpServletRequest request, Method method, int i, ModelAndViewContainer read)
+            throws Exception {
+        MethodParameter taken = argument(method, i);
+        Class<?> type = taken.getParameterType();
+        if (!taken.hasParameterAnnotation(ModelAttribute.class) && !type.getSimpleName().endsWith("Form")) {
+            throw new IllegalArgumentException("The test has to give the " + type.getSimpleName());
         }
-        if (type == BindingResult.class) {
-            return noProblems();
-        }
-        if (taken.isAnnotationPresent(ModelAttribute.class) || isForm(type)) {
-            return type.isRecord() ? Forms.of(type.asSubclass(Record.class), Map.of()) : BeanUtils.instantiateClass(type);
-        }
-        throw new IllegalArgumentException("The test has to give the " + type.getSimpleName());
+        return new ServletModelAttributeMethodProcessor(true).resolveArgument(taken, read, new ServletWebRequest(request),
+                new FormDataBinderFactory(List.of()));
     }
 
-    /** Also a method that several handlers share takes the form, without the annotation of a handler. */
-    private static boolean isForm(Class<?> type) {
-        return type.getName().startsWith("io.github.carlos_emr.") && type.getSimpleName().endsWith("Form")
-                && !Modifier.isAbstract(type.getModifiers());
+    private static BindingResult problems(ModelAndViewContainer read) {
+        return read.getModel().values().stream().filter(BindingResult.class::isInstance).map(BindingResult.class::cast)
+                .findFirst().orElseGet(PageRequests::noProblems);
+    }
+
+    private static MethodParameter argument(Method method, int i) {
+        MethodParameter argument = new MethodParameter(method, i);
+        argument.initParameterNameDiscovery(new DefaultParameterNameDiscoverer());
+        return argument;
     }
 
     /**
