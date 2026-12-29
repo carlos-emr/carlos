@@ -279,7 +279,7 @@ prepare_jsp_cache() {
     # Jasper can log a short class write (e.g. ENOSPC) yet exit normally.
     # Check the class structure before reuse, without loading cached code.
     if [ "${reuse}" != true ] || ! find -P "${JSP_WORK}" -type f -path '*/org/apache/jsp/*.class' \
-        -exec "${JAVA_HOME}/bin/java" -cp /usr/lib/carlos-emr CheckJspClasses {} +; then
+        -exec "${JAVA_HOME}/bin/java" -cp /usr/lib/carlos-emr io.github.carlos_emr.carlos.deb.CheckJspClasses {} +; then
         # Preserve sessions and all other work files. A failed purge must
         # prevent launch, otherwise the stale files could be certified later.
         find -P "${JSP_WORK}" -type f -path '*/org/apache/jsp/*' \
