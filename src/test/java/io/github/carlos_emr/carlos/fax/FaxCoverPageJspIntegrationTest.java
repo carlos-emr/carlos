@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -97,6 +98,20 @@ class FaxCoverPageJspIntegrationTest {
         assertThat(page.document().getElementById("previewStatus")).isNull();
         assertThat(page.document().getElementById("preview-panel")).isNull();
         assertThat(page.body()).doesNotContain("Loading preview");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "EFORM,        /fax/faxAction, /fax/faxAction",
+            "DOCUMENT,     /fax/faxAction, /fax/faxAction",
+            "CONSULTATION, /encounter/oscarConsultationRequest/ConsultationFormFax, /encounter/oscarConsultationRequest/ConsultationFormFax"})
+    void shouldSendAndCancel_atTheAddressesOfTheKind(String type, String send, String cancel) throws Exception {
+        var form = server.render(PAGE, request -> prepareFax(request, type)).assertOk().document().getElementById("coverPageForm");
+
+        assertThat(form.attr("method")).isEqualTo("post");
+        assertThat(form.attr("action")).endsWith(send);
+        assertThat(form.selectFirst("#btnSend").hasAttr("formaction")).as("Send goes to the address of the form").isFalse();
+        assertThat(form.selectFirst("#btnCancel").attr("formaction")).endsWith(cancel);
     }
 
     @ParameterizedTest

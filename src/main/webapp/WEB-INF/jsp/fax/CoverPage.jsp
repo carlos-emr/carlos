@@ -250,9 +250,12 @@
 		
 		<div id="page-body">
 		
-			<c:set var="formAction" value="${ctx}/fax/faxAction" />
+			<%-- Send and Cancel have an address each. The fax of a consultation request belongs to the consultation pages. --%>
+			<c:set var="sendAddress" value="${ctx}/fax/faxAction" />
+			<c:set var="cancelAddress" value="${ctx}/fax/faxAction" />
 			<c:if test="${ transactionType eq 'CONSULTATION' }">
-				<c:set var="formAction" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFax" />
+				<c:set var="sendAddress" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFax" />
+				<c:set var="cancelAddress" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFax" />
 			</c:if>
 			
 			<c:if test="${not empty faxCorrection}">
@@ -265,7 +268,7 @@
                 <fmt:message key="encounter.oscarConsultationRequest.ConfirmConsultationRequest.signatureNotApplied" var="signatureNotAppliedWarning"/>
                 <div id="signatureNotAppliedWarning" class="alert alert-warning" role="alert"><carlos:encode value="${signatureNotAppliedWarning}"/></div>
             </c:if>
-            <form id="coverPageForm" class="d-flex flex-wrap align-items-center gap-2" action='${ formAction }' method="post" novalidate>
+            <form id="coverPageForm" class="d-flex flex-wrap align-items-center gap-2" action='${ sendAddress }' method="post" novalidate>
 			
 				<input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                 <input type="hidden" name="requestId" value="<carlos:encode value='${ reqId }' context="htmlAttribute"/>" />
@@ -512,7 +515,7 @@
                                 <span class="btn-label"><i class="fa-solid fa-paper-plane"></i></span>
                                 <fmt:message key="coverPage.btn.send"/>
                             </button>
-                            <button formnovalidate="formnovalidate" id="btnCancel" type="submit"
+                            <button formnovalidate="formnovalidate" formaction='${ cancelAddress }' id="btnCancel" type="submit"
                                     class="btn btn-danger btn-md float-end" name="method" value="cancel">
                                 <i class="fa-solid fa-circle-xmark"></i>
                                 <fmt:message key="coverPage.btn.cancel"/>
