@@ -21,9 +21,24 @@ prevent the old mail libraries from returning. To check a candidate build, run
 
 ```sh
 mvn dependency:tree -Dverbose '-Dincludes=jakarta.mail:*,org.eclipse.angus:*,org.apache.geronimo.specs:*,commons-net:*,commons-io:*'
-mvn -Dtest=EmailDeliveryOutcomeUnitTest,CarlosSmtpTransportUnitTest,SMTPEmailSenderSubjectUnitTest,MailSenderTimeLimitUnitTest,EmailSendingExceptionUnitTest,EdtClientBuilderTransportUnitTest test
+mvn -Dtest=EmailDeliveryOutcomeUnitTest,CarlosSmtpTransportUnitTest,SMTPEmailSenderSubjectUnitTest,MailSenderTimeLimitUnitTest,EmailSendingExceptionUnitTest,EmailTransportConfigurationUnitTest,MailAttachmentCompatibilityUnitTest,EdtClientBuilderTransportUnitTest test
 python3 scripts/ci/check_service_war.py target/*.war
 ```
+
+## Verification for issue #7608
+
+The Ubuntu 26.04 and JDK 25 loopback run passed 24 cases with the previous sender,
+including disconnects after DATA with and without SIZE. With the new provider, 66
+focused cases passed, including delayed greetings, TLS negotiation, blocked writes,
+timer cleanup, bad certificates, malformed replies, partial serialization and
+SOAP 1.1/1.2 attachments. WSS4J produced the same canonical MIME headers on both
+classpaths. The signed EBS request and response tests also passed.
+
+A packaged WAR loaded under Tomcat 11.0.30 resolved both protocols to the CARLOS
+provider. A direct Jakarta Mail submission and a Spring submission reached the
+synthetic relay. The seven WAR checker tests passed. The Debian installation
+passed `carlos-ctl check`, including the HTTPS front door and DrugRef lookup.
+These checks use synthetic identities and do not establish delivery to a real inbox.
 
 ## Operator guidance and rollback
 
