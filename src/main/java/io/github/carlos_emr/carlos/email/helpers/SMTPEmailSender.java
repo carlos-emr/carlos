@@ -155,8 +155,8 @@ public class SMTPEmailSender {
      * Classifies a single-message Spring send, including failures stored only in
      * the per-message map. Callers must check for UNCONFIRMED before retrying.
      *
-     * @param failure exception from preparing or sending one message
-     * @return delivery outcome with a safe description and any refusal code
+     * @param failure Exception raised while preparing or sending one message
+     * @return EmailSendingException with the delivery outcome, a safe description and any refusal code
      */
     public static EmailSendingException deliveryFailure(Exception failure) {
         if (failure instanceof MailSendException send && send.getMessageExceptions().length > 0) {

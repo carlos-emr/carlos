@@ -58,8 +58,8 @@ public final class CarlosSmtpTransport extends Transport {
     /**
      * Called by Jakarta Mail provider discovery for smtp and smtps.
      *
-     * @param session mail configuration and credential source
-     * @param url transport protocol and optional connection defaults
+     * @param session Session providing mail configuration and credentials
+     * @param url URLName specifying the protocol and optional connection defaults
      */
     public CarlosSmtpTransport(Session session, URLName url) {
         super(session, url);
@@ -86,10 +86,10 @@ public final class CarlosSmtpTransport extends Transport {
      * Opens one connection, using verified TLS before authentication. An explicit
      * password takes precedence over credentials in the transport URL.
      *
-     * @param host relay host, or null to use the configured host
-     * @param port relay port, or -1 to use the configured or protocol default port
-     * @param user login name, or null to use the configured identity
-     * @param password explicit password, or null to use Jakarta Mail lookup
+     * @param host String relay host, or null to use the configured host
+     * @param port int relay port, or -1 to use the configured or protocol default port
+     * @param user String login name, or null to use the configured identity
+     * @param password String explicit password, or null to use Jakarta Mail lookup
      * @throws MessagingException if connection, TLS or authentication fails
      */
     @Override
@@ -235,7 +235,7 @@ public final class CarlosSmtpTransport extends Transport {
      * Spring checks this before reusing the transport in a batch. A relay may
      * disconnect after accepting a message, so probe before the next envelope.
      *
-     * @return whether the connection is available for another submission
+     * @return boolean indicating whether the connection is available for another submission
      */
     @Override
     public synchronized boolean isConnected() {
@@ -260,8 +260,8 @@ public final class CarlosSmtpTransport extends Transport {
      * check the account's sent messages before resending. Jakarta Mail has no
      * event for uncertainty, so a failure event then leaves both recipient lists unset.
      *
-     * @param message MIME message to stream to the relay
-     * @param addresses envelope recipients, including any blind copies
+     * @param message Message containing the MIME content to stream to the relay
+     * @param addresses Address[] envelope recipients, including any blind copies
      * @throws IllegalStateException if the transport is disconnected
      * @throws MessagingException if handover fails or cannot be confirmed
      */
