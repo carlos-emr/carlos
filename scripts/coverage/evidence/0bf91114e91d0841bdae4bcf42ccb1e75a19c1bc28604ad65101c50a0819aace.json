@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "af1442617b5598ec398c8ce4b57654e99739d42b",
+  "comparisonSha256": "89adabba9d00743dde47160938ba612e2b4b04704a343eaa36f871916bbaa3a9",
+  "baselineCommit": "70a725c9314256f84950fb8617a2fa20adafbaa2",
+  "baselineSourceTree": "af1442617b5598ec398c8ce4b57654e99739d42b",
+  "baselineReportSha256": "b01021167610df4c772aa34524b50c57151cf0209456ea6f2aad91527a118c8e",
+  "baselineLane": "Report session fix on top of PR #7646 at 445de13eec, OpenJDK 25, JaCoCo 0.8.16. Complete H2 and unit suite in two complementary runs, 4,537 test classes, 86,057 cases, zero failures or errors, 1,459 skipped, plus 185 report, JDBC and BC billing cases on MariaDB 10.11.14 (generated, Ontario and BC schemas), zero failures or skips. Shares of the lines changed since the reviewed base, as the ratchet counts them.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosExceptionMappingInterceptor.java": {
+      "executableLines": 16,
+      "lines": 100.0,
+      "instructions": 97.5609756097561,
+      "branches": 90.9090909090909,
+      "sourceBlob": "b53b8eacf1f564e7df4bba146d53c761cd4c2c28"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java": {
+      "executableLines": 97,
+      "lines": 67.01030927835052,
+      "instructions": 60.92362344582593,
+      "branches": 48.91304347826087,
+      "sourceBlob": "3e612a83f00530b7cc95451db00c16d3d2e5d80a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/PrintReferralLabel2Action.java": {
+      "executableLines": 30,
+      "lines": 96.66666666666667,
+      "instructions": 95.1219512195122,
+      "branches": 88.88888888888889,
+      "sourceBlob": "6175d6c8256a9527b1259bce3ebca56fe0c5cddc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/ReportSession.java": {
+      "executableLines": 15,
+      "lines": 80.0,
+      "instructions": 71.64179104477611,
+      "branches": 50.0,
+      "sourceBlob": "a81512b8f2368d5257f16d0c65a2366fc4aa16a5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelPdf.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "42a16c740e2afc3583635f23b881e4fca7a01f1b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/PrintClientLabLabel2Action.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "97a7ba767e76e47347e723aada6b7700aa11fa1b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/PrintDemoAddressLabel2Action.java": {
+      "executableLines": 3,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9878434c409caa431d2b9d86a6744d1c91a9018d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/PrintDemoChartLabel2Action.java": {
+      "executableLines": 1,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8d7836aa6518d15456a8aaebae731bd9df20f0a8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/PrintDemoLabel2Action.java": {
+      "executableLines": 4,
+      "lines": 75.0,
+      "instructions": 85.71428571428571,
+      "branches": 100.0,
+      "sourceBlob": "8e693c75e4f30a03769164b2d6cb22270254b90d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ReportEvaluator.java": {
+      "executableLines": 71,
+      "lines": 81.69014084507042,
+      "instructions": 74.08376963350786,
+      "branches": 50.0,
+      "sourceBlob": "2ff4f6bd68d3e2b5d4a2e4589d3f3c3a42367f6b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLDenominator.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "397b494906051415f9b57159b4adbc92e3964b46"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLNumerator.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2d44f5b59d3c17bb53b7d7482b5228c1c83dd938"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ConfiguredReportQuery.java": {
+      "executableLines": 154,
+      "lines": 100.0,
+      "instructions": 97.99749687108886,
+      "branches": 92.6470588235294,
+      "sourceBlob": "afd46ade5a868444e602feaf44a97a6ed32c8b6e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportBusyNotice.java": {
+      "executableLines": 11,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "cf9882fa91432f1ad8094824f5b3cf7693946248"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java": {
+      "executableLines": 81,
+      "lines": 79.01234567901234,
+      "instructions": 80.35714285714286,
+      "branches": 72.41379310344827,
+      "sourceBlob": "a57a9ae7795edda4526de9876c0cf4b9e358fc4c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptTableFieldNameCaption.java": {
+      "executableLines": 27,
+      "lines": 70.37037037037037,
+      "instructions": 60.416666666666664,
+      "branches": 72.22222222222223,
+      "sourceBlob": "d9f939ef7c8ac2af3f17a9fffb9d9c5710c2eccc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java": {
+      "executableLines": 283,
+      "lines": 99.64664310954063,
+      "instructions": 99.25028835063438,
+      "branches": 84.26966292134831,
+      "sourceBlob": "dae5fd57d34d7a1ff66344e3207bc5e3e49f0367"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/printLabDaySheet2Action.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 96.15384615384616,
+      "branches": 70.0,
+      "sourceBlob": "93d34a3f207306e02f96fab61d8b815fe574bbfe"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 839,
+      "lines": 96.30512514898689,
+      "instructions": 95.36208299430432,
+      "branches": 87.7431906614786,
+      "sourceBlob": "78835e72e89050fa192382c6fce87405f41f4770"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportCapacityException.java": {
+      "executableLines": 2,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0e5764c49f9c340d33251b92bad4ed4e878a96ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportConnectionGate.java": {
+      "executableLines": 176,
+      "lines": 92.61363636363636,
+      "instructions": 90.42995839112344,
+      "branches": 78.2051282051282,
+      "sourceBlob": "422558e7fa979c8885812e3e027b55b0bffd90dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportRun.java": {
+      "executableLines": 64,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "469b2b291c3c7775a6f71308edfbcc4ba070a976"
+    }
+  }
+}
