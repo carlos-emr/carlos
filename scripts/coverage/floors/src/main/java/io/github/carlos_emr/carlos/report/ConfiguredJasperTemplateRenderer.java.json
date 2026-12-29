@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/ConfiguredJasperTemplateRenderer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 6,
+    "executableLines": 5,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "46e792e31df08d68fc76de2d924cf45656b43867"
+    "sourceBlob": "c0c67c5c3f14079c0e758110be5474721386663a"
   },
-  "evidenceSha256": "4db79912e597f62d0bdac52d517f167c26cd15472195dd4d3c3fe40218caf220"
+  "evidenceSha256": "152b4ca213f1aeb00f307c94a82a8de3a33be02bf330f6dfac7a3cdb2ce2c352"
 }

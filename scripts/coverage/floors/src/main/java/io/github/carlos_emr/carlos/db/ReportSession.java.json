@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/db/ReportSession.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 15,
-    "lines": 80.0,
-    "instructions": 71.64179104477611,
-    "branches": 50.0,
-    "sourceBlob": "a81512b8f2368d5257f16d0c65a2366fc4aa16a5"
+    "executableLines": 17,
+    "lines": 100.0,
+    "instructions": 94.87179487179488,
+    "branches": 83.33333333333333,
+    "sourceBlob": "bedf47e51a20d3b0e2f81abb404f7f67dd09a161"
   },
-  "evidenceSha256": "0bf91114e91d0841bdae4bcf42ccb1e75a19c1bc28604ad65101c50a0819aace"
+  "evidenceSha256": "152b4ca213f1aeb00f307c94a82a8de3a33be02bf330f6dfac7a3cdb2ce2c352"
 }

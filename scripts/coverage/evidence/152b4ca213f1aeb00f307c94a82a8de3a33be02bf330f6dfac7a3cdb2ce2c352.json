@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8e9a44400bf6fe4c440dd3ad35cde493763765e2",
+  "comparisonSha256": "2cd293df43638d7ffe4bf1fee570b5308a7e76c21acaaebb0eba83133a677a7a",
+  "baselineCommit": "e62025367dab40b7f957839a1bde3451b21d5e0a",
+  "baselineSourceTree": "8e9a44400bf6fe4c440dd3ad35cde493763765e2",
+  "baselineTestSourceTree": "75fe7e1a32fa79d7cb2d2ebcc75691c1a5d91564",
+  "baselineReportSha256": "72de74c0e1f60a0a324868b51448f59c7dae2e2d6a234895b8f974236ffc185b",
+  "baselineLane": "Complete H2 suite and every MariaDB 11.8.8 lane on the same classes: generated schema, Ontario and BC Flyway, native forms for both provinces, legacy database address",
+  "baselineTestCounts": {
+    "tests": 91783,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1476
+  },
+  "baselineTestCountFormat": "Sum of the test cases each run reported.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/app/CarlosExceptionMappingInterceptor.java": {
+      "executableLines": 16,
+      "lines": 100.0,
+      "instructions": 97.5609756097561,
+      "branches": 90.9090909090909,
+      "sourceBlob": "dbf84e311b6f4d824897a0a47fb2446e1ac61981"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java": {
+      "executableLines": 96,
+      "lines": 70.83333333333333,
+      "instructions": 66.07142857142857,
+      "branches": 54.34782608695652,
+      "sourceBlob": "a2d98a0982a1f029d67924dfd09a2af37b043171"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/model/CaseManagementNote.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a98e811503586cf85334cfbecd6b4c5919520ffd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/Tickler.java": {
+      "executableLines": 11,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a4349947e5ba1ed91a26d28edea3d6372b785231"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/PrintReferralLabel2Action.java": {
+      "executableLines": 29,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9221845db931d95fa73535fbc5a7c5d40db9a521"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/LegacyJdbcQuery.java": {
+      "executableLines": 94,
+      "lines": 91.48936170212765,
+      "instructions": 92.3913043478261,
+      "branches": 84.05797101449275,
+      "sourceBlob": "1195b835bb630a4dce910b3a2e723a61ac70466b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/ReportSession.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 94.87179487179488,
+      "branches": 83.33333333333333,
+      "sourceBlob": "bedf47e51a20d3b0e2f81abb404f7f67dd09a161"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/DemographicLabelPdf.java": {
+      "executableLines": 16,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "227d07a058ae1fdf69e2e49e6b690b19dd4e386d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ConfiguredJasperTemplateRenderer.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 87.5,
+      "branches": 75.0,
+      "sourceBlob": "c0c67c5c3f14079c0e758110be5474721386663a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ConfiguredReportQuery.java": {
+      "executableLines": 155,
+      "lines": 100.0,
+      "instructions": 98.00995024875621,
+      "branches": 92.6470588235294,
+      "sourceBlob": "9a101fea6ff5f8b440e29da591b61237111cb39a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportBusyNotice.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f27ea450b941c61b224cb32161940006b275da19"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/RptTableFieldNameCaption.java": {
+      "executableLines": 32,
+      "lines": 78.125,
+      "instructions": 71.59763313609467,
+      "branches": 80.0,
+      "sourceBlob": "7d936d8d625099fca3c0d95afc53fa3cbe901487"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormCaption2Action.java": {
+      "executableLines": 43,
+      "lines": 93.02325581395348,
+      "instructions": 91.37055837563452,
+      "branches": 72.5,
+      "sourceBlob": "27e3083599f0dcd4b1d6bf7d5fbe1d02a5ed190d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormConfig2Action.java": {
+      "executableLines": 71,
+      "lines": 92.95774647887323,
+      "instructions": 96.42857142857143,
+      "branches": 86.20689655172414,
+      "sourceBlob": "50ac30a27ea2fab18546d705ccd6769bfe0c3169"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportFormDemoConfig2Action.java": {
+      "executableLines": 70,
+      "lines": 87.14285714285714,
+      "instructions": 92.17687074829932,
+      "branches": 80.0,
+      "sourceBlob": "583e60466d307d3bce397d72635990718f7e7338"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/printLabDaySheet2Action.java": {
+      "executableLines": 19,
+      "lines": 100.0,
+      "instructions": 96.15384615384616,
+      "branches": 70.0,
+      "sourceBlob": "d4db077158651484ecd629352eecfa3c4056686a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/CarlosDataSource.java": {
+      "executableLines": 857,
+      "lines": 96.49941656942823,
+      "instructions": 95.6811516928819,
+      "branches": 88.61003861003861,
+      "sourceBlob": "406349444adecb2b9f250e8a9550a0853492632d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportConnectionGate.java": {
+      "executableLines": 176,
+      "lines": 98.29545454545455,
+      "instructions": 95.93837535014005,
+      "branches": 83.78378378378379,
+      "sourceBlob": "29879924b4de5277baf35d8b40f9c343a99e041d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ReportRun.java": {
+      "executableLines": 68,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d5ae9641d792f70a995c7bd4007aac45b3b0ea36"
+    }
+  }
+}

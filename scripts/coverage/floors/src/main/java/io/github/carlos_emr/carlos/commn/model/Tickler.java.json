@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Tickler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 239,
+    "executableLines": 11,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "3a99971165b861ce3686710bc8e602925a6ebedd"
+    "sourceBlob": "a4349947e5ba1ed91a26d28edea3d6372b785231"
   },
-  "evidenceSha256": "4250ead56c967007e05da6afa1aba0b5b2405b73904b49592973c60e737ad1a2"
+  "evidenceSha256": "152b4ca213f1aeb00f307c94a82a8de3a33be02bf330f6dfac7a3cdb2ce2c352"
 }
