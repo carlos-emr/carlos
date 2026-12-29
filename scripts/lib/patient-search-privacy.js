@@ -84,12 +84,11 @@ async function checkPatientSearchPrivacy(session, program) {
 
   for (const kind of ['appointment', 'report']) {
     await session.step(`${kind} picker paging and selection keep patient details in POST bodies`, async () => {
-      const route = kind === 'appointment' ? '/demographic/DemographicSearch'
+      const route = kind === 'appointment' ? '/demographic/DemographicSearchChoosePatient'
         : '/demographic/ViewDemographicSearch2ReportResults';
       // Protocol setup for the legacy callers; each subsequent transition uses the rendered UI.
       const url = new URL(h.appUrl(session.config.baseUrl, route));
-      url.search = new URLSearchParams({ keyword, search_mode: 'search_name',
-        displaymode: 'Search ', ptstatus: 'active',
+      url.search = new URLSearchParams({ keyword, search_mode: 'search_name', ptstatus: 'active',
         originalpage: new URL(h.appUrl(session.config.baseUrl,
           '/demographic/ViewDemographicAddARecordHtm')).pathname }).toString();
       await search.goto(url.href, { waitUntil: 'load' });

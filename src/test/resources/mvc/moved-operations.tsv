@@ -2,6 +2,7 @@ old address	parameter=value	new address	old address	firewall
 /billing/CA/ON/OnAddEdit3rdAddr	action=add(name)	/billing/CA/ON/OnAddEdit3rdAddrAdd	-	-
 /billing/CA/ON/OnAddEdit3rdAddr	submit=Save	/billing/CA/ON/OnAddEdit3rdAddrSave	-	-
 /billing/CA/ON/OnAddEdit3rdAddr	submit=Search	/billing/CA/ON/OnAddEdit3rdAddrSearch	-	-
+/demographic/DemographicSearch	displaymode=Search 	/demographic/DemographicSearchChoosePatient	-	rules 1099 and 1154 name the new address
 /dxCodeSearchJSON	method=searchICD10	/dxCodeSearchICD10JSON	-	-
 /dxCodeSearchJSON	method=searchICD9	/dxCodeSearchICD9JSON	-	-
 /dxCodeSearchJSON	method=searchMSP	/dxCodeSearchMSPJSON	-	-

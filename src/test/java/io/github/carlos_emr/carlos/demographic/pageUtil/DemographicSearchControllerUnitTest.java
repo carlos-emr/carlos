@@ -21,263 +21,131 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
-import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
 
-import org.junit.jupiter.api.*;
-import org.mockito.MockitoAnnotations;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/**
- * Test suite for {@link DemographicSearchController}.
- *
- * <p>Covers security enforcement (null session, missing privilege) and the
- * routing logic that distinguishes general search from appointment-context
- * search via a trailing-space convention in the {@code displaymode} parameter.
- *
- * @since 2026-04-04
- */
-@DisplayName("DemographicSearchController Tests")
+/** @since 2026-04-04 */
+@DisplayName("Patient search")
 @Tag("unit")
 @Tag("web")
 @Tag("demographic")
-class DemographicSearchControllerUnitTest extends CarlosWebTestBase {
+class DemographicSearchControllerUnitTest extends CarlosUnitTestBase {
 
-    private static final String TEST_PROVIDER = "999998";
-    private static final File WEBAPP_ROOT = PathValidationUtils.resolveTrustedPath(
-            new File("src/main/webapp"), "test webapp root");
-    private static final File GENERAL_RESULTS_JSP =
-            validatedTemplate("WEB-INF/jsp/demographic/demographicsearchresults.jsp");
-    private static final File APPOINTMENT_RESULTS_JSP =
-            validatedTemplate("WEB-INF/jsp/demographic/demographicsearch2apptresults.jsp");
-    private DemographicSearchController action;
+    private static final String SEARCH = "/demographic/DemographicSearch";
+    private static final String CHOOSE_PATIENT = "/demographic/DemographicSearchChoosePatient";
 
-    private static File validatedTemplate(String relativePath) {
-        return PathValidationUtils.validateExistingPath(
-                new File(WEBAPP_ROOT, relativePath), WEBAPP_ROOT);
-    }
-
-    private static String readTemplate(File template) throws IOException {
-        File validatedTemplate =
-                PathValidationUtils.validateExistingPath(template, WEBAPP_ROOT);
-        return Files.readString(validatedTemplate.toPath(), StandardCharsets.UTF_8);
-    }
+    private SecurityInfoManager rights;
+    private PageServletFixture pages;
 
     @BeforeEach
-    void setUp() throws Exception {
-        MockitoAnnotations.openMocks(this);
-        replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
-
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
-        setSessionAttribute("user", TEST_PROVIDER);
-        String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
-        setSessionAttribute(key, mockLoggedInInfo);
-
-        action = newController(DemographicSearchController.class, mockSecurityInfoManager);
+    void setUp() {
+        rights = createAndRegisterMock(SecurityInfoManager.class);
+        when(rights.getSecurityObjects(any())).thenReturn(List.of());
+        mayReadPatients(true);
+        pages = PageServletFixture.withRegisteredMocks(DemographicSearchController.class);
     }
 
-    @Nested
-    @DisplayName("Security Enforcement")
-    class SecurityEnforcement {
-
-        @Test
-        @DisplayName("should throw SecurityException when session is null")
-        void shouldThrowSecurityException_whenSessionIsNull() {
-            // Remove LoggedInInfo from session
-            String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
-            setSessionAttribute(key, null);
-
-            assertThatThrownBy(() -> executeAction(action))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_demographic)");
-        }
-
-        @Test
-        @DisplayName("should throw SecurityException when user lacks demographic read privilege")
-        void shouldThrowSecurityException_whenUserLacksDemographicReadPrivilege() {
-            denyPrivilege("_demographic", "r");
-
-            assertThatThrownBy(() -> executeAction(action))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("missing required sec object (_demographic)");
-
-            verifySecurityCheck("_demographic", "r");
-        }
-
-        @Test
-        @DisplayName("should return success when user has demographic read privilege")
-        void shouldReturnSuccess_whenUserHasReadPrivilege() throws Exception {
-            allowPrivilege("_demographic", "r");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        }
+    @AfterEach
+    void tearDown() {
+        pages.close();
     }
 
-    @Nested
-    @DisplayName("Search Routing Logic")
-    class SearchRouting {
-
-        @BeforeEach
-        void allowAccess() {
-            allowPrivilege("_demographic", "r");
-        }
-
-        @Test
-        @DisplayName("should return SUCCESS for general search (displaymode=Search)")
-        void shouldReturnSuccess_whenDisplaymodeIsSearch() throws Exception {
-            addRequestParameter("displaymode", "Search");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        }
-
-        @Test
-        @DisplayName("should return apptResults for appointment-context search (displaymode='Search ')")
-        void shouldReturnApptResults_whenDisplaymodeHasTrailingSpace() throws Exception {
-            addRequestParameter("displaymode", "Search ");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo("apptResults");
-        }
-
-        @Test
-        @DisplayName("should return SUCCESS when displaymode is null")
-        void shouldReturnSuccess_whenDisplaymodeIsNull() throws Exception {
-            // No displaymode parameter set
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        }
-
-        @Test
-        @DisplayName("should return SUCCESS for unexpected displaymode values")
-        void shouldReturnSuccess_whenDisplaymodeIsUnexpected() throws Exception {
-            addRequestParameter("displaymode", "SomethingElse");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        }
-
-        @Test
-        @DisplayName("should return SUCCESS when displaymode is empty string")
-        void shouldReturnSuccess_whenDisplaymodeIsEmptyString() throws Exception {
-            addRequestParameter("displaymode", "");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        }
-
-        @Test
-        @DisplayName("should not route to apptResults when trailing space is trimmed")
-        void shouldNotReturnApptResults_whenSearchHasNoTrailingSpace() throws Exception {
-            // This test protects against someone "fixing" the trailing space
-            addRequestParameter("displaymode", "Search");
-
-            String result = executeAction(action);
-
-            assertThat(result).isNotEqualTo("apptResults");
-        }
+    private void mayReadPatients(boolean allowed) {
+        when(rights.hasPrivilege(any(), eq("_demographic"), eq("r"), nullable(String.class))).thenReturn(allowed);
     }
 
-    @Nested
-    @DisplayName("Patient List Mode")
-    class PatientListMode {
+    @ParameterizedTest
+    @CsvSource({
+            SEARCH + ",demographicsearchresults.jsp",
+            CHOOSE_PATIENT + ",demographicsearch2apptresults.jsp"})
+    void shouldShowItsOwnList_forEachAddress(String address, String page) throws Exception {
+        assertThat(pages.send(pages.signedIn("POST", address)).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/" + page);
+    }
 
-        @BeforeEach
-        void allowAccess() {
-            allowPrivilege("_demographic", "r");
+    @ParameterizedTest
+    @ValueSource(strings = {SEARCH, CHOOSE_PATIENT})
+    void shouldRefuse_withoutTheRightToReadPatients(String address) throws Exception {
+        mayReadPatients(false);
+
+        assertThat(pages.send(pages.signedIn("POST", address)).getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SEARCH, CHOOSE_PATIENT})
+    @DisplayName("should know the patients who are locked for the user before the page is drawn")
+    void shouldKnowLockedPatients_beforeThePageIsDrawn(String address) throws Exception {
+        when(rights.getSecurityObjects(any()))
+                .thenReturn(List.of(new Secobjprivilege("doctor", "_eChart$7", "|o|", 0, "999998")));
+        MockHttpServletRequest request = pages.signedIn("POST", address);
+
+        pages.send(request);
+
+        verify(rights).getSecurityObjects(any());
+        assertThat(PatientReadAccess.deniedPatientsFromRequest(request, rights,
+                LoggedInInfo.getLoggedInInfoFromSession(request), "_demographic", "r")).containsExactly(7);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SEARCH, CHOOSE_PATIENT})
+    @DisplayName("should refuse the search rather than list locked patients when the locks cannot be read")
+    void shouldRefuse_whenTheLocksCannotBeRead(String address) throws Exception {
+        when(rights.getSecurityObjects(any())).thenReturn(null);
+
+        assertThat(pages.send(pages.signedIn("POST", address)).getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest(name = "keyword [{0}], status [{1}]: {2}")
+    @CsvSource(nullValues = "absent", value = {
+            "'', active, true",
+            "'', absent, true",
+            "'', '', false",
+            "'', inactive, false",
+            "fake, active, false",
+            "absent, active, false"})
+    @DisplayName("should list the patients seen last")
+    void shouldListRecentPatients_forBlankSearchOfActivePatients(String keyword, String status, boolean recent) throws Exception {
+        MockHttpServletRequest request = pages.signedIn("POST", SEARCH);
+        if (keyword != null) {
+            request.setParameter("keyword", keyword);
+        }
+        if (status != null) {
+            request.setParameter("ptstatus", status);
         }
 
-        @Test
-        @DisplayName("should show recent patients for a blank active search")
-        void shouldShowRecentPatients_forBlankActiveSearch() throws Exception {
-            addRequestParameter("keyword", "");
-            addRequestParameter("ptstatus", "active");
+        pages.send(request);
 
-            executeAction(action);
+        assertThat(request.getAttribute("showRecentPatients")).isEqualTo(recent);
+    }
 
-            assertThat(mockRequest.getAttribute(DemographicSearchController.RECENT_PATIENTS_ATTRIBUTE))
-                    .isEqualTo(true);
-        }
-
-        @Test
-        @DisplayName("should preserve recent patients for a blank search with default status")
-        void shouldShowRecentPatients_forBlankSearchWithDefaultStatus() throws Exception {
-            addRequestParameter("keyword", "");
-
-            executeAction(action);
-
-            assertThat(mockRequest.getAttribute(DemographicSearchController.RECENT_PATIENTS_ATTRIBUTE))
-                    .isEqualTo(true);
-        }
-
-        @Test
-        @DisplayName("should search all patients for a blank all-status search")
-        void shouldSearchAllPatients_forBlankAllStatusSearch() throws Exception {
-            addRequestParameter("keyword", "");
-            addRequestParameter("ptstatus", "");
-
-            executeAction(action);
-
-            assertThat(mockRequest.getAttribute(DemographicSearchController.RECENT_PATIENTS_ATTRIBUTE))
-                    .isEqualTo(false);
-        }
-
-        @Test
-        @DisplayName("should search inactive patients for a blank inactive search")
-        void shouldSearchInactivePatients_forBlankInactiveSearch() throws Exception {
-            addRequestParameter("keyword", "");
-            addRequestParameter("ptstatus", "inactive");
-
-            executeAction(action);
-
-            assertThat(mockRequest.getAttribute(DemographicSearchController.RECENT_PATIENTS_ATTRIBUTE))
-                    .isEqualTo(false);
-        }
-
-        @Test
-        @DisplayName("should search matching patients for a populated active search")
-        void shouldSearchMatchingPatients_forPopulatedActiveSearch() throws Exception {
-            addRequestParameter("keyword", "fake");
-            addRequestParameter("ptstatus", "active");
-
-            executeAction(action);
-
-            assertThat(mockRequest.getAttribute(DemographicSearchController.RECENT_PATIENTS_ATTRIBUTE))
-                    .isEqualTo(false);
-        }
-
-        @Test
-        @DisplayName("should use the controller patient-list mode in every results view")
-        void shouldUseControllerPatientListMode_inEveryResultsView() throws Exception {
-            String attributeLookup = "request.getAttribute(\""
-                    + DemographicSearchController.RECENT_PATIENTS_ATTRIBUTE + "\")";
-
-            assertThat(readTemplate(GENERAL_RESULTS_JSP))
-                    .contains(attributeLookup)
-                    .doesNotContain("request.getParameter(\"keyword\").length() == 0");
-            assertThat(readTemplate(APPOINTMENT_RESULTS_JSP))
-                    .contains(attributeLookup)
-                    .doesNotContain("request.getParameter(\"keyword\").length() == 0");
-        }
+    @ParameterizedTest
+    @ValueSource(strings = {"demographicsearchresults.jsp", "demographicsearch2apptresults.jsp"})
+    void shouldLeaveTheChoiceOfTheList_toTheController(String page) throws Exception {
+        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/demographic", page)))
+                .contains("request.getAttribute(\"showRecentPatients\")")
+                .doesNotContain("request.getParameter(\"keyword\").length() == 0");
     }
 }

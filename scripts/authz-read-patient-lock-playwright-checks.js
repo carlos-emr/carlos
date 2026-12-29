@@ -158,7 +158,7 @@ async function workflow(s) {
     ['billing patient lookup (JSON demographic record)', (ids, demoNo) => `BillingONReview?${patientQuery(demoNo)}`, 'name'],
     ['enrollment history (patient name)', (ids, demoNo) => `demographic/ViewEnrollmentHistory?${patientQuery(demoNo)}`, 'name'],
     ['label print settings (patient name)', (ids, demoNo) => `demographic/ViewDemographicLabelPrintSetting?${patientQuery(demoNo)}`, 'name'],
-    ['patient search results (name, DOB, address, HIN, chart no.)', (ids, demoNo) => `demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(demoNo === openIds.demo ? marker : lockedName)}&ptstatus=active&displaymode=Search&orderby=last_name&limit1=0&limit2=20&dboperation=search_titlename`, 'search'],
+    ['patient search results (name, DOB, address, HIN, chart no.)', (ids, demoNo) => `demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(demoNo === openIds.demo ? marker : lockedName)}&ptstatus=active&orderby=last_name&limit1=0&limit2=20`, 'search'],
     ['note revision history by note id', (ids, demoNo) => `CaseManagementEntry?method=history&noteId=${ids.note}&${patientQuery(demoNo)}`, 'note'],
     ['document description search (all patients)', () => `documentManager/ManageDocument?method=searchDocumentDescriptions&term=${encodeURIComponent(marker)}`, 'doc'],
     ['patient tickler list page', (ids, demoNo) => `tickler/ViewTicklerDemoMain?demoview=${demoNo}`, 'tickler'],
@@ -199,13 +199,13 @@ async function workflow(s) {
 
   await s.step('both patient search lists omit the locked patient and retain the open patient at limits 1 and 20', async () => {
     const wrong = [];
-    for (const mode of ['Search', 'Search ']) {
-      const base = `demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(marker)}&ptstatus=active&displaymode=${encodeURIComponent(mode)}&orderby=last_name&limit1=0&dboperation=search_titlename`;
+    for (const list of ['DemographicSearch', 'DemographicSearchChoosePatient']) {
+      const base = `demographic/${list}?search_mode=search_name&keyword=${encodeURIComponent(marker)}&ptstatus=active&orderby=last_name&limit1=0`;
       const asFull = await get(full(), `${base}&limit2=20`, [lockedFirst]);
-      if (classify(asFull) !== 'served' || !asFull.found.includes(lockedFirst)) wrong.push(`full ${JSON.stringify(mode)} did not contain the locked patient control`);
+      if (classify(asFull) !== 'served' || !asFull.found.includes(lockedFirst)) wrong.push(`full ${list} did not contain the locked patient control`);
       for (const limit of [1, 20]) {
         const visible = await get(doctor.context, `${base}&limit2=${limit}`, [lockedFirst, openFirst]);
-        if (classify(visible) !== 'served' || !visible.found.includes(openFirst) || visible.found.includes(lockedFirst)) wrong.push(`doctor ${JSON.stringify(mode)} limit${limit} -> ${visible.status} (missing open or leaked locked result)`);
+        if (classify(visible) !== 'served' || !visible.found.includes(openFirst) || visible.found.includes(lockedFirst)) wrong.push(`doctor ${list} limit${limit} -> ${visible.status} (missing open or leaked locked result)`);
       }
     }
     h.assert(!wrong.length, `Search locked-patient omission or open-patient retention failed: ${wrong.join('; ')}`);

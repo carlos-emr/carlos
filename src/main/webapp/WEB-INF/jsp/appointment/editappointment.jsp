@@ -1112,8 +1112,8 @@
                         <input type="hidden" name="limit2" value="5">
                         <input type="hidden" name="ptstatus" value="active">
                         <input type="submit" name="searchBtn" id="searchBtn" class="btn btn-primary" style="margin-bottom:10px;"
-                               formaction="<%=request.getContextPath() %>/demographic/DemographicSearch"
-                               onclick="if (!parseSearch()) return false; document.forms['EDITAPPT'].displaymode.value='Search '"
+                               formaction="<%=request.getContextPath() %>/demographic/DemographicSearchChoosePatient"
+                               onclick="return parseSearch();"
                                value="<fmt:message key="appointment.editappointment.btnSearch"/>">
                     </td>
                     <td>

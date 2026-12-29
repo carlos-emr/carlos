@@ -115,7 +115,7 @@
             <td valign="top" class="MainTableRightColumn">
 
                 <form id="ADDAPPT" method="post"
-                      action="<%= request.getContextPath() %>/demographic/DemographicSearch">
+                      action="<%= request.getContextPath() %>/demographic/DemographicSearchChoosePatient">
                     <div><fmt:message key="demographic.addAlternateContact.name"/> <input type="text" name="keyword" size="25" value=""/>
 
                         <input type="submit" name="Submit" value="<fmt:message key='Search'/>"/> <input
@@ -132,9 +132,7 @@
                                 type="hidden" name="originalpage"
                                 value="<%= request.getContextPath() %>/demographic/AddRelation"/> <input
                                 type="hidden" name="limit1" value="0"/> <input type="hidden"
-                                                                               name="limit2" value="5"/> <input
-                                type="hidden" name="displaymode"
-                                value="Search "/> <input type="hidden" name="appointment_date"
+                                                                               name="limit2" value="5"/> <input type="hidden" name="appointment_date"
                                                          value="2002-10-01"/> <input type="hidden" name="status"
                                                                                      value="t"/>
                         <input type="hidden" name="start_time" value="10:45"
@@ -148,9 +146,7 @@
                                 name="location" tabindex="4" value=""/> <input type="hidden"
                                                                                name="resources" tabindex="5" value=""/>
                         <input type="hidden"
-                               name="user_id" value="oscardoc, doctor"/> <input type="hidden"
-                                                                                name="dboperation"
-                                                                                value="search_demorecord"/> <input
+                               name="user_id" value="oscardoc, doctor"/> <input
                                 type="hidden"
                                 name="createdatetime" value="2002-10-1 17:53:50"/> <input
                                 type="hidden" name="provider_no" value="115"/> <input type="hidden"

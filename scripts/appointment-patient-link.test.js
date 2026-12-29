@@ -74,7 +74,7 @@ function setup({ name = '', demographicNo = '', provider = '' } = {}) {
       keyword: nameField.value, demographicNo: demographicField.value, mrp: providerField.value,
     });
   };
-  // Stand-in for onsubmit="return onAdd()": records what the page's own submit
+  // Stand-in for onsubmit="return onAdd(…)": records what the page's own submit
   // handler would read. Registered before create(), as the parsed attribute is.
   form.inlineSaw = [];
   form.addEventListener('submit', () => {

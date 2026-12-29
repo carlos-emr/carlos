@@ -227,7 +227,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("docDesc", "docSubClass", "source", "sourceFacility")),
                 Arguments.of("1153", "/carlos/documentManager/addLink", "POST",
                         List.of("docDesc", "docSubClass", "html")),
-                Arguments.of("1154", "/carlos/demographic/DemographicSearch", "POST",
+                Arguments.of("1154", "/carlos/demographic/DemographicSearchChoosePatient", "POST",
                         List.of("reason", "notes", "location", "resources", "ticklerMessage")),
                 Arguments.of("1155", "/carlos/appointment/addappointment", "POST",
                         List.of("reason", "notes", "location", "resources")),

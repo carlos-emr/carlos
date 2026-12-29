@@ -7,7 +7,7 @@
  * User path: Schedule ▸ Search ▸ Master Record ▸ Edit ▸ Referral Doctor "Search #"
  * (billing/CA/ON/ViewSearchRefDoc) ▸ pick ▸ Update Record; Master Record ▸ Other
  * Contacts ▸ Manage Contacts (demographic/Contact?method=manage) ▸ [Add] personal and
- * professional rows ▸ Search: patient (demographic/DemographicSearch caisi mode),
+ * professional rows ▸ Search: patient (demographic/DemographicSearchChoosePatient caisi mode),
  * external contact (ViewContactSearch), provider (ViewReceptionistFindProvider
  * custom mode), professional specialist (ViewProfessionalSpecialistSearch) ▸ Submit.
  * Asserts each picked value lands in the parent form (name AND id) and the picker

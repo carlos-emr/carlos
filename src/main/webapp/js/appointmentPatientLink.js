@@ -271,7 +271,7 @@
         nameField.addEventListener('blur', settle);
         // A submit that does not blur the field first (implicit submission, or
         // requestSubmit()) must reconcile too, and BEFORE the form's inline
-        // onsubmit="return onAdd()" / "return onSub()" runs: those read #keyword
+        // onsubmit="return onAdd(…)" / "return onSub()" runs: those read #keyword
         // and #demographic_no (onAdd's "." no-show rule, for one). An inline
         // handler is registered when the attribute is parsed, long before this
         // code, so a plain listener on the form would run after it. A capture

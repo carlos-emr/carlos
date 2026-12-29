@@ -73,7 +73,7 @@ class AppointmentJspRoutingTest {
         String oscarJs = readJspContent("src/main/webapp/share/javascript/Oscar.js");
         String globalJs = readJspContent("src/main/webapp/js/global.js");
 
-        assertThat(editAppointment).contains("/demographic/DemographicSearch");
+        assertThat(editAppointment).contains("/demographic/DemographicSearchChoosePatient\"");
         assertThat(editAppointment).contains("/appointment/UpdateRecord");
         assertThat(editAppointment).contains("/appointment/DeleteRecord");
         assertThat(editAppointment).contains("/appointment/appointmentgrouprecords");
@@ -106,7 +106,7 @@ class AppointmentJspRoutingTest {
 
         assertThat(addAppointment).contains("/appointment/AddRecord");
         assertThat(addAppointment).contains("/appointment/appointmentgrouprecords");
-        assertThat(addAppointment).contains("/demographic/DemographicSearch");
+        assertThat(addAppointment).contains("/demographic/DemographicSearchChoosePatient\"");
         assertThat(addAppointment).doesNotContain("/appointment/appointmentcontrol");
         assertThat(addAppointment).contains("/appointment/appointmentrepeatbooking");
         assertThat(addAppointment).contains("id=\"addButton\" class=\"btn btn-primary\"");
@@ -145,13 +145,10 @@ class AppointmentJspRoutingTest {
         assertThat(demographicApptHistory).contains("/appointment/editappointment?demographic_no=");
         assertThat(demographicApptHistory).doesNotContain("/appointment/appointmentcontrol");
 
-        assertThat(ticklerAdd).contains("action=\"<%= request.getContextPath() %>/demographic/DemographicSearch\"");
-        assertThat(ticklerAdd).contains("name=\"displaymode\" value=\"Search \"");
+        assertThat(ticklerAdd).contains("action=\"<%= request.getContextPath() %>/demographic/DemographicSearchChoosePatient\"");
         assertThat(ticklerAdd).doesNotContain("/appointment/appointmentcontrol");
 
-        assertThat(addAlternateContact).contains("action=\"<%= request.getContextPath() %>/demographic/DemographicSearch\"");
-        assertThat(addAlternateContact).contains("name=\"displaymode\"");
-        assertThat(addAlternateContact).contains("value=\"Search \"");
+        assertThat(addAlternateContact).contains("action=\"<%= request.getContextPath() %>/demographic/DemographicSearchChoosePatient\"");
         assertThat(addAlternateContact).doesNotContain("/appointment/appointmentcontrol");
 
         Matcher forceWindowPathsMatcher = FORCE_WINDOW_PATHS_PATTERN.matcher(oscarJs);

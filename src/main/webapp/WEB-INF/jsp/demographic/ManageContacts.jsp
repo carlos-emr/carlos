@@ -195,10 +195,10 @@
 
             function search_demographic(nameEl, valueEl) {
                 var params = new URLSearchParams({
-                    displaymode: 'Search ', caisi: 'true', formName: 'contactForm',
+                    caisi: 'true', formName: 'contactForm',
                     elementName: nameEl, elementId: valueEl, keyword: '', search_mode: 'search_name'
                 });
-                var url = '<%= request.getContextPath() %>/demographic/DemographicSearch?' + params.toString();
+                var url = '<%= request.getContextPath() %>/demographic/DemographicSearchChoosePatient?' + params.toString();
                 var popup = window.open(url, 'demographic_search', 'width=900,height=650,scrollbars=yes,resizable=yes');
                 if (popup != null) {
                     if (popup.opener == null) {

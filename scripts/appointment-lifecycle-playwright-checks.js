@@ -312,7 +312,7 @@ async function openBookingForm(context, daySheet, {slotIndex = 0} = {}) {
 
   // The patient is chosen through the popup's own keyword search, the way the
   // front desk does it: the search posts the whole half-filled appointment form
-  // to DemographicSearch and the results page posts it back, so a field this
+  // to DemographicSearchChoosePatient and the results page posts it back, so a field this
   // round trip drops is a booking field an operator silently loses.
   await popup.locator('#keyword').fill(surname);
   await Promise.all([

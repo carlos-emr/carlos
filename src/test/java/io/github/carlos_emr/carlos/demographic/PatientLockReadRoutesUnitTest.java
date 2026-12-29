@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Set;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -15,7 +14,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.web.BillingONReviewController;
 import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicLabelPrintSettingController;
 import io.github.carlos_emr.carlos.demographic.gate.ViewEnrollmentHistoryController;
-import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -69,9 +67,9 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     @AfterEach void closeStatics(){sessions.close();}
     private String execute(Route route)throws Exception{return switch(route){
         case BILLING->newController(BillingONReviewController.class).getDemographic(request, response);
-        case ENROLLMENT->PageRequests.answer(newController(ViewEnrollmentHistoryController.class), "execute", security, request, response);
-        case LABEL->PageRequests.answer(newController(ViewDemographicLabelPrintSettingController.class), "execute", security, request, response);
-        case TICKLER_FORM->PageRequests.answer(newController(ViewAddTicklerController.class), "execute", security, request, response);};}
+        case ENROLLMENT->newController(ViewEnrollmentHistoryController.class).execute(request, response);
+        case LABEL->newController(ViewDemographicLabelPrintSettingController.class).execute(request, response);
+        case TICKLER_FORM->newController(ViewAddTicklerController.class).execute(request, response);};}
     private void selected(String patient){request.setParameter("demographicNo",patient);request.setParameter("demographic_no",patient);}
     private void locks(){when(security.isAllowedAccessToPatientRecord(user,7)).thenReturn(false);
         when(security.getSecurityObjects(user)).thenReturn(List.of(new Secobjprivilege("doctor","_eChart$7","|o|",0,"999998")));}
@@ -151,21 +149,9 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).doesNotContain("FAKE-LOCKED-TICKLER","FAKE-LOCKED-COMMENT");
         verifyNoInteractions(attachments);
     }
-    @ParameterizedTest @ValueSource(strings={"Search","Search "})
-    void bothNativeSearchViewsReceiveTheSameCanonicalExclusionsBeforeRendering(String view){
-        locks();request.setParameter("displaymode",view);request.setParameter("keyword","");
-        assertThat(newController(DemographicSearchController.class).execute(request)).isEqualTo(view.endsWith(" ")?"apptResults":PageSupport.SUCCESS);
-        assertThat(PatientReadAccess.deniedPatientsFromRequest(request,security,user,"_demographic","r")).containsExactly(7);
-        verify(security,times(1)).getSecurityObjects(user);
-    }
-    @Test void missingMetadataCannotSilentlyBecomeAnUnfilteredPatientSearch(){
-        when(security.getSecurityObjects(user)).thenReturn(null);
-        assertThatThrownBy(()->newController(DemographicSearchController.class).execute(request)).isInstanceOf(SecurityException.class);
-    }
-    @Test void missingTicklerSessionIsRefusedWithoutAnyDataReads()throws Exception{
+    @Test void missingTicklerSessionRetainsUnauthorizedJsonWithoutAnyDataReads()throws Exception{
         sessions.when(()->LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        assertThatThrownBy(()->PageRequests.answer(newController(TicklerListController.class), "execute", security, request, response)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(ticklers,attachments,security);
+        newController(TicklerListController.class).execute(request, response);assertThat(response.getStatus()).isEqualTo(401);verifyNoInteractions(ticklers,attachments,security);
     }
     @Test void forwardedNativeTicklerJspPreflightsBeforeReadingAnyPatient()throws Exception{
         String jsp=java.nio.file.Files.readString(java.nio.file.Path.of(System.getProperty("user.dir"),

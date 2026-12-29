@@ -1142,7 +1142,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/documentManager/addEditDocument", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
         ("/carlos/documentManager/addEditHtml", ("docDesc", "docSubClass", "source", "sourceFacility"), ()),
         ("/carlos/documentManager/addLink", ("docDesc", "docSubClass", "html"), ()),
-        ("/carlos/demographic/DemographicSearch", ("reason", "notes", "location", "resources", "ticklerMessage"), ()),
+        ("/carlos/demographic/DemographicSearchChoosePatient", ("reason", "notes", "location", "resources", "ticklerMessage"), ()),
         ("/carlos/appointment/addappointment", ("reason", "notes", "location", "resources"), ()),
         ("/carlos/appointment/appointmentrepeatbooking", ("reason", "notes", "location", "resources"), ()),
         ("/carlos/appointment/appointmenteditrepeatbooking", ("reason", "notes", "location", "resources"), ()),

@@ -233,7 +233,7 @@ async function workflow(s) {
     h.assert(sql.value("SELECT COUNT(*) FROM demographic WHERE last_name LIKE 'FAKE-PW%' ")==='6','Paging fixtures do not form one owned six-patient result set');
     await repeated.locator('input[name="keyword"]').fill('FAKE-PW');
     const [repeatedResponse]=await Promise.all([
-      one.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/demographic/DemographicSearch')),
+      one.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/demographic/DemographicSearchChoosePatient')),
       ui.clickAndAwaitReload(one,repeated.locator('input[type="submit"]')),
     ]);
     const repeatedFields=new URLSearchParams(repeatedResponse.request().postData());
@@ -333,7 +333,7 @@ async function workflow(s) {
           h.assert(await page.locator('form[name="ADDAPPT"] input[name="taskTo"]').inputValue()===expected,'Transport retained a stale recipient');
           const search=page.locator('form[name="ADDAPPT"]');await search.locator('input[name="keyword"]').fill(bMarker);
           const [response]=await Promise.all([
-            page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/demographic/DemographicSearch')),
+            page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/demographic/DemographicSearchChoosePatient')),
             ui.clickAndAwaitReload(page,search.locator('input[type="submit"][name="Submit"]')),
           ]);
           h.assert(new URLSearchParams(response.request().postData()).get('taskTo')===expected,'Patient search submitted another recipient');

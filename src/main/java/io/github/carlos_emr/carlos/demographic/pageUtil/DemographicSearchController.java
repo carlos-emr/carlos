@@ -22,37 +22,19 @@
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.demographic.PatientReadAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+
 import jakarta.servlet.http.HttpServletRequest;
-import org.apache.logging.log4j.Logger;
 
-/**
- * Struts2 action for demographic search. Replaces the {@code demographiccontrol.jsp}
- * {@code displaymode=Search} and {@code displaymode=Search } (trailing space) routes.
- * Performs security validation, identifies requests for the recent-patient shortcut,
- * and routes to the appropriate result JSP. The target JSPs handle their own data
- * loading via Spring-managed DAOs and Managers.
- *
- * <p>Routes to {@code demographicsearchresults.jsp} for general search, or
- * {@code demographicsearch2apptresults.jsp} for appointment-context search
- * (distinguished by a trailing space in the {@code displaymode} parameter, a
- * convention still used by appointment-context callers).</p>
- *
- * @since 2026-04-04
- */
-@PageController
-public class DemographicSearchController extends PageSupport {
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 
-    static final String RECENT_PATIENTS_ATTRIBUTE = "showRecentPatients";
-
-    private static final Logger logger = MiscUtils.getLogger();
+/** Finds patients, to open their records or to choose one of them for an appointment, a tickler or a contact. */
+@Controller
+public class DemographicSearchController {
 
     private final SecurityInfoManager securityInfoManager;
 
@@ -60,42 +42,31 @@ public class DemographicSearchController extends PageSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
-    /**
-     * Validates session and demographic read privileges, identifies whether the
-     * target view should load recent patients, then routes to the appropriate
-     * search results JSP based on the {@code displaymode} parameter.
-     *
-     * @return {@link #SUCCESS} for general search results, or {@code "apptResults"}
-     *         for appointment-context search (when {@code displaymode} is {@code "Search "})
-     */
-    @GetOrPostMapping("/demographic/DemographicSearch")
+    /** The search of the schedule: each patient in the list has links to the record, the chart and the prescriptions. */
+    @GetOrPostMapping(value = "/demographic/DemographicSearch", params = "displaymode!=Search ")
     @RequiresPrivilege("_demographic")
-    @Outcome(view = "/WEB-INF/jsp/demographic/demographicsearchresults.jsp")
-    @Outcome(name = "apptResults", view = "/WEB-INF/jsp/demographic/demographicsearch2apptresults.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        PatientReadAccess.deniedPatientsFromRequest(request, securityInfoManager, loggedInInfo,
-                "_demographic", SecurityInfoManager.READ);
-        request.setAttribute(RECENT_PATIENTS_ATTRIBUTE, isRecentPatientsRequest(
-                request.getParameter("keyword"), request.getParameter("ptstatus")));
-
-        // "Search " (with trailing space) is set by appointment-context forms
-        // (addappointment.jsp, editappointment.jsp, ticklerAdd.jsp, PatientSearch.jsp, etc.)
-        // so appointment workflows land on the appointment-specific search results view.
-        String displaymode = request.getParameter("displaymode");
-        if ("Search ".equals(displaymode)) {
-            return "apptResults";
-        }
-        if (displaymode != null && !"Search".equals(displaymode)) {
-            logger.debug("DemographicSearchController: unexpected display mode; using general search");
-        }
-        return SUCCESS;
+    public String search(HttpServletRequest request, LoggedInInfo user, Model model) {
+        prepareList(request, user, model);
+        return "demographic/demographicsearchresults";
     }
 
-    private static boolean isRecentPatientsRequest(String keyword, String patientStatus) {
-        // An empty status is the explicit "All" view, so only active/default blank searches use recents.
-        boolean activePatients = patientStatus == null || "active".equals(patientStatus);
-        return activePatients && keyword != null && keyword.isEmpty();
+    /** The search that another form starts: the chosen patient goes back to that form. */
+    @GetOrPostMapping("/demographic/DemographicSearchChoosePatient")
+    @RequiresPrivilege("_demographic")
+    public String choosePatient(HttpServletRequest request, LoggedInInfo user, Model model) {
+        prepareList(request, user, model);
+        return "demographic/demographicsearch2apptresults";
+    }
+
+    /** Both pages do the search themselves; what may refuse it has to happen before the first line is sent. */
+    private void prepareList(HttpServletRequest request, LoggedInInfo user, Model model) {
+        PatientReadAccess.deniedPatientsFromRequest(request, securityInfoManager, user, "_demographic", SecurityInfoManager.READ);
+        model.addAttribute("showRecentPatients",
+                asksForRecentPatients(request.getParameter("keyword"), request.getParameter("ptstatus")));
+    }
+
+    /** An empty keyword lists the patients seen last, unless the inactive ones or all of them (empty status) are asked for. */
+    private static boolean asksForRecentPatients(String keyword, String patientStatus) {
+        return "".equals(keyword) && (patientStatus == null || "active".equals(patientStatus));
     }
 }

@@ -242,7 +242,7 @@
         </svg>
         Search Patient
     </h2>
-    <form method="post" name="titlesearch" action="<%= request.getContextPath() %>/demographic/DemographicSearch"
+    <form method="post" name="titlesearch" action="<%= request.getContextPath() %>/demographic/DemographicSearchChoosePatient"
           onSubmit="return checkTypeIn()">
         <div id="demographicSearch" class="searchBox input-group select-group" style="margin-bottom:10px;">
             <%--    <ul style="display: flex;">--%>
@@ -281,10 +281,8 @@
             <%--        </li>--%>
             <%--        <li>--%>
             <INPUT TYPE="hidden" NAME="orderby" VALUE="last_name, first_name">
-            <INPUT TYPE="hidden" NAME="dboperation" VALUE="search_titlename">
             <INPUT TYPE="hidden" NAME="limit1" VALUE="0">
             <INPUT TYPE="hidden" NAME="limit2" VALUE="5">
-            <input type="hidden" name="displaymode" value="Search ">
             <INPUT TYPE="hidden" NAME="ptstatus" VALUE="active">
 
             <input type="hidden" name="fromAppt" value="<carlos:encode value='<%= request.getParameter("fromAppt") != null ? request.getParameter("fromAppt") : "" %>' context="htmlAttribute"/>"><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
@@ -622,7 +620,7 @@
         <a href="#" onclick="showHideItem('demographicSearch');" id="searchPopUpButton"
            class="rightButton top">Search</a>
         <div class="bottomBar" style="margin-bottom:10px; margin-top:10px;">
-            <form method="post" name="nextform" action="<%= request.getContextPath() %>/demographic/DemographicSearch">
+            <form method="post" name="nextform" action="<%= request.getContextPath() %>/demographic/DemographicSearchChoosePatient">
 <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
 <input type="hidden" name="limit2" value="<%= strLimit2 %>"/>
                 <%

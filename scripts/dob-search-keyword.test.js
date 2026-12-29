@@ -245,7 +245,7 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
     const end = source.indexOf('\n            }', start) + '\n            }'.length;
     assert.ok(start >= 0 && end > start);
     function parse(typed, helper) {
-      const form = { keyword: { value: typed }, displaymode: { value: '' } };
+      const form = { keyword: { value: typed } };
       const searchMode = { value: '' };
       const logs = [], alerts = [];
       const context = { window: {}, CarlosDobSearch: dob,
@@ -287,7 +287,7 @@ for (const [jsp, formName] of [['addappointment.jsp', 'ADDAPPT'], ['editappointm
       assert.equal(result.mode, 'search_phone');
       assert.equal(result.keyword, typed);
     }
-    assert.match(source, /onclick="if \(!parseSearch\(\)\) return false;/);
+    assert.match(source, /onclick="return parseSearch\(\);"/);
   });
 }
 

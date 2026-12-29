@@ -261,7 +261,7 @@ async function createDemographic(searchPage) {
   let hasErrorPage = /CARLOS has encountered an unexpected error|HTTP Status 500|Exception Report/i.test(body);
   if (hasErrorPage) {
     fail('submit create demographic', `post-create flow reached error page at ${searchPage.url()}: ${body.slice(0, 300).replace(/\s+/g, ' ')}`);
-    await safeGoto(searchPage, `/demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(patient.lastName)}&orderby=last_name%2C+first_name&dboperation=search_titlename&limit1=0&limit2=10&displaymode=Search&ptstatus=all&fromMessenger=false&outofdomain=`, {
+    await safeGoto(searchPage, `/demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(patient.lastName)}&orderby=last_name%2C+first_name&limit1=0&limit2=10&ptstatus=all&fromMessenger=false&outofdomain=`, {
       waitUntil: 'domcontentloaded',
     });
     await searchPage.waitForTimeout(1000);

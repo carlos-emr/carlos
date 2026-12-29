@@ -66,12 +66,12 @@ function handler(name,start,end,extra={}){
 test('native Add button refuses oversize visibly then accepts the corrected same form without clearing its state',()=>{
  const f=form('ADDAPPT',{resources:'R'.repeat(256)});let times=0;
  const onAdd=handler('addappointment.jsp','onAdd','setfocus',{document:{ADDAPPT:f.state},showJSAlert:text=>f.messages.push(text),calculateEndTime:()=>{times++;return true;}});
- f.controls.displaymode.value='Add Appointment';assert.equal(onAdd(),false);assert.equal(times,0);assert.equal(f.controls.resources.value,'R'.repeat(256));
- f.controls.resources.value='corrected';assert.equal(onAdd(),true);assert.equal(times,1);
+ const add={id:'addButton'};assert.equal(onAdd(add),false);assert.equal(times,0);assert.equal(f.controls.resources.value,'R'.repeat(256));
+ f.controls.resources.value='corrected';assert.equal(onAdd(add),true);assert.equal(times,1);
 });
 test('native Add search and group paths preserve their existing long search-input behavior',()=>{
- for(const mode of ['Search ','Group Appt']){const f=form('ADDAPPT',{keyword:'N'.repeat(500)});f.controls.displaymode.value=mode;
-  const onAdd=handler('addappointment.jsp','onAdd','setfocus',{document:{ADDAPPT:f.state},showJSAlert:()=>assert.fail('Search must not validate a persisted name'),calculateEndTime:()=>true});assert.equal(onAdd(),true);}
+ for(const id of ['searchBtn','groupButton']){const f=form('ADDAPPT',{keyword:'N'.repeat(500)});
+  const onAdd=handler('addappointment.jsp','onAdd','setfocus',{document:{ADDAPPT:f.state},showJSAlert:()=>assert.fail('Search must not validate a persisted name'),calculateEndTime:()=>true});assert.equal(onAdd({id}),true);}
 });
 test('native edit receipt does not open or mutate inputs on refusal and corrected retry reserves exactly one receipt',()=>{
  const f=form('EDITAPPT',{notes:'N'.repeat(32769)});let receipt=0,times=0;f.controls.printReceipt.value='1';

@@ -343,7 +343,7 @@ async function searchHandoffs(context, recorder, spec, baseUrl) {
     const { page, posts } = await openPage(context, recorder, spec, baseUrl);
     let handoffs = 0;
     page.on('request', request => {
-      if (new URL(request.url()).pathname.endsWith('/demographic/DemographicSearch')) handoffs += 1;
+      if (new URL(request.url()).pathname.endsWith('/demographic/DemographicSearchChoosePatient')) handoffs += 1;
     });
     const beforeUrl = page.url();
     await page.locator('#keyword').fill(malformed);

@@ -148,10 +148,8 @@
 
 
             <INPUT TYPE="hidden" NAME="orderby" VALUE="last_name, first_name">
-            <INPUT TYPE="hidden" NAME="dboperation" VALUE="search_titlename">
             <INPUT TYPE="hidden" NAME="limit1" VALUE="0">
             <INPUT TYPE="hidden" NAME="limit2" VALUE="10">
-            <INPUT TYPE="hidden" NAME="displaymode" VALUE="Search">
             <INPUT TYPE="hidden" NAME="ptstatus" VALUE="active">
             <INPUT TYPE="hidden" NAME="fromMessenger" VALUE="<%=fromMessenger%>">
             <INPUT TYPE="hidden" NAME="outofdomain" VALUE="">

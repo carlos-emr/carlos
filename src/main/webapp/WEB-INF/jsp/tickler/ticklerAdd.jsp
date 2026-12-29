@@ -755,7 +755,7 @@
             }
             ChartNo = bFirstDisp ? "" : request.getParameter("chart_no") == null ? "" : request.getParameter("chart_no");
         %>
-        <form name="ADDAPPT" onsubmit="return prepareTicklerPatientSearch(this);" method="post" action="<%= request.getContextPath() %>/demographic/DemographicSearch">
+        <form name="ADDAPPT" onsubmit="return prepareTicklerPatientSearch(this);" method="post" action="<%= request.getContextPath() %>/demographic/DemographicSearchChoosePatient">
             <input type="hidden" name="ticklerMessage" value="<carlos:encode value='<%= suggestedMessage %>' context="htmlAttribute"/>">
             <input type="hidden" name="ticklerOriginalPatient" value="<carlos:encode value='<%= requestDemographicNo %>' context="htmlAttribute"/>">
             <input type="hidden" name="ticklerDraftDate" value="">
@@ -766,7 +766,6 @@
             <input type="hidden" name="originalpage" value="<carlos:encode value='<%= request.getContextPath() + "/tickler/ViewAddTickler" %>' context="htmlAttribute"/>">
             <input type="hidden" name="limit1" value="0">
             <input type="hidden" name="limit2" value="5">
-            <input type="hidden" name="displaymode" value="Search ">
             <input type="hidden" name="appointment_date" value="2002-10-01">
             <input type="hidden" name="status" value="t">
             <input type="hidden" name="start_time" value="10:45">
@@ -777,7 +776,6 @@
             <input type="hidden" name="location" tabindex="4" value="">
             <input type="hidden" name="resources" tabindex="5" value="">
             <input type="hidden" name="user_id" readonly value="oscardoc, doctor">
-            <input type="hidden" name="dboperation" value="search_demorecord">
             <input type="hidden" name="createdatetime" readonly value="2002-10-1 17:53:50">
             <input type="hidden" name="provider_no" value="115">
             <input type="hidden" name="creator" value="oscardoc, doctor">

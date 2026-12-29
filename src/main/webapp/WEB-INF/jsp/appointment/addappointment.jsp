@@ -329,10 +329,10 @@ Ontario, Canada
                 }
             }
 
-            function onAdd() {
-                const form = document.ADDAPPT;
-                if (form.displaymode.value !== 'Search ' && form.displaymode.value !== 'Group Appt'
-                        && !CarlosAppointmentTextBounds.validate(form, showJSAlert)) return false;
+            function onAdd(button) {
+                // The other buttons go to the patient search and to the group list, which store nothing.
+                if (button.id === 'addButton'
+                        && !CarlosAppointmentTextBounds.validate(document.ADDAPPT, showJSAlert)) return false;
                 return calculateEndTime();
             }
 
@@ -966,7 +966,6 @@ Ontario, Canada
         <script>
             function parseSearch() {
                 // sane defaults
-                document.forms['ADDAPPT'].displaymode.value = 'Search ';
                 document.getElementById("search_mode").value = 'search_name';
 
                 var keyObj = document.forms['ADDAPPT'].keyword;
@@ -1179,7 +1178,7 @@ Ontario, Canada
 
         <form name="ADDAPPT" id="addappt" method="post"
               action="<%=request.getContextPath()%>/appointment/AddRecord"
-              onsubmit="return(onAdd())"
+              onsubmit="return onAdd(event.submitter)"
               data-appointment-too-long="${carlos:forHtmlAttribute(appointmentTextTooLong)}"
               data-appointment-invalid="${carlos:forHtmlAttribute(appointmentTextInvalidUnicode)}"
               data-appointment-name="${carlos:forHtmlAttribute(appointmentTextName)}"
@@ -1284,8 +1283,8 @@ Ontario, Canada
                                         value="<carlos:encode value='<%= name %>' context="htmlAttribute"/>"
                                         placeholder="${carlos:forHtmlAttribute(formNamePlaceholderMsg)}">
                                     <button type="submit" name="searchBtn" id="searchBtn" class="btn btn-secondary btn-sm"
-                                           formaction="<%=request.getContextPath()%>/demographic/DemographicSearch"
-                                           onclick="if (!parseSearch()) return false; document.forms['ADDAPPT'].displaymode.value='Search ';"
+                                           formaction="<%=request.getContextPath()%>/demographic/DemographicSearchChoosePatient"
+                                           onclick="return parseSearch();"
                                            title="${carlos:forHtmlAttribute(btnSearchMsg)}"><i class="fa-solid fa-magnifying-glass"></i></button>
                                 </div>
                             </div>
@@ -1501,7 +1500,6 @@ Ontario, Canada
                 <input type="hidden" name="ptstatus" value="active">
                 <input type="hidden" name="outofdomain"
                        value="<%=CarlosProperties.getInstance().getProperty("pmm.client.search.outside.of.domain.enabled","true")%>">
-                <!--input type="hidden" name="displaymode" value="Search " -->
 
 
                 <%String demoNo = request.getParameter("demographic_no");%>

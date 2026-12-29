@@ -37,8 +37,8 @@
 <%--
     Displays the general patient search and recently viewed patient list.
     Features: search result navigation, pagination, and patient selection links.
-    Parameters: keyword, search_mode, displaymode, dboperation, ptstatus, orderby,
-    limit1 (offset), and limit2 (page size) preserve the current search context.
+    Parameters: keyword, search_mode, ptstatus, orderby, limit1 (offset), and
+    limit2 (page size) preserve the current search context.
     Search ordering and merged-record exclusion happen before database pagination;
     one extra matching patient determines whether Next is available.
     Access: requires _search read access. Recent-patient loading excludes missing
@@ -144,8 +144,6 @@
     strOffset = String.valueOf(offset);
     strLimit = String.valueOf(limit);
 
-    String displayMode = request.getParameter("displaymode");
-    String dboperation = request.getParameter("dboperation");
     // Search terms are bound as data by the DAO. Apply output encoding only when rendering them.
     String keyword = request.getParameter("keyword");
     String orderBy = request.getParameter("orderby");
@@ -273,7 +271,7 @@
 
 <form id="search-sort" method="post" action="${pageContext.request.contextPath}/demographic/DemographicSearch">
     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-    <c:forTokens var="searchField" items="keyword,search_mode,displaymode,dboperation,fromMessenger,outofdomain" delims=",">
+    <c:forTokens var="searchField" items="keyword,search_mode,fromMessenger,outofdomain" delims=",">
         <input type="hidden" name="${carlos:forHtmlAttribute(searchField)}" value="${carlos:forHtmlAttribute(param[searchField])}"/>
     </c:forTokens>
     <input type="hidden" name="limit2" value="<%=limit%>"/>
@@ -282,7 +280,7 @@
 </form>
 <form id="search-page" method="post" action="${pageContext.request.contextPath}/demographic/DemographicSearch">
     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
-    <c:forTokens var="searchField" items="keyword,search_mode,displaymode,dboperation,fromMessenger,outofdomain" delims=",">
+    <c:forTokens var="searchField" items="keyword,search_mode,fromMessenger,outofdomain" delims=",">
         <input type="hidden" name="${carlos:forHtmlAttribute(searchField)}" value="${carlos:forHtmlAttribute(param[searchField])}"/>
     </c:forTokens>
     <input type="hidden" name="limit2" value="<%=limit%>"/>
