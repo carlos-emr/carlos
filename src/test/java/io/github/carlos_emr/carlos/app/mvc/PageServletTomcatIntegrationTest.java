@@ -25,6 +25,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
@@ -45,8 +49,8 @@ class PageServletTomcatIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = PageTomcat.in(directory).controllers(Pages.class, Upload.class)
-                .servlet("outer", new OuterPage(), "/outer.jsp")
+        server = PageTomcat.in(directory).controllers(Pages.class, StandardPages.class, Upload.class)
+                .servlet("outer", new OuterPage(), "/WEB-INF/jsp/outer.jsp")
                 .servlet("inner", new InnerPage(), "/WEB-INF/jsp/inner.jsp")
                 .servlet("form", new FormPage(), "/WEB-INF/jsp/form.jsp")
                 .servlet("error", new ErrorPage(), "/WEB-INF/jsp/error/errorpage.jsp")
@@ -72,7 +76,7 @@ class PageServletTomcatIntegrationTest {
         }
 
         @RequestMapping("/around")
-        @Outcome(view = "/outer.jsp")
+        @Outcome(view = "/WEB-INF/jsp/outer.jsp")
         public String around() {
             return "success";
         }
@@ -106,6 +110,26 @@ class PageServletTomcatIntegrationTest {
                 response.flushBuffer();
             }
             throw new IllegalStateException("FAKE detail");
+        }
+    }
+
+    /** The same in the standard form, which hands the values over in a model. */
+    @Controller
+    @PublicPage
+    public static class StandardPages {
+
+        @GetMapping("/standard/around")
+        public String around(Model model) {
+            model.addAttribute("text", "outer value");
+            return "outer";
+        }
+
+        @GetMapping("/standard/panel")
+        public String panel(HttpServletRequest request, Model model) {
+            model.addAttribute("text", "inner value");
+            model.addAttribute("address", PagePath.of(request));
+            request.setAttribute("sharedByPanel", "for the page around it");
+            return "inner";
         }
     }
 
@@ -150,6 +174,9 @@ class PageServletTomcatIntegrationTest {
             response.getWriter().write("before " + request.getAttribute("text") + " ");
             request.getRequestDispatcher(request.getParameter("include")).include(request, response);
             response.getWriter().write(" after " + request.getAttribute("text"));
+            if (request.getAttribute("sharedByPanel") != null) {
+                response.getWriter().write(" " + request.getAttribute("address") + " " + request.getAttribute("sharedByPanel"));
+            }
             if (request.getAttribute(IncidentLog.STATUS_ATTRIBUTE) != null) {
                 response.getWriter().write(", status of the panel " + request.getAttribute(IncidentLog.STATUS_ATTRIBUTE));
             }
@@ -194,6 +221,14 @@ class PageServletTomcatIntegrationTest {
     void shouldRestoreValues_afterInclude() throws Exception {
         assertThat(get("/around?include=/panel"))
                 .startsWith("HTTP/1.1 200").endsWith("before outer value [inner value /panel] after outer value");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/around", "/standard/around"})
+    @DisplayName("should put the outer page's values back after an include in the standard form as well")
+    void shouldRestoreValues_afterStandardInclude(String around) throws Exception {
+        assertThat(get(around + "?include=/standard/panel")).startsWith("HTTP/1.1 200")
+                .endsWith("before outer value [inner value /standard/panel] after outer value null for the page around it");
     }
 
     @Test

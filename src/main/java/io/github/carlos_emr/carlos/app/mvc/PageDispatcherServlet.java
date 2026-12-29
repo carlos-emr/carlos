@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.app.mvc;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -174,7 +175,23 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         } else if (handler != null && view instanceof OutcomeView outcome && outcome.handsOver()) {
             PageAttributes.publish(handler.getBean(), request);
         }
-        view.render(answer.getModel(), request, response);
+        if (PagePath.isIncluded(request)) {
+            renderIncluded(view, answer.getModel(), request, response);
+        } else {
+            view.render(answer.getModel(), request, response);
+        }
+    }
+
+    /** The page around an include finds its own values again, whatever the included handler called its own. */
+    private static void renderIncluded(View view, Map<String, Object> model, HttpServletRequest request,
+                                       HttpServletResponse response) throws Exception {
+        Map<String, Object> outerValues = new HashMap<>();
+        model.keySet().forEach(name -> outerValues.put(name, request.getAttribute(name)));
+        try {
+            view.render(model, request, response);
+        } finally {
+            outerValues.forEach(request::setAttribute);
+        }
     }
 
     /** Called by Spring when an interceptor or a controller fails. */
