@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.print.OscarChartPrinter;
@@ -217,7 +218,7 @@ public class EChartPrintController extends PageSupport {
                 List<CaseManagementIssue> visible = caseManagementManager.filterIssues(loggedInInfo, provider,
                         caseManagementIssueDAO.getIssuesByDemographic(demographicNo), program);
                 printer.printCurrentIssues(visible.stream().filter(item -> item.getIssue() != null
-                        && item.getIssue().getCode() != null && CaseManagementViewController.canReadIssueCode(
+                        && item.getIssue().getCode() != null && ChartIssueAccess.canReadIssueCode(
                         securityInfoManager, loggedInInfo, demographicNo, item.getIssue().getCode())).toList());
             }
 
@@ -278,7 +279,7 @@ public class EChartPrintController extends PageSupport {
 
     private void printCppItem(OscarChartPrinter printer, String header, String issueCode, int demographicNo,
                               LoggedInInfo login, String program) throws DocumentException {
-        if (!CaseManagementViewController.canReadIssueCode(securityInfoManager, login, String.valueOf(demographicNo), issueCode)) {
+        if (!ChartIssueAccess.canReadIssueCode(securityInfoManager, login, String.valueOf(demographicNo), issueCode)) {
             return;
         }
         Collection<CaseManagementNote> notes = caseManagementNoteDao.findNotesByDemographicAndIssueCode(demographicNo, new String[]{issueCode});

@@ -24,10 +24,6 @@ package io.github.carlos_emr.carlos.status.action;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-import java.io.IOException;
-import java.io.PrintWriter;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -51,40 +47,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 @PageController
 public final class SessionHeartbeatController extends PageSupport {
 
-    /** Context-relative address of the heartbeat. */
-    public static final String PATH = "/status/SessionHeartbeat";
-
     @GetMapping("/status/SessionHeartbeat")
     @PublicPage
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         HttpSession session = request.getSession(false);
-        write(response, "{\"valid\":" + (session != null && session.getAttribute("user") != null) + "}");
+        SessionHeartbeat.write(response, "{\"valid\":" + (session != null && session.getAttribute("user") != null) + "}");
 
         return NONE;
-    }
-
-    /**
-     * Writes the heartbeat's answer for a sign-in that is past its inactivity limit. The filters that
-     * refuse such a sign-in use it instead of a redirect: a script follows a redirect without noticing,
-     * and takes the logout page for a failed poll. {@code idle} says that the server still holds the
-     * session and would turn the next sign-in away, so the window has to end it on the logout page.
-     *
-     * @param response HttpServletResponse the response to a request for {@link #PATH}
-     * @throws IOException if the answer cannot be written
-     */
-    public static void answerIdle(HttpServletResponse response) throws IOException {
-        write(response, "{\"valid\":false,\"idle\":true}");
-    }
-
-    // FindSecBugs XSS_SERVLET: the answer is JSON made of fixed words, not an HTML XSS sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "the answer is JSON made of fixed words, not an HTML XSS sink")
-    private static void write(HttpServletResponse response, String answer) throws IOException {
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-        response.setHeader("Pragma", "no-cache");
-        response.setDateHeader("Expires", 0);
-        try (PrintWriter out = response.getWriter()) {
-            out.write(answer);
-        }
     }
 }

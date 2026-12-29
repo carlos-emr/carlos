@@ -78,16 +78,16 @@ class OscarSessionListenerMfaCleanupUnitTest extends CarlosUnitTestBase {
         MockHttpSession session = new MockHttpSession();
         // Populate the per-session lock registry the same way a real fax preview/queue request
         // would.
-        io.github.carlos_emr.carlos.fax.action.FaxController.registerClaimedFaxFilePathsLockForTest(session.getId());
+        io.github.carlos_emr.carlos.fax.action.FaxPreviewClaimLocks.registerClaimedFaxFilePathsLockForTest(session.getId());
         try {
             new OscarSessionListener().sessionDestroyed(new HttpSessionEvent(session));
 
             // Cleared, not left to accumulate for the life of the JVM once the session that owned
             // it is gone.
-            assertThat(io.github.carlos_emr.carlos.fax.action.FaxController
+            assertThat(io.github.carlos_emr.carlos.fax.action.FaxPreviewClaimLocks
                     .hasClaimedFaxFilePathsLockForTest(session.getId())).isFalse();
         } finally {
-            io.github.carlos_emr.carlos.fax.action.FaxController.clearClaimedFaxFilePathsLockForSession(session.getId());
+            io.github.carlos_emr.carlos.fax.action.FaxPreviewClaimLocks.clearClaimedFaxFilePathsLockForSession(session.getId());
         }
     }
 

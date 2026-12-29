@@ -788,7 +788,7 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
         String sessionId = request.getSession(true).getId();
 
         try {
-            assertThat(FaxController.hasClaimedFaxFilePathsLockForTest(sessionId)).isFalse();
+            assertThat(FaxPreviewClaimLocks.hasClaimedFaxFilePathsLockForTest(sessionId)).isFalse();
 
             FaxController action = newController(FaxController.class);
             FaxForm form = new FaxForm();
@@ -802,9 +802,9 @@ class FaxControllerQueueUnitTest extends CarlosUnitTestBase {
 
             // A dedicated lock was registered for THIS session -- not a single shared lock object
             // that every unrelated session's fax requests would also contend on.
-            assertThat(FaxController.hasClaimedFaxFilePathsLockForTest(sessionId)).isTrue();
+            assertThat(FaxPreviewClaimLocks.hasClaimedFaxFilePathsLockForTest(sessionId)).isTrue();
         } finally {
-            FaxController.clearClaimedFaxFilePathsLockForSession(sessionId);
+            FaxPreviewClaimLocks.clearClaimedFaxFilePathsLockForSession(sessionId);
         }
     }
 }

@@ -10,7 +10,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
+import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -102,8 +102,8 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
         }
         Path images = Files.createDirectory(temporary.resolve("images"));
         try (var capture = LogCapture.forLogger(ManageEFormController.class);
-             var folders = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+             var folders = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
 
             assertThat(action(archive).execute(request, new MockHttpServletResponse())).isEqualTo("fail");
 
@@ -143,8 +143,8 @@ class ManageEFormImportErrorsUnitTest extends CarlosUnitTestBase {
         }
         assertThat(Files.size(archive)).isLessThan(100_000L);
         Path images = Files.createDirectory(temporary.resolve("images"));
-        try (var folders = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var folders = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(action(archive).execute(request, new MockHttpServletResponse())).isEqualTo("fail");
             assertThat((List<?>) request.getAttribute("importErrors")).hasSize(1);
             assertThat(request.getAttribute("status")).isNull();

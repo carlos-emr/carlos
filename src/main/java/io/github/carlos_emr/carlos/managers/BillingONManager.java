@@ -34,7 +34,6 @@ import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.BillingONCHeader1;
-import io.github.carlos_emr.carlos.commn.web.BillingInvoiceController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -78,7 +77,7 @@ public class BillingONManager {
         Properties p = new Properties();
         InputStream is = null;
         try {
-            is = BillingInvoiceController.class.getResourceAsStream(BILLING_INVOICE_EMAIL_PROPERTIES_FILE);
+            is = BillingONManager.class.getResourceAsStream(BILLING_INVOICE_EMAIL_PROPERTIES_FILE);
             p.load(is);
         } catch (java.io.IOException e) {
             MiscUtils.getLogger().error("Error reading properties file : " + BILLING_INVOICE_EMAIL_PROPERTIES_FILE, e);
@@ -144,7 +143,7 @@ public class BillingONManager {
         //         InputStream is = null;
         //         String emailTemplate = null;
         //         try {
-        //             is = BillingInvoiceController.class.getResourceAsStream(BILLING_INVOICE_EMAIL_TEMPLATE_FILE);
+        //             is = BillingONManager.class.getResourceAsStream(BILLING_INVOICE_EMAIL_TEMPLATE_FILE);
         //             emailTemplate = IOUtils.toString(is);
         //         } 
         //         catch (java.io.IOException e) {

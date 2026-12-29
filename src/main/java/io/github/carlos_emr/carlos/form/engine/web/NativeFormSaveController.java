@@ -73,7 +73,7 @@ public class NativeFormSaveController extends FormRouteController {
             effect.items().forEach(node.putArray("items")::add);
         });
         reply.set("waiting", FormPageAssembler.texts(saved.waiting()));
-        reply.set("notices", notices(saved.notices()));
+        reply.set("notices", FormPageAssembler.notices(saved.notices()));
         ObjectNode keys = reply.putObject("rowKeys");
         saved.rowKeys().forEach((group, list) -> list.forEach(keys.putArray(group)::add));
         reply.set("assigned", AnswerCodec.values(saved.assigned()));

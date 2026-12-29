@@ -40,7 +40,6 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 
 import java.io.*;
 import java.net.URLDecoder;
@@ -331,7 +330,7 @@ public class EFormExportZip {
             //first runthrough, get the properties files, construct eforms, cache files
             try (ZipInputStream zis = new ImportZipInputStream(importInputStream,
                     maxEntryBytes, maxTotalBytes, maxEntries)) {
-                imageDir = ImageUploadController.getImageFolder();
+                imageDir = EFormImageFolder.getImageFolder();
                 File imageExtractDir = PathValidationUtils.validateGeneratedChildPath("extractFolder", imageDir);
                 // Each import owns a unique child of the retained, shared staging parent.
                 // Establish stream ownership before staging setup, which can itself fail.

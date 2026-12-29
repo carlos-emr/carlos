@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
+import io.github.carlos_emr.carlos.eform.EFormRoleAccess;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
@@ -112,10 +113,10 @@ public class EctDisplayEFormController extends EctDisplayController {
                 // filterRoles returns a new list; the panel lists only the copies the login's role may see.
                 String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
                 if (org.apache.commons.lang3.StringUtils.isNotBlank(providerNo)) {
-                    eFormDatas = filterRoles(eFormDatas, providerNo,
+                    eFormDatas = EFormRoleAccess.filterRoles(eFormDatas, providerNo,
                             OscarRoleObjectPrivilege.resolveActiveRoleNames(securityInfoManager, loggedInInfo));
                 } else {
-                    eFormDatas = filterRolesWithoutLogin(eFormDatas, roleName,
+                    eFormDatas = EFormRoleAccess.filterRolesWithoutLogin(eFormDatas, roleName,
                             request.getSession().getAttribute("user"));
                 }
                 //Collections.sort(eFormDatas, EFormData.FORM_DATE_COMPARATOR);
@@ -180,99 +181,6 @@ public class EctDisplayEFormController extends EctDisplayController {
 
     public String getCmd() {
         return cmd;
-    }
-
-    /**
-     * Filters eForm instances using an explicit provider number and active role list so
-     * alphanumeric {@code provider_no} accounts enforce per-provider overrides deterministically.
-     *
-     * @param eFormDatas  List of eForm records to filter
-     * @param providerNo  String authenticated provider number (numeric or alphanumeric)
-     * @param activeRoles Collection of active role names
-     * @return List of eForm records authorized for read access
-     */
-    public static List<EFormData> filterRoles(List<EFormData> eFormDatas, String providerNo, Collection<String> activeRoles) {
-        ArrayList<EFormData> filteredResults = new ArrayList<EFormData>();
-        java.util.Map<String, Boolean> allowedByRoleType = new java.util.HashMap<>();
-
-        for (EFormData eFormData : eFormDatas) {
-            String roleType = eFormData.getRoleType();
-            if (org.apache.commons.lang3.StringUtils.isNotEmpty(roleType)) {
-                boolean allowed = allowedByRoleType.computeIfAbsent(roleType, rt -> {
-                    String objectName = "_eform." + rt;
-                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    return OscarRoleObjectPrivilege.checkPrivilege(providerNo, activeRoles, v,
-                            io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ);
-                });
-                if (!allowed) {
-                    continue;
-                }
-            }
-
-            filteredResults.add(eFormData);
-        }
-
-        return (filteredResults);
-    }
-
-    /**
-     * Filters the panel when no provider number comes from the login, using the session's legacy
-     * {@code user} attribute as the provider identity.
-     *
-     * <p>The legacy role CSV ({@code userrole,user}) cannot tell an alphanumeric provider number
-     * such as {@code dr001} from a role name, so a provider-specific deny row for that number would
-     * be read as a role row and lose to a role grant. Passing the session provider number separately
-     * keeps it in the provider tier, as the explicit-identity overload does. Only when the session
-     * holds no provider number does the CSV path remain.</p>
-     *
-     * @param eFormDatas      List of stored eForms
-     * @param roleNameCsv     String legacy role CSV, possibly ending with the provider number
-     * @param sessionProvider Object the session {@code user} attribute, or {@code null}
-     * @return List the eForms the caller may see
-     */
-    static List<EFormData> filterRolesWithoutLogin(List<EFormData> eFormDatas, String roleNameCsv,
-                                                   Object sessionProvider) {
-        String providerNo = sessionProvider instanceof String value ? value.trim() : "";
-        if (providerNo.isEmpty()) {
-            return filterRoles(eFormDatas, roleNameCsv);
-        }
-        List<String> roles = new ArrayList<String>();
-        if (roleNameCsv != null) {
-            for (String token : roleNameCsv.split(",")) {
-                String role = token.trim();
-                // "null" is what the legacy concatenation renders for a missing userrole attribute.
-                if (!role.isEmpty() && !role.equals(providerNo) && !"null".equals(role)) {
-                    roles.add(role);
-                }
-            }
-        }
-        return filterRoles(eFormDatas, providerNo, roles);
-    }
-
-    public static List<EFormData> filterRoles(List<EFormData> eFormDatas, String roleName) {
-        ArrayList<EFormData> filteredResults = new ArrayList<EFormData>();
-        java.util.Map<String, Boolean> allowedByRoleType = new java.util.HashMap<>();
-
-        for (EFormData eFormData : eFormDatas) {
-            String roleType = eFormData.getRoleType();
-            if (roleType != null && !roleType.equals("")) {
-                // ojectName: "_admin, _admin.eform"
-                // roleName: "doctor, admin"
-                boolean allowed = allowedByRoleType.computeIfAbsent(roleType, rt -> {
-                    String objectName = "_eform." + rt;
-                    Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
-                    return OscarRoleObjectPrivilege.checkPrivilege(roleName, v,
-                            io.github.carlos_emr.carlos.managers.SecurityInfoManager.READ);
-                });
-                if (!allowed) {
-                    continue;
-                }
-            }
-
-            filteredResults.add(eFormData);
-        }
-
-        return (filteredResults);
     }
 
     @GetOrPostMapping("/encounter/displayEForms")

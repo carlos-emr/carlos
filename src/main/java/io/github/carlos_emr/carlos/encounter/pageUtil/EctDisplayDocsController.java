@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao.DocumentType;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.documentManager.DocumentObservationDate;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil.EDocSort;
@@ -56,8 +57,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
-import java.text.ParsePosition;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 @PageController
@@ -85,7 +84,7 @@ public class EctDisplayDocsController extends EctDisplayController {
             String omitTypeStr = request.getParameter("omit");
             // The eConsult box lists the imported eConsult reports. A reader who does not get that box
             // finds them here, so a report is never missing from the chart without a word.
-            if (EctDisplayEconsultController.listsReports(securityInfoManager, loggedInInfo, bean.demographicNo)) {
+            if (EconsultReports.listsReports(securityInfoManager, loggedInInfo, bean.demographicNo)) {
                 omitTypeStr += ("," + DocumentType.ECONSULT.getName());
             }
             String[] omitTypes = new String[0];
@@ -137,7 +136,7 @@ public class EctDisplayDocsController extends EctDisplayController {
             Date date;
 
             // sort complete list by date descending
-            sortByDate(docList);
+            DocumentObservationDate.sortByDate(docList);
 
             boolean isURLjavaScript;
             for (int i = 0; i < docList.size(); i++) {
@@ -166,7 +165,7 @@ public class EctDisplayDocsController extends EctDisplayController {
                 title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));
 
                 NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                date = observationDate(curDoc.getObservationDate());
+                date = DocumentObservationDate.observationDate(curDoc.getObservationDate());
                 serviceDateStr = date == null ? "" : DateUtils.formatDate(date, request.getLocale());
 
                 String user = getProviderNo(request);
@@ -215,28 +214,6 @@ public class EctDisplayDocsController extends EctDisplayController {
         String type = org.apache.commons.lang3.StringUtils.trimToEmpty(documentType);
         return type.isEmpty() ? untypedFolder : type;
     }
-
-    /** Newest observation date first, undated last; shared with the ChartSpace Documents block. */
-    public static void sortByDate(List<EDoc> list) {
-        list.sort(Comparator.comparing((EDoc doc) -> observationDate(doc.getObservationDate()),
-                Comparator.nullsLast(Comparator.reverseOrder())));
-    }
-
-    /**
-     * Strictly parses a document's observation date ({@code yyyy-MM-dd}); shared with the ChartSpace
-     * Documents block.
-     *
-     * @return the date, or {@code null} for a blank or malformed value
-     */
-    public static Date observationDate(String value) {
-        if (value == null || value.isBlank()) return null;
-        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
-        format.setLenient(false);
-        ParsePosition position = new ParsePosition(0);
-        Date date = format.parse(value, position);
-        return position.getIndex() == value.length() ? date : null;
-    }
-
 
     public String getCmd() {
         return cmd;

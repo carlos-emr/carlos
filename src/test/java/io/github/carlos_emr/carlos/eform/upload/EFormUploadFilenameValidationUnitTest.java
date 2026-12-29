@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
+import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
@@ -288,9 +289,9 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         var original = mock(PosixFileAttributes.class);
         when(original.owner()).thenReturn(() -> "FAKE other account");
 
-        try (var folders = mockStatic(ImageUploadController.class);
+        try (var folders = mockStatic(EFormImageFolder.class);
              var files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             files.when(() -> Files.readAttributes(existing, PosixFileAttributes.class,
                     java.nio.file.LinkOption.NOFOLLOW_LINKS)).thenReturn(original);
             var action = newController(ImageUploadController.class);
@@ -318,11 +319,11 @@ class EFormUploadFilenameValidationUnitTest extends CarlosUnitTestBase {
         Path alias = Files.createSymbolicLink(allowed.resolve("upload.tmp"), accepted);
         Object previousRoots = org.springframework.test.util.ReflectionTestUtils.getField(
                 PathValidationUtils.class, "allowedTempDirectories");
-        try (var folders = mockStatic(ImageUploadController.class);
+        try (var folders = mockStatic(EFormImageFolder.class);
              var validation = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS)) {
             org.springframework.test.util.ReflectionTestUtils.setField(
                     PathValidationUtils.class, "allowedTempDirectories", java.util.Set.of(allowed.toRealPath().toString()));
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             validation.when(() -> PathValidationUtils.validateUpload(alias.toFile(), "diagram.png", images.toFile()))
                     .thenAnswer(call -> {
                         // Both validations are real. Move only the alias after the first has

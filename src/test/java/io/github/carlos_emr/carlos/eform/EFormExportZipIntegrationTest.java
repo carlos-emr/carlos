@@ -4,7 +4,6 @@ package io.github.carlos_emr.carlos.eform;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
@@ -110,8 +109,8 @@ class EFormExportZipIntegrationTest extends CarlosTestBase {
             dao.persist(form);
             return null;
         }).when(faultingDao).persist(any());
-        try (var folders = mockStatic(ImageUploadController.class); var beans = mockStatic(SpringUtils.class)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var folders = mockStatic(EFormImageFolder.class); var beans = mockStatic(SpringUtils.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             beans.when(() -> SpringUtils.getBean(EFormDao.class)).thenReturn(faultingDao);
             beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactionManager);
 
@@ -143,8 +142,8 @@ class EFormExportZipIntegrationTest extends CarlosTestBase {
         }
         try {
             Throwable failure;
-            try (var folders = mockStatic(ImageUploadController.class); var beans = mockStatic(SpringUtils.class)) {
-                folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            try (var folders = mockStatic(EFormImageFolder.class); var beans = mockStatic(SpringUtils.class)) {
+                folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
                 beans.when(() -> SpringUtils.getBean(EFormDao.class)).thenReturn(dao);
                 beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactionManager);
                 failure = org.assertj.core.api.Assertions.catchThrowable(() ->

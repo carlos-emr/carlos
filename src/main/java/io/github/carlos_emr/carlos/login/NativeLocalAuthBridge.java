@@ -75,7 +75,7 @@ public final class NativeLocalAuthBridge {
 
     /**
      * Evaluates CARLOS's fail-closed {@code mandatory_password_reset} property using the exact same
-     * semantics as {@link Login2Action}.
+     * semantics as {@link ForcedPasswordReset}.
      *
      * @return boolean {@code true} unless explicitly set to {@code false}, {@code no}, {@code off}, or {@code 0}
      */

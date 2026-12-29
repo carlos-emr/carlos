@@ -488,7 +488,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         var issues = mock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO.class);
         when(issues.findById(71L)).thenReturn(issue);
         registerMock(CaseManagementIssueDAO.class, issues);
-        var display = new CaseManagementViewAction.IssueDisplay();
+        var display = new IssueDisplay();
         display.setAcute("chronic");
         display.setCertain("uncertain");
         display.setMajor("not major");

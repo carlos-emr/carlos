@@ -31,7 +31,7 @@ import org.springframework.web.bind.annotation.PostMapping;
  * billing migration to gate direct-access paths behind Struts2 actions.
  *
  * <p>Hands the page the state of the invoice the correction started from (issue #7114), as
- * {@value #ROW_STATE_ATTRIBUTE}: the state the entry page posted, or, from a page that posted none,
+ * {@value BcCorrectionStaging#ROW_STATE_ATTRIBUTE}: the state the entry page posted, or, from a page that posted none,
  * the state now. The page stages it with the correction, and the submit refuses the correction if
  * the invoice no longer has it. Accepts only POST, which is how the entry page sends it.</p>
  *
@@ -39,9 +39,6 @@ import org.springframework.web.bind.annotation.PostMapping;
  */
 @PageController
 public final class ViewBillingCorrectionValidController extends PageSupport {
-
-    /** Form field and request attribute carrying the invoice's state from the entry page. */
-    public static final String ROW_STATE_ATTRIBUTE = "correctionRowState";
 
     private static final Pattern ROW_STATE = Pattern.compile("[0-9a-f]{64}");
 
@@ -70,11 +67,11 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionValid.jsp")
     public String execute(HttpServletRequest request) throws Exception {
-        String rowState = request.getParameter(ROW_STATE_ATTRIBUTE);
+        String rowState = request.getParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE);
         if (rowState == null || !ROW_STATE.matcher(rowState).matches()) {
             rowState = currentRowState(request.getParameter("xml_billing_no"));
         }
-        request.setAttribute(ROW_STATE_ATTRIBUTE, rowState);
+        request.setAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, rowState);
         return SUCCESS;
     }
 

@@ -166,7 +166,7 @@ class MsgAttachmentRefusalIntegrationTest {
         private final SecurityInfoManager security = mock(SecurityInfoManager.class);
         private final DemographicManager demographicManager = mock(DemographicManager.class);
         private final MsgPdfAttachmentResolver resolver = new MsgPdfAttachmentResolver(mock(EChartDao.class));
-        private final MsgAttachPDFController.PdfConverter converter = mock(MsgAttachPDFController.PdfConverter.class);
+        private final MsgAttachPdfConfiguration.PdfConverter converter = mock(MsgAttachPdfConfiguration.PdfConverter.class);
 
         private AttachmentServlet() {
             when(security.hasPrivilege(actor, "_msg", "w", null)).thenReturn(true);

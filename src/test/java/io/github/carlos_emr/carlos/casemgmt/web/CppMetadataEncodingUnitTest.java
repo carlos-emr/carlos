@@ -67,7 +67,7 @@ class CppMetadataEncodingUnitTest {
         extra.setKeyVal("Treatment");
         extra.setValue(value);
 
-        String text = CaseManagementViewAction.getNoteExt(1L, "Treatment", List.of(extra));
+        String text = CppNoteDetails.getNoteExt(1L, "Treatment", List.of(extra));
         assertThat(text).isEqualTo(value);
         var html = Jsoup.parse("<p>" + SafeEncode.forHtml(text) + "</p>");
         assertThat(html.selectFirst("p").wholeText()).isEqualTo(value);

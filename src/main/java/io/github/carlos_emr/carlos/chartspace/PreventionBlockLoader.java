@@ -34,14 +34,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayPreventionController;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prevention.HiddenPreventions;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
+import io.github.carlos_emr.carlos.prevention.PreventionHistory;
 import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -49,11 +50,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Data logic of the ChartSpace Preventions block (#4349).
  *
- * <p>Lists what the legacy eChart's Preventions box lists ({@link EctDisplayPreventionController}):
+ * <p>Lists what the legacy eChart's Preventions box lists ({@code EctDisplayPreventionController}):
  * every prevention in the clinic's prevention list that applies to the patient, with the state the
  * legacy box shows as a symbol and colour, due ones first. It reads through the same classes (the
  * prevention list, the patient's records and the decision support rules) and applies the legacy
- * box's date rule from {@link EctDisplayPreventionController#hasUncertainTiming}: an imported record
+ * box's date rule from {@link PreventionHistory#hasUncertainTiming}: an imported record
  * whose date is not exact gives its row no date and no status, only "timing needs review".</p>
  *
  * <p>Two deliberate differences from what the legacy page shows. The legacy box's page
@@ -134,7 +135,7 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
                 if (!reads.applies(configured, patient, records.size(), hidden)) {
                     continue;
                 }
-                boolean timingReview = EctDisplayPreventionController.hasUncertainTiming(records);
+                boolean timingReview = PreventionHistory.hasUncertainTiming(records);
                 PreventionBlockDto.State state;
                 Date date = null;
                 if (timingReview) {
@@ -142,8 +143,8 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
                 } else if (records.isEmpty()) {
                     state = PreventionBlockDto.State.NOT_DOCUMENTED;
                 } else {
-                    Map<String, Object> newest = EctDisplayPreventionController.newestPrevention(records);
-                    date = EctDisplayPreventionController.preventionDate(newest);
+                    Map<String, Object> newest = PreventionHistory.newestPrevention(records);
+                    date = PreventionHistory.preventionDate(newest);
                     state = recordState(newest, reads.recordExtras((String) newest.get("id")));
                 }
                 if (!timingReview && Boolean.parseBoolean(configured.get("catalogueUncertain"))) {
@@ -239,7 +240,7 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
      * @return the hidden names; empty for null
      */
     static java.util.Set<String> hiddenPreventionNames(String stored) {
-        return EctDisplayPreventionController.parseHiddenPreventionNames(stored);
+        return HiddenPreventions.parseHiddenPreventionNames(stored);
     }
 
     /**

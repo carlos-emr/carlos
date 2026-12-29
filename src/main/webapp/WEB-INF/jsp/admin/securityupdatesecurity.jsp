@@ -71,7 +71,6 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Security" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.SecurityDao" %>
-<%@ page import="io.github.carlos_emr.carlos.security.MfaController" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.MfaManager" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ page import="io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator" %>
@@ -230,7 +229,7 @@
 			var url = "${pageContext.request.contextPath}/securityRecord/mfa";
 			var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
 			var csrfToken = csrfEl ? csrfEl.value : '';
-			var params = 'method=<%= MfaController.METHOD_RESET_MFA %>&securityId=' + encodeURIComponent(securityId);
+			var params = 'method=resetMfa&securityId=' + encodeURIComponent(securityId);
 			fetch(url, {
 				method: 'POST',
 				credentials: 'same-origin',

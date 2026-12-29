@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -52,8 +51,8 @@ class EFormImportPublicationSerializationUnitTest {
     private List<String> importForm(byte[] bytes, CountDownLatch saving, CountDownLatch release,
             AtomicReference<Thread> thread, Set<String> registered) throws Exception {
         thread.set(Thread.currentThread());
-        try (var folders=mockStatic(ImageUploadController.class);var forms=mockStatic(EFormUtil.class)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var folders=mockStatic(EFormImageFolder.class);var forms=mockStatic(EFormUtil.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(()->EFormUtil.formExistsInDB(any())).thenAnswer(call->registered.contains(call.getArgument(0)));
             forms.when(()->EFormUtil.saveEForm(any(EForm.class))).thenAnswer(call->{
                 saving.countDown();

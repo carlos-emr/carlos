@@ -52,7 +52,6 @@
 <%@page
         import="java.util.*, io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.carlos.report.data.*, io.github.carlos_emr.carlos.demographic.pageUtil.*" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.Util" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExportController" %>
 <%@ page import="io.github.carlos_emr.carlos.demographic.pageUtil.PGPEncrypt" %>
 <%@ page import="io.github.carlos_emr.carlos.report.data.DemographicSets" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
@@ -564,7 +563,7 @@
                      DemographicExportControllerTemplateValidationUnitTest fails the build if
                      select drifts from the supported set. --%>
                 <select style="width: 189px" name="template">
-                    <option value="<%=DemographicExportController.CMS4%>">EMR DM 5.0</option>
+                    <option value="0">EMR DM 5.0</option>
                 </select>
 
                 <br>

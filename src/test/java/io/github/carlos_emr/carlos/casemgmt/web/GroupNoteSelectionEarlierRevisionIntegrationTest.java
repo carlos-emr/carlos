@@ -160,7 +160,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
 
         assertThat(newController(GroupNoteSelectController.class).execute(request, response)).isEqualTo("success");
 
-        assertThat(currentMembers()).extracting(GroupNoteSelectController.Member::id).containsExactlyInAnyOrder("202", "203");
+        assertThat(currentMembers()).extracting(GroupNoteMember::id).containsExactlyInAnyOrder("202", "203");
     }
 
     @Test
@@ -170,8 +170,8 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
 
         assertThat(newController(GroupNoteSelectController.class).execute(request, response)).isEqualTo("success");
 
-        assertThat(currentMembers()).filteredOn(GroupNoteSelectController.Member::earlierVersion)
-                .extracting(GroupNoteSelectController.Member::id).containsExactly("203");
+        assertThat(currentMembers()).filteredOn(GroupNoteMember::earlierVersion)
+                .extracting(GroupNoteMember::id).containsExactly("203");
     }
 
     /** The chart window asks about these charts when its note is saved again. */
@@ -229,8 +229,8 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     }
 
     @SuppressWarnings("unchecked")
-    private List<GroupNoteSelectController.Member> currentMembers() {
-        return (List<GroupNoteSelectController.Member>) request.getAttribute("groupNoteCurrentMembers");
+    private List<GroupNoteMember> currentMembers() {
+        return (List<GroupNoteMember>) request.getAttribute("groupNoteCurrentMembers");
     }
 
     private CaseManagementNote revisionOf(CaseManagementNote note, String text) {

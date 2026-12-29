@@ -58,7 +58,7 @@
 
 <%@ page import="io.github.carlos_emr.carlos.casemgmt.model.*" %>
 
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.web.IssueDisplay" %>
 
 <%@page import="java.util.Map" %>
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.CheckBoxBean" %>
@@ -101,7 +101,7 @@
             <%
                 String checked = "";
                 CheckBoxBean checkBoxBean = (CheckBoxBean) pageContext.getAttribute("issue");
-                CaseManagementViewAction.IssueDisplay issue = checkBoxBean.getIssueDisplay();
+                IssueDisplay issue = checkBoxBean.getIssueDisplay();
                 String issueCompositeId = issue.codeType + "." + issue.code;
                 String[] checkedIssues = request.getParameterValues("check_issue");
                 if (checkedIssues != null) {

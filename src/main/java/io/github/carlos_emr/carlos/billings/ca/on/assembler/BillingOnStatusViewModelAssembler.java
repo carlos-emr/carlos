@@ -59,13 +59,12 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader.ItemReportRow;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingStatusLoader;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnStatusController;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Assembles {@link BillingOnStatusViewModel} for {@code billingONStatus.jsp}.
  *
- * <p>Extracted from {@link ViewBillingOnStatusController} so the action stays a
+ * <p>Extracted from {@code ViewBillingOnStatusController} so the action stays a
  * thin gate (security check + assembler invocation) and the parameter-echo +
  * default-resolution + DB-fan-out logic is testable in isolation. Spring-wired
  * via single-constructor injection of all collaborators, so the assembler is

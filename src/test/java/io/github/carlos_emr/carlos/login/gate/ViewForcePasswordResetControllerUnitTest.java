@@ -71,28 +71,28 @@ class ViewForcePasswordResetControllerUnitTest {
     @Test
     @DisplayName("should redirect and clear token when credential token is not a string")
     void shouldRedirectAndClearToken_whenCredentialTokenIsNotString() throws Exception {
-        request.getSession(true).setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, 12345);
+        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, 12345);
         request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
 
         String result = new ViewForcePasswordResetController().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-        assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+        assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR)).isNull();
     }
 
     @Test
     @DisplayName("should redirect and clear token when credential token is stale")
     void shouldRedirectAndClearToken_whenCredentialTokenStale() throws Exception {
-        request.getSession(true).setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, "stale-token");
+        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, "stale-token");
         request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
 
         String result = new ViewForcePasswordResetController().execute(request, response);
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
-        assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+        assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR)).isNull();
     }
 
@@ -101,7 +101,7 @@ class ViewForcePasswordResetControllerUnitTest {
     void shouldReturnSuccess_withValidCredentialToken() throws Exception {
         String token = LoginCredentialCache.getInstance().store(
                 new LoginCredentialCache.LoginCredentials("carlosdoc", "encoded", "2026", null));
-        request.getSession(true).setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
 
         try {
             String result = new ViewForcePasswordResetController().execute(request, response);
@@ -119,7 +119,7 @@ class ViewForcePasswordResetControllerUnitTest {
     void shouldMoveRetryError_fromSessionToRequest() throws Exception {
         String token = LoginCredentialCache.getInstance().store(
                 new LoginCredentialCache.LoginCredentials("carlosdoc", "encoded", "2026", null));
-        request.getSession(true).setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
         request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, "retry error");
 
         try {
@@ -140,7 +140,7 @@ class ViewForcePasswordResetControllerUnitTest {
         String token = LoginCredentialCache.getInstance().store(
                 new LoginCredentialCache.LoginCredentials("carlosdoc", "encoded", "2026", null));
         Object nonStringError = new Object();
-        request.getSession(true).setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+        request.getSession(true).setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
         request.getSession(false).setAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR, nonStringError);
 
         try {

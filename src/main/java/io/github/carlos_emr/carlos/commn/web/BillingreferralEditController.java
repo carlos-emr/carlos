@@ -152,7 +152,7 @@ public class BillingreferralEditController extends PageSupport {
             boolean adding = !clear && checked && checkedSpecs.stream().noneMatch(entry -> referralId.equals(entry.getId()));
             if (expected != null && !Long.toString(revision).equals(expected)) {
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
-            } else if (adding && checkedSpecs.size() >= PrintReferralLabelController.MAX_LABELS_PER_BATCH) {
+            } else if (adding && checkedSpecs.size() >= ReferralLabelChecklist.MAX_LABELS_PER_BATCH) {
                 // Return the unchanged selection and revision so the browser can undo just this addition.
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             } else {

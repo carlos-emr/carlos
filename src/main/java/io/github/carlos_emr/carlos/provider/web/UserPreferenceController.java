@@ -43,7 +43,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.login.LoginMessages;
 import io.github.carlos_emr.carlos.security.SelfServiceCredentialService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -162,7 +162,7 @@ public class UserPreferenceController extends PageSupport {
             if (!policy.isValid()) {
                 logger.info("Refused a preferences password change that breaks the configured policy: reason={}",
                         policy.auditReason());
-                return refuseSave(request, response, policy.message(key -> Login2Action.message(request, key)));
+                return refuseSave(request, response, policy.message(key -> LoginMessages.message(request, key)));
             }
         }
 

@@ -30,7 +30,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 import java.io.Serializable;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction.IssueDisplay;
 
 public class CheckBoxBean implements Serializable {
     private String checked = "off";

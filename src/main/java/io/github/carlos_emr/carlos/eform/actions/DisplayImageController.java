@@ -36,7 +36,6 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -399,40 +398,5 @@ public class DisplayImageController extends PageSupport {
         }
         
         return sanitized;
-    }
-
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
-    public static File getImageFile(String imageFileName) throws Exception {
-        String home_dir = CarlosProperties.getInstance().getEformImageDirectory();
-        File directory = new File(home_dir);
-        if (!directory.exists()) {
-            throw new Exception("Directory: " + home_dir + " does not exist");
-        }
-        return PathValidationUtils.validatePath(imageFileName, directory);
-    }
-
-    public static String[] getRichTextLetterTemplates(File dir) {
-        ArrayList<String> results = getFiles(dir, ".*(rtl)$", null);
-        return results.toArray(new String[0]);
-    }
-
-    public static ArrayList<String> getFiles(File dir, String ext, ArrayList<String> files) {
-        if (files == null) {
-            files = new ArrayList<String>();
-        }
-        if (dir.isDirectory()) {
-            String[] names = dir.list();
-            if (names == null) {
-                MiscUtils.getLogger().warn("Unable to list the eForm image directory");
-                return files;
-            }
-            for (String fileName : names) {
-                if (fileName.toLowerCase().matches(ext)) {
-                    files.add(fileName);
-                }
-            }
-        }
-        return files;
     }
 }

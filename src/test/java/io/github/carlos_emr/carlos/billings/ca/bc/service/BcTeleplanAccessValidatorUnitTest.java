@@ -34,6 +34,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanSubmissionPage;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReportController;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -120,14 +121,14 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
 
         assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute(request)).isEqualTo("success");
 
-        var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(ViewBillingTeleplanGroupReportController.SCOPE_ATTRIBUTE);
+        var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(TeleplanSubmissionPage.SCOPE_ATTRIBUTE);
         assertThat(scope.unrestricted()).isFalse();
         assertThat(scope.permitsOhipNo("11111")).isTrue();
         assertThat(scope.permitsOhipNo("22222")).isFalse();
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
+        assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
         // Read access lists the caller's archive but offers no provider the generator would accept.
         var readOnlyGenerate = (BcTeleplanAccessValidator.Scope) request.getAttribute(
-                ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);
+                TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE);
         assertThat(readOnlyGenerate.permitsOhipNo("11111")).isFalse();
 
         when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
@@ -136,7 +137,7 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
 
         assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute(writerRequest)).isEqualTo("success");
         var generate = (BcTeleplanAccessValidator.Scope) writerRequest.getAttribute(
-                ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);
+                TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE);
         assertThat(generate.unrestricted()).isFalse();
         assertThat(generate.permitsOhipNo("11111")).isTrue();
         assertThat(generate.permitsOhipNo("22222")).isFalse();

@@ -100,7 +100,6 @@
 <%@ page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentData" %>
-<%@ page import="io.github.carlos_emr.carlos.tickler.pageUtil.ForwardDemographicTicklerController" %>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
@@ -138,7 +137,7 @@
 
     // A document forward whose document is not this patient's drops the patient (#4839).
     boolean patientDroppedForDocument = Boolean.TRUE.equals(
-            request.getAttribute(ForwardDemographicTicklerController.PATIENT_DROPPED_FOR_DOCUMENT));
+            request.getAttribute("ticklerPatientDroppedForDocument"));
     String requestDemographicNo = null;
     if (!patientDroppedForDocument) {
         // The legacy forward action also reaches this JSP. Resolve the same actual patient

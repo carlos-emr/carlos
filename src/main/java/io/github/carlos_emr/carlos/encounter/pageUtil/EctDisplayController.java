@@ -51,7 +51,6 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
@@ -448,15 +447,10 @@ public class EctDisplayController extends PageSupport {
                 : (String) moduleRequest.getSession().getAttribute("user");
     }
 
-    /** A raw three- or six-digit RGB value, before adding the CSS hash. */
-    public static boolean validHeadingColour(String value) {
-        return value != null && value.matches("[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?");
-    }
-
     private NavBarDisplayDAO createDisplayDao(HttpServletRequest request, String cmd) {
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
         String headingColour = request.getParameter("hC");
-        if (validHeadingColour(headingColour)) {
+        if (NavBarDisplayDAO.validHeadingColour(headingColour)) {
             dao.setHeadingColour(headingColour);
         }
 
@@ -575,36 +569,8 @@ public class EctDisplayController extends PageSupport {
         if (cmd.isBlank()) {
             return true;
         }
-        return canReadModuleObject(securityInfoManager, login,
+        return NavBarModuleAccess.canReadModuleObject(securityInfoManager, login,
                 "_" + OscarRoleObjectPrivilege.asciiLowerCase(cmd), demographicNo);
-    }
-
-    /**
-     * The module gate of {@link #hasReadAccessForDisplayCommand} for a module object already built
-     * from its command ({@code "_" + command} in lower case). ChartSpace's block endpoint (#4349)
-     * applies it to the same boxes, so a box is hidden from a login there exactly when it is hidden
-     * on this page.
-     *
-     * @param securityInfoManager SecurityInfoManager resolving live active roles and privileges
-     * @param login               LoggedInInfo the signed-in user
-     * @param moduleObject        String the module's security object, such as {@code _allergies}
-     * @param demographicNo       String the patient
-     * @return boolean {@code true} when the module may be shown for this patient
-     */
-    public static boolean canReadModuleObject(SecurityInfoManager securityInfoManager, LoggedInInfo login,
-                                              String moduleObject, String demographicNo) {
-        if (OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject).isEmpty()) {
-            // An unconfigured module is shown unless a row for this patient applies to this
-            // login. Patient rows that name only other roles or providers do not hide it, and an
-            // _all read-only cap (e.g. a merged chart's |or|) still leaves the module readable.
-            List<OscarRoleObjectPrivilege.PrivilegeRow> applicable = OscarRoleObjectPrivilege.rowsAppliedToCaller(
-                    OscarRoleObjectPrivilege.getPrivilegeRows(moduleObject + "$" + demographicNo),
-                    OscarRoleObjectPrivilege.resolveCallerTokens(securityInfoManager, login));
-            if (applicable.isEmpty() || OscarRoleObjectPrivilege.isOnlyEveryoneReadOnlyCap(applicable)) {
-                return true;
-            }
-        }
-        return securityInfoManager.hasPrivilege(login, moduleObject, SecurityInfoManager.READ, demographicNo);
     }
 
     public String getCmd() {

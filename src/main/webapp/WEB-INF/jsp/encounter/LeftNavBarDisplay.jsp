@@ -316,7 +316,7 @@ autoCompleted['<carlos:encode value='<%= acItem.key() %>' context="javaScriptBlo
 <%!
     public String getBackgroundColor(NavBarDisplayDAO dao) {
         // A module that shows nothing to this reader has no title, and then no coloured bar either.
-        if (!dao.getLeftHeading().isEmpty() && io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayController.validHeadingColour(dao.getHeadingColour())) {
+        if (!dao.getLeftHeading().isEmpty() && io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO.validHeadingColour(dao.getHeadingColour())) {
             return "background-color: #" + dao.getHeadingColour() + ";";
         }
         return "";

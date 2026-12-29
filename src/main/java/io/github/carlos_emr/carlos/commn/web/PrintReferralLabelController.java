@@ -63,8 +63,6 @@ import net.sf.jasperreports.engine.query.JRJdbcQueryExecuterFactory;
 /** Renders complete referral-label batches, preserving the selection if generation fails. */
 @PageController
 public class PrintReferralLabelController extends PageSupport {
-    /** Maximum label count per request, including duplicates, to bound rendering work. */
-    public static final int MAX_LABELS_PER_BATCH = 200;
 
     JasperReport loadTemplate() throws Exception {
         Path custom = Path.of(System.getProperty("user.home"), "reflabel.xml");
@@ -132,9 +130,9 @@ public class PrintReferralLabelController extends PageSupport {
             if (StringUtils.isBlank(list)) list = request.getParameter("billingreferralNo");
             if (StringUtils.isNotBlank(list)) ids.addAll(List.of(list.split(",", -1)));
         }
-        if (ids.size() > MAX_LABELS_PER_BATCH) {
+        if (ids.size() > ReferralLabelChecklist.MAX_LABELS_PER_BATCH) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST,
-                    "Select no more than " + MAX_LABELS_PER_BATCH + " referrals per batch.");
+                    "Select no more than " + ReferralLabelChecklist.MAX_LABELS_PER_BATCH + " referrals per batch.");
             return NONE;
         }
         if (ids.isEmpty() || ids.stream().anyMatch(id -> !id.matches("[1-9][0-9]{0,9}"))) {

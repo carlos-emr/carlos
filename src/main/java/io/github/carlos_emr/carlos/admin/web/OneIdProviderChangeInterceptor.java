@@ -9,6 +9,7 @@ import java.util.function.Supplier;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.app.mvc.ChangesProvider;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
@@ -17,6 +18,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -135,9 +137,10 @@ public final class OneIdProviderChangeInterceptor implements HandlerInterceptor 
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler,
                                 Exception failure) {
-        Object controller = ((HandlerMethod) handler).getBean();
+        HandlerMethod page = (HandlerMethod) handler;
         // Another page can be drawn inside the result page before that one has written.
-        if (controller instanceof ProviderUpdateController || controller instanceof ProviderRoleController) {
+        if (page.hasMethodAnnotation(ChangesProvider.class)
+                || AnnotatedElementUtils.hasAnnotation(page.getBeanType(), ChangesProvider.class)) {
             sendPending(request);
         }
     }

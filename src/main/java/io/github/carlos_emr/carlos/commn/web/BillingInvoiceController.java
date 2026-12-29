@@ -44,9 +44,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
@@ -63,13 +63,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
 public class BillingInvoiceController extends PageSupport {
-    /**
-     * Most invoices one list print renders (#7154 F6). Each one is rendered, staged in
-     * {@code INVOICE_DIR} and merged in memory, so an unbounded selection could tie the server up
-     * with thousands; a larger selection is refused before anything is written.
-     */
-    public static final int MAX_INVOICES_PER_LIST_PRINT = 100;
-
     private final BillingONManager billingManager;
 
     public BillingInvoiceController(BillingONManager billingManager) {
@@ -160,7 +153,7 @@ public class BillingInvoiceController extends PageSupport {
     public String getListPrintPDF(HttpServletRequest request, HttpServletResponse response) throws IOException {
 
         String[] invoiceNos = request.getParameterValues("invoiceAction");
-        if (invoiceNos != null && invoiceNos.length > MAX_INVOICES_PER_LIST_PRINT) {
+        if (invoiceNos != null && invoiceNos.length > BillingOnConstants.MAX_INVOICES_PER_LIST_PRINT) {
             // The status page checks the count before it posts; this answers a page that did not.
             RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
                     "error.refusal.billingInvoiceListTooLarge", "Too many invoices selected for one print");

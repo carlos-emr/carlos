@@ -331,6 +331,9 @@ A handler that writes the answer itself follows these rules:
 `@BarePage` leaves out the check for requests from other web sites and the page headers. It is for addresses that a machine
 calls, such as the ONE ID protocol, and such a handler has to protect itself.
 
+`@ChangesProvider` marks a page that changes the record or the roles of a provider. ONE ID and SMART hear about the change
+that its handler schedules with `OneIdProviderChangeInterceptor` when the request is complete.
+
 ## Messages
 
 `PageMessages` translates and collects what the handler has to say:

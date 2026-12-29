@@ -41,7 +41,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,10 +88,7 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
     @Test
     @ResourceLock(Resources.LOCALE)
     void shouldKeepIssueFilterCodeTypeStable_whenServerUsesTurkishLocale() {
-        var dao = createAndRegisterMock(IssueDAO.class);
-        when(dao.getIssue(7L)).thenReturn(new Issue());
-        var legacy = mock(CaseManagementViewAction.class, CALLS_REAL_METHODS);
-        ReflectionTestUtils.setField(legacy, "issueDao", dao);
+        when(createAndRegisterMock(IssueDAO.class).getIssue(7L)).thenReturn(new Issue());
         var issue = new CaseManagementIssue();
         issue.setIssue_id(7L);
         var properties = mock(CarlosProperties.class);
@@ -105,7 +101,6 @@ class CaseManagementViewFilterUnitTest extends CarlosUnitTestBase {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
             assertThat(newController(CaseManagementIssueListLoader.class, manager).getIssueDisplay(user, "4249", null, issue).getCodeType())
                     .isEqualTo("ICD10");
-            assertThat(legacy.getIssueDisplay("4249", null, issue).getCodeType()).isEqualTo("ICD10");
         } finally {
             Locale.setDefault(previous);
             Locale.setDefault(Locale.Category.FORMAT, format);

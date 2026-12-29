@@ -36,6 +36,12 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.List;
 
 public final class BillingCreateBilling2Form {
+    /**
+     * Request attribute holding the bill type, fee codes and diagnosis a WCB form hands to the bill
+     * form ("Save and Bill"), as a {@link BillingCreateBilling2Form}; billingBC.jsp shows them.
+     */
+    public static final String WCB_BILL_SEED = "wcbBillSeed";
+
     private static final Logger _log = MiscUtils.getLogger();
 
     private String[] service;

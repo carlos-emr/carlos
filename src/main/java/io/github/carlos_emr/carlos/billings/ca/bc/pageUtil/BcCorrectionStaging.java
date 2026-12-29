@@ -66,6 +66,18 @@ public final class BcCorrectionStaging {
     /** Form and query parameter carrying a correction's key. */
     public static final String KEY_PARAMETER = "correctionKey";
 
+    /**
+     * The request attribute holding the invoice number as {@link ViewBillingCorrectionController} read it,
+     * an {@link Integer}, set only when {@code billing_no} is one. The page parses no number itself: with none
+     * set (absent, empty as "Correct Another One" sends it, not digits, or past the largest invoice number) it
+     * only asks for an invoice. When it parsed the text itself, most of those failed with HTTP 500, as in
+     * OSCAR 19.
+     */
+    public static final String INVOICE_NUMBER_ATTRIBUTE = "correctionInvoiceNumber";
+
+    /** Form field and request attribute carrying the invoice's state from the entry page. */
+    public static final String ROW_STATE_ATTRIBUTE = "correctionRowState";
+
     /** Open corrections per session; staging another drops the oldest. */
     public static final int MAX_ENTRIES = 8;
 

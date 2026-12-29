@@ -57,4 +57,14 @@ class BillingONManagerUnitTest extends CarlosUnitTestBase {
         assertThat(header.getComment()).doesNotStartWith("\n");
         verify(billingONCHeader1Dao).merge(header);
     }
+
+    /** The class whose folder the file is read from has changed once; without the file every value is missing. */
+    @Test
+    void shouldReadTheEmailProperties_fromTheRootOfTheClassPath() {
+        assertThat(BillingONManager.emailProperties)
+                .containsEntry("from_address", "billing_invoice@example.com")
+                .containsEntry("billing_invoice_subject", "Invoice Enclosed")
+                .containsEntry("clinic_open_hour", "8AM")
+                .containsEntry("clinic_close_hour", "2PM");
+    }
 }

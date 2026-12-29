@@ -188,14 +188,14 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private MsgAttachPDFController newAction() {
-        MsgAttachPDFController.RouteRenderer renderer = (req, res, route) -> {
+        MsgAttachPdfConfiguration.RouteRenderer renderer = (req, res, route) -> {
             renderedRoutes.add(route);
             if (renderFails) {
                 throw new ServletException("FAKE render failure");
             }
             return "<html><body>rendered " + route + "</body></html>";
         };
-        MsgAttachPDFController.PdfConverter converter = new MsgAttachPDFController.PdfConverter() {
+        MsgAttachPdfConfiguration.PdfConverter converter = new MsgAttachPdfConfiguration.PdfConverter() {
             @Override
             public void streamPdf(HttpServletRequest req, HttpServletResponse res, String html) {
                 convertedHtml.add(html);
@@ -214,7 +214,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
                 res.setContentType("application/pdf");
             }
         };
-        MsgAttachPDFController.EncounterPrinter encounterPrinter = (req, login, demographicNo, maxBytes) -> {
+        MsgAttachPdfConfiguration.EncounterPrinter encounterPrinter = (req, login, demographicNo, maxBytes) -> {
             printedEncounters.add(demographicNo);
             printBudgets.add(maxBytes);
             if (encounterFailure != null) {
@@ -227,7 +227,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
             }
             return encounterPdf;
         };
-        MsgAttachPDFController.ChartNotesAudit recorder = (login, demographicNo, preview) -> {
+        MsgAttachPdfConfiguration.ChartNotesAudit recorder = (login, demographicNo, preview) -> {
             if (recordFailure != null) {
                 throw recordFailure;
             }
@@ -1092,7 +1092,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should stream a printed PDF as it is, with the PDF content type, by default")
         void shouldStreamThePrintedBytes_forTheDefaultConverter() throws Exception {
-            MsgAttachPDFController.PdfConverter converter = new MsgAttachPDFController.PdfConverter() {
+            MsgAttachPdfConfiguration.PdfConverter converter = new MsgAttachPdfConfiguration.PdfConverter() {
                 @Override
                 public void streamPdf(HttpServletRequest req, HttpServletResponse res, String html) {
                     throw new AssertionError("not for a printed PDF");
@@ -1113,13 +1113,13 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should offer the current encounter only with read on chart, record and notes")
         void shouldRequireEveryChartPrintRead_forTheChooserRow() {
-            assertThat(MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+            assertThat(MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
                     MsgPdfAttachmentResolver.Item.CURRENT_ENCOUNTER, PATIENT)).isTrue();
 
             denyForPatient("_casemgmt.notes");
-            assertThat(MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+            assertThat(MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
                     MsgPdfAttachmentResolver.Item.CURRENT_ENCOUNTER, PATIENT)).isFalse();
-            assertThat(MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+            assertThat(MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
                     MsgPdfAttachmentResolver.Item.ENCOUNTER, PATIENT)).as("the historical item needs chart read only")
                     .isTrue();
         }
@@ -1132,7 +1132,7 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("srcText", FORGED_MARKUP);
         request.addParameter("demographic_no", "999");
 
-        HttpServletRequest view = new MsgAttachPDFController.IncludedViewRequest(request,
+        HttpServletRequest view = new MsgAttachPdfConfiguration.IncludedViewRequest(request,
                 "/encounter/ViewEcharthistoryprint?echartid=77&demographic_no=" + PATIENT);
 
         assertThat(view.getMethod()).isEqualTo("GET");
@@ -1163,15 +1163,15 @@ class MsgAttachPDFControllerUnitTest extends CarlosUnitTestBase {
         @DisplayName("should offer an item only with its module read both globally and for the patient")
         void shouldRequireGlobalAndPatientRead_forChooserItem() {
             allow("_eChart", "r");
-            assertThat(MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+            assertThat(MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
                     MsgPdfAttachmentResolver.Item.ENCOUNTER, PATIENT)).isTrue();
 
             denyForPatient("_eChart");
-            assertThat(MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+            assertThat(MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
                     MsgPdfAttachmentResolver.Item.ENCOUNTER, PATIENT)).isFalse();
 
             deny("_rx", "r");
-            assertThat(MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+            assertThat(MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
                     MsgPdfAttachmentResolver.Item.PRESCRIPTIONS, PATIENT)).isFalse();
         }
     }

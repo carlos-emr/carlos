@@ -91,7 +91,7 @@ public final class ScheduleTemplateCodeSettingController extends PageSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (!validColour(colour)) {
+        if (!ScheduleTemplateCodeColour.validColour(colour)) {
             // A mistyped colour is an ordinary form error: show the page again with the hint
             // rather than a bare container error page.
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -103,43 +103,11 @@ public final class ScheduleTemplateCodeSettingController extends PageSupport {
         code.setCode(value.charAt(0));
         code.setDescription(request.getParameter("description"));
         code.setDuration(request.getParameter("duration"));
-        code.setColor(normalizedColour(colour));
+        code.setColor(ScheduleTemplateCodeColour.normalizedColour(colour));
         code.setConfirm(request.getParameter("confirm"));
         code.setBookinglimit(limit);
         if (existing == null) scheduleTemplateCodeDao.persist(code);
         else scheduleTemplateCodeDao.merge(code);
         return SUCCESS;
-    }
-
-    private static final java.util.regex.Pattern HEX_COLOUR =
-            java.util.regex.Pattern.compile("#?[a-fA-F0-9]{3}(?:[a-fA-F0-9]{3})?");
-    /** CSS colour names are letters only; {@code scheduletemplatecode.color} is varchar(10). */
-    private static final java.util.regex.Pattern NAMED_COLOUR = java.util.regex.Pattern.compile("[a-zA-Z]{3,10}");
-
-    /**
-     * Empty selects the default background. A colour is CSS hex ({@code #1b2c3d}), the bare hex
-     * the Ontario seed stores ({@code EED2EE}), or a colour name ({@code green}, {@code ivory}),
-     * which the form's own hint offers. Every accepted value is letters and digits after at most
-     * one leading {@code #}, so it cannot leave the {@code background-color} declaration or the
-     * {@code bgcolor} attribute the schedule pages write it into.
-     *
-     * @param value the posted or stored colour
-     * @return whether the value may be stored and rendered
-     */
-    public static boolean validColour(String value) {
-        return value != null && (value.isEmpty() || HEX_COLOUR.matcher(value).matches()
-                || NAMED_COLOUR.matcher(value).matches());
-    }
-
-    /**
-     * Gives bare hex its {@code #}. The schedule's {@code bgcolor} attribute reads either form,
-     * but the editor's CSS preview reads only the prefixed one. A name that happens to be spelt
-     * with hex letters ({@code fed}) is hex to a browser as well.
-     *
-     * @param value a colour {@link #validColour} accepts
-     * @return the value to store and preview
-     */
-    public static String normalizedColour(String value) {
-        return value != null && !value.startsWith("#") && HEX_COLOUR.matcher(value).matches() ? "#" + value : value;
     }
 }

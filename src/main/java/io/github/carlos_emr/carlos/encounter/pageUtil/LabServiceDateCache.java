@@ -33,8 +33,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Spring-managed bounded cache for parsed HL7 lab service dates resolved by
- * {@link EctDisplayLabController.ServiceDateLoader} and
- * {@link EctDisplayLabAction2.ServiceDateLoader}.
+ * {@link LabServiceDateLoader}.
  *
  * <p>Caching inside a Spring singleton bean (rather than a static field) avoids cross-context test
  * pollution when H2 auto-increment segment IDs restart across test suites, while eliminating

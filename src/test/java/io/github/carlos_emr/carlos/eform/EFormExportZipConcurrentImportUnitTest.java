@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;
@@ -108,11 +107,11 @@ class EFormExportZipConcurrentImportUnitTest {
         // All mocks are installed in the import's own thread. Pin the historical
         // millisecond directory name so the old collision is deterministic even
         // on a slow test host; atomic directory allocation is clock-independent.
-        try (MockedStatic<ImageUploadController> imageFolder = mockStatic(ImageUploadController.class);
+        try (MockedStatic<EFormImageFolder> imageFolder = mockStatic(EFormImageFolder.class);
              MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class);
              MockedConstruction<SimpleDateFormat> clock = mockConstruction(SimpleDateFormat.class,
                      (formatter, context) -> when(formatter.format(any(Date.class))).thenReturn("same-millisecond"))) {
-            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(invocation -> {
                 saved.add(invocation.<EForm>getArgument(0).getFormHtml());
                 return "owned-fixture";
@@ -131,7 +130,7 @@ class EFormExportZipConcurrentImportUnitTest {
         var denied = new java.nio.file.AccessDeniedException(blocked.toString());
         // Root CI bypasses directory permissions. Inject only the later failed link;
         // the earlier hard link, inode identity checks and rollback remain real.
-        try (MockedStatic<ImageUploadController> folder = mockStatic(ImageUploadController.class);
+        try (MockedStatic<EFormImageFolder> folder = mockStatic(EFormImageFolder.class);
              var _ = mockStatic(Files.class, call -> {
                  if (call.getMethod().getName().equals("createLink")
                          && calls.incrementAndGet() == 2) {
@@ -140,7 +139,7 @@ class EFormExportZipConcurrentImportUnitTest {
                  }
                  return call.callRealMethod();
              })) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive)))
                     .isSameAs(denied);
             assertThat(refused.get()).isEqualTo(1);
@@ -295,9 +294,9 @@ class EFormExportZipConcurrentImportUnitTest {
         when(stale.exists()).thenReturn(false); // The old check-then-open could observe this race.
         when(stale.toPath()).thenReturn(destination);
         when(stale.getPath()).thenReturn(destination.toString());
-        try (MockedStatic<ImageUploadController> imageFolder = mockStatic(ImageUploadController.class);
+        try (MockedStatic<EFormImageFolder> imageFolder = mockStatic(EFormImageFolder.class);
              MockedStatic<PathValidationUtils> paths = mockStatic(PathValidationUtils.class, CALLS_REAL_METHODS)) {
-            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             paths.when(() -> PathValidationUtils.validateGeneratedChildPath("shared.png", images.toFile())).thenReturn(stale);
             List<String> errors = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip(Map.of("shared.png", "REPLACEMENT"))));
             assertThat(errors).singleElement().asString().contains("shared.png", "already exists");
@@ -311,8 +310,8 @@ class EFormExportZipConcurrentImportUnitTest {
         Path occupied = images.resolve("extractFolder");
         Files.writeString(occupied, "EXISTING-FILE");
         ByteArrayInputStream archive = new ByteArrayInputStream(zip(Map.of("new.png", "UNPUBLISHED")));
-        try (MockedStatic<ImageUploadController> imageFolder = mockStatic(ImageUploadController.class)) {
-            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (MockedStatic<EFormImageFolder> imageFolder = mockStatic(EFormImageFolder.class)) {
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             EFormExportZip importer = new EFormExportZip();
             assertThatThrownBy(() -> importer.importForm(archive))
                     .isInstanceOf(IOException.class);
@@ -326,9 +325,9 @@ class EFormExportZipConcurrentImportUnitTest {
         Path destination = images.resolve("complete.png");
         String completeBytes = "COMPLETE-ASSET-".repeat(10000);
         java.util.concurrent.atomic.AtomicReference<Path> staged = new java.util.concurrent.atomic.AtomicReference<>();
-        try (MockedStatic<ImageUploadController> imageFolder = mockStatic(ImageUploadController.class);
+        try (MockedStatic<EFormImageFolder> imageFolder = mockStatic(EFormImageFolder.class);
              MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
-            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             files.when(() -> Files.createLink(eq(destination), any(Path.class))).thenAnswer(invocation -> {
                 Path source = invocation.getArgument(1);
                 staged.set(source);
@@ -367,10 +366,10 @@ class EFormExportZipConcurrentImportUnitTest {
         entries.put("fixture/form.html", "<img src='unpublished.png'>");
         entries.put("fixture/unpublished.png", "FULL-PRIVATE-ASSET");
         ByteArrayInputStream archive = new ByteArrayInputStream(zip(entries));
-        try (MockedStatic<ImageUploadController> imageFolder = mockStatic(ImageUploadController.class);
+        try (MockedStatic<EFormImageFolder> imageFolder = mockStatic(EFormImageFolder.class);
              MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class);
              MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
-            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             files.when(() -> Files.createLink(eq(destination), any(Path.class))).thenThrow(failure);
             EFormExportZip importer = new EFormExportZip();
             assertThatThrownBy(() -> importer.importForm(archive))
@@ -389,9 +388,9 @@ class EFormExportZipConcurrentImportUnitTest {
         entries.put("fixture/eform.properties", "form.name=Owned\nform.htmlFilename=form.html\n");
         entries.put("fixture/form.html", "<img src='published.png'>");
         entries.put("fixture/published.png", "COMPLETE-PUBLISHED-ASSET");
-        try (MockedStatic<ImageUploadController> imageFolder = mockStatic(ImageUploadController.class);
+        try (MockedStatic<EFormImageFolder> imageFolder = mockStatic(EFormImageFolder.class);
              MockedStatic<EFormUtil> forms = mockStatic(EFormUtil.class)) {
-            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenThrow(new IllegalStateException("database unavailable"));
             assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(zip(entries))))
                     .isInstanceOf(IllegalStateException.class).hasMessage("database unavailable");
@@ -411,10 +410,10 @@ class EFormExportZipConcurrentImportUnitTest {
                 "eform.properties", "form.name=FAKE rollback\nform.htmlFilename=form.html\n",
                 "form.html", "<p>FAKE rollback fixture</p>",
                 "replacement.png", "ORIGINAL", "blocked.png", "BLOCKED", "removed.png", "REMOVED");
-        try (var folders = mockStatic(ImageUploadController.class);
+        try (var folders = mockStatic(EFormImageFolder.class);
              var forms = mockStatic(EFormUtil.class);
              MockedStatic<Files> files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             files.when(() -> Files.deleteIfExists(blocked)).thenThrow(cleanupFailure);
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(invocation -> {
                 Files.delete(replaced);
@@ -457,10 +456,10 @@ class EFormExportZipConcurrentImportUnitTest {
         entries.put("retained/icons/indirect.png", "RETAINED");
         PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        try (var folders = mockStatic(ImageUploadController.class);
+        try (var folders = mockStatic(EFormImageFolder.class);
              var forms = mockStatic(EFormUtil.class);
              var beans = mockStatic(SpringUtils.class)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.formExistsInDB("Duplicate")).thenReturn(true);
             beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
 
@@ -494,8 +493,8 @@ class EFormExportZipConcurrentImportUnitTest {
         entries.put("theme.css", "body { background-image: url('/eform/displayImage?imagefile=texture.png'); }");
         entries.put("background.png", "SCRIPT-DEPENDENCY");
         entries.put("texture.png", "STYLE-DEPENDENCY");
-        try (var folders = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var folders = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.formExistsInDB("Duplicate")).thenReturn(true);
 
             List<String> errors = new EFormExportZip(Runnable::run)

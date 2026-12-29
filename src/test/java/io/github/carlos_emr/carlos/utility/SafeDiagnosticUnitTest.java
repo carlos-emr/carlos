@@ -158,7 +158,7 @@ class SafeDiagnosticUnitTest {
                 "io.github.carlos_emr.carlos.billing.CA.filters.CodeFilter",
                 "io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBCodes",
                 "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBForm",
-                "io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction$IssueDisplay",
+                "io.github.carlos_emr.carlos.casemgmt.web.IssueDisplay",
                 "io.github.carlos_emr.carlos.commn.model.AbstractModel",
                 "io.github.carlos_emr.carlos.commn.model.Clinic",
                 "io.github.carlos_emr.carlos.commn.model.CtlDocumentPK",

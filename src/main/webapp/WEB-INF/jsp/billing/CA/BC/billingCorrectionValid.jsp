@@ -338,7 +338,7 @@
         String correctionKey = io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionStaging.stage(request,
                 new io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionStaging.StagedCorrection(
                         billing, billingDataBean, billingPatientDataBean,
-                        (String) request.getAttribute(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController.ROW_STATE_ATTRIBUTE)));
+                        (String) request.getAttribute(io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionStaging.ROW_STATE_ATTRIBUTE)));
         response.sendRedirect(request.getContextPath() + "/billing/CA/BC/ViewBillingCorrectionReview?"
                 + io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcCorrectionStaging.KEY_PARAMETER + "=" + correctionKey);
     } catch (java.lang.ArrayIndexOutOfBoundsException _e0) {

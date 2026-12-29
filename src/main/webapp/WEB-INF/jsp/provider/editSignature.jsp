@@ -52,7 +52,6 @@
 <%@ page import="io.github.carlos_emr.carlos.providers.data.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.providers.data.ProSignatureData" %>
-<%@ page import="io.github.carlos_emr.carlos.providers.pageUtil.ProEditSignatureController" %>
 
 <%
     if (session.getAttribute("user") == null)
@@ -61,7 +60,7 @@
     curUser_no = (String) session.getAttribute("user");
 
     ProSignatureData sig = new ProSignatureData();
-    String refusedSignature = (String) request.getAttribute(ProEditSignatureController.REFUSED_SIGNATURE);
+    String refusedSignature = (String) request.getAttribute("refusedSignature");
 %>
 <html>
     <head>

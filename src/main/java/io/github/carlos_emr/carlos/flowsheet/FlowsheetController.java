@@ -47,7 +47,6 @@ import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -107,11 +106,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 @PageController
 public class FlowsheetController extends PageSupport {
-    public static final Set<String> MUTATING_METHODS = Set.of(
-            "addMeasurement", "addPrevention", "addNewFlowsheet", "deleteFlowsheet", "removeItem",
-            "removeWarning", "removeTarget", "saveFlowsheetItemWarning", "saveFlowsheetItemTarget",
-            "saveFlowsheetItem", "reload");
-
     private final SecurityInfoManager securityInfoManager;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -141,7 +135,7 @@ public class FlowsheetController extends PageSupport {
     @RequiresPrivilege({"_admin", "_admin.flowsheet"})
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
-        boolean write = method != null && MUTATING_METHODS.contains(method);
+        boolean write = method != null && FlowsheetOperations.MUTATING_METHODS.contains(method);
         String privilege = write ? "w" : "r";
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", privilege, null)

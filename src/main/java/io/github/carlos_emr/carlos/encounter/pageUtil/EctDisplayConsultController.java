@@ -64,9 +64,6 @@ import io.github.carlos_emr.carlos.util.StringUtils;
 
 @PageController
 public class EctDisplayConsultController extends EctDisplayController {
-    /** Placeholder the consultation row builder emits when a consult has no specialist. */
-    static final String NOT_APPLICABLE = "N/A";
-
     private String cmd = "consultation";
     private final UserPropertyDAO userPropertyDAO;
 
@@ -159,7 +156,7 @@ public class EctDisplayConsultController extends EctDisplayController {
                 
                 // Specialist names come from the same row-builder pass that already loaded the
                 // service (vSpecialist), so showing them adds no per-row query.
-                String referralLabel = buildReferralLabel(service, specialist);
+                String referralLabel = ReferralLabel.buildReferralLabel(service, specialist);
                 // LeftNavBarDisplay.jsp attribute-encodes the link title itself, so it is stored
                 // raw here to avoid double encoding.
                 item.setLinkTitle(buildLinkTitle(referralLabel, serviceDateStr));
@@ -177,37 +174,10 @@ public class EctDisplayConsultController extends EctDisplayController {
     }
 
     /**
-     * Builds the unencoded row label for a consultation as {@code "Service - Specialist"}.
-     *
-     * <p>Both parts are trimmed. A blank part, or a specialist equal to the
-     * {@value #NOT_APPLICABLE} placeholder that {@code EctViewConsultationRequestsUtil} emits when
-     * no specialist is linked, is omitted along with the separator, so the label never carries a
-     * stray {@code " - "}.</p>
-     *
-     * @param service the consultation service description; may be {@code null}
-     * @param specialist the specialist/referrer display name; may be {@code null}
-     * @return the combined label, or an empty string when neither part is present
-     */
-    public static String buildReferralLabel(String service, String specialist) {
-        String trimmedService = service == null ? "" : service.trim();
-        String trimmedSpecialist = specialist == null ? "" : specialist.trim();
-        boolean hasService = !trimmedService.isEmpty();
-        boolean hasSpecialist = !trimmedSpecialist.isEmpty() && !NOT_APPLICABLE.equals(trimmedSpecialist);
-
-        if (hasService && hasSpecialist) {
-            return trimmedService + " - " + trimmedSpecialist;
-        }
-        if (hasSpecialist) {
-            return trimmedSpecialist;
-        }
-        return hasService ? trimmedService : "";
-    }
-
-    /**
      * Builds the unencoded hover text: the full, untruncated referral label followed by the
      * referral date, without a leading or trailing space when either part is missing.
      *
-     * @param referralLabel the label from {@link #buildReferralLabel(String, String)}; may be {@code null}
+     * @param referralLabel the label from {@link ReferralLabel#buildReferralLabel(String, String)}; may be {@code null}
      * @param serviceDateStr the locale-formatted referral date; may be {@code null}
      * @return the hover text, or an empty string when both parts are missing
      */

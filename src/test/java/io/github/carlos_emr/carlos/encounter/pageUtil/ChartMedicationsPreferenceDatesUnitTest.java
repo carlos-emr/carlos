@@ -43,10 +43,10 @@ import static org.mockito.Mockito.when;
  *
  * @since 2026-12-15
  */
-@DisplayName("EctDisplayRxController preference dates")
+@DisplayName("ChartMedications preference dates")
 @Tag("unit")
 @Tag("encounter")
-class EctDisplayRxControllerPreferenceDatesUnitTest {
+class ChartMedicationsPreferenceDatesUnitTest {
 
     private final CdsTemporalReadService dates = mock(CdsTemporalReadService.class, RETURNS_DEEP_STUBS);
 
@@ -75,15 +75,15 @@ class EctDisplayRxControllerPreferenceDatesUnitTest {
     void shouldAddNothing_whenPreferencesAbsentOrOff() {
         RxPrescriptionData.Prescription medication = medication(false, null, day(2026, 5, 6));
 
-        assertThat(EctDisplayRxController.preferenceDates(dates, medication, Locale.CANADA, null)).isEmpty();
-        assertThat(EctDisplayRxController.preferenceDates(dates, medication, Locale.CANADA, prefs("off", null))).isEmpty();
+        assertThat(ChartMedications.preferenceDates(dates, medication, Locale.CANADA, null)).isEmpty();
+        assertThat(ChartMedications.preferenceDates(dates, medication, Locale.CANADA, prefs("off", null))).isEmpty();
         verifyNoInteractions(dates);
     }
 
     @Test
     @DisplayName("should add the stored start and end dates when both are on")
     void shouldAddStartAndEnd_whenBothOn() {
-        String text = EctDisplayRxController.preferenceDates(dates, medication(false, null, day(2026, 5, 6)),
+        String text = ChartMedications.preferenceDates(dates, medication(false, null, day(2026, 5, 6)),
                 Locale.CANADA, prefs("on", "on"));
 
         // DATE_FORMAT is yyyy-MM-dd: the stored March 4 start, then the May 6 end.
@@ -94,7 +94,7 @@ class EctDisplayRxControllerPreferenceDatesUnitTest {
     @Test
     @DisplayName("should leave out the end date of a long-term medication")
     void shouldOmitEndDate_forLongTermMedication() {
-        String text = EctDisplayRxController.preferenceDates(dates, medication(true, null, day(2026, 5, 6)),
+        String text = ChartMedications.preferenceDates(dates, medication(true, null, day(2026, 5, 6)),
                 Locale.CANADA, prefs(null, "on"));
 
         assertThat(text).isEmpty();
@@ -107,7 +107,7 @@ class EctDisplayRxControllerPreferenceDatesUnitTest {
         when(medication.getDrugId()).thenReturn(9);
         when(dates.medicationStart(9, medication.getRxDate(), false).display()).thenReturn("2026");
 
-        String text = EctDisplayRxController.preferenceDates(dates, medication, Locale.CANADA, prefs("on", "on"));
+        String text = ChartMedications.preferenceDates(dates, medication, Locale.CANADA, prefs("on", "on"));
 
         assertThat(text).isEqualTo(" Start Date:2026 End Date:Unknown");
     }
@@ -117,7 +117,7 @@ class EctDisplayRxControllerPreferenceDatesUnitTest {
     void shouldShowRecordedEnd_forImportedMedicationWithEndDate() {
         RxPrescriptionData.Prescription medication = medication(false, "Current", day(2026, 5, 6));
 
-        String text = EctDisplayRxController.preferenceDates(dates, medication, Locale.CANADA, prefs("off", "on"));
+        String text = ChartMedications.preferenceDates(dates, medication, Locale.CANADA, prefs("off", "on"));
 
         assertThat(text).isEqualTo(" End Date:2026-05-06");
     }

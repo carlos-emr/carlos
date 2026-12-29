@@ -197,7 +197,7 @@ class AdminGroupActionsTest extends CarlosWebTestBase {
         assertThat(newGroup)
                 .doesNotContain("getParameterNames")
                 .doesNotContain("deleteGroupMember")
-                .contains("AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE")
+                .contains("request.getAttribute(\"" + AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE + "\")")
                 // The deletion notice has no group name field; onload focus must not throw on it.
                 .contains("var groupName = document.UPDATEPRE && document.UPDATEPRE.mygroup_no;");
         assertThat(groupList)

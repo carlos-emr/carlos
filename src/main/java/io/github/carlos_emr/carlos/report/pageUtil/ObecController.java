@@ -67,8 +67,6 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 public class ObecController extends PageSupport {
     /** Maximum number of days allowed for an OBEC batch eligibility report window. */
     public static final int MAX_NUM_DAYS = 90;
-    public static final String DOWNLOAD_CATEGORY = "obecDownloads";
-    public static final String DOWNLOAD_PREFIX = "obec.generatedDownload.";
 
 	
    @GetOrPostMapping("/oscarReport/obec")
@@ -142,8 +140,8 @@ public class ObecController extends PageSupport {
       String obectxt = obecData1.generateOBEC(startDate, endDate, proppies);
       if (obectxt != null && !obectxt.isBlank() && !"0".equals(obectxt)) {
          request.getSession().setAttribute("obecdownload", ObecData.resolveObecDirectory(proppies).getCanonicalPath());
-         BoundedSessionAttributes.put(request.getSession(), DOWNLOAD_CATEGORY,
-                 DOWNLOAD_PREFIX + obectxt, Boolean.TRUE);
+         BoundedSessionAttributes.put(request.getSession(), ObecData.DOWNLOAD_CATEGORY,
+                 ObecData.DOWNLOAD_PREFIX + obectxt, Boolean.TRUE);
       }
       request.setAttribute("obectxt", obectxt);
       

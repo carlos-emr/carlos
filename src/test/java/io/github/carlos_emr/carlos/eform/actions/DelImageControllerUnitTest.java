@@ -8,6 +8,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import org.junit.jupiter.api.Test;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -56,11 +57,11 @@ class DelImageControllerUnitTest {
         when(dao.referencesTemplateImage(name)).thenReturn(true, false);
         try (var spring = mockStatic(SpringUtils.class);
              var config = mockStatic(CarlosProperties.class);
-             var folders = mockStatic(ImageUploadController.class)) {
+             var folders = mockStatic(EFormImageFolder.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
             spring.when(() -> SpringUtils.getBean(EFormDao.class)).thenReturn(dao);
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             // Reject outside the publication lock when an existing template or filed form references the page.
             assertThat(newController(DelImageController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);

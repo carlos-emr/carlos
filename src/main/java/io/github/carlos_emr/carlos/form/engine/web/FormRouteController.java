@@ -19,12 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -32,7 +29,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.util.List;
 import org.apache.logging.log4j.Logger;
 
 /**
@@ -88,22 +84,5 @@ public abstract class FormRouteController extends PageSupport {
     /** The log names the form and patient of the address, so they have to be those of the editor. */
     static void requireSame(FormLifecycle forms, Call call, String token) throws FormRefusal {
         forms.requireSame(call.user(), call.session(), token, call.address().form(), call.address().patient());
-    }
-
-    static boolean reads(HttpServletRequest request) {
-        return "GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod());
-    }
-
-    static ArrayNode notices(List<OpenedForm.Notice> notices) {
-        return notices(notices, "");
-    }
-
-    static ArrayNode notices(List<OpenedForm.Notice> notices, String context) {
-        ArrayNode list = JsonNodeFactory.instance.arrayNode();
-        notices.forEach(notice -> list.addObject()
-                .put("severity", notice.severity())
-                .put("text", notice.text())
-                .put("url", notice.url() == null ? null : FormPageAssembler.address(notice.url(), context)));
-        return list;
     }
 }

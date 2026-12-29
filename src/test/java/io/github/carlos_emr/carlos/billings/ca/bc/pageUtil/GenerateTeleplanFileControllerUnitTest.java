@@ -382,9 +382,9 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
         request.addParameter("year", "2025");
         assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
         var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(
-                ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);
+                TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE);
         assertThat(scope.permitsOhipNo(PRACTITIONER)).isFalse();
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
+        assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
         assertNothingRead();
     }
 
@@ -461,14 +461,14 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE))
+        assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.FALSE);
         var generate = (BcTeleplanAccessValidator.Scope)
-                request.getAttribute(ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);
+                request.getAttribute(TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE);
         assertThat(generate.unrestricted()).isFalse();
         assertThat(generate.permitsOhipNo(PRACTITIONER)).isTrue();
         assertThat(generate.permitsOhipNo(OTHER_PRACTITIONER)).isFalse();
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.SCOPE_ATTRIBUTE)).isNotNull();
+        assertThat(request.getAttribute(TeleplanSubmissionPage.SCOPE_ATTRIBUTE)).isNotNull();
         assertNothingRead();
     }
 
@@ -479,7 +479,7 @@ class GenerateTeleplanFileControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(execute()).isEqualTo(PageSupport.SUCCESS);
 
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE))
+        assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
     }
 

@@ -65,7 +65,6 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ObecData;
-import io.github.carlos_emr.carlos.report.pageUtil.ObecController;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.BoundedSessionAttributes;
@@ -239,8 +238,8 @@ public class OscarDownload extends GenericDownload {
         }
         boolean generatedObec = filename.equals(rawFilename)
                 && OBEC_FILENAME_PATTERN.matcher(filename).matches()
-                && BoundedSessionAttributes.containsKey(session, ObecController.DOWNLOAD_CATEGORY,
-                        ObecController.DOWNLOAD_PREFIX + filename);
+                && BoundedSessionAttributes.containsKey(session, ObecData.DOWNLOAD_CATEGORY,
+                        ObecData.DOWNLOAD_PREFIX + filename);
         SecurityInfoManager security = SpringUtils.getBean(SecurityInfoManager.class);
         if (!generatedObec || login == null || security == null
                 || !security.hasPrivilege(login, "_report", SecurityInfoManager.READ, null)) {

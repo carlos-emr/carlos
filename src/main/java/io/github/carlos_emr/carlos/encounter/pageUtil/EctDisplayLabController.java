@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -43,7 +42,6 @@ import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -235,67 +233,14 @@ public class EctDisplayLabController extends EctDisplayController {
         }
         LabServiceDateCache serviceDateCache = LabServiceDateCache.resolve();
         if (serviceDateCache == null) {
-            return new ServiceDateLoader(labData).determineResultDate(loggedInInfo);
+            return new LabServiceDateLoader(labData).determineResultDate(loggedInInfo);
         }
         return serviceDateCache.getOrLoad(labData.getSegmentID(),
-                mapping -> new ServiceDateLoader(labData, mapping).determineResultDate(loggedInInfo));
+                mapping -> new LabServiceDateLoader(labData, mapping).determineResultDate(loggedInInfo));
     }
 
     public String getCmd() {
         return cmd;
-    }
-
-    /**
-     * Attempts to determine service date for any given lab.
-     */
-    public static class ServiceDateLoader {
-
-        private final LabResultData labData;
-        private final Factory.MappingSnapshot mapping;
-
-        public ServiceDateLoader(LabResultData labData) {
-            this(labData, null);
-        }
-
-        private ServiceDateLoader(LabResultData labData, Factory.MappingSnapshot mapping) {
-            this.labData = labData;
-            this.mapping = mapping;
-        }
-
-        /**
-         * Attempts to determine service date for the aggregated
-         * lab.
-         *
-         * @return Returns the service date or null if date can
-         * not be determined
-         */
-        public Date determineResultDate(LoggedInInfo loggedInInfo) {
-            return LabServiceDateCache.parseServiceDate(getServiceDate(loggedInInfo));
-        }
-
-        private String getServiceDate(LoggedInInfo loggedInInfo) {
-            String segmentId = labData.getSegmentID();
-            MessageHandler handler = null;
-
-            try {
-                handler = getLocalHandler(segmentId);
-            } catch (Exception e) {
-                logger.error("Unable to get handler for " + labData, e);
-            }
-
-            if (handler == null) {
-                return null;
-            }
-
-            String serviceDate = handler.getServiceDate();
-            return serviceDate;
-        }
-
-        public MessageHandler getLocalHandler(String segmentId) {
-            // Numeric report IDs overlap between source tables. Only HL7 IDs belong to this factory.
-            if (!LabResultData.HL7TEXT.equals(labData.labType)) return null;
-            return mapping == null ? Factory.getHandler(segmentId) : mapping.getHandler(segmentId);
-        }
     }
 
     private boolean isOlisConfiguredAndEnabled() {

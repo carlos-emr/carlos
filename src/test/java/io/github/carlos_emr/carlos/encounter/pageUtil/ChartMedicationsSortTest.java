@@ -34,7 +34,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit tests for the medication stable-partition logic in {@link EctDisplayRxController}.
+ * Unit tests for the medication stable-partition logic in {@link ChartMedications}.
  *
  * <p>Verifies that active medications (current and not archived, or long-term)
  * are placed above non-active medications, and that relative order within
@@ -42,11 +42,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * @since 2026-02-25
  */
-@DisplayName("EctDisplayRxController - Medication Sort")
+@DisplayName("ChartMedications - Medication Sort")
 @Tag("unit")
 @Tag("fast")
 @Tag("encounter")
-public class EctDisplayRxControllerSortTest {
+public class ChartMedicationsSortTest {
 
     private static Date daysFromNow(int days) {
         Calendar cal = Calendar.getInstance();
@@ -87,7 +87,7 @@ public class EctDisplayRxControllerSortTest {
         Prescription expired2 = expiredDrug(1);
 
         List<Prescription> drugs = new ArrayList<>(List.of(expired1, active1, expired2));
-        EctDisplayRxController.stablePartitionActiveFirst(drugs);
+        ChartMedications.stablePartitionActiveFirst(drugs);
 
         assertThat(drugs).containsExactly(active1, expired1, expired2);
     }
@@ -99,7 +99,7 @@ public class EctDisplayRxControllerSortTest {
         Prescription longTerm = longTermDrug(2);
 
         List<Prescription> drugs = new ArrayList<>(List.of(expired, longTerm));
-        EctDisplayRxController.stablePartitionActiveFirst(drugs);
+        ChartMedications.stablePartitionActiveFirst(drugs);
 
         assertThat(drugs).containsExactly(longTerm, expired);
     }
@@ -113,7 +113,7 @@ public class EctDisplayRxControllerSortTest {
         Prescription expired2 = expiredDrug(3);
 
         List<Prescription> drugs = new ArrayList<>(List.of(active1, expired1, active2, expired2));
-        EctDisplayRxController.stablePartitionActiveFirst(drugs);
+        ChartMedications.stablePartitionActiveFirst(drugs);
 
         assertThat(drugs).containsExactly(active1, active2, expired1, expired2);
     }
@@ -126,7 +126,7 @@ public class EctDisplayRxControllerSortTest {
         Prescription a3 = activeDrug(1);
 
         List<Prescription> drugs = new ArrayList<>(List.of(a1, a2, a3));
-        EctDisplayRxController.stablePartitionActiveFirst(drugs);
+        ChartMedications.stablePartitionActiveFirst(drugs);
 
         assertThat(drugs).containsExactly(a1, a2, a3);
     }
@@ -139,7 +139,7 @@ public class EctDisplayRxControllerSortTest {
         Prescription e3 = expiredDrug(1);
 
         List<Prescription> drugs = new ArrayList<>(List.of(e1, e2, e3));
-        EctDisplayRxController.stablePartitionActiveFirst(drugs);
+        ChartMedications.stablePartitionActiveFirst(drugs);
 
         assertThat(drugs).containsExactly(e1, e2, e3);
     }
@@ -148,7 +148,7 @@ public class EctDisplayRxControllerSortTest {
     @DisplayName("Empty list should not throw")
     void shouldHandleEmptyList_whenNoDrugsPresent() {
         List<Prescription> drugs = new ArrayList<>();
-        EctDisplayRxController.stablePartitionActiveFirst(drugs);
+        ChartMedications.stablePartitionActiveFirst(drugs);
 
         assertThat(drugs).isEmpty();
     }
@@ -160,7 +160,7 @@ public class EctDisplayRxControllerSortTest {
         Prescription active = activeDrug(2);
 
         List<Prescription> drugs = new ArrayList<>(List.of(archived, active));
-        EctDisplayRxController.stablePartitionActiveFirst(drugs);
+        ChartMedications.stablePartitionActiveFirst(drugs);
 
         assertThat(drugs).containsExactly(active, archived);
     }
@@ -173,7 +173,7 @@ public class EctDisplayRxControllerSortTest {
         Prescription expired = expiredDrug(2);
 
         List<Prescription> drugs = new ArrayList<>(List.of(expired, archivedLongTerm));
-        EctDisplayRxController.stablePartitionActiveFirst(drugs);
+        ChartMedications.stablePartitionActiveFirst(drugs);
 
         // Archived long-term drugs are "active" per isActiveDrug() — downstream
         // filtering in getInfo() handles their removal from display.
@@ -189,7 +189,7 @@ public class EctDisplayRxControllerSortTest {
         Prescription archived = archivedDrug(2);
 
         List<Prescription> drugs = new ArrayList<>(List.of(expired, longTerm, active, archived));
-        EctDisplayRxController.stablePartitionActiveFirst(drugs);
+        ChartMedications.stablePartitionActiveFirst(drugs);
 
         // longTerm and active are both "active" — should come first, in original relative order.
         // expired and archived are both "inactive" — should follow, also in original order.

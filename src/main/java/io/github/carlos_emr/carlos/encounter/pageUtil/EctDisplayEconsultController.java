@@ -42,9 +42,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Comparator;
 import java.util.Date;
-import java.util.List;
 
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -60,7 +58,7 @@ import org.springframework.beans.factory.ObjectProvider;
  * <p>Every chart asks for this tile. Its links open {@code /econsult}, so they are offered only when
  * the launch is configured; without them and without a report the chart goes without the tile
  * ({@link #isLeftOutWhenUnused()}). The Documents boxes leave eConsult documents to it only for a
- * reader it lists them to ({@link #listsReports}).</p>
+ * reader it lists them to ({@link EconsultReports#listsReports}).</p>
  *
  * @since 2026-12-21
  */
@@ -98,7 +96,7 @@ public class EctDisplayEconsultController extends EctDisplayController {
         if (rawDemo == null || rawDemo.isBlank()) {
             rawDemo = bean.demographicNo;
         }
-        int demoNo = parsePositiveInt(rawDemo);
+        int demoNo = EconsultReports.parsePositiveInt(rawDemo);
         if (demoNo <= 0) {
             return false;
         }
@@ -116,14 +114,14 @@ public class EctDisplayEconsultController extends EctDisplayController {
             dao.setRightHeadingID(CMD);
         }
 
-        if (!canReadReports(securityInfoManager, loggedInInfo, rawDemo)) {
+        if (!EconsultReports.canReadReports(securityInfoManager, loggedInInfo, rawDemo)) {
             return true;
         }
 
-        for (Document doc : newestFirst(consultationManager.getEconsultDocuments(loggedInInfo, demoNo))) {
+        for (Document doc : EconsultReports.newestFirst(consultationManager.getEconsultDocuments(loggedInInfo, demoNo))) {
             NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-            String rawDesc = reportTitle(doc);
-            Date obsDate = reportDate(doc);
+            String rawDesc = EconsultReports.reportTitle(doc);
+            Date obsDate = EconsultReports.reportDate(doc);
             String dateLabel = obsDate != null ? DateUtils.formatDate(obsDate, request.getLocale()) : "";
 
             String docUrl = "popupPage(700, 960, 'eConsultDoc" + doc.getDocumentNo() + "', '"
@@ -144,62 +142,6 @@ public class EctDisplayEconsultController extends EctDisplayController {
         return true;
     }
 
-    /**
-     * Whether the reader finds the patient's eConsult reports in this tile (and in ChartSpace's
-     * eConsult block): the rights of {@link #canReadReports} and the chart's own gate for the module,
-     * {@code _econsult}. When not, the Documents boxes list them.
-     *
-     * @param security      SecurityInfoManager resolving the reader's rights
-     * @param reader        LoggedInInfo the signed-in user
-     * @param demographicNo String the patient
-     * @return boolean {@code true} when the reports are listed here for this reader
-     */
-    public static boolean listsReports(SecurityInfoManager security, LoggedInInfo reader, String demographicNo) {
-        return canReadReports(security, reader, demographicNo)
-                && canReadModuleObject(security, reader, "_econsult", demographicNo);
-    }
-
-    /**
-     * Whether the reader may list and open the patient's eConsult reports. The rights without a patient
-     * are those the managers and the document viewer ask for.
-     *
-     * @param security      SecurityInfoManager resolving the reader's rights
-     * @param reader        LoggedInInfo the signed-in user
-     * @param demographicNo String the patient
-     * @return boolean {@code true} when every right is held and the patient's record is open to the reader
-     */
-    public static boolean canReadReports(SecurityInfoManager security, LoggedInInfo reader, String demographicNo) {
-        int patient = parsePositiveInt(demographicNo);
-        return patient > 0
-                && security.hasPrivilege(reader, "_con", SecurityInfoManager.READ, String.valueOf(patient))
-                && security.hasPrivilege(reader, "_con", SecurityInfoManager.READ, null)
-                && security.hasPrivilege(reader, "_newCasemgmt.documents", SecurityInfoManager.READ, null)
-                && security.hasPrivilege(reader, "_edoc", SecurityInfoManager.READ, null)
-                && security.isAllowedAccessToPatientRecord(reader, patient);
-    }
-
-    /**
-     * @param reports the patient's eConsult documents, or {@code null}
-     * @return the numbered ones by {@link #reportDate}, newest first and undated last
-     */
-    public static List<Document> newestFirst(List<Document> reports) {
-        return reports == null ? List.of() : reports.stream()
-                .filter(report -> report != null && report.getDocumentNo() != null)
-                .sorted(Comparator.comparing(EctDisplayEconsultController::reportDate,
-                        Comparator.nullsLast(Comparator.reverseOrder())))
-                .toList();
-    }
-
-    /** @return the report's observation date, else the date it was stored, else {@code null} */
-    public static Date reportDate(Document report) {
-        return report.getObservationdate() != null ? report.getObservationdate() : report.getUpdatedatetime();
-    }
-
-    /** @return the report's stored description as plain text, or "eConsult" for a blank one */
-    public static String reportTitle(Document report) {
-        return report.getDocdesc() == null || report.getDocdesc().isBlank() ? "eConsult" : report.getDocdesc().trim();
-    }
-
     /** The launch state is a convenience here: when it cannot be read, the reports are still listed. */
     private boolean isLaunchConfigured() {
         try {
@@ -218,17 +160,6 @@ public class EctDisplayEconsultController extends EctDisplayController {
             return (text == null || text.isBlank() || key.equals(text)) ? "eConsult" : text;
         } catch (RuntimeException ignored) {
             return "eConsult";
-        }
-    }
-
-    private static int parsePositiveInt(String raw) {
-        if (raw == null || raw.isBlank() || !raw.trim().matches("^[0-9]{1,9}$")) {
-            return -1;
-        }
-        try {
-            return Integer.parseInt(raw.trim());
-        } catch (NumberFormatException ignored) {
-            return -1;
         }
     }
 

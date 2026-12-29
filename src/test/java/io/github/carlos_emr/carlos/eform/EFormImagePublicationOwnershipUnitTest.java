@@ -81,13 +81,13 @@ class EFormImagePublicationOwnershipUnitTest {
         Path shared = Files.writeString(images.resolve("existing.png"), "FAKE previously committed image");
         boolean posix = Files.getFileStore(images).supportsFileAttributeView(java.nio.file.attribute.PosixFileAttributeView.class);
         var originalPermissions = posix ? Files.getPosixFilePermissions(shared) : null;
-        try (var folder = mockStatic(ImageUploadController.class);
+        try (var folder = mockStatic(EFormImageFolder.class);
              var _ = mockStatic(Files.class, call -> {
                  // Model the filesystem's effective access denial, including under root CI.
                  if (call.getMethod().getName().equals(deniedCheck) && shared.equals(call.getArgument(0))) return false;
                  return call.callRealMethod();
              })) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(uploadReplacing(shared, "error")).isEqualTo("FAKE previously committed image");
         }
         if (posix) assertThat(Files.getPosixFilePermissions(shared)).isEqualTo(originalPermissions);
@@ -104,7 +104,7 @@ class EFormImagePublicationOwnershipUnitTest {
         Exception cleanup = mode == CleanupFailure.IO
                 ? new IOException("FAKE staging cleanup refusal") : new SecurityException("FAKE staging cleanup refusal");
         var failures = new AtomicInteger();
-        try (var folder = mockStatic(ImageUploadController.class);
+        try (var folder = mockStatic(EFormImageFolder.class);
              var capture = LogCapture.forLogger(ImageUploadController.class.getName() + "$StagingCleanup");
              var _ = mockStatic(Files.class, call -> {
                  if (call.getMethod().getName().equals("deleteIfExists")) {
@@ -116,7 +116,7 @@ class EFormImagePublicationOwnershipUnitTest {
                  }
                  return call.callRealMethod();
              })) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(uploadReplacing(shared)).isEqualTo("FAKE uploaded consumer image");
             assertThat(failures.get()).isEqualTo(1);
             assertThat(capture.events()).anySatisfy(event -> {
@@ -136,7 +136,7 @@ class EFormImagePublicationOwnershipUnitTest {
         var primary = new IOException("FAKE primary copy refusal");
         Exception cleanup = mode == CleanupFailure.IO
                 ? new IOException("FAKE staging cleanup refusal") : new SecurityException("FAKE staging cleanup refusal");
-        try (var folder = mockStatic(ImageUploadController.class);
+        try (var folder = mockStatic(EFormImageFolder.class);
              var capture = LogCapture.forLogger(ImageUploadController.class);
              var _ = mockStatic(PathValidationUtils.class, call -> {
                  if (call.getMethod().getName().equals("openValidatedUploadInputStream")) {
@@ -157,7 +157,7 @@ class EFormImagePublicationOwnershipUnitTest {
                  }
                  return call.callRealMethod();
              })) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(uploadReplacing(shared, "error")).isEqualTo("FAKE previously committed image");
             assertThat(capture.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(org.apache.logging.log4j.Level.ERROR);
@@ -173,14 +173,14 @@ class EFormImagePublicationOwnershipUnitTest {
         Path existing = Files.writeString(images.resolve("existing.png"), "FAKE previously committed image");
         var failure = new SecurityException("FAKE later containment refusal");
         var validations = new AtomicInteger();
-        try (var folder = mockStatic(ImageUploadController.class);
+        try (var folder = mockStatic(EFormImageFolder.class);
              var _ = mockStatic(PathValidationUtils.class, call -> {
                  if (call.getMethod().getName().equals("validateExistingPath")
                          && call.<java.io.File>getArgument(0).isFile()
                          && validations.incrementAndGet() == 2) throw failure;
                  return call.callRealMethod();
              })) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             byte[] archive = archive(Map.of("first.png", "FAKE first", "second.png", "FAKE second"));
             assertThatThrownBy(() -> new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive)))
                     .isSameAs(failure);
@@ -215,7 +215,7 @@ class EFormImagePublicationOwnershipUnitTest {
                 && Files.getFileStore(images).supportsFileAttributeView(PosixFileAttributeView.class));
         Path shared = Files.writeString(images.resolve("existing.png"), "FAKE previously committed image");
         var failure = new IOException("FAKE image copy refusal");
-        try (var folder = mockStatic(ImageUploadController.class);
+        try (var folder = mockStatic(EFormImageFolder.class);
              var _ = mockStatic(PathValidationUtils.class, call -> {
                  if (call.getMethod().getName().equals("openValidatedUploadInputStream")) {
                      return new java.io.FilterInputStream((java.io.InputStream) call.callRealMethod()) {
@@ -252,7 +252,7 @@ class EFormImagePublicationOwnershipUnitTest {
                  }
                  return call.callRealMethod();
              })) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(uploadReplacing(shared, "error")).isEqualTo("FAKE previously committed image");
         }
         try (var remaining = Files.list(images)) {
@@ -274,8 +274,8 @@ class EFormImagePublicationOwnershipUnitTest {
         byte[] expected = "FAKE existing image metadata".getBytes(StandardCharsets.UTF_8);
         attributes.write(name, ByteBuffer.wrap(expected));
 
-        try (var folder = mockStatic(ImageUploadController.class)) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var folder = mockStatic(EFormImageFolder.class)) {
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(uploadReplacing(shared)).isEqualTo("FAKE uploaded consumer image");
         }
         var actual = ByteBuffer.allocate(attributes.size(name));
@@ -289,12 +289,12 @@ class EFormImagePublicationOwnershipUnitTest {
         Path shared = Files.writeString(images.resolve("existing.png"), "FAKE previously committed image");
         var store = mock(java.nio.file.FileStore.class);
         when(store.supportsFileAttributeView(java.nio.file.attribute.PosixFileAttributeView.class)).thenReturn(false);
-        try (var folder = mockStatic(ImageUploadController.class);
+        try (var folder = mockStatic(EFormImageFolder.class);
              var _ = mockStatic(Files.class, call -> {
                  if (call.getMethod().getName().equals("getFileStore") && images.equals(call.getArgument(0))) return store;
                  return call.callRealMethod();
              })) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(uploadReplacing(shared)).isEqualTo("FAKE uploaded consumer image");
         }
     }
@@ -307,7 +307,7 @@ class EFormImagePublicationOwnershipUnitTest {
         var permissions = java.nio.file.attribute.PosixFilePermissions.fromString("rw-r-----");
         if (posix) Files.setPosixFilePermissions(shared, permissions);
         var closed = new AtomicInteger();
-        try (var folder = mockStatic(ImageUploadController.class);
+        try (var folder = mockStatic(EFormImageFolder.class);
              var _ = mockStatic(Files.class, call -> {
                  if (call.getMethod().getName().equals("newOutputStream") && call.<Path>getArgument(0).startsWith(images)) {
                      Path staged = call.getArgument(0);
@@ -324,7 +324,7 @@ class EFormImagePublicationOwnershipUnitTest {
                  }
                  return call.callRealMethod();
              })) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(uploadReplacing(shared)).isEqualTo("FAKE uploaded consumer image");
         }
         assertThat(closed.get()).isEqualTo(1);
@@ -345,7 +345,7 @@ class EFormImagePublicationOwnershipUnitTest {
 
         try (var workers = Executors.newFixedThreadPool(2)) {
             var failingImport = workers.submit(() -> {
-                try (MockedStatic<ImageUploadController> folder = mockStatic(ImageUploadController.class);
+                try (MockedStatic<EFormImageFolder> folder = mockStatic(EFormImageFolder.class);
                      var _ = mockStatic(Files.class, call -> {
                          if (call.getMethod().getName().equals("createLink")) {
                              if (publicationCount.incrementAndGet() > 1) throw failure;
@@ -362,7 +362,7 @@ class EFormImagePublicationOwnershipUnitTest {
                          }
                          return call.callRealMethod();
                      })) {
-                    folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+                    folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
                     try {
                         new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(archive));
                         throw new AssertionError("The later publication was not refused");
@@ -375,8 +375,8 @@ class EFormImagePublicationOwnershipUnitTest {
             assertThat(firstPublished.await(15, TimeUnit.SECONDS)).isTrue();
             Path shared = publishedName.get();
             var successfulConsumer = workers.submit(() -> {
-                try (MockedStatic<ImageUploadController> folder = mockStatic(ImageUploadController.class)) {
-                    folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+                try (MockedStatic<EFormImageFolder> folder = mockStatic(EFormImageFolder.class)) {
+                    folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
                     return consumer == Consumer.FORM_IMPORT ? importReferencing(shared) : uploadReplacing(shared);
                 } finally {
                     consumerFinished.countDown();

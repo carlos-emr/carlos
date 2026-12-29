@@ -7,7 +7,9 @@ import jakarta.servlet.http.HttpSession;
 import java.util.List;
 
 /** Session state shared by the referral directory and PDF action. Callers publish under the session mutex. */
-final class ReferralLabelChecklist {
+public final class ReferralLabelChecklist {
+    /** Maximum label count per request, including duplicates, to bound rendering work. */
+    public static final int MAX_LABELS_PER_BATCH = 200;
     static final String SELECTION = "billingReferralAdminCheckList";
     static final String REVISION_HEADER = "X-Carlos-Checklist-Revision";
     private static final String REVISION = "billingReferralChecklistRevision";

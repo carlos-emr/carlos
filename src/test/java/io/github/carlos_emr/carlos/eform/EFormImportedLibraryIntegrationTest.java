@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormGroupDao;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -41,8 +40,8 @@ class EFormImportedLibraryIntegrationTest extends CarlosTestBase {
             }
         }
         assertThat(EFormUtil.formExistsInDB(title)).isFalse();
-        try (var folders = mockStatic(ImageUploadController.class)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var folders = mockStatic(EFormImageFolder.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             assertThat(new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(bytes.toByteArray()))).isEmpty();
         }
         Integer id = forms.findMaxIdForActiveForm(title);

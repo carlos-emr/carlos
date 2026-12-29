@@ -626,6 +626,11 @@ public class NavBarDisplayDAO {
         }
     }
 
+    /** A raw three- or six-digit RGB value, before adding the CSS hash. */
+    public static boolean validHeadingColour(String value) {
+        return value != null && value.matches("[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?");
+    }
+
     public String getHeadingColour() {
         return headingColour;
     }

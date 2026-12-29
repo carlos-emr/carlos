@@ -169,7 +169,7 @@ The DevContainer automatically creates these directories with appropriate permis
 
 Key files that use these directories:
 - `io.github.carlos_emr.OscarProperties` - Directory property accessors
-- `io.github.carlos_emr.carlos.eform.upload.ImageUploadController` - Uses `EFORM_IMAGES_DIR`
+- `io.github.carlos_emr.carlos.eform.EFormImageFolder` - Uses `EFORM_IMAGES_DIR`
 - `io.github.carlos_emr.carlos.documentManager.*` - Uses `DOCUMENT_DIR`
 
 ## Related Documentation

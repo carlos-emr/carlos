@@ -83,9 +83,6 @@ public class GroupNoteSelectController extends PageSupport {
         this.systemPreferencesDao = systemPreferencesDao;
     }
 
-    /** @param earlierVersion the chart still shows a version older than the one open now */
-    public record Member(String id, String name, boolean anonymous, boolean earlierVersion) { }
-
     @GetMapping("/casemgmt/ViewGroupNoteSelect")
     @Outcome(view = "/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
@@ -96,8 +93,8 @@ public class GroupNoteSelectController extends PageSupport {
             return SUCCESS;
         }
         List<GroupNoteLink> existing = links.findLinksOfEveryRevision(Integer.parseInt(selection.noteId()));
-        List<Member> members = members(selection, existing);
-        List<Member> current = new ArrayList<>();
+        List<GroupNoteMember> members = members(selection, existing);
+        List<GroupNoteMember> current = new ArrayList<>();
         Set<Integer> listed = new HashSet<>();
         Set<Integer> upToDate = new HashSet<>();
         for (var link : existing) {
@@ -108,7 +105,7 @@ public class GroupNoteSelectController extends PageSupport {
             // A patient linked on two revisions of the note is one member of the group.
             if (!listed.add(link.getDemographicNo())) continue;
             Demographic client = demographics.getDemographic(String.valueOf(link.getDemographicNo()));
-            if (client != null) current.add(new Member(String.valueOf(link.getDemographicNo()),
+            if (client != null) current.add(new GroupNoteMember(String.valueOf(link.getDemographicNo()),
                     client.getFormattedName(), link.isAnonymous(), !upToDate.contains(link.getDemographicNo())));
         }
         request.setAttribute("groupNoteMembers", members);
@@ -133,7 +130,7 @@ public class GroupNoteSelectController extends PageSupport {
         }
         Set<String> available = new LinkedHashSet<>();
         List<GroupNoteLink> existing = links.findLinksOfEveryRevision(Integer.parseInt(selection.noteId()));
-        for (Member member : members(selection, existing)) available.add(member.id());
+        for (GroupNoteMember member : members(selection, existing)) available.add(member.id());
         Set<String> selected = new LinkedHashSet<>();
         String[] posted = request.getParameterValues("group_client_id");
         if (posted != null) for (String value : posted) {
@@ -261,13 +258,13 @@ public class GroupNoteSelectController extends PageSupport {
         return id == null || id <= 0 ? "0" : id.toString();
     }
 
-    private List<Member> members(Selection selection, List<GroupNoteLink> existing) {
-        List<Member> result = new ArrayList<>();
+    private List<GroupNoteMember> members(Selection selection, List<GroupNoteLink> existing) {
+        List<GroupNoteMember> result = new ArrayList<>();
         for (Integer patient : roster(selection.login(), existing)) {
             if (patient == null || demographicNo.equals(patient.toString())
                     || !canRead(selection.login(), patient) || !canWriteRecipient(selection.login(), patient)) continue;
             Demographic client = demographics.getDemographic(patient.toString());
-            if (isNamedRecipient(client)) result.add(new Member(patient.toString(), client.getFormattedName(), false, false));
+            if (isNamedRecipient(client)) result.add(new GroupNoteMember(patient.toString(), client.getFormattedName(), false, false));
         }
         return result;
     }

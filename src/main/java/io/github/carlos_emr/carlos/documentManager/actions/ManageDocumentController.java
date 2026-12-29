@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.documentManager.DocumentAssignmentHistory;
 import io.github.carlos_emr.carlos.documentManager.DocumentLink;
+import io.github.carlos_emr.carlos.documentManager.DocumentPageCache;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
@@ -187,23 +188,12 @@ public class ManageDocumentController extends PageSupport {
 
     private static final String DOCUMENT_DIR = CarlosProperties.getInstance().getDocumentDirectory();
 
-    /** Historic render resolution. Cache entries at this DPI keep their original names. */
-    private static final int DEFAULT_RENDER_DPI = 96;
-
-    /**
-     * Resolutions the annotation viewer may request. An allowlist rather than a range:
-     * the rendered pixel count grows with the square of DPI, so an unbounded parameter is
-     * a denial-of-service lever on a shared server.
-     */
-    private static final java.util.Set<Integer> ALLOWED_RENDER_DPI = java.util.Set.of(96, 144, 192);
-
     /**
      * Ceiling on one rendered page. A crafted PDF can declare a page box of arbitrary size;
      * at 144 dpi a 200-by-200-inch page would ask for over 800 megapixels and exhaust the heap
      * before any limit downstream applied.
      */
     private static final long MAX_RENDER_MEGAPIXELS = 30L;
-    private static final String DOCUMENT_CACHE_DIR = CarlosProperties.getInstance().getDocumentCacheDirectory();
 
     // Canonical incoming-document queue subdirectories. Kept in sync with the allowlist
     // enforced by IncomingDocUtil.getIncomingDocumentFilePath.
@@ -892,40 +882,6 @@ public class ManageDocumentController extends PageSupport {
      */
 
     /**
-     * Returns the absolute path of the document cache directory. Uses the explicitly
-     * configured cache directory if available, otherwise derives one from the main
-     * document directory.
-     *
-     * @return String the absolute path to the document cache directory
-     */
-    private static String getDocumentCacheDir() {
-        if (DOCUMENT_CACHE_DIR != null && !DOCUMENT_CACHE_DIR.isEmpty()) {
-            return DOCUMENT_CACHE_DIR;
-        }
-        return getDocumentCacheDir(DOCUMENT_DIR).getAbsolutePath();
-    }
-
-    /**
-     * Derives a cache directory from the given document directory by appending
-     * {@code _cache} to the directory name. Creates the directory if it does not exist.
-     *
-     * @param docdownload String the document directory path used as the basis
-     * @return File the cache directory
-     */
-    private static File getDocumentCacheDir(String docdownload) {
-        File docDir = PathValidationUtils.resolveConfiguredDirectory(docdownload, "DOCUMENT_DIR");
-        String documentDirName = docDir.getName();
-        File parentDir = docDir.getParentFile();
-
-        File cacheDir = PathValidationUtils.validateUserFilePath(documentDirName + "_cache", parentDir);
-
-        if (!cacheDir.exists()) {
-            cacheDir.mkdir();
-        }
-        return cacheDir;
-    }
-
-    /**
      * Checks whether a cached PNG rendering exists for the given document page.
      *
      * @param d Document the document to look up in the cache
@@ -933,7 +889,7 @@ public class ManageDocumentController extends PageSupport {
      * @return File the cached PNG file if it exists, or null
      */
     private File hasCacheVersion2(Document d, Integer pageNum) {
-        return hasCacheVersion2(d, pageNum, DEFAULT_RENDER_DPI);
+        return hasCacheVersion2(d, pageNum, DocumentPageCache.DEFAULT_RENDER_DPI);
     }
 
     /**
@@ -941,8 +897,8 @@ public class ManageDocumentController extends PageSupport {
      * request would be served the 96 dpi image it happens to find.
      */
     private File hasCacheVersion2(Document d, Integer pageNum, int dpi) {
-        File cacheDir = PathValidationUtils.resolveConfiguredDirectory(getDocumentCacheDir(), "DOCUMENT_CACHE_DIR");
-        Path outFile = PathValidationUtils.validateGeneratedChildPath(PathValidationUtils.validateGeneratedFileName(cacheName(d, pageNum, dpi)), cacheDir).toPath();
+        File cacheDir = PathValidationUtils.resolveConfiguredDirectory(DocumentPageCache.getDocumentCacheDir(), "DOCUMENT_CACHE_DIR");
+        Path outFile = PathValidationUtils.validateGeneratedChildPath(PathValidationUtils.validateGeneratedFileName(DocumentPageCache.cacheName(d, pageNum, dpi)), cacheDir).toPath();
         if (!Files.exists(outFile)) {
             return null;
         }
@@ -950,69 +906,20 @@ public class ManageDocumentController extends PageSupport {
     }
 
     /**
-     * Deletes the cached PNG images for a specific page of a document.
-     *
-     * <p>Every DPI variant is removed, not just the default one. Since the annotation viewer
-     * can request 144 and 192 DPI, deleting only the legacy 96-DPI filename would leave a
-     * rotated or deleted page still being served from the higher-resolution cache — the
-     * clinician would see the pre-edit image and, worse, could annotate it.
-     *
-     * @param d Document the document whose cache entries should be deleted
-     * @param pageNum int the 1-based page number of the cache entries to delete
-     */
-    public static void deleteCacheVersion(Document d, int pageNum) {
-        try {
-            deleteCacheVersionChecked(d, pageNum);
-        } catch (IOException failure) {
-            MiscUtils.getLogger().error("Failed to invalidate document page cache", failure);
-        }
-    }
-
-    /** Page mutations must surface failed cache invalidation instead of showing stale clinical pages. */
-    public static void deleteCacheVersionChecked(Document d, int pageNum) throws IOException {
-        File cacheDir = PathValidationUtils.resolveConfiguredDirectory(getDocumentCacheDir(), "DOCUMENT_CACHE_DIR");
-        IOException failure = null;
-        for (int dpi : ALLOWED_RENDER_DPI) {
-            Path cached = PathValidationUtils.validateGeneratedChildPath(
-                    PathValidationUtils.validateGeneratedFileName(cacheName(d, pageNum, dpi)), cacheDir).toPath();
-            if (!Files.exists(cached)) {
-                continue;
-            }
-            try {
-                Files.delete(cached);
-            } catch (IOException e) {
-                if (failure == null) failure = e;
-                else failure.addSuppressed(e);
-            }
-        }
-        if (failure != null) throw failure;
-    }
-
-    /**
-     * Cache file name for a page at a resolution. The default DPI keeps the historic
-     * {@code <file>_<page>.png} name so existing cached pages stay valid after this change.
-     */
-    private static String cacheName(Document d, Integer pageNum, int dpi) {
-        return dpi == DEFAULT_RENDER_DPI
-                ? d.getDocfilename() + "_" + pageNum + ".png"
-                : d.getDocfilename() + "_" + pageNum + "_" + dpi + "dpi.png";
-    }
-
-    /**
-     * Reads the optional {@code dpi} request parameter against {@link #ALLOWED_RENDER_DPI}.
+     * Reads the optional {@code dpi} request parameter against {@link DocumentPageCache#ALLOWED_RENDER_DPI}.
      * Anything absent, unparseable or outside the allowlist falls back to the default rather
      * than failing, so an old link without the parameter still works.
      */
     private int resolveRequestedDpi(HttpServletRequest request) {
         String raw = request.getParameter("dpi");
         if (raw == null || raw.isBlank()) {
-            return DEFAULT_RENDER_DPI;
+            return DocumentPageCache.DEFAULT_RENDER_DPI;
         }
         try {
             int requested = Integer.parseInt(raw.trim());
-            return ALLOWED_RENDER_DPI.contains(requested) ? requested : DEFAULT_RENDER_DPI;
+            return DocumentPageCache.ALLOWED_RENDER_DPI.contains(requested) ? requested : DocumentPageCache.DEFAULT_RENDER_DPI;
         } catch (NumberFormatException e) {
-            return DEFAULT_RENDER_DPI;
+            return DocumentPageCache.DEFAULT_RENDER_DPI;
         }
     }
 
@@ -1069,7 +976,7 @@ public class ManageDocumentController extends PageSupport {
      * @return byte[] the PNG bytes, or an empty array on failure — see the 3-arg overload
      */
     public byte[] createCacheVersion2(Document d, Integer pageNum) throws BoundedPdfTask.BusyException {
-        return createCacheVersion2(d, pageNum, DEFAULT_RENDER_DPI);
+        return createCacheVersion2(d, pageNum, DocumentPageCache.DEFAULT_RENDER_DPI);
     }
 
     /**
@@ -1079,7 +986,7 @@ public class ManageDocumentController extends PageSupport {
      *
      * @param d Document the document to render
      * @param pageNum Integer the 1-based page number to render
-     * @param dpi one of {@link #ALLOWED_RENDER_DPI}; callers must resolve it through
+     * @param dpi one of {@link DocumentPageCache#ALLOWED_RENDER_DPI}; callers must resolve it through
      *            {@link #resolveRequestedDpi} rather than passing request data
      * @return the PNG bytes, or an empty array if rendering fails or the page is out of
      *         bounds. Callers must treat an empty array as a failure and send an error
@@ -1092,7 +999,7 @@ public class ManageDocumentController extends PageSupport {
     // security control conditional.
     @SuppressWarnings("java:S2629") // error level is always enabled; LogSafe.sanitize is required, not optional
     public byte[] createCacheVersion2(Document d, Integer pageNum, int dpi) throws BoundedPdfTask.BusyException {
-        if (!ALLOWED_RENDER_DPI.contains(dpi)) return EMPTY_IMAGE;
+        if (!DocumentPageCache.ALLOWED_RENDER_DPI.contains(dpi)) return EMPTY_IMAGE;
         try {
             return BoundedPdfTask.runWithin(
                     30, "document-page-render", () -> renderPageToCache(d, pageNum, dpi));
@@ -1111,8 +1018,8 @@ public class ManageDocumentController extends PageSupport {
     private byte[] renderPageToCache(Document d, Integer pageNum, int dpi) throws BoundedPdfTask.BusyException {
         File documentDir = PathValidationUtils.resolveConfiguredDirectory(DOCUMENT_DIR, "DOCUMENT_DIR");
         Path pdfPath = PathValidationUtils.validateExistingPath(new File(documentDir, d.getDocfilename()), documentDir).toPath();
-        File cacheDir = PathValidationUtils.resolveConfiguredDirectory(getDocumentCacheDir(), "DOCUMENT_CACHE_DIR");
-        Path pngFile = PathValidationUtils.validateGeneratedChildPath(PathValidationUtils.validateGeneratedFileName(cacheName(d, pageNum, dpi)), cacheDir).toPath();
+        File cacheDir = PathValidationUtils.resolveConfiguredDirectory(DocumentPageCache.getDocumentCacheDir(), "DOCUMENT_CACHE_DIR");
+        Path pngFile = PathValidationUtils.validateGeneratedChildPath(PathValidationUtils.validateGeneratedFileName(DocumentPageCache.cacheName(d, pageNum, dpi)), cacheDir).toPath();
 
         try (io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.Lease lease =
                      io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock.acquireForRender(pdfPath.toFile(), documentDir);
@@ -2499,7 +2406,7 @@ public class ManageDocumentController extends PageSupport {
         // Validate file path using PathValidationUtils
         File baseDir = new File(incomingDocDir);
         File documentDir = new File(incomingDocPath);
-        File documentCacheDir = getDocumentCacheDir(incomingDocPath);
+        File documentCacheDir = DocumentPageCache.getDocumentCacheDir(incomingDocPath);
         File file = new File(documentDir, sanitizedPdfName);
         file = PathValidationUtils.validateExistingPath(file, baseDir);
 
@@ -2538,10 +2445,10 @@ public class ManageDocumentController extends PageSupport {
             }
             int pageIndex = pageNum - 1;
             org.apache.pdfbox.pdmodel.common.PDRectangle box = document.getPage(pageIndex).getCropBox();
-            if (!isRenderWithinPixelLimit(box, DEFAULT_RENDER_DPI)) {
+            if (!isRenderWithinPixelLimit(box, DocumentPageCache.DEFAULT_RENDER_DPI)) {
                 throw new IOException("Incoming document page exceeds the preview pixel limit");
             }
-            BufferedImage rendered = new PDFRenderer(document).renderImageWithDPI(pageIndex, DEFAULT_RENDER_DPI, ImageType.RGB);
+            BufferedImage rendered = new PDFRenderer(document).renderImageWithDPI(pageIndex, DocumentPageCache.DEFAULT_RENDER_DPI, ImageType.RGB);
             try {
                 String cacheName = filename.substring(0, filename.lastIndexOf('.')) + "_" + pageNum + ".png";
                 File target = PathValidationUtils.validatePath(cacheName, cacheDirectory);

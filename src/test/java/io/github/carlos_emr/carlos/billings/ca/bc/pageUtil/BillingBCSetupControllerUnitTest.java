@@ -237,7 +237,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
 
         // The bill form builds its own form; it reads this seed, or the bill opened as MSP and blank (#6938).
         BillingCreateBilling2Form seed =
-                (BillingCreateBilling2Form) request.getAttribute(BillingBCSetupController.WCB_BILL_SEED);
+                (BillingCreateBilling2Form) request.getAttribute(BillingCreateBilling2Form.WCB_BILL_SEED);
         assertThat(seed).isNotNull();
         assertThat(seed.getXml_billtype()).isEqualTo("WCB");
         assertThat(seed.getXml_other1()).isEqualTo("19937");
@@ -258,7 +258,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
         assertThat(newController(BillingBCSetupController.class).execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
         BillingCreateBilling2Form seed =
-                (BillingCreateBilling2Form) request.getAttribute(BillingBCSetupController.WCB_BILL_SEED);
+                (BillingCreateBilling2Form) request.getAttribute(BillingCreateBilling2Form.WCB_BILL_SEED);
         assertThat(seed.getXml_other1()).isEqualTo("19937");
         assertThat(seed.getXml_other2()).isNullOrEmpty();
         // Not the word "null" in the diagnosis box, as the old string concatenation gave.
@@ -271,7 +271,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(opened.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
 
-        var seed = (BillingCreateBilling2Form) request.getAttribute(BillingBCSetupController.WCB_BILL_SEED);
+        var seed = (BillingCreateBilling2Form) request.getAttribute(BillingCreateBilling2Form.WCB_BILL_SEED);
         assertThat(seed.getXml_billtype()).isEqualTo("WCB");
         assertThat(seed.getXml_other1()).isEqualTo("19937");
         assertThat(seed.getXml_other2()).as("a blank code is not billed").isNullOrEmpty();
@@ -290,7 +290,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isNull();
-        assertThat(request.getAttribute(BillingBCSetupController.WCB_BILL_SEED)).isNull();
+        assertThat(request.getAttribute(BillingCreateBilling2Form.WCB_BILL_SEED)).isNull();
     }
 
     @Test
@@ -325,7 +325,7 @@ class BillingBCSetupControllerUnitTest extends CarlosUnitTestBase {
     void shouldPublishNoWcbSeed_whenAnOrdinaryBillIsOpened() throws Exception {
         openBill("101", "11");
 
-        assertThat(request.getAttribute(BillingBCSetupController.WCB_BILL_SEED)).isNull();
+        assertThat(request.getAttribute(BillingCreateBilling2Form.WCB_BILL_SEED)).isNull();
     }
 
     private String openBill(String demographicNo, String appointmentNo) throws Exception {

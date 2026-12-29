@@ -61,6 +61,13 @@ import java.util.Objects;
  */
 public final class LoginCredentialCache {
 
+    /**
+     * Session attribute name holding an opaque random token that references credential
+     * material stashed in this cache. The token itself contains no credential information;
+     * credential hashes and PINs are never placed in the session.
+     */
+    public static final String LOGIN_CREDENTIALS_TOKEN_ATTR = "loginCredentialsToken";
+
     /** Maximum cache size; prevents memory exhaustion from forged login attempts. */
     private static final long MAX_SIZE = 10_000L;
 
@@ -189,7 +196,7 @@ public final class LoginCredentialCache {
         if (session == null) {
             return;
         }
-        Object tokenAttr = session.getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
+        Object tokenAttr = session.getAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR);
         if (tokenAttr instanceof String token) {
             invalidate(token);
         }

@@ -71,8 +71,6 @@ import java.io.IOException;
 public class ConfigureFaxController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final FaxManager faxManager;
-    /** Sentinel value sent by the UI to indicate a stored password should not be overwritten. */
-    public static final String PASSWORD_MASK_SENTINEL = "**********";
     private static final String DEFAULT_ERROR_MESSAGE = "There was a problem saving your configuration. Check the logs for details.";
 
     /** Only application-authored validation messages may be returned to the operator. */
@@ -355,7 +353,7 @@ public class ConfigureFaxController extends PageSupport {
      *
      * <p>Backs the "Test SRFax connection" button on Configure Fax. The form values are used
      * as submitted so an admin can check a new account number/password before saving. When the
-     * password field still carries the {@link #PASSWORD_MASK_SENTINEL} (the admin did not retype
+     * password field still carries the {@link FaxPasswordMask#PASSWORD_MASK_SENTINEL} (the admin did not retype
      * it), the stored credential for the submitted config id is used instead. The response is
      * {@code {success, message}} and never carries credentials or raw provider exceptions;
      * failures expose only authored validation text or numeric provider HTTP status.</p>
@@ -553,21 +551,7 @@ public class ConfigureFaxController extends PageSupport {
      * @return true if the value is the placeholder mask, false if it is a real credential update
      */
     private boolean isPasswordUnchanged(String password) {
-        return PASSWORD_MASK_SENTINEL.equals(password);
-    }
-
-    /**
-     * Returns {@link #PASSWORD_MASK_SENTINEL} when the stored password is non-empty,
-     * or an empty string when no password has been stored yet.
-     *
-     * <p>Use this helper in view templates to populate password input fields without
-     * revealing the actual credential to the browser.</p>
-     *
-     * @param storedPassword the stored (encrypted) password value read from the database
-     * @return mask sentinel string or empty string
-     */
-    public static String maskPasswordForDisplay(String storedPassword) {
-        return (storedPassword != null && !storedPassword.isEmpty()) ? PASSWORD_MASK_SENTINEL : "";
+        return FaxPasswordMask.PASSWORD_MASK_SENTINEL.equals(password);
     }
 
     private void requireSrfaxRequest(HttpServletRequest request) {

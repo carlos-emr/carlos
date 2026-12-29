@@ -37,15 +37,15 @@ import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
 
 /**
  * The details a provider's CPP preferences add after a CPP note
- * ({@link CaseManagementViewAction#getCppAdditionalData}), shown by the legacy CPP boxes
+ * ({@link CppNoteDetails#getCppAdditionalData}), shown by the legacy CPP boxes
  * ({@code viewNotes.jsp}) and ChartSpace's history boxes. Every issue separates its fields with
  * a space; a single field reads as it always has.
  *
  * @since 2026-12-16
  */
 @Tag("unit")
-@DisplayName("CaseManagementViewAction CPP additional data")
-class CaseManagementViewCppAdditionalDataUnitTest {
+@DisplayName("CPP note details")
+class CppNoteDetailsUnitTest {
 
     private static final long NOTE = 41L;
 
@@ -77,7 +77,7 @@ class CaseManagementViewCppAdditionalDataUnitTest {
 
     /** The formatter {@code viewNotes.jsp} and ChartSpace call. */
     private static String details(String issueCode, CppPreferencesUIBean prefs) {
-        return CaseManagementViewAction.getCppAdditionalData(NOTE, "0;" + issueCode, EXTS, prefs);
+        return CppNoteDetails.getCppAdditionalData(NOTE, "0;" + issueCode, EXTS, prefs);
     }
 
     @Test
@@ -129,46 +129,6 @@ class CaseManagementViewCppAdditionalDataUnitTest {
         assertThat(details("FamHistory", family)).isEqualTo(" (Relationship:FAKE sibling)");
     }
 
-    @Test
-    @DisplayName("should separate the date fields the same way in CaseManagementViewController's copy of the formatter")
-    void shouldSeparateDateFields_inTheSecondCopy() {
-        // That copy encodes text values differently (its own getNoteExt), so only dates are compared.
-        CppPreferencesUIBean prefs = prefs();
-        when(prefs.getFamilyHistoryStartDate()).thenReturn("on");
-        when(prefs.getFamilyHistoryResDate()).thenReturn("on");
-        when(prefs.getFamilyHistoryTreatment()).thenReturn("off");
-        when(prefs.getFamilyHistoryRelationship()).thenReturn("off");
-        when(prefs.getRiskFactorsStartDate()).thenReturn("on");
-        when(prefs.getRiskFactorsResDate()).thenReturn("on");
-        when(prefs.getOtherMedsStartDate()).thenReturn("on");
-        when(prefs.getOtherMedsResDate()).thenReturn("on");
-
-        for (String issue : new String[]{"FamHistory", "RiskFactors", "OMeds"}) {
-            assertThat(CaseManagementViewController.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs))
-                    .as(issue).isEqualTo(" (Start Date:2015-06-01 Resolution Date:2020-01-01)")
-                    .isEqualTo(details(issue, prefs));
-        }
-    }
-
-    /**
-     * One copy of the formatter and how it writes a text value: the legacy action as stored,
-     * {@code CaseManagementViewController} JavaScript-encoded (its own {@code getNoteExt}), so a space reads {@code \x20}.
-     */
-    private record Copy(String name, java.util.function.BiFunction<String, CppPreferencesUIBean, String> format,
-                        java.util.function.UnaryOperator<String> text) {
-        String apply(String issue, CppPreferencesUIBean prefs) {
-            return format.apply(issue, prefs);
-        }
-    }
-
-    private static final List<Copy> COPIES = List.of(
-            new Copy("CaseManagementViewAction",
-                    (issue, prefs) -> CaseManagementViewAction.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs),
-                    value -> value),
-            new Copy("CaseManagementViewController",
-                    (issue, prefs) -> CaseManagementViewController.getCppAdditionalData(NOTE, "0;" + issue, EXTS, prefs),
-                    io.github.carlos_emr.carlos.utility.SafeEncode::forJavaScript));
-
     /** Preferences with exactly the named fields on and every other field of these issues off. */
     private static CppPreferencesUIBean only(String... fields) {
         CppPreferencesUIBean prefs = prefs();
@@ -185,49 +145,35 @@ class CaseManagementViewCppAdditionalDataUnitTest {
     }
 
     @Test
-    @DisplayName("should start with a later field, without a leading separator, in both copies of the formatter")
+    @DisplayName("should start with a later field, without a leading separator")
     void shouldOmitLeadingSeparator_whenOnlyLaterFieldChosen() {
-        for (Copy copy : COPIES) {
-            assertThat(copy.apply("RiskFactors", only("riskRes"))).as(copy.name())
-                    .isEqualTo(" (Resolution Date:2020-01-01)");
-            assertThat(copy.apply("OMeds", only("medsRes"))).as(copy.name())
-                    .isEqualTo(" (Resolution Date:2020-01-01)");
-            assertThat(copy.apply("FamHistory", only("famRes"))).as(copy.name())
-                    .isEqualTo(" (Resolution Date:2020-01-01)");
-            assertThat(copy.apply("FamHistory", only("famTreatment"))).as(copy.name())
-                    .isEqualTo(" (Treatment:" + copy.text().apply("FAKE statin") + ")");
-            assertThat(copy.apply("FamHistory", only("famRelationship"))).as(copy.name())
-                    .isEqualTo(" (Relationship:" + copy.text().apply("FAKE sibling") + ")");
-        }
+        assertThat(details("RiskFactors", only("riskRes"))).isEqualTo(" (Resolution Date:2020-01-01)");
+        assertThat(details("OMeds", only("medsRes"))).isEqualTo(" (Resolution Date:2020-01-01)");
+        assertThat(details("FamHistory", only("famRes"))).isEqualTo(" (Resolution Date:2020-01-01)");
+        assertThat(details("FamHistory", only("famTreatment"))).isEqualTo(" (Treatment:FAKE statin)");
+        assertThat(details("FamHistory", only("famRelationship"))).isEqualTo(" (Relationship:FAKE sibling)");
     }
 
     @Test
-    @DisplayName("should show only the first field, unseparated, when it is the only one chosen, in both copies")
+    @DisplayName("should show only the first field, unseparated, when it is the only one chosen")
     void shouldShowFirstFieldAlone_whenOnlyStartDateChosen() {
-        for (Copy copy : COPIES) {
-            for (String[] issue : new String[][]{{"RiskFactors", "riskStart"}, {"OMeds", "medsStart"},
-                    {"FamHistory", "famStart"}}) {
-                assertThat(copy.apply(issue[0], only(issue[1]))).as(copy.name() + " " + issue[0])
-                        .isEqualTo(" (Start Date:2015-06-01)");
-            }
+        for (String[] issue : new String[][]{{"RiskFactors", "riskStart"}, {"OMeds", "medsStart"},
+                {"FamHistory", "famStart"}}) {
+            assertThat(details(issue[0], only(issue[1]))).as(issue[0]).isEqualTo(" (Start Date:2015-06-01)");
         }
     }
 
     @Test
-    @DisplayName("should separate every chosen Family History field, skipping unchosen ones, in both copies")
-    void shouldSeparateChosenFields_forFamilyHistoryInBothCopies() {
-        for (Copy copy : COPIES) {
-            String treatment = "Treatment:" + copy.text().apply("FAKE statin");
-            String relationship = "Relationship:" + copy.text().apply("FAKE sibling");
-            assertThat(copy.apply("FamHistory", only("famStart", "famRes", "famTreatment", "famRelationship")))
-                    .as(copy.name()).isEqualTo(" (Start Date:2015-06-01 Resolution Date:2020-01-01 "
-                            + treatment + " " + relationship + ")");
-            assertThat(copy.apply("FamHistory", only("famTreatment", "famRelationship"))).as(copy.name())
-                    .isEqualTo(" (" + treatment + " " + relationship + ")");
-            assertThat(copy.apply("FamHistory", only("famStart", "famRelationship"))).as(copy.name())
-                    .isEqualTo(" (Start Date:2015-06-01 " + relationship + ")");
-            assertThat(copy.apply("FamHistory", only())).as(copy.name() + ": nothing chosen").isEmpty();
-        }
+    @DisplayName("should separate every chosen Family History field, skipping unchosen ones")
+    void shouldSeparateChosenFields_forFamilyHistory() {
+        assertThat(details("FamHistory", only("famStart", "famRes", "famTreatment", "famRelationship")))
+                .isEqualTo(" (Start Date:2015-06-01 Resolution Date:2020-01-01"
+                        + " Treatment:FAKE statin Relationship:FAKE sibling)");
+        assertThat(details("FamHistory", only("famTreatment", "famRelationship")))
+                .isEqualTo(" (Treatment:FAKE statin Relationship:FAKE sibling)");
+        assertThat(details("FamHistory", only("famStart", "famRelationship")))
+                .isEqualTo(" (Start Date:2015-06-01 Relationship:FAKE sibling)");
+        assertThat(details("FamHistory", only())).as("nothing chosen").isEmpty();
     }
 
     @Test

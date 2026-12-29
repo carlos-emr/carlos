@@ -143,7 +143,7 @@ public class AccountLivenessResolver {
         if (!isSecurityUnexpired(security)) {
             return false;
         }
-        return !(io.github.carlos_emr.carlos.login.Login2Action.isMandatoryPasswordResetEnabled()
+        return !(io.github.carlos_emr.carlos.login.ForcedPasswordReset.isMandatoryPasswordResetEnabled()
                 && Boolean.TRUE.equals(security.isForcePasswordReset()));
     }
 

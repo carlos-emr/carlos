@@ -18,6 +18,8 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.login.LoginCredentialCache;
+import io.github.carlos_emr.carlos.login.LoginMessages;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,9 +58,9 @@ public final class ViewForcePasswordResetController extends BaseLoginPageViewCon
                     LogSafe.sanitize(request.getRemoteAddr()));
             return redirectToExpiredSession(request, response);
         }
-        Object tokenAttr = session.getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
+        Object tokenAttr = session.getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR);
         if (!(tokenAttr instanceof String) || !Login2Action.hasValidLoginCredentialsToken(request)) {
-            session.removeAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
+            session.removeAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR);
             session.removeAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR);
             LOGGER.info("Rejected /forcepasswordreset: missing or stale credential token, remote={}",
                     LogSafe.sanitize(request.getRemoteAddr()));
@@ -87,7 +89,7 @@ public final class ViewForcePasswordResetController extends BaseLoginPageViewCon
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String redirectToExpiredSession(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String redirectUrl = Login2Action.loginFailedRedirectUrl(request,
+        String redirectUrl = LoginMessages.loginFailedRedirectUrl(request,
                 "provider.providerchangepassword.errorSessionExpired");
         try {
             response.sendRedirect(redirectUrl);

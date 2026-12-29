@@ -71,7 +71,7 @@
     // The gate decides whether this user may see this patient's prescriptions (_rx on the patient):
     // without it the picker, its query and the drugs on the graph are all left out (#6325).
     boolean medicationsAllowed = Boolean.TRUE.equals(
-            request.getAttribute(io.github.carlos_emr.carlos.lab.gate.ViewLabValuesGraphController.MEDICATIONS_ALLOWED));
+            request.getAttribute("labGraphMedicationsAllowed"));
     if (medicationsAllowed && request.getParameterValues("drug") != null) {
         String[] drugs = request.getParameterValues("drug");
 

@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmEarlierVersions;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -60,7 +61,6 @@ public class EctDisplayHRMController extends EctDisplayController {
 
     private static final String CMD_HRM = "HRM";
     private static final String MODULE_HEADING_KEY = "encounter.Index.msgHRMDocuments";
-    private static final String DUPLICATE_IDS_PARAM = "&duplicateLabIds=";
     private static final String DEFAULT_BG_COLOUR = "#FFFFFF";
     private static final String UNREAD_BG_COLOUR = "#FF6600";
     private final OscarLogDao oscarLogDao;
@@ -69,24 +69,6 @@ public class EctDisplayHRMController extends EctDisplayController {
             OscarAppointmentDao oscarAppointmentDao) {
         super(securityInfoManager, oscarAppointmentDao);
         this.oscarLogDao = oscarLogDao;
-    }
-
-    /**
-     * Formats validated earlier-version identifiers as a query fragment for HRM display links.
-     *
-     * <p>Validation scans characters in linear time without regular-expression backtracking.</p>
-     *
-     * @param earlierVersions Object candidate comma-separated ASCII digit sequence
-     * @return String {@code "&duplicateLabIds=<ids>"} when valid, otherwise {@code ""}
-     */
-    public static String earlierVersionsParameter(Object earlierVersions) {
-        if (!(earlierVersions instanceof String raw) || raw.isEmpty()) {
-            return "";
-        }
-        if (!isValidDigitCsv(raw)) {
-            return "";
-        }
-        return DUPLICATE_IDS_PARAM + raw;
     }
 
     /**
@@ -157,7 +139,7 @@ public class EctDisplayHRMController extends EctDisplayController {
             if (!safeDemo.isEmpty()) {
                 targetUrl.append("&demographicNo=").append(safeDemo);
             }
-            targetUrl.append(earlierVersionsParameter(doc.get("duplicateLabIds")));
+            targetUrl.append(HrmEarlierVersions.earlierVersionsParameter(doc.get("duplicateLabIds")));
 
             String windowKey = "hrmReport_" + ((targetUrl.toString().hashCode()) & 0x7fffffff);
             String popupInvocation = "popupPage(700, 1000, '" + windowKey + "', '" + targetUrl + "')";
@@ -263,24 +245,6 @@ public class EctDisplayHRMController extends EctDisplayController {
             }
         }
         return anyNonZero;
-    }
-
-    private static boolean isValidDigitCsv(String value) {
-        int segmentLength = 0;
-        for (int i = 0; i < value.length(); i++) {
-            char ch = value.charAt(i);
-            if (ch >= '0' && ch <= '9') {
-                segmentLength++;
-            } else if (ch == ',') {
-                if (segmentLength == 0) {
-                    return false;
-                }
-                segmentLength = 0;
-            } else {
-                return false;
-            }
-        }
-        return segmentLength > 0;
     }
 
     private static String safeUrlPathPrefix(String contextPath) {

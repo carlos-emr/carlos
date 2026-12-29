@@ -49,7 +49,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
 
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.login.LoginMessages;
 import io.github.carlos_emr.carlos.login.LogoutController;
 import io.github.carlos_emr.carlos.login.OAuthData;
 import io.github.carlos_emr.carlos.login.OscarOAuthDataProvider;
@@ -68,7 +68,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  * Verifies canonical context-path handling and safe local destination resolution across
  * {@link ContainerRequestPath} and the 9 context-derived destination components:
  * {@link UnauthenticatedRejectionResolver}, {@link LoginFilter}, {@link UserActivityFilter},
- * {@link Login2Action}, {@link BaseLoginPageViewController},
+ * {@link LoginMessages}, {@link BaseLoginPageViewController},
  * {@link AuthorizeResource}, {@link LogoutBroadcastFilter}, and {@link LogoutController}.
  *
  * @since 2026-12-06
@@ -211,16 +211,16 @@ class CanonicalContextDestinationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should use canonical context path in Login2Action loginFailedRedirectUrl")
-    void shouldUseConfiguredContext_inLogin2Action() {
+    @DisplayName("should use canonical context path in LoginMessages loginFailedRedirectUrl")
+    void shouldUseConfiguredContext_inLoginMessages() {
         MockServletContext sc = new MockServletContext();
         sc.setContextPath("/carlos");
         MockHttpServletRequest request = new MockHttpServletRequest(sc, "POST", "/carlos/login");
         request.setContextPath("//evil.example");
 
-        assertThat(Login2Action.loginFailedRedirectUrl(request, "login.errorAccountLocked"))
+        assertThat(LoginMessages.loginFailedRedirectUrl(request, "login.errorAccountLocked"))
                 .isEqualTo("/carlos/loginfailed?errorCode=login.errorAccountLocked");
-        assertThat(Login2Action.loginFailedRedirectUrl(request, "Invalid"))
+        assertThat(LoginMessages.loginFailedRedirectUrl(request, "Invalid"))
                 .isEqualTo("/carlos/loginfailed?errorCode=login.errorUnableToProcess");
     }
 

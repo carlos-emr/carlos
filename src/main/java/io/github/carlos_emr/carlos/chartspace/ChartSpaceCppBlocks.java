@@ -28,7 +28,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * The ChartSpace history boxes (#4349), one {@link CppNoteBlockLoader} bean per CPP issue. Each
- * checks its issue as the legacy box does ({@code CaseManagementViewController.canReadIssueCode}), which
+ * checks its issue as the legacy box does ({@code ChartIssueAccess.canReadIssueCode}), which
  * adds the section's {@code _newCasemgmt.*} read for Medical History, Family History, Other Meds and
  * Risk Factors. The block ids are stored in layouts, so they must never change once released.
  *

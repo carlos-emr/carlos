@@ -37,7 +37,6 @@
 
 <%@ page import="java.util.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.web.AdminNewGroupController" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderData" %>
@@ -54,7 +53,7 @@
     ProviderDataDao providerDao = SpringUtils.getBean(ProviderDataDao.class);
     UserAdminTargetValidator targetValidator = SpringUtils.getBean(UserAdminTargetValidator.class);
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    boolean membersDeleted = request.getAttribute(AdminNewGroupController.MEMBERS_DELETED_ATTRIBUTE) != null;
+    boolean membersDeleted = request.getAttribute("adminNewGroupMembersDeleted") != null;
 
     String curProvider_no = (String) session.getAttribute("user");
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");

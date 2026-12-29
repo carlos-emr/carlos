@@ -78,7 +78,7 @@ public class NativeFormAddressFilter extends HttpFilter {
         }
         if (claim.isEmpty()) {
             chain.doFilter(request, response);
-        } else if (FormRouteController.reads(request)) {
+        } else if (reads(request)) {
             response.setHeader("Cache-Control", "no-store");
             response.sendRedirect(ContainerRequestPath.localPath(request, claim.get().url()));
         } else {
@@ -89,6 +89,10 @@ public class NativeFormAddressFilter extends HttpFilter {
                     : FormExplanation.outdated(locale, FormPageAssembler.title(claim.get().plan(), locale.getLanguage()), claim.get().url());
             page.show(request, response);
         }
+    }
+
+    private static boolean reads(HttpServletRequest request) {
+        return "GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod());
     }
 
     /**

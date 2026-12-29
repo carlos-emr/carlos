@@ -82,7 +82,6 @@
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController" %>
 <%@ page import="io.github.carlos_emr.carlos.messenger.pageUtil.MsgPdfAttachmentResolver" %>
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -143,13 +142,13 @@
     // Offer only the items Doc2PDF would let this user attach for this patient (module read,
     // globally and for the patient). The encounter lookup itself is skipped without _eChart
     // read, so the page does not reveal whether, or when, an encounter exists.
-    boolean canDemographic = MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+    boolean canDemographic = MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
             MsgPdfAttachmentResolver.Item.DEMOGRAPHIC, demographicNoInt);
-    boolean canCurrentEncounter = MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+    boolean canCurrentEncounter = MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
             MsgPdfAttachmentResolver.Item.CURRENT_ENCOUNTER, demographicNoInt);
-    boolean canEncounter = MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+    boolean canEncounter = MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
             MsgPdfAttachmentResolver.Item.ENCOUNTER, demographicNoInt);
-    boolean canPrescriptions = MsgAttachPDFController.canReadItem(securityInfoManager, loggedInInfo,
+    boolean canPrescriptions = MsgPdfAttachmentResolver.canReadItem(securityInfoManager, loggedInInfo,
             MsgPdfAttachmentResolver.Item.PRESCRIPTIONS, demographicNoInt);
     pageContext.setAttribute("canDemographic", canDemographic);
     pageContext.setAttribute("canCurrentEncounter", canCurrentEncounter);

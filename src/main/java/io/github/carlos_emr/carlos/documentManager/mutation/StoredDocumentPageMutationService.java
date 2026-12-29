@@ -30,10 +30,10 @@ import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.documentManager.DocumentPageCache;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentMutationLock;
 import io.github.carlos_emr.carlos.documentManager.StoredDocumentRevision;
-import io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController;
 import io.github.carlos_emr.carlos.documentManager.annotation.BoundedPdfTask;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentMutationExceptions.DocumentNotFoundException;
 import io.github.carlos_emr.carlos.documentManager.mutation.DocumentMutationExceptions.InvalidMutationInputException;
@@ -122,7 +122,7 @@ public class StoredDocumentPageMutationService {
                 patientLabRoutingDao,
                 stagingService,
                 persistenceService,
-                ManageDocumentController::deleteCacheVersionChecked);
+                DocumentPageCache::deleteCacheVersionChecked);
     }
 
     /**

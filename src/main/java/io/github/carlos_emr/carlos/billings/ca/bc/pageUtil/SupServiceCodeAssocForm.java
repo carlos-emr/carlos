@@ -36,8 +36,17 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
  */
 public class SupServiceCodeAssocForm {
 
+    /** Action mode constant for edit/create operation */
+    public static final String MODE_EDIT = "edit";
+
+    /** Action mode constant for delete operation */
+    public static final String MODE_DELETE = "delete";
+
+    /** Action mode constant for view/list operation (default) */
+    public static final String MODE_VIEW = "view";
+
     /** Current operation mode, defaults to view */
-    private String actionMode = SupServiceCodeAssocController.MODE_VIEW;
+    private String actionMode = MODE_VIEW;
 
     /** Primary billing service code for the association */
     private String primaryCode;

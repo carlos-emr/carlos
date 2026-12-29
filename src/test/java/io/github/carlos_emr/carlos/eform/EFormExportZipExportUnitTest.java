@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.nio.file.Path;
 import org.junit.jupiter.api.io.TempDir;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import static org.mockito.Mockito.*;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -157,8 +156,8 @@ class EFormExportZipExportUnitTest {
         new EFormExportZip().exportForms(List.of(eform("A/B", "form.html", "first"),
                 eform("A\\B", "form.html", "second"), eform("a_b", "export-2.html", "third")), bytes);
         Map<String, String> saved = new LinkedHashMap<>();
-        try (var imageFolder = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
-            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var imageFolder = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(invocation -> {
                 EForm form = invocation.getArgument(0);
                 saved.put(form.getFormName(), form.getFormHtml());
@@ -185,8 +184,8 @@ class EFormExportZipExportUnitTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         exporter.exportForms(List.of(eform("First", "form.html", "first"), eform("Second", "form.html", secondHtml)), bytes);
         Map<String, String> saved = new LinkedHashMap<>();
-        try (var imageFolder = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
-            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var imageFolder = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(invocation -> {
                 EForm form = invocation.getArgument(0);
                 saved.put(form.getFormName(), form.getFormHtml());
@@ -216,8 +215,8 @@ class EFormExportZipExportUnitTest {
             }
         }
         Map<String, String> saved = new LinkedHashMap<>();
-        try (var imageFolder = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
-            imageFolder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var imageFolder = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            imageFolder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(() -> EFormUtil.saveEForm(any(EForm.class))).thenAnswer(invocation -> {
                 EForm form = invocation.getArgument(0);
                 saved.put(form.getFormName(), form.getFormHtml());

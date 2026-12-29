@@ -71,7 +71,7 @@ class IncomingDocumentStorageNameUnitTest {
     @Test
     void shouldLeaveRoomForEveryPageCacheName_whenTheDisplayNameIsAtTheLongest() {
         String stored = IncomingDocumentStorageName.candidate("a".repeat(400) + ".pdf", STAMP, 9999);
-        // The widest name ManageDocumentController.cacheName can derive: both numbers at their widest int form.
+        // The widest name DocumentPageCache.cacheName can derive: both numbers at their widest int form.
         String widestCacheName = stored + "_" + Integer.MIN_VALUE + "_" + Integer.MIN_VALUE + "dpi.png";
 
         assertThat(stored).endsWith(".pdf");

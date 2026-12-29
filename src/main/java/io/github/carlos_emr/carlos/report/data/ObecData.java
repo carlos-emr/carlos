@@ -52,6 +52,9 @@ import io.github.carlos_emr.carlos.util.ConversionUtils;
  * This classes main function ObecGenerate collects a group of patients with health insurance number for OHIP validation in the last specified date
  */
 public class ObecData {
+    public static final String DOWNLOAD_CATEGORY = "obecDownloads";
+    public static final String DOWNLOAD_PREFIX = "obec.generatedDownload.";
+
     private static Logger logger = MiscUtils.getLogger();
 
     //public ArrayList demoList = null;

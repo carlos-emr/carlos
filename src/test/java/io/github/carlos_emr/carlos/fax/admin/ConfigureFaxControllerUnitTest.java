@@ -465,7 +465,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.getCountAll()).thenReturn(1);
 
         request.setMethod("POST");
-        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setSrfaxAccountRowParams("1", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
         newController(ConfigureFaxController.class).execute(request, response);
 
@@ -489,7 +489,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(first, second)));
         when(faxConfigDao.getCountAll()).thenReturn(2);
         request.setMethod("POST");
-        setSrfaxAccountRowParams("1", "4165550100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setSrfaxAccountRowParams("1", "4165550100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
         newController(ConfigureFaxController.class).execute(request, response);
         verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
         assertThat(response.getContentAsString()).contains("inbox already assigned");
@@ -510,7 +510,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.getCountAll()).thenReturn(2);
 
         request.setMethod("POST");
-        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setSrfaxAccountRowParams("1", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
         newController(ConfigureFaxController.class).execute(request, response);
 
@@ -553,7 +553,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.getCountAll()).thenReturn(1);
 
         request.setMethod("POST");
-        setSrfaxAccountRowParams(" ", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setSrfaxAccountRowParams(" ", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
         newController(ConfigureFaxController.class).execute(request, response);
 
@@ -575,7 +575,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.getCountAll()).thenReturn(2);
 
         request.setMethod("POST");
-        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setSrfaxAccountRowParams("1", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
         request.setParameter("activeState", "false");
 
         newController(ConfigureFaxController.class).execute(request, response);
@@ -595,7 +595,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.getCountAll()).thenReturn(1);
 
         request.setMethod("POST");
-        setSrfaxAccountRowParams("1", "416-555-0100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setSrfaxAccountRowParams("1", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
         request.setParameter("activeState", "false");
 
         newController(ConfigureFaxController.class).execute(request, response);
@@ -629,11 +629,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(stored));
 
         request.setMethod("POST");
-        setSrfaxAccountRowParams("1", "4165550100", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setSrfaxAccountRowParams("1", "4165550100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
         request.setParameter("providerType", "provider".equals(change) ? "SRFAX" : "MIDDLEWARE");
         request.setParameter("siteUser", "siteUser".equals(change) ? "AnotherSite" : "SyntheticSite");
         request.setParameter("faxUser", "faxUser".equals(change) ? "654321" : "123456");
-        request.setParameter("sitePasswd", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        request.setParameter("sitePasswd", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
         request.setParameter("faxUrl", switch (change) {
             case "relay" -> "https://203.0.113.10/new-relay";
             case "plaintext" -> "http://203.0.113.10/relay";
@@ -839,7 +839,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(stored);
 
         request.setMethod("POST");
-        setTestConnectionParams("1", "123456", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setTestConnectionParams("1", "123456", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
         newController(ConfigureFaxController.class).execute(request, response);
 
@@ -858,7 +858,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         grantConfigureWrite(true);
         stubProviderClient();
         request.setMethod("POST");
-        setTestConnectionParams("-1", "123456", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setTestConnectionParams("-1", "123456", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
         newController(ConfigureFaxController.class).execute(request, response);
 
@@ -1423,7 +1423,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(stored));
         request.setMethod("POST");
         setSrfaxAccountRowParams(id, "4165550100",
-                "masked".equals(credential) ? ConfigureFaxController.PASSWORD_MASK_SENTINEL : credential);
+                "masked".equals(credential) ? FaxPasswordMask.PASSWORD_MASK_SENTINEL : credential);
         newController(ConfigureFaxController.class).execute(request, response);
         assertThat(response.getContentAsString()).contains("\"success\":false", expected);
         verify(faxConfigDao, never()).saveEntity(any());
@@ -1456,7 +1456,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("faxNumber", new String[]{"4165550100", "14165550101"});
         switch (mode) {
             case "absent" -> request.removeParameter("faxPassword");
-            case "short" -> request.setParameter("faxPassword", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+            case "short" -> request.setParameter("faxPassword", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
             default -> request.setParameter("faxPassword", new String[]{"", ""});
         }
         newController(ConfigureFaxController.class).execute(request, response);
@@ -1477,7 +1477,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         if (!differentUser) stored.setFaxPasswd("");
         when(faxConfigDao.find(1)).thenReturn(stored);
         request.setMethod("POST");
-        setTestConnectionParams("1", differentUser ? "654321" : "123456", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setTestConnectionParams("1", differentUser ? "654321" : "123456", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
         newController(ConfigureFaxController.class).execute(request, response);
         assertThat(response.getContentAsString()).contains("\"success\":false", "Enter the SRFax password");
         verifyNoInteractions(providerClientFactory);
@@ -1495,7 +1495,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         retired.setProviderType(FaxConfig.ProviderType.MIDDLEWARE);
         when(faxConfigDao.find(1)).thenReturn(current, retired);
         request.setMethod("POST");
-        setTestConnectionParams("1", "123456", ConfigureFaxController.PASSWORD_MASK_SENTINEL);
+        setTestConnectionParams("1", "123456", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
         newController(ConfigureFaxController.class).execute(request, response);
         assertThat(response.getContentAsString()).contains("\"success\":true");
         assertThat(importer.getPollingFailures()).isEqualTo(original);

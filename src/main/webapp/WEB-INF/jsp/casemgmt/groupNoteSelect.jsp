@@ -28,14 +28,14 @@
 
 --%>
 <%@ page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteSelectController.Member" %>
+<%@ page import="io.github.carlos_emr.carlos.casemgmt.web.GroupNoteMember" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
-    List<Member> members = (List<Member>) request.getAttribute("groupNoteMembers");
-    List<Member> current = (List<Member>) request.getAttribute("groupNoteCurrentMembers");
+    List<GroupNoteMember> members = (List<GroupNoteMember>) request.getAttribute("groupNoteMembers");
+    List<GroupNoteMember> current = (List<GroupNoteMember>) request.getAttribute("groupNoteCurrentMembers");
     String demographicNo = (String) request.getAttribute("groupNotePatient");
     String programId = (String) request.getAttribute("groupNoteProgram");
     String noteId = (String) request.getAttribute("groupNoteId");
@@ -56,7 +56,7 @@
 <h5>Current Group Links to this Note</h5>
 <table border="1" width="80%">
     <tr><th>Name</th><th>Anonymous</th></tr>
-    <% for (Member member : current) { %>
+    <% for (GroupNoteMember member : current) { %>
     <tr><td><%= SafeEncode.forHtml(member.name()) %><% if (member.earlierVersion()) { %> (<fmt:message key="encounter.groupNote.earlierVersion.label"/>)<% } %></td><td><%= member.anonymous() %></td></tr>
     <% } %>
 </table>
@@ -71,7 +71,7 @@
     <input type="hidden" name="programId" value="<%= SafeEncode.forHtmlAttribute(programId) %>"/>
     <input type="hidden" name="noteId" value="<%= SafeEncode.forHtmlAttribute(noteId) %>"/>
     <table>
-        <% for (Member member : members) { %>
+        <% for (GroupNoteMember member : members) { %>
         <tr>
             <td><input type="checkbox" id="groupClient<%= SafeEncode.forHtmlAttribute(member.id()) %>" name="group_client_id" value="<%= SafeEncode.forHtmlAttribute(member.id()) %>"/></td>
             <td><label for="groupClient<%= SafeEncode.forHtmlAttribute(member.id()) %>"><%= SafeEncode.forHtml(member.name()) %></label></td>

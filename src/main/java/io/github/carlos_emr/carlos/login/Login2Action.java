@@ -67,7 +67,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
@@ -76,14 +75,15 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
-import java.util.Locale;
-import java.util.MissingResourceException;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.ResourceBundle;
-import java.util.Set;
 import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
+import static io.github.carlos_emr.carlos.login.ForcedPasswordReset.isMandatoryPasswordResetEnabled;
+import static io.github.carlos_emr.carlos.login.LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR;
+import static io.github.carlos_emr.carlos.login.LoginMessages.loginFailedRedirectUrl;
+import static io.github.carlos_emr.carlos.login.LoginMessages.message;
 
 /**
  * Struts2 action class that handles user authentication and login flow for CARLOS EMR.
@@ -166,13 +166,6 @@ public final class Login2Action extends PageSupport {
      */
 
     /**
-     * Session attribute name holding an opaque random token that references credential
-     * material stashed in {@link LoginCredentialCache}. The token itself contains no
-     * credential information; credential hashes and PINs are never placed in the session.
-     */
-    public static final String LOGIN_CREDENTIALS_TOKEN_ATTR = "loginCredentialsToken";
-
-    /**
      * Session-scoped, one-request error message used by the forced-reset retry redirect.
      *
      * <p>Validation failures intentionally redirect back to the GET-only reset page instead of
@@ -197,24 +190,6 @@ public final class Login2Action extends PageSupport {
 
     /** The only route that accepts an MFA code; see {@code struts-login.xml}. */
     private static final String MFA_SUBMIT_PATH = "/mfa/loginMfa";
-
-    /**
-     * Closed allowlist of resource-bundle keys permitted in {@code /loginfailed?errorCode=...}
-     * redirects so attacker-crafted query strings cannot inject arbitrary prose into the login
-     * failure alert banner.
-     */
-    private static final Set<String> ALLOWED_LOGIN_FAILED_KEYS = Set.of(
-            "login.errorApplicationError",
-            "login.errorUnableToProcess",
-            "provider.providerchangepassword.errorSessionExpired",
-            "login.errorResetPersistence",
-            "login.passwordUpdatedLoginAgain",
-            "login.errorSignInBusy",
-            "login.errorAccountLocked",
-            "login.errorAccountInactive",
-            "login.errorSecurityRecordMissing",
-            "login.errorResetStaging",
-            "login.errorAccountExpired");
 
     /** Session key for counting retryable MFA code failures inside one pending challenge. */
     private static final String PENDING_MFA_ATTEMPTS_ATTR = PendingMfaChallenges.ATTEMPTS_ATTR;
@@ -1550,40 +1525,6 @@ public final class Login2Action extends PageSupport {
     }
 
     /**
-     * Returns whether flagged accounts must be routed through forced password reset.
-     *
-     * <p>This setting is a security control, so an omitted key is treated as enabled. The shared
-     * {@code getBooleanProperty(key, "true")} helper only checks whether the configured value is
-     * active and therefore returns false for missing positive-valued keys.</p>
-     *
-     * <p>SOAP authentication ({@code WsUtils}) applies the same switch, so a flagged account is
-     * refused there exactly when it would be sent through the reset here.</p>
-     *
-     * @return true when {@code mandatory_password_reset} is missing, set to true/yes/on/1, or
-     *         contains an unrecognized value; false only for explicit false/no/off/0
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public static boolean isMandatoryPasswordResetEnabled() {
-        String value = CarlosProperties.getInstance().getProperty("mandatory_password_reset", "true");
-        if (value == null || value.trim().isEmpty()) {
-            return true;
-        }
-        String normalized = value.trim().toLowerCase(Locale.ROOT);
-        if ("true".equals(normalized) || "yes".equals(normalized)
-                || "on".equals(normalized) || "1".equals(normalized)) {
-            return true;
-        }
-        if ("false".equals(normalized) || "no".equals(normalized)
-                || "off".equals(normalized) || "0".equals(normalized)) {
-            return false;
-        }
-        logger.warn("Unrecognized mandatory_password_reset value {}; defaulting to enabled", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                LogSafe.sanitize(value));
-        return true;
-    }
-
-    /**
      * Redirects a retryable forced-reset validation failure back to the GET view.
      *
      * <p>The credential token remains live for this path by design: the user has not yet passed
@@ -1604,70 +1545,6 @@ public final class Login2Action extends PageSupport {
         }
         response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
         return NONE;
-    }
-
-    /**
-     * Builds the extensionless login failure redirect URL with an allowlisted symbolic
-     * resource-bundle error code parameter.
-     *
-     * <p>Unrecognized or null error codes fall back to {@code login.errorUnableToProcess} so
-     * caller mistakes cannot emit arbitrary text into the login failure URL.</p>
-     *
-     * @param request servlet request used to resolve the application context path
-     * @param errorCode symbolic {@code oscarResources} bundle key from {@link #ALLOWED_LOGIN_FAILED_KEYS}
-     * @return context-relative login failure URL including an encoded {@code errorCode} parameter
-     */
-    public static String loginFailedRedirectUrl(HttpServletRequest request, String errorCode) {
-        String safeCode = errorCode != null && ALLOWED_LOGIN_FAILED_KEYS.contains(errorCode)
-                ? errorCode
-                : "login.errorUnableToProcess";
-        return ContainerRequestPath.localPath(request, "/loginfailed?errorCode="
-                + URLEncoder.encode(safeCode, StandardCharsets.UTF_8));
-    }
-
-    /**
-     * Resolves an allowlisted symbolic {@code errorCode} query parameter from {@code /loginfailed}
-     * to its localized resource-bundle message.
-     *
-     * <p>Returns {@code null} for null or non-allowlisted values so attacker-supplied query text is
-     * never echoed into the login failure alert banner.</p>
-     *
-     * @param request servlet request carrying the active locale
-     * @param errorCode candidate symbolic key from the {@code errorCode} query parameter
-     * @return localized message when {@code errorCode} is allowlisted, or {@code null} otherwise
-     */
-    public static String resolveLoginFailedErrorCode(HttpServletRequest request, String errorCode) {
-        if (errorCode == null || !ALLOWED_LOGIN_FAILED_KEYS.contains(errorCode)) {
-            return null;
-        }
-        return message(request, errorCode);
-    }
-
-    /**
-     * Looks up a localized message from the CARLOS EMR oscarResources bundle
-     * using the current request locale, then falling back to English, then to a hardcoded generic
-     * message if even the English bundle is missing the requested key.
-     *
-     * <p>A null request is tolerated for static helper call sites and uses English directly.</p>
-     *
-     * @param request servlet request carrying the active locale
-     * @param key resource bundle key to resolve
-     * @return localized resource bundle message
-     */
-    public static String message(HttpServletRequest request, String key) {
-        Locale locale = request == null ? Locale.ENGLISH : request.getLocale();
-        try {
-            return ResourceBundle.getBundle("oscarResources", locale).getString(key);
-        } catch (MissingResourceException e) {
-            logger.warn("Missing localized message: bundle=oscarResources locale={} key={}", locale, key);
-            try {
-                return ResourceBundle.getBundle("oscarResources", Locale.ENGLISH).getString(key);
-            } catch (MissingResourceException fallbackException) {
-                logger.error("Missing default message: bundle=oscarResources locale={} key={}",
-                        Locale.ENGLISH, key, fallbackException);
-                return "Unable to process your request. Please try again.";
-            }
-        }
     }
 
     /**
@@ -1757,7 +1634,7 @@ public final class Login2Action extends PageSupport {
      *
      * <p>Session attributes set:
      * <ul>
-     *   <li>{@value #LOGIN_CREDENTIALS_TOKEN_ATTR} — opaque random token referencing the
+     *   <li>{@value LoginCredentialCache#LOGIN_CREDENTIALS_TOKEN_ATTR} — opaque random token referencing the
      *       cached credentials; NOT credential material</li>
      * </ul>
      *

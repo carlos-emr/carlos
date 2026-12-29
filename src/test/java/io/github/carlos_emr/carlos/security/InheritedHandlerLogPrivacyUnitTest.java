@@ -26,7 +26,7 @@ import io.github.carlos_emr.carlos.casemgmt.dao.ClientImageDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
+import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -162,9 +162,8 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         var note = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote();
         note.setNote("synthetic excluded text");
         when(notes.getActiveNotes(login, "101", new String[]{"18"})).thenReturn(List.of(note));
-        try (var gate = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController.class)) {
-            gate.when(() -> io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController
-                    .canReadIssueCode(security, login, "101", "RiskFactors")).thenReturn(true);
+        try (var gate = org.mockito.Mockito.mockStatic(ChartIssueAccess.class)) {
+            gate.when(() -> ChartIssueAccess.canReadIssueCode(security, login, "101", "RiskFactors")).thenReturn(true);
             newController(ConsultationClinicalDataController.class).execute(request, response);
         }
         verify(notes).filterNotes(eq(login), eq("999998"), eq(List.of(note)), any());
@@ -195,8 +194,8 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         var visible = List.of(locked, archived, current);
         when(notes.getActiveNotes(login, "101", new String[]{"18"})).thenReturn(visible);
         when(notes.filterNotes(eq(login), eq("999998"), eq(visible), any())).thenReturn(visible);
-        try (var gate = mockStatic(CaseManagementViewController.class)) {
-            gate.when(() -> CaseManagementViewController.canReadIssueCode(security, login, "101", issue.getCode()))
+        try (var gate = mockStatic(ChartIssueAccess.class)) {
+            gate.when(() -> ChartIssueAccess.canReadIssueCode(security, login, "101", issue.getCode()))
                     .thenReturn(true);
             newController(ConsultationClinicalDataController.class).execute(request, response);
         }
@@ -214,8 +213,8 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         issue.setId(18L);
         issue.setCode("MedHistory");
         when(notes.getIssueByCode(CaseManagementManager.IssueType.MEDHISTORY)).thenReturn(issue);
-        try (var gate = mockStatic(CaseManagementViewController.class)) {
-            gate.when(() -> CaseManagementViewController.canReadIssueCode(security, login, "101", "MedHistory"))
+        try (var gate = mockStatic(ChartIssueAccess.class)) {
+            gate.when(() -> ChartIssueAccess.canReadIssueCode(security, login, "101", "MedHistory"))
                     .thenReturn(false);
             var action = newController(ConsultationClinicalDataController.class);
             assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);

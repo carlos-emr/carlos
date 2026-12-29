@@ -21,8 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.viewmodel;
 
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
-import io.github.carlos_emr.carlos.commn.web.BillingInvoiceController;
 
 
 import java.util.Collections;
@@ -268,7 +268,7 @@ public final class BillingOnStatusViewModel {
     public String getEndDateMinus90() { return endDateMinus90; }
 
     /** Most invoices one list print accepts; the page checks the selection against it before posting. */
-    public int getMaxInvoicesPerListPrint() { return BillingInvoiceController.MAX_INVOICES_PER_LIST_PRINT; }
+    public int getMaxInvoicesPerListPrint() { return BillingOnConstants.MAX_INVOICES_PER_LIST_PRINT; }
 
     public List<ProviderOption> getProviders() { return providers; }
     /** Aggregated multisite slice — primary internal storage. */

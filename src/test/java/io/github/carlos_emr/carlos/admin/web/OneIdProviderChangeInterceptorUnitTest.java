@@ -4,12 +4,24 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.constantpool.MethodRefEntry;
+import java.lang.constant.ClassDesc;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
+
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.admin.gate.ViewProviderSearchResultsController;
+import io.github.carlos_emr.carlos.app.mvc.ChangesProvider;
+import io.github.carlos_emr.carlos.app.mvc.PageControllers;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
@@ -201,6 +213,43 @@ class OneIdProviderChangeInterceptorUnitTest {
         verify(lifecycle).onProviderOrRoleChanged(PROVIDER_NO, ADMIN_NO, "192.0.2.10");
     }
 
+    @Test
+    void shouldReadTheMarkOfTheHandler_whenItsControllerHasNone() throws Exception {
+        OneIdProviderChangeInterceptor interceptor = new OneIdProviderChangeInterceptor(() -> lifecycle, () -> null);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        scheduleAChange();
+
+        interceptor.afterCompletion(request, response, new HandlerMethod(new OneMarkedHandler(), "show"), null);
+        verifyNoInteractions(lifecycle);
+
+        interceptor.afterCompletion(request, response, new HandlerMethod(new OneMarkedHandler(), "save"), null);
+        verify(lifecycle).onProviderOrRoleChanged(PROVIDER_NO, ADMIN_NO, "192.0.2.10");
+    }
+
+    /** Without the mark nobody would hear about the change that the controller scheduled. */
+    @Test
+    void shouldFindTheMark_onEveryControllerThatSchedulesAChange() throws Exception {
+        List<Class<?>> scheduling = new ArrayList<>();
+        for (Class<?> controller : PageControllers.all()) {
+            if (schedulesAChange(controller)) {
+                scheduling.add(controller);
+            }
+        }
+
+        assertThat(scheduling).contains(ProviderUpdateController.class, ProviderRoleController.class)
+                .allMatch(controller -> controller.isAnnotationPresent(ChangesProvider.class)
+                        || Stream.of(controller.getMethods()).anyMatch(handler -> handler.isAnnotationPresent(ChangesProvider.class)));
+    }
+
+    private static boolean schedulesAChange(Class<?> controller) throws IOException {
+        ClassDesc interceptor = ClassDesc.of(OneIdProviderChangeInterceptor.class.getName());
+        try (InputStream compiled = controller.getResourceAsStream(controller.getSimpleName() + ".class")) {
+            return StreamSupport.stream(ClassFile.of().parse(compiled.readAllBytes()).constantPool().spliterator(), false)
+                    .anyMatch(entry -> entry instanceof MethodRefEntry called && called.name().equalsString("schedule")
+                            && called.owner().asSymbol().equals(interceptor));
+        }
+    }
+
     private String scheduleAChange() {
         OneIdProviderChangeInterceptor.schedule(request, admin(), PROVIDER_NO);
         return PageSupport.SUCCESS;
@@ -270,6 +319,18 @@ class OneIdProviderChangeInterceptorUnitTest {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(ADMIN_NO);
         return loggedInInfo;
+    }
+
+    /** A controller that shows a provider with one handler and changes it with another. */
+    static class OneMarkedHandler {
+        public String show() {
+            return PageSupport.SUCCESS;
+        }
+
+        @ChangesProvider
+        public String save() {
+            return PageSupport.SUCCESS;
+        }
     }
 
     /** Stands in for the JSP that writes the provider or role change. */

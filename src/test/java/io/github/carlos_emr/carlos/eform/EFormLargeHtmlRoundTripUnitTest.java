@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -34,8 +33,8 @@ class EFormLargeHtmlRoundTripUnitTest {
         EForm form=new EForm();form.setFormName("Synthetic large round trip");form.setFormFileName("fixture."+extension);form.setFormHtml(html);
         ByteArrayOutputStream exported=new ByteArrayOutputStream();
         new EFormExportZip().exportForms(List.of(form),exported);
-        try (var folders=mockStatic(ImageUploadController.class);var forms=mockStatic(EFormUtil.class)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var folders=mockStatic(EFormImageFolder.class);var forms=mockStatic(EFormUtil.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             forms.when(()->EFormUtil.formExistsInDB(any())).thenReturn(false);
             assertThat(new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(exported.toByteArray()))).isEmpty();
             forms.verify(()->EFormUtil.saveEForm(argThat(imported->html.equals(imported.getFormHtml()))),times(1));

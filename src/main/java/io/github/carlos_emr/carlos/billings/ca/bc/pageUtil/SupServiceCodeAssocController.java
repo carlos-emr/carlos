@@ -108,8 +108,9 @@ public class SupServiceCodeAssocController extends PageSupport {
             PageMessages messages) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        boolean mutation = MODE_EDIT.equals(form.getActionMode()) || MODE_DELETE.equals(form.getActionMode());
-        if (!mutation && !MODE_VIEW.equals(form.getActionMode())) {
+        boolean mutation = SupServiceCodeAssocForm.MODE_EDIT.equals(form.getActionMode())
+                || SupServiceCodeAssocForm.MODE_DELETE.equals(form.getActionMode());
+        if (!mutation && !SupServiceCodeAssocForm.MODE_VIEW.equals(form.getActionMode())) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
@@ -127,7 +128,7 @@ public class SupServiceCodeAssocController extends PageSupport {
             return NONE;
         }
         if (mutation && validateForm(form, messages)) {
-            if (MODE_DELETE.equals(form.getActionMode())) {
+            if (SupServiceCodeAssocForm.MODE_DELETE.equals(form.getActionMode())) {
                 if (form.getId() == null || !form.getId().matches("[1-9][0-9]*")) {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     return NONE;
@@ -175,7 +176,7 @@ public class SupServiceCodeAssocController extends PageSupport {
     public boolean validateForm(SupServiceCodeAssocForm form, PageMessages messages) {
         boolean test = true;
         BillingAssociationPersistence per = new BillingAssociationPersistence();
-        if (MODE_EDIT.equals(form.getActionMode())) {
+        if (SupServiceCodeAssocForm.MODE_EDIT.equals(form.getActionMode())) {
             if (form.getPrimaryCode() == null || "".equals(form.getPrimaryCode())) {
                 test = false;
                 messages.addError("oscar.billing.CA.BC.billingBC.error.nullservicecode");
@@ -200,13 +201,4 @@ public class SupServiceCodeAssocController extends PageSupport {
      * comma-separated list as "any of these", not "all of these".
      */
     private static final String ADMIN_OBJECTS = "_admin.billing,_admin";
-
-    /** Action mode constant for edit/create operation */
-    public static final String MODE_EDIT = "edit";
-
-    /** Action mode constant for delete operation */
-    public static final String MODE_DELETE = "delete";
-
-    /** Action mode constant for view/list operation (default) */
-    public static final String MODE_VIEW = "view";
 }

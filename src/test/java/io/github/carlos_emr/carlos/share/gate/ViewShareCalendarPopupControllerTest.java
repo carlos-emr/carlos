@@ -137,7 +137,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
 
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
         assertThat(mockRequest.getAttribute("calendarFormDateBoxTarget"))
-                .isEqualTo(new ViewShareCalendarPopupController.FormDateBoxTarget(0, "xml_vdate"));
+                .isEqualTo(new CalendarPopupParameters.FormDateBoxTarget(0, "xml_vdate"));
     }
 
     @Test
@@ -189,12 +189,12 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldHandleNullAndEmptyHelperInputs_whenValidatingCalendarParams() throws Exception {
-        assertThat(ViewShareCalendarPopupController.parseFormDateBoxTarget(null)).isEmpty();
-        assertThat(ViewShareCalendarPopupController.parseFormDateBoxTarget("&view=0")).isEmpty();
-        assertThat(ViewShareCalendarPopupController.isValidUrlFrom(null)).isTrue();
-        assertThat(ViewShareCalendarPopupController.isValidUrlFrom("")).isTrue();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail(null)).isTrue();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("")).isTrue();
+        assertThat(CalendarPopupParameters.parseFormDateBoxTarget(null)).isEmpty();
+        assertThat(CalendarPopupParameters.parseFormDateBoxTarget("&view=0")).isEmpty();
+        assertThat(CalendarPopupParameters.isValidUrlFrom(null)).isTrue();
+        assertThat(CalendarPopupParameters.isValidUrlFrom("")).isTrue();
+        assertThat(CalendarPopupParameters.isValidQueryTail(null)).isTrue();
+        assertThat(CalendarPopupParameters.isValidQueryTail("")).isTrue();
 
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
                 .thenReturn(true);
@@ -208,7 +208,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
                 .thenReturn(true);
         for (String reserved : new String[]{"__proto__", "constructor", "prototype", "item", "namedItem"}) {
-            assertThat(ViewShareCalendarPopupController.parseFormDateBoxTarget(
+            assertThat(CalendarPopupParameters.parseFormDateBoxTarget(
                     "&formdatebox=document.forms[0]." + reserved + ".value")).isEmpty();
         }
         mockRequest.setParameter("param", "&formdatebox=document.forms[0].__proto__.value");
@@ -218,14 +218,14 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldValidateQueryTailEdgeCases_inLinearTime() {
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("view=0")).isFalse();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("&novalue")).isFalse();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("&=val")).isFalse();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("&bad key=1")).isFalse();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("&k=bad\"val")).isFalse();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("&a=1&")).isFalse();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("&a&b=1")).isFalse();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("&k=")).isTrue();
-        assertThat(ViewShareCalendarPopupController.isValidQueryTail("&a=1&b=2%203")).isTrue();
+        assertThat(CalendarPopupParameters.isValidQueryTail("view=0")).isFalse();
+        assertThat(CalendarPopupParameters.isValidQueryTail("&novalue")).isFalse();
+        assertThat(CalendarPopupParameters.isValidQueryTail("&=val")).isFalse();
+        assertThat(CalendarPopupParameters.isValidQueryTail("&bad key=1")).isFalse();
+        assertThat(CalendarPopupParameters.isValidQueryTail("&k=bad\"val")).isFalse();
+        assertThat(CalendarPopupParameters.isValidQueryTail("&a=1&")).isFalse();
+        assertThat(CalendarPopupParameters.isValidQueryTail("&a&b=1")).isFalse();
+        assertThat(CalendarPopupParameters.isValidQueryTail("&k=")).isTrue();
+        assertThat(CalendarPopupParameters.isValidQueryTail("&a=1&b=2%203")).isTrue();
     }
 }

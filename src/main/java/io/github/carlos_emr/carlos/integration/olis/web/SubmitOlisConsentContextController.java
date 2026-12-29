@@ -85,9 +85,6 @@ public class SubmitOlisConsentContextController extends PageSupport {
 
     private static final long serialVersionUID = 1L;
 
-    /** Session attribute storing the active OLIS CMS hub topic token per session. */
-    public static final String SESSION_HUB_TOPIC_ATTR = "olis.pcoi.hubTopic";
-
     private static final String DEFAULT_CMS_TOOLBAR_KEY = "hub.url";
 
     private final transient SecurityInfoManager securityInfoManager;

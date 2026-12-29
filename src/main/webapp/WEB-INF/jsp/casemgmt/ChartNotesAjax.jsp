@@ -72,7 +72,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.EncounterUtil" %>
 
 <%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteDisplay" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.web.NoteColour" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 
@@ -371,7 +371,7 @@ EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManage
             noteStr = SafeEncode.forHtml(noteStr);
             fulltxt = fullTxtFormat.get(pos);
             --pos;
-            bgColour = CaseManagementViewAction.getNoteColour(note);
+            bgColour = NoteColour.getNoteColour(note);
             if (fulltxt && formattedNote) {
                 // The formatted note, then its stored text in a template: the editor takes the text
                 // from there (renderedNoteText), so the marks survive an edit. Both are escaped.

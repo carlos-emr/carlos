@@ -38,12 +38,12 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.eform.EFormImagePublicationLock;
 import io.github.carlos_emr.carlos.eform.EFormPdfPages;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.CarlosProperties;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.File;
@@ -102,7 +102,7 @@ public class ImageUploadController extends PageSupport implements UploadReceiver
             boolean fileNameWasSanitized = !originalFileName.equals(imageFileName);
 
             // Ensure upload directory exists (throws IOException if creation fails)
-            File imageFolder = getImageFolder();
+            File imageFolder = EFormImageFolder.getImageFolder();
             if (!imageFolder.exists()) {
                 MiscUtils.getLogger().error("Image folder does not exist after creation attempt: {}", imageFolder.getAbsolutePath());
                 addActionError("Upload failed: unable to prepare upload directory");
@@ -296,15 +296,6 @@ public class ImageUploadController extends PageSupport implements UploadReceiver
                 MiscUtils.getLogger().warn("Image upload succeeded but temporary staging cleanup failed", failure);
             }
         }
-    }
-
-    // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-    public static File getImageFolder() throws IOException {
-        File imageFolder = new File(CarlosProperties.getInstance().getEformImageDirectory() + "/");
-        if (!imageFolder.exists() && !imageFolder.mkdirs())
-            throw new IOException("Could not create directory " + imageFolder.getAbsolutePath() + " check permissions and ensure the correct EFORM_IMAGES_DIR property is set in the properties file");
-        return imageFolder;
     }
 
     private String getInvalidFilenameMessage(HttpServletRequest request) {

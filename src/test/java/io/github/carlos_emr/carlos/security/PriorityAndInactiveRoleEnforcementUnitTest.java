@@ -34,7 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEFormController;
+import io.github.carlos_emr.carlos.eform.EFormRoleAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
@@ -61,16 +61,6 @@ class PriorityAndInactiveRoleEnforcementUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         mockPrivilegeDao = createAndRegisterMock(SecObjPrivilegeDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.GroupNoteDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.CaseManagementIssueNotesDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.casemgmt.service.NoteService.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.managers.TicklerManager.class);
         when(mockPrivilegeDao.findByObjectNames(any())).thenReturn(List.of());
     }
 
@@ -93,7 +83,7 @@ class PriorityAndInactiveRoleEnforcementUnitTest extends CarlosUnitTestBase {
         restrictedForm.setId(10);
         restrictedForm.setRoleType("restricted");
 
-        List<EFormData> filtered = EctDisplayEFormController.filterRoles(
+        List<EFormData> filtered = EFormRoleAccess.filterRoles(
                 List.of(restrictedForm), "doctor,restricted_group,999998");
 
         assertThat(filtered).isEmpty();
@@ -126,19 +116,6 @@ class PriorityAndInactiveRoleEnforcementUnitTest extends CarlosUnitTestBase {
                 "_queue.5", "999998", List.of(), false, SecurityInfoManager.READ);
 
         assertThat(allowed).isFalse();
-    }
-
-    @Test
-    @DisplayName("should honor higher-priority NORIGHTS in legacy CaseManagementViewAction.hasPrivilege")
-    void shouldHonorPriorityNoRights_inCaseManagementViewActionHasPrivilege() {
-        when(mockPrivilegeDao.findByObjectNames(List.of("_newCasemgmt.medicalHistory"))).thenReturn(List.of(
-                row("restricted", "_newCasemgmt.medicalHistory", "o", 1),
-                row("doctor", "_newCasemgmt.medicalHistory", "x", 0)));
-
-        var action = new io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction();
-
-        assertThat(action.hasPrivilege("_newCasemgmt.medicalHistory", "doctor,restricted")).isFalse();
-        assertThat(action.hasPrivilege("_newCasemgmt.medicalHistory", "doctor")).isTrue();
     }
 
     @Test

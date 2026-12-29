@@ -133,8 +133,8 @@ class ObecControllerMethodGuardUnitTest extends CarlosUnitTestBase {
             assertThat(builder.constructed()).hasSize(1);
         }
         assertThat(request.getSession().getAttribute("obecdownload")).isNull();
-        assertThat(BoundedSessionAttributes.containsKey(request.getSession(), ObecController.DOWNLOAD_CATEGORY,
-                ObecController.DOWNLOAD_PREFIX + filename)).isFalse();
+        assertThat(BoundedSessionAttributes.containsKey(request.getSession(), ObecData.DOWNLOAD_CATEGORY,
+                ObecData.DOWNLOAD_PREFIX + filename)).isFalse();
     }
 
     @Test
@@ -151,8 +151,8 @@ class ObecControllerMethodGuardUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("obectxt")).isEqualTo("OBECE1.TXT");
         assertThat(request.getSession().getAttribute("obecdownload"))
                 .isEqualTo(ObecData.resolveObecDirectory(CarlosProperties.getInstance()).getCanonicalPath());
-        assertThat(BoundedSessionAttributes.containsKey(request.getSession(), ObecController.DOWNLOAD_CATEGORY,
-                ObecController.DOWNLOAD_PREFIX + "OBECE1.TXT")).isTrue();
+        assertThat(BoundedSessionAttributes.containsKey(request.getSession(), ObecData.DOWNLOAD_CATEGORY,
+                ObecData.DOWNLOAD_PREFIX + "OBECE1.TXT")).isTrue();
         assertThat(response.getStatus()).isEqualTo(200);
     }
 }

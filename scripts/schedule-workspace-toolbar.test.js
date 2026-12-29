@@ -102,7 +102,7 @@ test('scheduleUrl opens the same view without choosing a schedule, and names the
   assert.match(url({mode: 'timeline'}), /&mode=timeline$/);
 });
 
-// The calendar popup's own checks (ViewShareCalendarPopupController.isValidQueryTail).
+// The calendar popup's own checks (CalendarPopupParameters.isValidQueryTail).
 const SAFE_KEY = /^[A-Za-z0-9_.-]+$/;
 const SAFE_VALUE = /^[A-Za-z0-9_.,:+/%-]*$/;
 function acceptedTail(tail) {

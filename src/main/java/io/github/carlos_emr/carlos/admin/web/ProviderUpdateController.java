@@ -28,6 +28,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
+import io.github.carlos_emr.carlos.app.mvc.ChangesProvider;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -49,6 +50,7 @@ import org.springframework.web.bind.annotation.PostMapping;
  * @since 2026-04-05
  */
 @PageController
+@ChangesProvider
 public class ProviderUpdateController extends PageSupport {
 
     private final transient UserAdminTargetValidator targetValidator;

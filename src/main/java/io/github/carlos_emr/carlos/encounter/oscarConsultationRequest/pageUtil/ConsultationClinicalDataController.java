@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.IssueType;
+import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.managers.AllergyManager;
@@ -53,7 +54,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -96,7 +96,7 @@ public class ConsultationClinicalDataController extends PageSupport {
     private List<CaseManagementNote> visibleNotes(HttpServletRequest request,
             LoggedInInfo login, String patient, Issue issue) {
         if (issue.getCode() == null
-                || !CaseManagementViewController.canReadIssueCode(securityInfoManager, login, patient, issue.getCode())) {
+                || !ChartIssueAccess.canReadIssueCode(securityInfoManager, login, patient, issue.getCode())) {
             throw new SecurityException("Clinical section access denied");
         }
         String program = ChartProgramContext.resolveForPatient(request, Integer.parseInt(patient));

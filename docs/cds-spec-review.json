@@ -3648,6 +3648,7 @@
         "src/main/java/io/github/carlos_emr/carlos/commn/model/Drug.java",
         "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTemporalReadService.java",
         "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java",
+        "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java",
         "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java",
         "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/summary/RxSummary.java",
         "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java",
@@ -4416,7 +4417,8 @@
     "Reviewed CdsRulesetFingerprint for the SQL parsing changes in #7629. It adds utility/MariaDbSqlParser, which CdsJdbcAdmissionGuard now uses to parse statements, to its fingerprinted class list. Field mappings, conversions and the CDS wire contract are unchanged.",
     "Reviewed CdsRulesetFingerprint after merging #7646 with #7671. The merged class list holds utility/MariaDbSqlParser and the three converters from #7646. Field mappings, conversions and the CDS wire contract are unchanged.",
     "Reviewed the constructor injection of the page controllers. Two moves need new readers here. SetupFormPageService now holds the chart reading of FrmSetupFormController, including the medication line with its date precision, and RxStashSaveService holds the save of the staged cards from RxWriteScriptController, including the partial written and start dates. Both were moved without a change to the dose text, pharmacy instructions, date precision, currentness or CDS mappings. EctDisplayRxController only receives its collaborators through the constructor.",
-    "Reviewed ViewCdsSourceFieldsController, EctDisplayRxController and RxWriteScriptController after their form values became handler arguments and their addresses declared rights and HTTP methods. The values they read, their conversions and the CDS mappings are unchanged."
+    "Reviewed ViewCdsSourceFieldsController, EctDisplayRxController and RxWriteScriptController after their form values became handler arguments and their addresses declared rights and HTTP methods. The values they read, their conversions and the CDS mappings are unchanged.",
+    "Reviewed the move of the medication panel's shared functions. ChartMedications now holds the order of the medications and the start and end dates that a provider's CPP preferences add, with their recorded precision, from EctDisplayRxController; the medication panel and the ChartSpace medication block both call it. The text was moved without a change to the dose text, pharmacy instructions, date precision, currentness or CDS mappings."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
@@ -4547,7 +4549,8 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/ViewCdsSourceFieldsController.java": "2d99b1bef9dee5fbd090c0140fa320687941f57ef34d72ff082852864d80c369",
     "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Cds4MedicationExportSupport.java": "40ef5edc7e38fa5491ccbe857390e617db5462b4c24adc45af31bb72ce148bbb",
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "6bc2800d7e373f64ffd02e34052adb1ae3b0618f4afc5cfa03605d12193896b2",
-    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "d18c6d858a7dc117bcab798b8bdc5801a42dec1c64a544cb97720a7e822ac6bf",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java": "ea25e896fd2543196e4a9d375c09691a100fdc3ab0f20e671646a449b71fdcc1",
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "38e932fb312252929f5de4cca612e148ec6bef773ce30813774a7f0df0b2b3ea",
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java": "a9f5965ea02b1ec567d8506a4e2314dada3e6391bcd2ca42b42cd779ca024a7f",
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "92f8df329004d9c11c468b4dc4c1003699360afc819bf6b301eb9428abf33888",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",

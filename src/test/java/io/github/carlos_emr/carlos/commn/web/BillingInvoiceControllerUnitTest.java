@@ -30,6 +30,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter;
 import io.github.carlos_emr.carlos.managers.BillingONManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -451,7 +452,7 @@ class BillingInvoiceControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPrintList_whenExactlyLimitInvoicesSelected() throws Exception {
-        request.setParameter("invoiceAction", invoiceNumbers(BillingInvoiceController.MAX_INVOICES_PER_LIST_PRINT));
+        request.setParameter("invoiceAction", invoiceNumbers(BillingOnConstants.MAX_INVOICES_PER_LIST_PRINT));
 
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES);
              MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {
@@ -474,7 +475,7 @@ class BillingInvoiceControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseListPrint_whenMoreThanLimitInvoicesSelected() throws Exception {
-        request.setParameter("invoiceAction", invoiceNumbers(BillingInvoiceController.MAX_INVOICES_PER_LIST_PRINT + 1));
+        request.setParameter("invoiceAction", invoiceNumbers(BillingOnConstants.MAX_INVOICES_PER_LIST_PRINT + 1));
 
         try (MockedConstruction<PdfRecordPrinter> printers = mockPdfPrinterWriting(PDF_BYTES);
              MockedStatic<ConcatPDF> concatPdfMock = mockStatic(ConcatPDF.class)) {

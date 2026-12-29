@@ -90,7 +90,7 @@ class MessengerJspRouteMigrationTest {
                 .contains("name=\"previewItem\"")
                 // Items are offered only with the read Doc2PDF enforces, and the encounter is not
                 // even looked up without _eChart read (its existence and timestamp are chart data).
-                .contains("MsgAttachPDFController.canReadItem(")
+                .contains("MsgPdfAttachmentResolver.canReadItem(")
                 .contains("isAllowedAccessToPatientRecord(loggedInInfo, demographicNoInt)")
                 .contains("encounter = canEncounter")
                 .contains("? new MsgPdfAttachmentResolver(eChartDao).resolve(MsgPdfAttachmentResolver.Item.ENCOUNTER,")

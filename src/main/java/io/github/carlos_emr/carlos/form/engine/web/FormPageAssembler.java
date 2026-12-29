@@ -147,7 +147,7 @@ public class FormPageAssembler {
         var notices = new ArrayList<OpenedForm.Notice>();
         if (view.equals("history") && opened.record() != null) notices.add(new OpenedForm.Notice("info", viewed(opened.record().edited(), texts)));
         notices.addAll(opened.notices());
-        data.set("notices", FormRouteController.notices(notices, context));
+        data.set("notices", notices(notices, context));
         OpenedForm.OfferedDraft draft = opened.draft();
         if (draft == null) data.putNull("draft");
         else data.set("draft", AnswerCodec.changes(draft.patch()).put("saved", moment(draft.saved())).put("page", draft.page()).put("isOlder", draft.isOlder())
@@ -165,6 +165,19 @@ public class FormPageAssembler {
         // Many original tables keep only the day of a save.
         String when = saved.toLocalTime().equals(LocalTime.MIDNIGHT) ? saved.toLocalDate().toString() : MINUTE.format(saved);
         return texts.getString("form.engine.notice.view").replace("{0}", when);
+    }
+
+    static ArrayNode notices(List<OpenedForm.Notice> notices) {
+        return notices(notices, "");
+    }
+
+    static ArrayNode notices(List<OpenedForm.Notice> notices, String context) {
+        ArrayNode list = JSON.arrayNode();
+        notices.forEach(notice -> list.addObject()
+                .put("severity", notice.severity())
+                .put("text", notice.text())
+                .put("url", notice.url() == null ? null : address(notice.url(), context)));
+        return list;
     }
 
     static ArrayNode outdated(List<OpenedForm.Outdated> places) {

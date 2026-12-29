@@ -41,7 +41,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.*;
 import io.github.carlos_emr.carlos.casemgmt.service.*;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.model.security.Secrole;
 import io.github.carlos_emr.carlos.services.security.RolesManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -49,7 +48,6 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.lang3.StringUtils;
-import org.owasp.encoder.Encode;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
 
@@ -63,14 +61,12 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
-import io.github.carlos_emr.carlos.casemgmt.common.Colour;
 import io.github.carlos_emr.carlos.casemgmt.common.NoteMarkdown;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementViewFormBean;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
-import io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.RequestNegotiation;
@@ -1490,25 +1486,7 @@ public class CaseManagementViewController extends PageSupport {
     }
 
     private boolean canReadIssueCode(LoggedInInfo loggedInInfo, String demoNo, String code) {
-        return canReadIssueCode(securityInfoManager, loggedInInfo, demoNo, code);
-    }
-
-    /**
-     * Whether a login may read the notes of one CPP issue code for a patient: {@code _casemgmt.notes}
-     * read with the optional {@code "_" + code} override, and for the four sections that have one,
-     * the section's {@code _newCasemgmt.*} read. ChartSpace's history boxes (#4349) make the same
-     * check, so a box is closed there exactly when its notes are refused here.
-     *
-     * @param securityInfoManager SecurityInfoManager resolving live active roles and privileges
-     * @param loggedInInfo        LoggedInInfo the signed-in user
-     * @param demoNo              String the patient
-     * @param code                String the CPP issue code, such as {@code RiskFactors}
-     * @return boolean {@code true} when the issue's notes may be read
-     */
-    public static boolean canReadIssueCode(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
-                                           String demoNo, String code) {
-        return io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess.canReadIssueCode(
-                securityInfoManager, loggedInInfo, demoNo, code);
+        return ChartIssueAccess.canReadIssueCode(securityInfoManager, loggedInInfo, demoNo, code);
     }
 
     private String resolveLiveRoleCsv(LoggedInInfo loggedInInfo) {
@@ -1718,192 +1696,6 @@ public class CaseManagementViewController extends PageSupport {
     public boolean hasPrivilege(String objectName, String roleName) {
         Vector<Object> v = OscarRoleObjectPrivilege.getPrivilegeProp(objectName);
         return OscarRoleObjectPrivilege.checkPrivilege(roleName, v, SecurityInfoManager.READ);
-    }
-
-    public static String getNoteColour(NoteDisplay noteDisplay) {
-        // set all colors
-        String blackColour = "FFFFFF";
-        String documentColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().documents + ";";
-        String eFormsColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().eForms + ";";
-        String formsColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().forms + ";";
-        String rxColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().rx + ";";
-        String invoiceColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().invoices + ";";
-        String ticklerNoteColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().ticklerNotes + ";";
-        String externalNoteColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().externalNotes + ";";
-        String emailNoteColour = "color:#" + blackColour + ";background-color:#" + Colour.getInstance().emailNotes + ";";
-        String bgColour = "color:#000000;background-color:#CCCCFF;";
-
-        if (noteDisplay.isCpp()) {
-            bgColour = "color:#FFFFFF;background-color:#" + getCppColour(noteDisplay) + ";";
-            if (noteDisplay.isTicklerNote()) {
-                bgColour = ticklerNoteColour;
-            } else if (noteDisplay.isExternalNote()) {
-                bgColour = externalNoteColour;
-            }
-        } else if (noteDisplay.isDocument()) {
-            bgColour = documentColour;
-        } else if (noteDisplay.isRxAnnotation()) {
-            bgColour = rxColour;
-        } else if (noteDisplay.isEformData()) {
-            bgColour = eFormsColour;
-        } else if (noteDisplay.isEncounterForm()) {
-            bgColour = formsColour;
-        } else if (noteDisplay.isInvoice()) {
-            bgColour = invoiceColour;
-        } else if (noteDisplay.isEmailNote()) {
-            bgColour = emailNoteColour;
-        }
-
-        return (bgColour);
-    }
-
-    private static String getCppColour(NoteDisplay noteDisplay) {
-        Colour colour = Colour.getInstance();
-
-        if (noteDisplay.containsIssue("OMeds")) return (colour.omed);
-        else if (noteDisplay.containsIssue("FamHistory")) return (colour.familyHistory);
-        else if (noteDisplay.containsIssue("RiskFactors")) return (colour.riskFactors);
-        else if (noteDisplay.containsIssue("SocHistory")) return (colour.socialHistory);
-        else if (noteDisplay.containsIssue("MedHistory")) return (colour.medicalHistory);
-        else if (noteDisplay.containsIssue("Concerns")) return (colour.ongoingConcerns);
-        else if (noteDisplay.containsIssue("Reminders")) return (colour.reminders);
-        else return colour.prevention;
-    }
-
-    public static String getCppAdditionalData(Long noteId, String issueCode, List<CaseManagementNoteExt> noteExts, CppPreferencesUIBean prefsBean) {
-        if (prefsBean.getEnable() == null || !prefsBean.getEnable().equals("on")) {
-            return new String();
-        }
-        String issueCodeArr[] = issueCode.split(";");
-        StringBuilder sb = new StringBuilder();
-        if (issueCodeArr[1].equals("SocHistory")) {
-            if (prefsBean.getSocialHxStartDate().equals("on")) {
-                sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
-            }
-            if (prefsBean.getSocialHxResDate().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
-            }
-        }
-        if (issueCodeArr[1].equals("Reminders")) {
-            if (prefsBean.getRemindersStartDate().equals("on")) {
-                sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
-            }
-            if (prefsBean.getRemindersResDate().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
-            }
-        }
-        if (issueCodeArr[1].equals("Concerns")) {
-            if (prefsBean.getOngoingConcernsStartDate().equals("on")) {
-                sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
-            }
-            if (prefsBean.getOngoingConcernsResDate().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
-            }
-            if (prefsBean.getOngoingConcernsProblemStatus().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Status:" + getNoteExt(noteId, "Problem Status", noteExts));
-            }
-        }
-        if (issueCodeArr[1].equals("MedHistory")) {
-            if (prefsBean.getMedHxStartDate().equals("on")) {
-                sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
-            }
-            if (prefsBean.getMedHxResDate().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
-            }
-            if (prefsBean.getMedHxProcedureDate().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Procedure Date:" + getNoteExt(noteId, "Procedure Date", noteExts));
-            }
-            if (prefsBean.getMedHxTreatment().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Treatment:" + getNoteExt(noteId, "Treatment", noteExts));
-            }
-        }
-        if (issueCodeArr[1].equals("RiskFactors")) {
-            if (prefsBean.getRiskFactorsStartDate().equals("on")) {
-                sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
-            }
-            if (prefsBean.getRiskFactorsResDate().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
-            }
-        }
-        if (issueCodeArr[1].equals("OMeds")) {
-            if (prefsBean.getOtherMedsStartDate().equals("on")) {
-                sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
-            }
-            if (prefsBean.getOtherMedsResDate().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
-            }
-        }
-        if (issueCodeArr[1].equals("FamHistory")) {
-            if (prefsBean.getFamilyHistoryStartDate().equals("on")) {
-                sb.append("Start Date:" + getNoteExt(noteId, "Start Date", noteExts));
-            }
-            if (prefsBean.getFamilyHistoryResDate().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Resolution Date:" + getNoteExt(noteId, "Resolution Date", noteExts));
-            }
-            if (prefsBean.getFamilyHistoryTreatment().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Treatment:" + getNoteExt(noteId, "Treatment", noteExts));
-            }
-            if (prefsBean.getFamilyHistoryRelationship().equals("on")) {
-                if (sb.length() > 0) {
-                    sb.append(" ");
-                }
-                sb.append("Relationship:" + getNoteExt(noteId, "Relationship", noteExts));
-            }
-        }
-        if (sb.length() > 0) {
-            sb.insert(0, " (");
-            sb.append(")");
-        }
-        return sb.toString();
-    }
-
-    static String getNoteExt(Long noteId, String key, List<CaseManagementNoteExt> lcme) {
-        for (CaseManagementNoteExt cme : lcme) {
-            if (cme.getNoteId().equals(noteId) && cme.getKeyVal().equals(key)) {
-                String val = null;
-
-                if (key.contains(" Date")) {
-                    val = UtilDateUtilities.DateToString(cme.getDateValue(), "yyyy-MM-dd");
-                } else {
-                    val = Encode.forJavaScript(cme.getValue());
-                }
-                return val;
-            }
-        }
-        return "";
     }
 
     public String viewNotesOpt(HttpServletRequest request, HttpServletResponse response) {

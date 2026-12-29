@@ -52,7 +52,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Provider"%>
 <%@page import="io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean"%>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo"%>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewAction"%>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.web.CppNoteDetails"%>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty"%>
 <%@page import="io.github.carlos_emr.carlos.commn.model.PartialDate"%>
@@ -162,7 +162,7 @@
     <% } %>
 
 <%
-            String addlData = CaseManagementViewAction.getCppAdditionalData(note.getId(), (String) request.getAttribute("cppIssue"), noteExts, prefsBean);
+            String addlData = CppNoteDetails.getCppAdditionalData(note.getId(), (String) request.getAttribute("cppIssue"), noteExts, prefsBean);
             String strNoteExts = getNoteExts(note.getId(), noteExts);
 
             List<Provider> listEditors = note.getEditors();

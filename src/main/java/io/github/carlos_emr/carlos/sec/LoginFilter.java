@@ -57,7 +57,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
-import io.github.carlos_emr.carlos.status.action.SessionHeartbeatController;
+import io.github.carlos_emr.carlos.status.action.SessionHeartbeat;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -336,7 +336,7 @@ public class LoginFilter implements Filter {
     private static final String[] STARTS_INACTIVITY_TIMER = {"/schedule/workspace/poll", SCHEDULE_PAGE};
 
     /** The poll of every open window, told by its answer and not by a redirect that the sign-in is over. */
-    private static final String[] HEARTBEAT = {SessionHeartbeatController.PATH};
+    private static final String[] HEARTBEAT = {SessionHeartbeat.PATH};
 
     /**
      * URLs exempt from inactivity timeout redirect.
@@ -559,7 +559,7 @@ public class LoginFilter implements Filter {
                             && !inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT_REDIRECT)
                             && !isSignInFrameAsset(requestURI, contextPath)) {
                         if (matchesExemption(requestURI, contextPath, HEARTBEAT)) {
-                            SessionHeartbeatController.answerIdle(httpResponse);
+                            SessionHeartbeat.answerIdle(httpResponse);
                             return;
                         }
                         httpResponse.sendRedirect(ContainerRequestPath.localPath(contextPath, "/logoutPage"));

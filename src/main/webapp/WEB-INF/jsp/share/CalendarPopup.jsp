@@ -41,20 +41,20 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="io.github.carlos_emr.carlos.share.gate.ViewShareCalendarPopupController" %>
+<%@ page import="io.github.carlos_emr.carlos.share.gate.CalendarPopupParameters" %>
 <%@ page
         import="java.util.*, io.github.carlos_emr.*, java.lang.*"
         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%
     String rawUrlfrom = request.getParameter("urlfrom") == null ? "" : request.getParameter("urlfrom");
-    String urlfrom = ViewShareCalendarPopupController.isValidUrlFrom(rawUrlfrom) ? rawUrlfrom : "";
+    String urlfrom = CalendarPopupParameters.isValidUrlFrom(rawUrlfrom) ? rawUrlfrom : "";
     String rawParam = request.getParameter("param") == null ? "" : request.getParameter("param");
     Object targetAttr = request.getAttribute("calendarFormDateBoxTarget");
-    Optional<ViewShareCalendarPopupController.FormDateBoxTarget> formDateBoxTarget =
-            targetAttr instanceof ViewShareCalendarPopupController.FormDateBoxTarget
-                    ? Optional.of((ViewShareCalendarPopupController.FormDateBoxTarget) targetAttr)
-                    : ViewShareCalendarPopupController.parseFormDateBoxTarget(rawParam);
-    String param = formDateBoxTarget.isPresent() || ViewShareCalendarPopupController.isValidQueryTail(rawParam)
+    Optional<CalendarPopupParameters.FormDateBoxTarget> formDateBoxTarget =
+            targetAttr instanceof CalendarPopupParameters.FormDateBoxTarget
+                    ? Optional.of((CalendarPopupParameters.FormDateBoxTarget) targetAttr)
+                    : CalendarPopupParameters.parseFormDateBoxTarget(rawParam);
+    String param = formDateBoxTarget.isPresent() || CalendarPopupParameters.isValidQueryTail(rawParam)
             ? rawParam : "";
 //to prepare calendar display
     int year = Integer.parseInt(request.getParameter("year"));
@@ -105,7 +105,7 @@
             var formattedDate = year1 + "-" + month1 + "-" + day1;
             <%
                 if (formDateBoxTarget.isPresent()) {
-                    ViewShareCalendarPopupController.FormDateBoxTarget target = formDateBoxTarget.get();
+                    CalendarPopupParameters.FormDateBoxTarget target = formDateBoxTarget.get();
             %>
             if (opener && opener.document && opener.document.forms) {
                 var targetForm = opener.document.forms[<%= target.formIndex() %>];

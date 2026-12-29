@@ -43,10 +43,12 @@ import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
+import io.github.carlos_emr.carlos.prevention.HiddenPreventions;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
+import io.github.carlos_emr.carlos.prevention.PreventionHistory;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
 import jakarta.servlet.ServletException;
@@ -171,7 +173,7 @@ public class EctDisplayPreventionController extends EctDisplayController {
                 // Read patient demographic and hidden-prevention configuration once for the whole panel.
                 io.github.carlos_emr.carlos.commn.model.Demographic patientDemo =
                         demoManager.getDemographic(loggedInInfo, bean.demographicNo);
-                java.util.Set<String> hiddenNames = parseHiddenPreventionNames(
+                java.util.Set<String> hiddenNames = HiddenPreventions.parseHiddenPreventionNames(
                         preventionManager.getCustomPreventionItems());
                 java.util.function.Predicate<String> hiddenPredicate = hiddenNames::contains;
 
@@ -189,20 +191,20 @@ public class EctDisplayPreventionController extends EctDisplayController {
                         String colour;
                         String newestRecordId = null;
 
-                        boolean timingReview = hasUncertainTiming(alist);
+                        boolean timingReview = PreventionHistory.hasUncertainTiming(alist);
                         if (timingReview) {
                             item.setDate(null);
                             prefix = PREFIX_WARNING;
                             colour = COLOUR_HIGHLIGHT;
                         } else if (alist.size() > 0) {
                             // Newest record: the same one whose date and status this row shows.
-                            Map<String, Object> hdata = newestPrevention(alist);
+                            Map<String, Object> hdata = PreventionHistory.newestPrevention(alist);
                             newestRecordId = (String) hdata.get("id");
                             Map<String, String> hExt = PreventionData.getPreventionKeyValues((String) hdata.get("id"));
                             result = hExt.get("result");
                             String refused = (String) hdata.get("refused");
 
-                            item.setDate(preventionDate(hdata));
+                            item.setDate(PreventionHistory.preventionDate(hdata));
 
                             // Default for items with records: up-to-date
                             prefix = PREFIX_CHECK;
@@ -274,47 +276,6 @@ public class EctDisplayPreventionController extends EctDisplayController {
 
             return true;
         }
-    }
-
-    /**
-     * Selects the newest clinical date across primary and merged histories, breaking ties by ID.
-     * Undated records sort before dated records; an undated row never borrows another row's date.
-     *
-     * @param records the combined prevention history
-     * @return the newest record, or null for an empty history
-     */
-    public static Map<String, Object> newestPrevention(List<Map<String, Object>> records) {
-        if (hasUncertainTiming(records)) {
-            throw new io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException();
-        }
-        Comparator<Map<String, Object>> order = Comparator.comparing(
-                EctDisplayPreventionController::preventionDate, Comparator.nullsFirst(Comparator.naturalOrder()));
-        return records.stream().max(order.thenComparingLong(record -> Long.parseLong(record.get("id").toString())))
-                .orElse(null);
-    }
-
-    /**
-     * Whether any record is a CDS import whose date is not exact, so no row may show a date or
-     * status for it. Shared with the ChartSpace Preventions block, which must apply the same rule.
-     *
-     * @param records the combined prevention history
-     * @return {@code true} when the history's timing needs review
-     */
-    public static boolean hasUncertainTiming(List<Map<String, Object>> records) {
-        return records.stream().anyMatch(row -> Boolean.TRUE.equals(row.get("cds_imported")) && row.get("prevention_date_info")
-                instanceof io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO date && !date.isExact());
-    }
-
-    /** Returns the clinical date from either legacy date representation, or null if it is absent. */
-    public static Date preventionDate(Map<String, Object> record) {
-        Object value = record.get("prevention_date_asDate");
-        if (value instanceof Date date) {
-            return date;
-        }
-        if (value instanceof Calendar calendar) {
-            return calendar.getTime();
-        }
-        return null;
     }
 
     /**
@@ -408,38 +369,6 @@ public class EctDisplayPreventionController extends EctDisplayController {
             }
         }
         return combined == null ? java.util.Collections.emptyList() : combined;
-    }
-
-    /** Shared with ChartSpace. Strip only whitespace next to commas, as PreventionManager.hideItem does. */
-    public static java.util.Set<String> parseHiddenPreventionNames(String stored) {
-        java.util.Set<String> names = new java.util.HashSet<>();
-        if (stored == null || stored.isEmpty()) {
-            return names;
-        }
-        String[] parts = stored.split(",", -1);
-        for (int i = 0; i < parts.length; i++) {
-            String part = parts[i];
-            int start = 0;
-            int end = part.length();
-            if (i > 0) {
-                while (start < end && isPatternSpace(part.charAt(start))) {
-                    start++;
-                }
-            }
-            if (i < parts.length - 1) {
-                while (end > start && isPatternSpace(part.charAt(end - 1))) {
-                    end--;
-                }
-            }
-            if (end > start) {
-                names.add(part.substring(start, end));
-            }
-        }
-        return names;
-    }
-
-    private static boolean isPatternSpace(char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r';
     }
 
     @GetOrPostMapping("/encounter/displayPrevention")

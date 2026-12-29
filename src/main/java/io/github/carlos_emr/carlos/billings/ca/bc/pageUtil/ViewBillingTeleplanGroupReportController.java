@@ -37,16 +37,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @PageController
 public final class ViewBillingTeleplanGroupReportController extends PageSupport {
 
-    /** Request attribute holding the caller's resolved {@link BcTeleplanAccessValidator.Scope}. */
-    public static final String SCOPE_ATTRIBUTE = "teleplanReadScope";
-    /**
-     * Request attribute holding the caller's {@link BcTeleplanAccessValidator.Scope} for generation:
-     * the practitioner numbers {@code GenerateTeleplanFileController} would accept as a selection.
-     */
-    public static final String GENERATE_SCOPE_ATTRIBUTE = "teleplanGenerateScope";
-    /** Request attribute indicating whether the caller may generate clinic-wide {@code all} batches. */
-    public static final String CAN_GENERATE_ALL_ATTRIBUTE = "teleplanCanGenerateAll";
-
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ProviderDataDao providerDataDao;
     private final transient SiteDao siteDao;
@@ -91,9 +81,9 @@ public final class ViewBillingTeleplanGroupReportController extends PageSupport 
         BcTeleplanAccessValidator.Scope generateScope = BcTeleplanAccessValidator.resolveGenerateScope(
                 securityInfoManager, loggedInInfo, providerDataDao, siteDao, providerDao);
         boolean canGenerateAll = BcTeleplanAccessValidator.canGenerateAll(securityInfoManager, loggedInInfo);
-        request.setAttribute(SCOPE_ATTRIBUTE, scope);
-        request.setAttribute(GENERATE_SCOPE_ATTRIBUTE, generateScope);
-        request.setAttribute(CAN_GENERATE_ALL_ATTRIBUTE, canGenerateAll);
+        request.setAttribute(TeleplanSubmissionPage.SCOPE_ATTRIBUTE, scope);
+        request.setAttribute(TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE, generateScope);
+        request.setAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE, canGenerateAll);
 
         return SUCCESS;
     }

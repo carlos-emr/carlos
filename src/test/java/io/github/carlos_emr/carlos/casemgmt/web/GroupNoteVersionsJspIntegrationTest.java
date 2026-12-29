@@ -166,8 +166,8 @@ class GroupNoteVersionsJspIntegrationTest {
             signIn(request);
             request.setAttribute("groupNoteMembers", List.of());
             request.setAttribute("groupNoteCurrentMembers", List.of(
-                    new GroupNoteSelectController.Member("2002", "FAKE-CURRENT, One", false, false),
-                    new GroupNoteSelectController.Member("2003", "FAKE-EARLIER, Two", false, true)));
+                    new GroupNoteMember("2002", "FAKE-CURRENT, One", false, false),
+                    new GroupNoteMember("2003", "FAKE-EARLIER, Two", false, true)));
             request.setAttribute("groupNotePatient", PATIENT);
             request.setAttribute("groupNoteProgram", "7");
             request.setAttribute("groupNoteId", String.valueOf(OPEN_NOTE));

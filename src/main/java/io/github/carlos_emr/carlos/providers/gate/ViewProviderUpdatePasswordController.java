@@ -25,7 +25,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.login.Login2Action;
+import io.github.carlos_emr.carlos.login.LoginMessages;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -85,7 +85,7 @@ public class ViewProviderUpdatePasswordController extends BaseProviderViewGateCo
         LOGGER.info("Refused a provider password or PIN change that breaks the configured policy: provider={}, reason={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                 LogSafe.sanitize(loggedInInfo.getLoggedInProviderNo()),
                 LogSafe.sanitize(refusal.auditReason()));
-        String message = refusal.message(key -> Login2Action.message(request, key));
+        String message = refusal.message(key -> LoginMessages.message(request, key));
         response.sendRedirect(request.getContextPath() + CHANGE_PASSWORD_FORM + "?errormsg="
                 + SafeEncode.forUriComponent(message));
         return NONE;

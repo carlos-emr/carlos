@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import io.github.carlos_emr.carlos.lab.gate.ViewLabValuesGraphController;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -57,7 +58,7 @@ class LabValuesGraphMedicationsJspRegressionTest {
     void shouldReadTheGatesDecision_fromTheRequestAttribute() throws IOException {
         String page = page();
 
-        assertThat(page).contains("ViewLabValuesGraphController.MEDICATIONS_ALLOWED");
+        assertThat(page).contains("request.getAttribute(\"" + ViewLabValuesGraphController.MEDICATIONS_ALLOWED + "\")");
         assertThat(page).contains("boolean medicationsAllowed");
     }
 

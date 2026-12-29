@@ -305,7 +305,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
             verify(sender).sendOnce(eq(7), any(), any(), any());
             verify(legacyDao.constructed().getFirst(), never()).setStatusToSent(any());
             assertThat(request.getAttribute("error")).isNull();
-            assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE))
+            assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE))
                     .isEqualTo(Boolean.FALSE);
         } finally {
             if (previousHome == null) CarlosProperties.getInstance().remove("HOME_DIR");
@@ -330,9 +330,9 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
         assertThat(teleplanLogins).isEqualTo(1);
         verify(sender).sendOnce(eq(7), isNull(), any(), any());
         verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE))
+        assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE))
+        assertThat(request.getAttribute(TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE))
                 .isEqualTo(new io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator.Scope(
                         true, java.util.Set.of(), java.util.Set.of()));
     }
@@ -399,7 +399,7 @@ class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("error")).isEqualTo(message);
         verify(sender).sendOnce(eq(7), any(), any(), any());
         verify(teleplanApi, times(uploads ? 1 : 0)).putMSPFileForSend(any(File.class));
-        assertThat(request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE))
+        assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE))
                 .isEqualTo(Boolean.TRUE);
     }
 

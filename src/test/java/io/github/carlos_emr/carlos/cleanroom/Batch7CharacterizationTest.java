@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRMController;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctSessionBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.NavBarDisplayDAO;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmEarlierVersions;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
@@ -169,12 +170,12 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldFormatWellFormedDuplicateIdsOnly_inEarlierVersionsParameter() {
-        assertThat(EctDisplayHRMController.earlierVersionsParameter("12,34")).isEqualTo("&duplicateLabIds=12,34");
-        assertThat(EctDisplayHRMController.earlierVersionsParameter("7")).isEqualTo("&duplicateLabIds=7");
-        assertThat(EctDisplayHRMController.earlierVersionsParameter(null)).isEmpty();
-        assertThat(EctDisplayHRMController.earlierVersionsParameter("")).isEmpty();
-        assertThat(EctDisplayHRMController.earlierVersionsParameter("12,34&x=1")).isEmpty();
-        assertThat(EctDisplayHRMController.earlierVersionsParameter(42)).isEmpty();
+        assertThat(HrmEarlierVersions.earlierVersionsParameter("12,34")).isEqualTo("&duplicateLabIds=12,34");
+        assertThat(HrmEarlierVersions.earlierVersionsParameter("7")).isEqualTo("&duplicateLabIds=7");
+        assertThat(HrmEarlierVersions.earlierVersionsParameter(null)).isEmpty();
+        assertThat(HrmEarlierVersions.earlierVersionsParameter("")).isEmpty();
+        assertThat(HrmEarlierVersions.earlierVersionsParameter("12,34&x=1")).isEmpty();
+        assertThat(HrmEarlierVersions.earlierVersionsParameter(42)).isEmpty();
     }
 
     @Test

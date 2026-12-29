@@ -33,7 +33,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("lab")
 class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase {
     @Test
-    void shouldKeepSingleReportDatesForBothPanels_whenCacheIsUnavailableOrCold() {
+    void shouldKeepSingleReportDates_whenCacheIsUnavailableOrCold() {
         createAndRegisterMock(SecurityInfoManager.class);
         LabResultData lab = new LabResultData("HL7");
         lab.segmentID = "42";
@@ -42,25 +42,21 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         other.segmentID = "42";
         other.setDateObj(new Date(1000));
         MessageHandler handler = mock(MessageHandler.class);
-        when(handler.getServiceDate()).thenReturn("bad date", "bad date", "2026-08-04");
+        when(handler.getServiceDate()).thenReturn("bad date", "2026-08-04");
         try (var factory = mockStatic(Factory.class)) {
-            var first = newController(EctDisplayLabAction2.class);
-            var second = newController(EctDisplayLabController.class);
-            assertThat(first.getServiceDate(null, null)).isNull();
-            assertThat(second.getServiceDate(null, null)).isNull();
+            var panel = newController(EctDisplayLabController.class);
+            assertThat(panel.getServiceDate(null, null)).isNull();
             var snapshot = mock(Factory.MappingSnapshot.class);
             factory.when(Factory::bundledSnapshot).thenReturn(snapshot);
             when(snapshot.getHandler("42")).thenReturn(handler);
             factory.when(() -> Factory.getHandler("42")).thenReturn(handler);
-            assertThat(first.getServiceDate(null, lab)).isNotNull().isEqualTo(lab.getDateObj());
-            assertThat(second.getServiceDate(null, lab)).isEqualTo(lab.getDateObj());
+            assertThat(panel.getServiceDate(null, lab)).isNotNull().isEqualTo(lab.getDateObj());
             registerMock(LabServiceDateCache.class, new LabServiceDateCache(mock(Hl7TextMessageDao.class)));
             Date expected = java.sql.Date.valueOf("2026-08-04");
-            assertThat(first.getServiceDate(null, lab)).isEqualTo(expected);
-            assertThat(second.getServiceDate(null, lab)).isEqualTo(expected);
-            assertThat(first.getServiceDate(null, other)).isEqualTo(new Date(1000));
-            assertThat(second.getServiceDate(null, other)).isEqualTo(new Date(1000));
-            factory.verify(() -> Factory.getHandler("42"), times(2));
+            assertThat(panel.getServiceDate(null, lab)).isEqualTo(expected);
+            assertThat(panel.getServiceDate(null, lab)).as("the second time from the cache").isEqualTo(expected);
+            assertThat(panel.getServiceDate(null, other)).isEqualTo(new Date(1000));
+            factory.verify(() -> Factory.getHandler("42"));
             verify(snapshot).getHandler("42");
         }
     }
@@ -183,8 +179,7 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         lab.labType = type;
         lab.segmentID = "42";
         try (var factory = mockStatic(Factory.class)) {
-            assertThat(new EctDisplayLabAction2.ServiceDateLoader(lab).determineResultDate(null)).isNull();
-            assertThat(new EctDisplayLabController.ServiceDateLoader(lab).determineResultDate(null)).isNull();
+            assertThat(new LabServiceDateLoader(lab).determineResultDate(null)).isNull();
             factory.verifyNoInteractions();
         }
     }
@@ -197,9 +192,8 @@ class LabServiceDateSourceUnitTest extends io.github.carlos_emr.carlos.test.unit
         when(handler.getServiceDate()).thenReturn("2026-09-01");
         try (var factory = mockStatic(Factory.class)) {
             factory.when(() -> Factory.getHandler("42")).thenReturn(handler);
-            assertThat(new EctDisplayLabAction2.ServiceDateLoader(lab).determineResultDate(null)).isNotNull();
-            assertThat(new EctDisplayLabController.ServiceDateLoader(lab).determineResultDate(null)).isNotNull();
-            factory.verify(() -> Factory.getHandler("42"), times(2));
+            assertThat(new LabServiceDateLoader(lab).determineResultDate(null)).isNotNull();
+            factory.verify(() -> Factory.getHandler("42"));
         }
     }
 }

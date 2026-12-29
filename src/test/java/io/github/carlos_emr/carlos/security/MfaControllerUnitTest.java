@@ -34,6 +34,10 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -82,6 +86,13 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("method", "resetMfa");
         request.setParameter("securityId", "42");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+    }
+
+    @Test
+    @DisplayName("should know the method value that the page of a login record posts")
+    void shouldKnowTheMethodValue_ofTheLoginRecordPage() throws IOException {
+        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/securityupdatesecurity.jsp")))
+                .contains("var params = 'method=" + MfaController.METHOD_RESET_MFA + "&securityId=' + ");
     }
 
     @Test

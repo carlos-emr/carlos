@@ -36,7 +36,7 @@
 <%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayLabAction2" %>
+<%@page import="io.github.carlos_emr.carlos.encounter.pageUtil.LabServiceDateLoader" %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="java.util.*" %>
@@ -357,7 +357,7 @@
 
 <%!
     public Date getServiceDate(LoggedInInfo loggedInInfo, LabResultData labData) {
-        EctDisplayLabAction2.ServiceDateLoader loader = new EctDisplayLabAction2.ServiceDateLoader(labData);
+        LabServiceDateLoader loader = new LabServiceDateLoader(labData);
         Date resultDate = loader.determineResultDate(loggedInInfo);
         if (resultDate != null) {
             return resultDate;

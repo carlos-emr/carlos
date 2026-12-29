@@ -269,11 +269,11 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
-            assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR))
+            assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR))
                     .isInstanceOf(String.class);
             // The provider that the audit log names when this reset is refused.
             assertThat(LoginCredentialCache.getInstance().peek((String) request.getSession(false)
-                    .getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).getProviderNo()).isEqualTo("999998");
+                    .getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).getProviderNo()).isEqualTo("999998");
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
         } finally {
             if (originalMandatoryReset == null) {
@@ -316,7 +316,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(decodedRedirect()).contains("errorCode=login.errorResetStaging");
-            assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+            assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
         } finally {
             if (originalMandatoryReset == null) {
@@ -355,7 +355,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(decodedRedirect()).contains("errorCode=provider.providerchangepassword.errorSessionExpired");
-        assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+        assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
     }
 
@@ -395,7 +395,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
-        assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+        assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
         logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
                 USERNAME, request.getRemoteAddr(), null, "old_password_mismatch_limit"));
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
@@ -413,7 +413,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
-                .isEqualTo(Login2Action.message(request,
+                .isEqualTo(LoginMessages.message(request,
                         "provider.providerchangepassword.errorConfirmPasswordMismatch"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
@@ -434,7 +434,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
-                .isEqualTo(Login2Action.message(request,
+                .isEqualTo(LoginMessages.message(request,
                         "provider.providerchangepassword.errorNewPasswordSameAsOld"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
@@ -456,7 +456,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
-                .isEqualTo(Login2Action.message(request,
+                .isEqualTo(LoginMessages.message(request,
                         "provider.providerchangepassword.errorNewPasswordUsedBefore"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
@@ -479,7 +479,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
-                .isEqualTo(Login2Action.message(request, "login.errorResetPersistence"));
+                .isEqualTo(LoginMessages.message(request, "login.errorResetPersistence"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
                 USERNAME, request.getRemoteAddr(), null, "password_history_unavailable"));
@@ -500,7 +500,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                 .asString()
-                .contains(Login2Action.message(request, "password.policy.violation.msgPasswordStrengthError"));
+                .contains(LoginMessages.message(request, "password.policy.violation.msgPasswordStrengthError"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
                 USERNAME, request.getRemoteAddr(), null, "password_policy_min_groups"));
@@ -521,7 +521,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
                 .asString()
-                .contains(Login2Action.message(request, "password.policy.violation.msgPasswordLengthError"));
+                .contains(LoginMessages.message(request, "password.policy.violation.msgPasswordLengthError"));
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
                 USERNAME, request.getRemoteAddr(), null, "password_policy_min_length"));
@@ -545,7 +545,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
-            assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+            assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
         } finally {
             if (originalIgnoreSetting == null) {
@@ -561,7 +561,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     void shouldFallBackToEnglishLoginMessage_whenLocaleBundleMissing() {
         request.addPreferredLocale(java.util.Locale.GERMAN);
 
-        assertThat(Login2Action.message(request, "login.errorUnableToProcess"))
+        assertThat(LoginMessages.message(request, "login.errorUnableToProcess"))
                 .isEqualTo("Unable to process login at this time. Please try again.");
     }
 
@@ -570,7 +570,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     void shouldReturnLocalizedLoginMessage_whenLocaleBundleContainsKey() {
         request.addPreferredLocale(java.util.Locale.FRENCH);
 
-        assertThat(Login2Action.message(request, "login.errorInvalidCredentials"))
+        assertThat(LoginMessages.message(request, "login.errorInvalidCredentials"))
                 .isEqualTo("Identifiants invalides.");
     }
 
@@ -587,7 +587,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).contains("/loginfailed");
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
-        assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+        assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
         verify(securityDao, never()).saveEntity(org.mockito.ArgumentMatchers.any());
     }
 
@@ -612,7 +612,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(response.getRedirectedUrl()).contains("/loginfailed");
             assertThat(decodedRedirect()).contains("errorCode=login.errorResetPersistence");
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
-            assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+            assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             assertThat(capture.events()).anySatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
                 assertThat(event.getMessage().getFormattedMessage())
@@ -630,7 +630,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         LoginCredentialCache.LoginCredentials credentials =
                 new LoginCredentialCache.LoginCredentials(USERNAME, ENCODED_OLD_PASSWORD, "2026", null);
         LoginCredentialCache credentialCache = mock(LoginCredentialCache.class);
-        request.getSession().setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+        request.getSession().setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
         when(credentialCache.peek(token)).thenReturn(credentials);
         when(credentialCache.consume(token)).thenReturn(null);
         when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
@@ -1248,7 +1248,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("error");
             assertThat(request.getAttribute("errormsg")).isEqualTo(
-                    Login2Action.message(request, "login.errorAccountLocked"));
+                    LoginMessages.message(request, "login.errorAccountLocked"));
             assertThat(totp.constructed()).as("the code is never checked while locked out").isEmpty();
             assertPendingMfaCleared();
             assertThat(request.getSession(false).getAttribute("user")).isNull();
@@ -1286,7 +1286,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
                 assertThat(result).isEqualTo("error");
                 assertThat(request.getAttribute("errormsg")).isEqualTo(
-                        Login2Action.message(request, "login.errorAccountLocked"));
+                        LoginMessages.message(request, "login.errorAccountLocked"));
                 assertThat(totp.constructed()).as("the code is never checked while locked out").isEmpty();
                 assertPendingMfaCleared();
                 assertThat(request.getSession(false).getAttribute("user")).isNull();
@@ -1326,7 +1326,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo("mfaHandler");
             assertThat(request.getAttribute("mfaValidateCodeErr")).isEqualTo(
-                    Login2Action.message(request, "login.errorSignInBusy"));
+                    LoginMessages.message(request, "login.errorSignInBusy"));
             assertThat(totp.constructed()).as("the code is not checked while the slot is busy").isEmpty();
             assertThat(request.getSession(false).getAttribute(PENDING_MFA_TOKEN_ATTR))
                     .as("the challenge stays for another try")
@@ -1698,7 +1698,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(PageSupport.NONE);
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/index?login=failed");
-        assertThat(decodedRedirect()).doesNotContain(Login2Action.message(request, "login.errorAccountExpired"));
+        assertThat(decodedRedirect()).doesNotContain(LoginMessages.message(request, "login.errorAccountExpired"));
         assertThat(decodedRedirect()).doesNotContain("login.errorAccountExpired");
         // The credential check wrote this attempt's row itself; the action must not add a second one.
         logActionMock.verify(() -> LogAction.addLogSynchronous("", "failed", LogConst.CON_LOGIN, USERNAME,
@@ -1715,7 +1715,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         var json = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(json.get("success").asBoolean()).isFalse();
         assertThat(json.get("error").asText())
-                .isEqualTo(Login2Action.message(request, "login.errorInvalidCredentials"));
+                .isEqualTo(LoginMessages.message(request, "login.errorInvalidCredentials"));
     }
 
     @Test
@@ -1745,7 +1745,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(result).isNull();
         var json = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(json.get("success").asBoolean()).isFalse();
-        assertThat(json.get("error").asText()).isEqualTo(Login2Action.message(request, "login.errorAccountExpired"));
+        assertThat(json.get("error").asText()).isEqualTo(LoginMessages.message(request, "login.errorAccountExpired"));
     }
 
     @Test
@@ -2520,7 +2520,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
-            assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR))
+            assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR))
                     .isInstanceOf(String.class);
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
         } finally {
@@ -2563,7 +2563,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
-            assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR))
+            assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR))
                     .isInstanceOf(String.class);
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
         } finally {
@@ -2590,7 +2590,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
         when(providerDao.getProvider("999998")).thenReturn(provider);
 
-        try (LogCapture capture = LogCapture.forLogger(Login2Action.class);
+        try (LogCapture capture = LogCapture.forLogger(ForcedPasswordReset.class);
              MockedConstruction<LoginCheckLogin> mockedLoginChecks = mockConstruction(LoginCheckLogin.class,
                 (mock, context) -> {
                     when(mock.auth(USERNAME, password, "2026", request.getRemoteAddr()))
@@ -2607,7 +2607,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/forcepasswordreset");
-            assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR))
+            assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR))
                     .isInstanceOf(String.class);
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
             assertThat(capture.events()).anySatisfy(event -> {
@@ -2655,7 +2655,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
-            assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+            assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
         } finally {
             if (originalMandatoryReset == null) {
@@ -2677,7 +2677,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 "https://example.invalid/unsafe-redirect", forcedResetSecurity());
 
         String token = (String) request.getSession(false)
-                .getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
+                .getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR);
         assertThat(LoginCredentialCache.getInstance().peek(token).getNextPage()).isNull();
         LoginCredentialCache.getInstance().invalidate(token);
     }
@@ -2688,7 +2688,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         MockHttpSession originalSession = (MockHttpSession) request.getSession(false);
         String oldToken = LoginCredentialCache.getInstance().store(
                 new LoginCredentialCache.LoginCredentials(USERNAME, "old-hash", "2026", null));
-        request.getSession().setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, oldToken);
+        request.getSession().setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, oldToken);
         when(securityManager.encodePassword(VALID_PASSWORD)).thenReturn(ENCODED_OLD_PASSWORD);
         Login2Action action = newAction(null, null, null);
 
@@ -2696,7 +2696,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                 VALID_PASSWORD, "2026", "/provider/providercontrol.jsp", forcedResetSecurity());
 
         String newToken = (String) request.getSession(false)
-                .getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR);
+                .getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR);
         assertThat(originalSession.isInvalid()).isTrue();
         assertThat(request.getSession(false)).isNotSameAs(originalSession);
         assertThat(request.getSession(false).getMaxInactiveInterval()).isEqualTo(300);
@@ -2709,8 +2709,8 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should return generic fallback when message key is missing everywhere")
     void shouldReturnGenericFallback_whenMessageKeyIsMissingEverywhere() {
-        try (LogCapture capture = LogCapture.forLogger(Login2Action.class)) {
-            assertThat(Login2Action.message(request, "login.missing.test.key"))
+        try (LogCapture capture = LogCapture.forLogger(LoginMessages.class)) {
+            assertThat(LoginMessages.message(request, "login.missing.test.key"))
                     .isEqualTo("Unable to process your request. Please try again.");
             assertThat(capture.events()).filteredOn(event -> event.getLevel().equals(Level.WARN))
                     .extracting(event -> event.getMessage().getFormattedMessage())
@@ -2876,7 +2876,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl()).contains("/provider/providercontrol");
             assertThat(LoginCredentialCache.getInstance().peek(token)).isNull();
-            assertThat(request.getSession(false).getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
+            assertThat(request.getSession(false).getAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             assertThat(mockedLoginChecks.constructed()).hasSize(1);
             InOrder inOrder = inOrder(credentialCacheSpy, accountAccessRevocationService);
             inOrder.verify(credentialCacheSpy).peek(token);
@@ -3587,7 +3587,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).endsWith("/forcepasswordreset");
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
-                .isEqualTo(Login2Action.message(request, "provider.providerchangepassword.errorPasswordTooLong"));
+                .isEqualTo(LoginMessages.message(request, "provider.providerchangepassword.errorPasswordTooLong"));
         verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
         logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
                 USERNAME, request.getRemoteAddr(), null, "new_password_too_long"));
@@ -3609,7 +3609,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         assertThat(response.getRedirectedUrl()).endsWith("/forcepasswordreset");
         assertThat(LoginCredentialCache.getInstance().peek(token)).isNotNull();
         assertThat(request.getSession(false).getAttribute(Login2Action.FORCE_PASSWORD_RESET_ERROR_ATTR))
-                .isEqualTo(Login2Action.message(request, "provider.providerchangepassword.errorNewPasswordUsedBefore"));
+                .isEqualTo(LoginMessages.message(request, "provider.providerchangepassword.errorNewPasswordUsedBefore"));
         verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
         logActionMock.verify(() -> LogAction.addLog("999998", "login", "forced_password_reset_failed",
                 USERNAME, request.getRemoteAddr(), null, "new_password_used_before"));
@@ -3618,17 +3618,17 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should resolve only allowlisted symbolic loginfailed error codes")
     void shouldResolveAllowlistedErrorCodes_andRejectArbitraryQueryText() {
-        assertThat(Login2Action.loginFailedRedirectUrl(request, null))
+        assertThat(LoginMessages.loginFailedRedirectUrl(request, null))
                 .isEqualTo("/carlos/loginfailed?errorCode=login.errorUnableToProcess");
-        assertThat(Login2Action.loginFailedRedirectUrl(request, "Call 555-PHISH"))
+        assertThat(LoginMessages.loginFailedRedirectUrl(request, "Call 555-PHISH"))
                 .isEqualTo("/carlos/loginfailed?errorCode=login.errorUnableToProcess");
-        assertThat(Login2Action.loginFailedRedirectUrl(request, "login.errorAccountLocked"))
+        assertThat(LoginMessages.loginFailedRedirectUrl(request, "login.errorAccountLocked"))
                 .isEqualTo("/carlos/loginfailed?errorCode=login.errorAccountLocked");
 
-        assertThat(Login2Action.resolveLoginFailedErrorCode(request, null)).isNull();
-        assertThat(Login2Action.resolveLoginFailedErrorCode(request, "Call 555-PHISH")).isNull();
-        assertThat(Login2Action.resolveLoginFailedErrorCode(request, "login.errorAccountLocked"))
-                .isEqualTo(Login2Action.message(request, "login.errorAccountLocked"));
+        assertThat(LoginMessages.resolveLoginFailedErrorCode(request, null)).isNull();
+        assertThat(LoginMessages.resolveLoginFailedErrorCode(request, "Call 555-PHISH")).isNull();
+        assertThat(LoginMessages.resolveLoginFailedErrorCode(request, "login.errorAccountLocked"))
+                .isEqualTo(LoginMessages.message(request, "login.errorAccountLocked"));
     }
 
     @Test
@@ -3663,7 +3663,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             actionForm.put("username", USERNAME);
             actionForm.put("password", VALID_PASSWORD);
             assertThat(action.execute(request, response, Forms.of(LoginForm.class, actionForm))).isNull();
-            assertThat(response.getContentAsString()).contains(Login2Action.message(request, "login.errorAccountLocked"));
+            assertThat(response.getContentAsString()).contains(LoginMessages.message(request, "login.errorAccountLocked"));
         }
 
         response = new MockHttpServletResponse();
@@ -3675,7 +3675,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             actionForm2.put("username", USERNAME);
             actionForm2.put("password", VALID_PASSWORD);
             assertThat(action.execute(request, response, Forms.of(LoginForm.class, actionForm2))).isNull();
-            assertThat(response.getContentAsString()).contains(Login2Action.message(request, "login.errorUnableToProcess"));
+            assertThat(response.getContentAsString()).contains(LoginMessages.message(request, "login.errorUnableToProcess"));
         }
     }
 
@@ -3717,7 +3717,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             actionForm2.put("pin", "2026");
 
             assertThat(action.execute(request, response, Forms.of(LoginForm.class, actionForm2))).isEqualTo("error");
-            assertThat(request.getAttribute("errormsg")).isEqualTo(Login2Action.message(request, "login.errorUnableToProcess"));
+            assertThat(request.getAttribute("errormsg")).isEqualTo(LoginMessages.message(request, "login.errorUnableToProcess"));
         }
     }
 
@@ -3863,7 +3863,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         String token = LoginCredentialCache.getInstance().store(
                 new LoginCredentialCache.LoginCredentials(USERNAME, ENCODED_OLD_PASSWORD, pin, null, 12345, "999998",
                         io.github.carlos_emr.carlos.www.admin.SecurityEditVersion.forPasswordReset(forcedResetSecurity())));
-        request.getSession().setAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
+        request.getSession().setAttribute(LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR, token);
         return token;
     }
 

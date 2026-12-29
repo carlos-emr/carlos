@@ -101,12 +101,12 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldAcceptOnlyRgbDigits_whenSettingHeadingColours() {
         for (String value : List.of("fff", "750", "3Fa2d1")) {
-            assertThat(EctDisplayController.validHeadingColour(value)).isTrue();
+            assertThat(NavBarDisplayDAO.validHeadingColour(value)).isTrue();
         }
         for (String value : List.of("#fff", "12345", "aaaaaa;", "rgb(1,2,3)", "123'")) {
-            assertThat(EctDisplayController.validHeadingColour(value)).isFalse();
+            assertThat(NavBarDisplayDAO.validHeadingColour(value)).isFalse();
         }
-        assertThat(EctDisplayController.validHeadingColour(null)).isFalse();
+        assertThat(NavBarDisplayDAO.validHeadingColour(null)).isFalse();
     }
 
     @Test
@@ -411,18 +411,16 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     }
 
     static Stream<Arguments> labTitles() {
-        return storedTexts().flatMap(label -> Stream.of(
-                Arguments.of("EctDisplayLabAction2", label),
-                Arguments.of("EctDisplayLabController", label)));
+        return storedTexts().map(Arguments::of);
     }
 
     /**
-     * Both lab panels print the lab message's own label as the title, so it must render as text; the
+     * The lab panel prints the lab message's own label as the title, so it must render as text; the
      * asterisks around an unread result are the panel's own marker and stay outside the encoding.
      */
     @ParameterizedTest
     @MethodSource("labTitles")
-    void shouldEncodeLabLabel_andKeepUnreadMarkers(String producer, String label) {
+    void shouldEncodeLabLabel_andKeepUnreadMarkers(String label) {
         // CommonLabResultData looks these up in static fields when it first loads; this path never uses them.
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
@@ -432,9 +430,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
                 .thenReturn(java.util.Set.of("8"));
         var unread = mdsLab("7", label);
         var read = mdsLab("8", label);
-        EctDisplayController action = "EctDisplayLabAction2".equals(producer)
-                ? spy(newController(EctDisplayLabAction2.class))
-                : spy(newController(EctDisplayLabController.class));
+        EctDisplayController action = spy(newController(EctDisplayLabController.class));
         var panel = new NavBarDisplayDAO();
 
         try (var results = mockConstruction(CommonLabResultData.class, (labs, context) ->

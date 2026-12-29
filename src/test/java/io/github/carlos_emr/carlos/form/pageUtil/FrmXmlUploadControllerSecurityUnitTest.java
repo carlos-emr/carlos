@@ -66,7 +66,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
+import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -197,8 +197,8 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(archive.toFile());
 
-        try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
-            imageUploadActionMock.when(ImageUploadController::getImageFolder).thenReturn(tempDir.toFile());
+        try (MockedStatic<EFormImageFolder> imageUploadActionMock = org.mockito.Mockito.mockStatic(EFormImageFolder.class)) {
+            imageUploadActionMock.when(EFormImageFolder::getImageFolder).thenReturn(tempDir.toFile());
 
             assertThat(action.execute(request, response)).as("archive errors: %s", action.getActionErrors())
                     .isEqualTo(PageSupport.SUCCESS);
@@ -250,8 +250,8 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(archive.toFile());
 
-        try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
-            imageUploadActionMock.when(ImageUploadController::getImageFolder).thenReturn(tempDir.toFile());
+        try (MockedStatic<EFormImageFolder> imageUploadActionMock = org.mockito.Mockito.mockStatic(EFormImageFolder.class)) {
+            imageUploadActionMock.when(EFormImageFolder::getImageFolder).thenReturn(tempDir.toFile());
 
             assertThat(action.execute(request, response)).as("archive errors: %s", action.getActionErrors())
                     .isEqualTo(PageSupport.SUCCESS);
@@ -272,8 +272,8 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         action.setFile1(archive.toFile());
 
         String result;
-        try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
-            imageUploadActionMock.when(ImageUploadController::getImageFolder).thenThrow(new IOException("boom"));
+        try (MockedStatic<EFormImageFolder> imageUploadActionMock = org.mockito.Mockito.mockStatic(EFormImageFolder.class)) {
+            imageUploadActionMock.when(EFormImageFolder::getImageFolder).thenThrow(new IOException("boom"));
 
             result = action.execute(request, response);
         }
@@ -303,8 +303,8 @@ class FrmXmlUploadControllerSecurityUnitTest extends CarlosUnitTestBase {
         FrmXmlUploadController action = newController(FrmXmlUploadController.class);
         action.setFile1(archive.toFile());
 
-        try (MockedStatic<ImageUploadController> imageUploadActionMock = org.mockito.Mockito.mockStatic(ImageUploadController.class)) {
-            imageUploadActionMock.when(ImageUploadController::getImageFolder).thenReturn(tempDir.toFile());
+        try (MockedStatic<EFormImageFolder> imageUploadActionMock = org.mockito.Mockito.mockStatic(EFormImageFolder.class)) {
+            imageUploadActionMock.when(EFormImageFolder::getImageFolder).thenReturn(tempDir.toFile());
 
             assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
         }

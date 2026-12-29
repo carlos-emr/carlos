@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.tickler;
 
+import io.github.carlos_emr.carlos.tickler.pageUtil.ForwardDemographicTicklerController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ class TicklerAddDocumentPatientJspRegressionTest {
     void shouldReadPatientParameter_onlyThroughDroppedPatientGuard() throws IOException {
         String source = Files.readString(TICKLER_ADD_JSP, StandardCharsets.UTF_8);
 
-        assertThat(source).contains("request.getAttribute(ForwardDemographicTicklerController.PATIENT_DROPPED_FOR_DOCUMENT)");
+        assertThat(source).contains("request.getAttribute(\"" + ForwardDemographicTicklerController.PATIENT_DROPPED_FOR_DOCUMENT + "\")");
         // A dropped document patient is never read; otherwise the patient comes only from the
         // patient-lock check (#5067), which reads demographic_no / demographicNo itself.
         assertThat(source).containsPattern("String requestDemographicNo = null;\\s*if \\(!patientDroppedForDocument\\) \\{"

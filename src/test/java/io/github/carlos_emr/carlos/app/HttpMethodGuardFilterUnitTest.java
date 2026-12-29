@@ -22,7 +22,7 @@
  */
 package io.github.carlos_emr.carlos.app;
 
-import io.github.carlos_emr.carlos.flowsheet.FlowsheetController;
+import io.github.carlos_emr.carlos.flowsheet.FlowsheetOperations;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -1366,7 +1366,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         static java.util.stream.Stream<String> flowsheetWrites() {
-            return FlowsheetController.MUTATING_METHODS.stream().sorted();
+            return FlowsheetOperations.MUTATING_METHODS.stream().sorted();
         }
 
         @ParameterizedTest

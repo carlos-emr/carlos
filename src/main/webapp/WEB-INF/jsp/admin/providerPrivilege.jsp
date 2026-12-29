@@ -49,7 +49,6 @@
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator" %>
-<%@ page import="io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.SecRole" %>
@@ -84,7 +83,7 @@
 %>
 
 <%
-    Object actionMsg = request.getAttribute(ProviderPrivilegeController.MESSAGE_ATTRIBUTE);
+    Object actionMsg = request.getAttribute("providerPrivilegeMsg");
     String msg = actionMsg instanceof String ? (String) actionMsg : "";
 
 // get role from database (all configured roles for filtering; assignable roles for write forms)

@@ -77,9 +77,7 @@ public class SubmitLabByFormController extends PageSupport {
     private static final int STORAGE_NOT_STARTED = -1;
     private static final Pattern TEST_ROW = Pattern.compile("test_([1-9][0-9]{0,8})\\.id");
 
-    /** Shared with the HTML input. A test name needs a character other than a separator, control, or BOM. */
-    public static final String TEST_NAME_PATTERN = "[\\s\\S]*[^\\p{Z}\\p{Cc}\\uFEFF][\\s\\S]*";
-    private static final Pattern TEST_NAME = Pattern.compile(TEST_NAME_PATTERN);
+    private static final Pattern TEST_NAME = Pattern.compile(LabTest.TEST_NAME_PATTERN);
 
     Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;

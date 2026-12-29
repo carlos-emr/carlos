@@ -5,7 +5,6 @@
 package io.github.carlos_emr.carlos.eform;
 
 import io.github.carlos_emr.carlos.eform.data.EForm;
-import io.github.carlos_emr.carlos.eform.upload.ImageUploadController;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -67,8 +66,8 @@ class EFormReleaseBundleUnitTest {
         }
         ArgumentCaptor<EForm> saved = ArgumentCaptor.forClass(EForm.class);
         List<String> warnings;
-        try (var folder = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var folder = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
 
             warnings = new EFormExportZip(Runnable::run).importForm(new ByteArrayInputStream(bytes.toByteArray()));
 
@@ -101,8 +100,8 @@ class EFormReleaseBundleUnitTest {
             zip.closeEntry();
         }
 
-        try (var folder = mockStatic(ImageUploadController.class); var forms = mockStatic(EFormUtil.class)) {
-            folder.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try (var folder = mockStatic(EFormImageFolder.class); var forms = mockStatic(EFormUtil.class)) {
+            folder.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             var importer = new EFormExportZip(registrations -> {
                 throw new AssertionError("A form without HTML reached registration");
             });

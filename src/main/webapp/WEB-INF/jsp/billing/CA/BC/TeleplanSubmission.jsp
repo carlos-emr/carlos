@@ -55,7 +55,6 @@
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanSubmissionPage" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ProviderDataDao" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReportController" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao" %>
 <%@ page import="io.github.carlos_emr.carlos.billing.CA.model.BillActivity" %>
@@ -108,17 +107,17 @@
     BcTeleplanAccessValidator.Scope noScope =
             new BcTeleplanAccessValidator.Scope(false, java.util.Set.of(), java.util.Set.of());
     BcTeleplanAccessValidator.Scope readScope = (BcTeleplanAccessValidator.Scope)
-            request.getAttribute(ViewBillingTeleplanGroupReportController.SCOPE_ATTRIBUTE);
+            request.getAttribute(TeleplanSubmissionPage.SCOPE_ATTRIBUTE);
     if (readScope == null) {
         readScope = noScope;
     }
     BcTeleplanAccessValidator.Scope generateScope = (BcTeleplanAccessValidator.Scope)
-            request.getAttribute(ViewBillingTeleplanGroupReportController.GENERATE_SCOPE_ATTRIBUTE);
+            request.getAttribute(TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE);
     if (generateScope == null) {
         generateScope = noScope;
     }
     boolean canGenerateAll = Boolean.TRUE.equals(
-            request.getAttribute(ViewBillingTeleplanGroupReportController.CAN_GENERATE_ALL_ATTRIBUTE));
+            request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE));
 
     // List a batch only when the caller may download one of its files, link only those files,
     // and offer Send only for a claim file whose every practitioner the caller may generate for.

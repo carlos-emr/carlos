@@ -88,6 +88,8 @@ class LoginJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf");
     private static final Path LOGIN_ACTION =
             Path.of("src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java");
+    private static final Path LOGIN_MESSAGES =
+            Path.of("src/main/java/io/github/carlos_emr/carlos/login/LoginMessages.java");
     private static final Path FORCE_PASSWORD_RESET_GATE =
             Path.of("src/main/java/io/github/carlos_emr/carlos/login/gate/ViewForcePasswordResetController.java");
     private static final Path FORCE_PASSWORD_RESET_JSP =
@@ -399,7 +401,7 @@ class LoginJspMigrationRegressionTest {
 
         assertThat(loginFailedJsp)
                 .contains("request.getAttribute(\"errormsg\")")
-                .contains("Login2Action.resolveLoginFailedErrorCode(request, request.getParameter(\"errorCode\"))")
+                .contains("LoginMessages.resolveLoginFailedErrorCode(request, request.getParameter(\"errorCode\"))")
                 .doesNotContain("request.getParameter(\"errormsg\")");
         assertThat(loginFailedJsp.indexOf("request.getAttribute(\"errormsg\")"))
                 .isLessThan(loginFailedJsp.indexOf("request.getParameter(\"errorCode\")"));
@@ -507,6 +509,7 @@ class LoginJspMigrationRegressionTest {
     @DisplayName("forced password reset should use the credential cache token and no userName session dependency")
     void shouldUseCredentialCacheToken_forForcedPasswordReset() throws IOException {
         String loginAction = Files.readString(LOGIN_ACTION, StandardCharsets.UTF_8);
+        String loginMessages = Files.readString(LOGIN_MESSAGES, StandardCharsets.UTF_8);
         String forcePasswordResetGate = Files.readString(FORCE_PASSWORD_RESET_GATE, StandardCharsets.UTF_8);
         String forcePasswordResetJsp = Files.readString(FORCE_PASSWORD_RESET_JSP, StandardCharsets.UTF_8);
         String loginFilter = Files.readString(LOGIN_FILTER, StandardCharsets.UTF_8);
@@ -515,7 +518,7 @@ class LoginJspMigrationRegressionTest {
                 .contains("GET, HEAD")
                 .contains("if (session == null)")
                 .contains("Login2Action.hasValidLoginCredentialsToken(request)")
-                .contains("Login2Action.loginFailedRedirectUrl(request,")
+                .contains("LoginMessages.loginFailedRedirectUrl(request,")
                 .contains("\"provider.providerchangepassword.errorSessionExpired\"")
                 .doesNotContain("getAttribute(\"userName\")")
                 .doesNotContain("setAttribute(\"userName\"")
@@ -534,13 +537,13 @@ class LoginJspMigrationRegressionTest {
                 .contains("response.sendRedirect(ContainerRequestPath.localPath(request, \"/forcepasswordreset\"))")
                 .contains("hasValidLoginCredentialsToken")
                 .contains("loginFailedRedirectUrl")
-                .contains("URLEncoder.encode(safeCode, StandardCharsets.UTF_8)")
                 .contains("removeAttributesFromSession(request);")
                 .doesNotContain("FORCE_PASSWORD_RESET_PENDING_ATTR")
                 .doesNotContain("session.setAttribute(\"userName\"")
                 .doesNotContain("Your old password, does NOT match")
                 .doesNotContain("Your new password, does NOT match")
                 .doesNotContain("Your new password, is the same");
+        assertThat(loginMessages).contains("URLEncoder.encode(safeCode, StandardCharsets.UTF_8)");
         assertThat(countOccurrences(loginAction, "removeAttributesFromSession(request);"))
                 .isGreaterThanOrEqualTo(3);
         assertThat(loginAction).doesNotContain("session.removeAttribute(\"userName\")");

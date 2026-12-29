@@ -54,7 +54,7 @@
 3	0	src/main/webapp/WEB-INF/jsp/admin/securitysearchrecordshtm.jsp
 4	0	src/main/webapp/WEB-INF/jsp/admin/securitysearchresults.jsp
 4	0	src/main/webapp/WEB-INF/jsp/admin/securityupdate.jsp
-22	0	src/main/webapp/WEB-INF/jsp/admin/securityupdatesecurity.jsp
+21	0	src/main/webapp/WEB-INF/jsp/admin/securityupdatesecurity.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/sitesAdmin.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/sitesAdminDetail.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/unLock.jsp
@@ -224,7 +224,7 @@
 5	0	src/main/webapp/WEB-INF/jsp/demographic/contactSearch.jsp
 5	0	src/main/webapp/WEB-INF/jsp/demographic/demographicAudit.jsp
 2	0	src/main/webapp/WEB-INF/jsp/demographic/demographicCohort.jsp
-3	0	src/main/webapp/WEB-INF/jsp/demographic/demographicExport.jsp
+2	0	src/main/webapp/WEB-INF/jsp/demographic/demographicExport.jsp
 8	1	src/main/webapp/WEB-INF/jsp/demographic/demographicappthistory.jsp
 1	0	src/main/webapp/WEB-INF/jsp/demographic/demographiceditdemographic.js.jsp
 13	0	src/main/webapp/WEB-INF/jsp/demographic/demographiclabelprintsetting.jsp

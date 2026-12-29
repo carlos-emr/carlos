@@ -111,7 +111,7 @@ function verifySourceContracts() {
   );
   assert(
     providerPrivilegeJsp.includes('UserAdminTargetValidator')
-      && providerPrivilegeJsp.includes('ProviderPrivilegeController.MESSAGE_ATTRIBUTE'),
+      && providerPrivilegeJsp.includes('request.getAttribute("providerPrivilegeMsg")'),
     'providerPrivilege.jsp must read status from ProviderPrivilegeController and scope UI via UserAdminTargetValidator',
   );
 

@@ -104,7 +104,7 @@ class FlowsheetControllerTest extends CarlosWebTestBase {
     }
 
     static Stream<String> writes() {
-        return FlowsheetController.MUTATING_METHODS.stream().sorted();
+        return FlowsheetOperations.MUTATING_METHODS.stream().sorted();
     }
 
     @Test

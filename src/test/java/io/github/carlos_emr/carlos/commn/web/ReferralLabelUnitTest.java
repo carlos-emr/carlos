@@ -233,13 +233,13 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
         if (checklist) {
             ProfessionalSpecialist specialist = mock(ProfessionalSpecialist.class);
             when(specialist.getId()).thenReturn(1);
-            selected.addAll(java.util.Collections.nCopies(PrintReferralLabelController.MAX_LABELS_PER_BATCH + 1, specialist));
+            selected.addAll(java.util.Collections.nCopies(ReferralLabelChecklist.MAX_LABELS_PER_BATCH + 1, specialist));
             mockRequest.getSession().setAttribute("billingReferralAdminCheckList", selected);
             mockRequest.setParameter("useCheckList", "true");
             mockRequest.setParameter("revision", "0");
         } else {
             mockRequest.setParameter("ids", String.join(",", java.util.Collections.nCopies(
-                    PrintReferralLabelController.MAX_LABELS_PER_BATCH + 1, "1")));
+                    ReferralLabelChecklist.MAX_LABELS_PER_BATCH + 1, "1")));
         }
         action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
@@ -252,12 +252,12 @@ class ReferralLabelUnitTest extends CarlosWebTestBase {
     void shouldRenderEveryRequestedCopy_whenBatchIsAtLimit() throws Exception {
         PrintReferralLabelController action = action();
         mockRequest.setParameter("ids", String.join(",", java.util.Collections.nCopies(
-                PrintReferralLabelController.MAX_LABELS_PER_BATCH, "1")));
+                ReferralLabelChecklist.MAX_LABELS_PER_BATCH, "1")));
         doReturn(pdf("Requested label")).when(action).renderLabel(any(), eq("1"));
         action.execute(mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         try (PdfReader reader = new PdfReader(mockResponse.getContentAsByteArray())) {
-            assertThat(reader.getNumberOfPages()).isEqualTo(PrintReferralLabelController.MAX_LABELS_PER_BATCH);
+            assertThat(reader.getNumberOfPages()).isEqualTo(ReferralLabelChecklist.MAX_LABELS_PER_BATCH);
         }
     }
 

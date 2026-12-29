@@ -31,26 +31,19 @@
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import java.io.IOException;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Collections;
 import java.util.EnumSet;
-import java.util.Enumeration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
-import org.openpdf.text.DocumentException;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -64,10 +57,13 @@ import io.github.carlos_emr.carlos.commn.model.MessageTbl;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.data.MsgMessageData;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.ChartNotesAudit;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.EncounterPrinter;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.PdfConverter;
+import io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPdfConfiguration.RouteRenderer;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgPdfAttachmentResolver.Attachment;
 import io.github.carlos_emr.carlos.messenger.pageUtil.MsgPdfAttachmentResolver.Item;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
-import io.github.carlos_emr.carlos.util.Doc2PDF;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -110,46 +106,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  */
 @PageController
 public class MsgAttachPDFController extends PageSupport {
-
-    /** Renders an application route inside the current request and returns its HTML. */
-    @FunctionalInterface
-    interface RouteRenderer {
-        String render(HttpServletRequest request, HttpServletResponse response, String route)
-                throws ServletException, IOException;
-    }
-
-    /** HTML-to-PDF conversion, separated so the action can be unit tested without a renderer. */
-    interface PdfConverter {
-        void streamPdf(HttpServletRequest request, HttpServletResponse response, String html);
-
-        String toBase64Pdf(HttpServletRequest request, HttpServletResponse response, String html);
-
-        /** Streams a PDF an item printed itself, as a preview. */
-        default void streamPdfBytes(HttpServletResponse response, byte[] pdf) {
-            Doc2PDF.PrintPDFFromBytes(response, pdf);
-        }
-    }
-
-    /**
-     * Prints the chart notes as a PDF of at most {@code maxBytes} bytes
-     * ({@link MsgEncounterPdfComposer#compose(HttpServletRequest, LoggedInInfo, int, long)}); a longer
-     * finished print is refused with {@link MsgEncounterPdfComposer.PrintTooLargeException} before any of
-     * it is copied into memory.
-     */
-    @FunctionalInterface
-    interface EncounterPrinter {
-        byte[] print(HttpServletRequest request, LoggedInInfo loggedInInfo, int demographicNo, long maxBytes)
-                throws IOException, DocumentException;
-    }
-
-    /**
-     * Audits chart notes leaving the chart through Messenger, attached or previewed
-     * ({@link MsgEncounterPdfComposer#recordDisclosed}); strict.
-     */
-    @FunctionalInterface
-    interface ChartNotesAudit {
-        void record(LoggedInInfo loggedInInfo, int demographicNo, boolean preview);
-    }
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -424,34 +380,10 @@ public class MsgAttachPDFController extends PageSupport {
      */
     private void requireItemPrivilege(LoggedInInfo loggedInInfo, Item item, int demographicNo) {
         for (String object : item.securityObjects()) {
-            if (!canRead(securityInfoManager, loggedInInfo, object, demographicNo)) {
+            if (!MsgPdfAttachmentResolver.canRead(securityInfoManager, loggedInInfo, object, demographicNo)) {
                 throw new SecurityException("missing required sec object (" + object + ")");
             }
         }
-    }
-
-    /**
-     * Whether the user may read one chart item for one patient: read on each of the item's security
-     * objects, both globally and for this patient. The chooser page uses the same rule to decide
-     * which rows it offers (and whether it may even look up the encounter), so it never shows an
-     * item, or metadata about one, that this action would refuse.
-     *
-     * @param securityInfoManager the privilege service
-     * @param loggedInInfo the acting user
-     * @param item the chart item
-     * @param demographicNo the patient
-     * @return {@code true} when both the global and the patient-specific read check pass
-     */
-    public static boolean canReadItem(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
-                                      Item item, int demographicNo) {
-        return item.securityObjects().stream()
-                .allMatch(object -> canRead(securityInfoManager, loggedInInfo, object, demographicNo));
-    }
-
-    private static boolean canRead(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
-                                   String object, int demographicNo) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, null)
-                && securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, demographicNo);
     }
 
     /**
@@ -502,73 +434,6 @@ public class MsgAttachPDFController extends PageSupport {
             // No PHI: the item kind only, never the rendered content or the patient.
             logger.error("Could not render Messenger PDF attachment item {}", attachment.item().key(), e);
             return null;
-        }
-    }
-
-    /**
-     * Presents the include to the item's route as a plain GET of that route: the method reads
-     * {@code GET} and the only parameters visible are the route's own query parameters. The
-     * item pages are read-only views behind GET-only gates (the encounter print's
-     * {@code ViewClinicalController} refuses anything else, because some gated JSPs act on a
-     * self-POST); without this the outer POST would be refused with 405, and this action's own
-     * parameters would leak into the included page.
-     *
-     * <p>The parameters are parsed from the route here rather than left to the container's
-     * include merge: Tomcat inserts its include wrapper beneath application wrappers, so this
-     * wrapper is what the included page actually reads.</p>
-     */
-    static final class IncludedViewRequest extends HttpServletRequestWrapper {
-        private final Map<String, String[]> parameters;
-
-        IncludedViewRequest(HttpServletRequest request, String route) {
-            super(request);
-            this.parameters = Collections.unmodifiableMap(queryParameters(route));
-        }
-
-        private static Map<String, String[]> queryParameters(String route) {
-            Map<String, java.util.List<String>> collected = new java.util.LinkedHashMap<>();
-            int query = route == null ? -1 : route.indexOf('?');
-            if (query >= 0) {
-                for (String pair : route.substring(query + 1).split("&")) {
-                    if (pair.isEmpty()) {
-                        continue;
-                    }
-                    int eq = pair.indexOf('=');
-                    String name = URLDecoder.decode(eq < 0 ? pair : pair.substring(0, eq), StandardCharsets.UTF_8);
-                    String value = eq < 0 ? "" : URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
-                    collected.computeIfAbsent(name, key -> new java.util.ArrayList<>()).add(value);
-                }
-            }
-            Map<String, String[]> result = new java.util.LinkedHashMap<>();
-            collected.forEach((name, values) -> result.put(name, values.toArray(new String[0])));
-            return result;
-        }
-
-        @Override
-        public String getMethod() {
-            return "GET";
-        }
-
-        @Override
-        public String getParameter(String name) {
-            String[] values = parameters.get(name);
-            return values == null || values.length == 0 ? null : values[0];
-        }
-
-        @Override
-        public Map<String, String[]> getParameterMap() {
-            return parameters;
-        }
-
-        @Override
-        public Enumeration<String> getParameterNames() {
-            return Collections.enumeration(parameters.keySet());
-        }
-
-        @Override
-        public String[] getParameterValues(String name) {
-            String[] values = parameters.get(name);
-            return values == null ? null : values.clone();
         }
     }
 

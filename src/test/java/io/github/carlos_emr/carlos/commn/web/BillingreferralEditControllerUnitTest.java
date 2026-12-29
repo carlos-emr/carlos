@@ -99,7 +99,7 @@ class BillingreferralEditControllerUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(specialist, "id", 7);
         when(dao.find(7)).thenReturn(specialist);
         var session = new MockHttpSession();
-        var previous = java.util.stream.IntStream.range(100, 100 + PrintReferralLabelController.MAX_LABELS_PER_BATCH)
+        var previous = java.util.stream.IntStream.range(100, 100 + ReferralLabelChecklist.MAX_LABELS_PER_BATCH)
                 .mapToObj(id -> {
                     var selected = new ProfessionalSpecialist();
                     ReflectionTestUtils.setField(selected, "id", id);

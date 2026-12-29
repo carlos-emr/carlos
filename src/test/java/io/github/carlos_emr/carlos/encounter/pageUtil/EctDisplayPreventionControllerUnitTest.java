@@ -35,10 +35,12 @@ import io.github.carlos_emr.carlos.commn.model.CVCMapping;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prevention.HiddenPreventions;
 import io.github.carlos_emr.carlos.prevention.Prevention;
 import io.github.carlos_emr.carlos.prevention.PreventionDS;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
+import io.github.carlos_emr.carlos.prevention.PreventionHistory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.DisplayName;
@@ -77,8 +79,8 @@ class EctDisplayPreventionControllerUnitTest {
     void shouldSelectNewestClinicalDate_whenMergedHistoriesAreAppendedOutOfOrder() {
         Map<String, Object> recent = history("10", new java.util.Date(2000));
         Map<String, Object> older = history("99", new java.util.Date(1000));
-        assertThat(EctDisplayPreventionController.newestPrevention(List.of(recent, older))).isSameAs(recent);
-        assertThat(EctDisplayPreventionController.newestPrevention(List.of(older, recent))).isSameAs(recent);
+        assertThat(PreventionHistory.newestPrevention(List.of(recent, older))).isSameAs(recent);
+        assertThat(PreventionHistory.newestPrevention(List.of(older, recent))).isSameAs(recent);
     }
 
     @Test
@@ -86,24 +88,24 @@ class EctDisplayPreventionControllerUnitTest {
         java.util.Calendar calendar = new java.util.GregorianCalendar();
         calendar.setTimeInMillis(1000);
         Map<String, Object> newerId = history("100", calendar);
-        assertThat(EctDisplayPreventionController.newestPrevention(
+        assertThat(PreventionHistory.newestPrevention(
                 List.of(newerId, history("99", new java.util.Date(1000))))).isSameAs(newerId);
     }
 
     @Test
     void shouldPreferKnownDates_whenOtherRecordsHaveNoDate() {
         Map<String, Object> dated = history("1", new java.util.Date(1000));
-        assertThat(EctDisplayPreventionController.newestPrevention(List.of(dated, history("999", null))))
+        assertThat(PreventionHistory.newestPrevention(List.of(dated, history("999", null))))
                 .isSameAs(dated);
-        assertThat(EctDisplayPreventionController.preventionDate(history("999", null))).isNull();
+        assertThat(PreventionHistory.preventionDate(history("999", null))).isNull();
     }
 
     @Test
     void shouldResolveNewestPrevention_whenRecordsAreUndatedOrHistoryIsEmpty() {
         Map<String, Object> newestId = history("100", null);
-        assertThat(EctDisplayPreventionController.newestPrevention(List.of(newestId, history("99", null))))
+        assertThat(PreventionHistory.newestPrevention(List.of(newestId, history("99", null))))
                 .isSameAs(newestId);
-        assertThat(EctDisplayPreventionController.newestPrevention(List.of())).isNull();
+        assertThat(PreventionHistory.newestPrevention(List.of())).isNull();
     }
 
     private static Map<String, Object> history(String id, Object date) {
@@ -118,8 +120,8 @@ class EctDisplayPreventionControllerUnitTest {
         Map<String, Object> nativeRecord = history("41", java.sql.Date.valueOf("2019-01-01"));
         nativeRecord.put("prevention_date_info", io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO
                 .from(java.sql.Date.valueOf("2019-01-01"), "YYYY"));
-        assertThat(EctDisplayPreventionController.hasUncertainTiming(List.of(nativeRecord))).isFalse();
-        assertThat(EctDisplayPreventionController.newestPrevention(List.of(nativeRecord))).isSameAs(nativeRecord);
+        assertThat(PreventionHistory.hasUncertainTiming(List.of(nativeRecord))).isFalse();
+        assertThat(PreventionHistory.newestPrevention(List.of(nativeRecord))).isSameAs(nativeRecord);
         assertThat(EctDisplayPreventionController.buildPreventionItemUrl("/carlos", "42", "Td", "Tetanus", null, "41", true))
                 .contains("id=41", "demographic_no=42");
     }
@@ -130,7 +132,7 @@ class EctDisplayPreventionControllerUnitTest {
         partial.put("cds_imported", true);
         partial.put("prevention_date_info", io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO
                 .from(java.sql.Date.valueOf("2019-01-01"), "YYYY"));
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> EctDisplayPreventionController.newestPrevention(
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> PreventionHistory.newestPrevention(
                 List.of(partial, history("42", java.sql.Date.valueOf("2019-05-01")))))
                 .isInstanceOf(io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException.class);
     }
@@ -159,9 +161,9 @@ class EctDisplayPreventionControllerUnitTest {
     @Test
     @DisplayName("should parse comma-separated hidden prevention names matching PreventionManager split rules")
     void shouldParseHiddenPreventionNames_handlingWhitespaceAndEmptyEntries() {
-        assertThat(EctDisplayPreventionController.parseHiddenPreventionNames(null)).isEmpty();
-        assertThat(EctDisplayPreventionController.parseHiddenPreventionNames("")).isEmpty();
-        assertThat(EctDisplayPreventionController.parseHiddenPreventionNames(
+        assertThat(HiddenPreventions.parseHiddenPreventionNames(null)).isEmpty();
+        assertThat(HiddenPreventions.parseHiddenPreventionNames("")).isEmpty();
+        assertThat(HiddenPreventions.parseHiddenPreventionNames(
                 "Flu , \tPAP\n, \u000B\fHepB\r , , Td")).containsExactlyInAnyOrder("Flu", "PAP", "HepB", "Td");
     }
 

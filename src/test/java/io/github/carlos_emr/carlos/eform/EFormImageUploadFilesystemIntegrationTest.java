@@ -49,8 +49,8 @@ class EFormImageUploadFilesystemIntegrationTest extends CarlosUnitTestBase {
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),new LoggedInInfo());
         var security=mock(SecurityInfoManager.class);registerMock(SecurityInfoManager.class,security);
         when(security.hasPrivilege(any(),eq("_admin.eform"),eq("w"),isNull())).thenReturn(true);
-        try(var folders=mockStatic(ImageUploadController.class)) {
-            folders.when(ImageUploadController::getImageFolder).thenReturn(images.toFile());
+        try(var folders=mockStatic(EFormImageFolder.class)) {
+            folders.when(EFormImageFolder::getImageFolder).thenReturn(images.toFile());
             var action=newController(ImageUploadController.class);action.setImage(upload.toFile());action.setImageFileName("owned.png");
             assertEquals(allowed?"success":"error",action.execute(/*response:new MockHttpServletResponse()*/ request));
             assertEquals(allowed?"uploaded":null,request.getAttribute("status"));

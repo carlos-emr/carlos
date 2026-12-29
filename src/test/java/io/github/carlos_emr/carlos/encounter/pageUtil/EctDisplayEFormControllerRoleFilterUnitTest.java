@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.eform.EFormRoleAccess;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -134,7 +135,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
             assertThat(panel.getItem(0).getURL()).contains("fdid=201");
 
             // Allowed alphanumeric provider dr001 retains both open and secret forms.
-            assertThat(EctDisplayEFormController.filterRoles(List.of(open, secret), "dr001", List.of("doctor")))
+            assertThat(EFormRoleAccess.filterRoles(List.of(open, secret), "dr001", List.of("doctor")))
                     .hasSize(2);
 
             // The panel itself lists both forms for dr001: a provider number alone does not hide them.
@@ -186,15 +187,15 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
         var open = storedForm(201, "FAKE open form", null);
         var secret = storedForm(202, "FAKE secret form", "SECRET");
 
-        assertThat(EctDisplayEFormController.filterRolesWithoutLogin(List.of(open, secret), "doctor,dr001", "dr001"))
+        assertThat(EFormRoleAccess.filterRolesWithoutLogin(List.of(open, secret), "doctor,dr001", "dr001"))
                 .containsExactly(open);
-        assertThat(EctDisplayEFormController.filterRolesWithoutLogin(List.of(open, secret), "doctor, ,dr002", " dr002 "))
+        assertThat(EFormRoleAccess.filterRolesWithoutLogin(List.of(open, secret), "doctor, ,dr002", " dr002 "))
                 .containsExactly(open, secret);
-        assertThat(EctDisplayEFormController.filterRolesWithoutLogin(List.of(open, secret), "null,dr001", "dr001"))
+        assertThat(EFormRoleAccess.filterRolesWithoutLogin(List.of(open, secret), "null,dr001", "dr001"))
                 .containsExactly(open);
-        assertThat(EctDisplayEFormController.filterRolesWithoutLogin(List.of(open, secret), "doctor", null))
+        assertThat(EFormRoleAccess.filterRolesWithoutLogin(List.of(open, secret), "doctor", null))
                 .containsExactly(open, secret);
-        assertThat(EctDisplayEFormController.filterRolesWithoutLogin(List.of(open, secret), null, "dr002"))
+        assertThat(EFormRoleAccess.filterRolesWithoutLogin(List.of(open, secret), null, "dr002"))
                 .containsExactly(open);
     }
 
@@ -251,7 +252,7 @@ class EctDisplayEFormControllerRoleFilterUnitTest extends CarlosUnitTestBase {
             privileges.when(() -> OscarRoleObjectPrivilege.checkPrivilege(ROLE_NAME, denyRights, SecurityInfoManager.READ))
                     .thenReturn(false);
 
-            List<EFormData> filtered = EctDisplayEFormController.filterRoles(
+            List<EFormData> filtered = EFormRoleAccess.filterRoles(
                     List.of(openNull, openBlank, allowedFirst, allowedSecond, denied), ROLE_NAME);
             assertThat(filtered).containsExactly(openNull, openBlank, allowedFirst, allowedSecond);
             privileges.verify(() -> OscarRoleObjectPrivilege.getPrivilegeProp("_eform.ALLOW_ROLE"), times(1));

@@ -109,7 +109,7 @@ class EctDisplayConsultControllerUnitTest {
     }, delimiter = '|', nullValues = "NULL")
     @DisplayName("should combine service and specialist without stray separators")
     void shouldBuildReferralLabel_forServiceAndSpecialistCombinations(String service, String specialist, String expected) {
-        assertThat(EctDisplayConsultController.buildReferralLabel(service, specialist)).isEqualTo(expected);
+        assertThat(ReferralLabel.buildReferralLabel(service, specialist)).isEqualTo(expected);
     }
 
     @ParameterizedTest(name = "[{index}] label=''{0}'' date=''{1}'' -> ''{2}''")

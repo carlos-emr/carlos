@@ -24,7 +24,7 @@
 package io.github.carlos_emr.carlos.eform.util;
 
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
-import io.github.carlos_emr.carlos.eform.actions.DisplayImageController;
+import io.github.carlos_emr.carlos.eform.EFormImageFolder;
 import io.github.carlos_emr.carlos.eform.data.EForm;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import java.io.File;
@@ -471,7 +471,7 @@ final class EFormPdfRenderGrantScanner {
         if (EFormAssetResolver.isInSubfolder(validated)) {
             return EFormAssetResolver.openInSubfolder(validated).orElse(null);
         }
-        File scriptFile = DisplayImageController.getImageFile(validated);
+        File scriptFile = EFormImageFolder.getImageFile(validated);
         if (scriptFile == null || !Files.isRegularFile(scriptFile.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }

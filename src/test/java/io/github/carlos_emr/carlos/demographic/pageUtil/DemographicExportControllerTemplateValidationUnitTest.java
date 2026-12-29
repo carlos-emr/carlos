@@ -86,10 +86,6 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
 
     private static final Pattern OPTION_VALUE = Pattern.compile("<option[^>]*value=\"([^\"]*)\"");
 
-    /** Matches a template constant referenced from a JSP expression, e.g. {@code CMS4}. */
-    private static final Pattern TEMPLATE_CONSTANT =
-            Pattern.compile("DemographicExportController\\.(\\w+)");
-
     /**
      * A POST carrying a template the action does not implement must be refused explicitly:
      * HTTP 400 plus a reason code header, with no export work attempted.
@@ -260,15 +256,12 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
         return picker.group(1);
     }
 
-    /**
-     * Resolves the template values the JSP offers. Option values are JSP expressions naming a
-     * constant on the action (or plain integers), so both forms are resolved to their int value.
-     */
+    /** Returns the template values the JSP offers. */
     private static Set<Integer> offeredTemplates() throws Exception {
         Set<Integer> templates = new LinkedHashSet<>();
         Matcher option = OPTION_VALUE.matcher(templatePickerMarkup());
         while (option.find()) {
-            templates.add(resolveTemplateValue(option.group(1).trim()));
+            templates.add(Integer.valueOf(option.group(1).trim()));
         }
         assertThat(templates).as("template options offered by %s", EXPORT_JSP).isNotEmpty();
         return templates;
@@ -290,14 +283,5 @@ class DemographicExportControllerTemplateValidationUnitTest extends DemographicE
             current = current.getParent();
         }
         throw new IllegalStateException("Unable to locate project file: " + relativePath);
-    }
-
-    private static Integer resolveTemplateValue(String optionValue) throws Exception {
-        Matcher constant = TEMPLATE_CONSTANT.matcher(optionValue);
-        if (constant.find()) {
-            return DemographicExportController.class.getField(constant.group(1)).getInt(null);
-        }
-        String literal = optionValue.replace("<%=", "").replace("%>", "").trim();
-        return Integer.valueOf(literal);
     }
 }
