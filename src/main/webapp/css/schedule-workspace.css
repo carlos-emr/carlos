@@ -388,13 +388,13 @@ body.sw-page {
 }
 
 /* Month view: week numbers and day numbers open the week and the day sheet. */
-.sw-page [role="link"] {
+.sw-page [role="link"]:not([aria-disabled="true"]) {
     color: #00283c;
     cursor: pointer;
 }
 
-.sw-page [role="link"]:hover,
-.sw-page [role="link"]:focus-visible {
+.sw-page [role="link"]:not([aria-disabled="true"]):hover,
+.sw-page [role="link"]:not([aria-disabled="true"]):focus-visible {
     color: #486ebd;
     text-decoration: underline;
 }

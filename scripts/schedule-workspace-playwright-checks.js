@@ -274,6 +274,10 @@ async function checkQuickLinks(scope) {
   h.assert((await blocked.getAttribute('title')).includes('HTTPS'), 'The disabled link does not explain why');
   h.assert(await blocked.evaluate(node => !node.closest('a, [href], [data-url], [onclick]')
     && !node.querySelector('a, [href], [data-url], [onclick]')), 'The disabled quick link still has a destination');
+  const looksDisabled = () => blocked.evaluate(node => {
+    const style = getComputedStyle(node);
+    return style.cursor === 'not-allowed' && style.textDecorationLine === 'line-through';
+  });
 
   // Reach the unavailable link from the previous control, and leave it without activating
   // the link or the appointment around it. The explanation must be readable without hover.
@@ -282,6 +286,7 @@ async function checkQuickLinks(scope) {
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   h.assert(await blocked.evaluate(node => node === document.activeElement), 'Tab skipped the disabled quick link');
+  h.assert(await looksDisabled(), 'Keyboard focus made the disabled quick link look clickable');
   const reason = page.locator('.blocked-quick-link:focus + .blocked-quick-link-reason');
   h.assert(await reason.isVisible() && (await reason.innerText()).includes('HTTPS'),
     'Keyboard focus did not show the HTTPS explanation');
@@ -293,6 +298,9 @@ async function checkQuickLinks(scope) {
     && page.url() === address && page.context().pages().length === pageCount, 'A disabled link handled an activation key');
   await page.keyboard.press('Tab');
   h.assert(await reason.count() === 0, 'Tab did not leave the disabled quick link');
+  await blocked.hover();
+  h.assert(await looksDisabled(), 'Hover made the disabled quick link look clickable');
+  await page.mouse.move(0, 0);
 
   // A health-number link deliberately hides its address on hover. Observe the popup call
   // without sending the synthetic number to another site or leaving the schedule.
