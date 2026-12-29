@@ -248,11 +248,11 @@ class CarlosSmtpTransportUnitTest {
 
     @ParameterizedTest
     @CsvSource({"false, login.disable, true", "true, login.disable, true",
-            "false, mechanisms, PLAIN", "true, mechanisms, plain LOGIN"})
+            "false, mechanisms, PLAIN", "true, mechanisms, plain LOGIN", "false, mechanisms, SYNTHETIC PLAIN"})
     void shouldSelectPermittedMechanism_whenLoginIsNotPreferred(boolean implicit, String setting, String value)
             throws Exception {
         try (Peer peer = new Peer(implicit, trusted)) {
-            peer.method = "LOGIN PLAIN";
+            peer.method = "LOGIN PLAIN SYNTHETIC";
             var sender = peer.sender();
             sender.getJavaMailProperties().setProperty("mail." + sender.getProtocol() + ".auth." + setting, value);
             sender.testConnection();
@@ -275,7 +275,7 @@ class CarlosSmtpTransportUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"DIGEST-MD5", "NTLM"})
+    @ValueSource(strings = {"CRAM-MD5", "DIGEST-MD5", "NTLM"})
     void shouldAuthenticate_whenRelayOffersOnlyLegacySasl(String method) throws Exception {
         try (Peer peer = new Peer(method.equals("NTLM"), trusted)) {
             peer.method = method;
@@ -676,7 +676,7 @@ class CarlosSmtpTransportUnitTest {
                 reply(out, "220 synthetic");
             }
             for (String line; (line = in.readLine()) != null;) {
-                if (line.startsWith("AUTH DIGEST-MD5") || line.startsWith("AUTH NTLM")) {
+                if (line.startsWith("AUTH DIGEST-MD5") || line.startsWith("AUTH NTLM") || line.equals("AUTH CRAM-MD5")) {
                     String[] parts = line.split(" ", 3);
                     commands.add("AUTH " + parts[1]);
                     if (reject) {

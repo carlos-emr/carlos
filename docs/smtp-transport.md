@@ -54,7 +54,7 @@ python3 scripts/ci/check_service_war.py target/*.war
 ## Verification for issue #7608
 
 The Ubuntu 26.04 and JDK 25 loopback run passed 24 cases with the previous sender,
-including disconnects after DATA with and without SIZE. With the new provider, 115
+including disconnects after DATA with and without SIZE. With the new provider, 117
 focused cases passed, including mechanism selection, connection reuse, multiline
 refusals, delayed greetings, TLS negotiation, blocked writes,
 timer cleanup, bad certificates, malformed replies, partial serialization and
