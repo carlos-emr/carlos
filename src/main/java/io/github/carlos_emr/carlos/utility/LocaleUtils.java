@@ -77,8 +77,8 @@ public final class LocaleUtils {
      * so both rendering paths share the same fallback policy.
      *
      * <p>Java code that renders user-facing text must use this rather than the JVM default locale or
-     * {@code LocaleContextHolder}. CARLOS has no Spring {@code LocaleResolver} in the Struts/JSP
-     * request path, so those both report the <em>server's</em> locale — a French clinician on an
+     * {@code LocaleContextHolder}. The page servlet leaves the language of the thread alone,
+     * so those both report the <em>server's</em> locale — a French clinician on an
      * English-defaulted server would get the JSP text translated and the Java-built text not, in
      * the same header.</p>
      *

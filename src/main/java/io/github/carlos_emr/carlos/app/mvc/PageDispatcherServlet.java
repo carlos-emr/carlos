@@ -20,11 +20,12 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.context.i18n.LocaleContext;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.DispatcherServlet;
 import org.springframework.web.servlet.HandlerExecutionChain;
+import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.View;
 import org.springframework.web.servlet.view.UrlBasedViewResolver;
@@ -58,6 +59,7 @@ public final class PageDispatcherServlet extends DispatcherServlet {
 
     private transient PageHandlerMapping mapping;
     private transient PageExceptionResolver failures;
+    private transient LocaleResolver languages;
 
     /** For {@code web.xml}; the controllers come from the {@link PageContextListener}. */
     public PageDispatcherServlet() {
@@ -72,13 +74,14 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         setDetectAllViewResolvers(false);
     }
 
-    /** Sets the two fields once, before the first request. */
+    /** Sets the fields once, before the first request. */
     @Override
     public void init(ServletConfig config) throws ServletException {
         super.init(config);
         WebApplicationContext pages = getWebApplicationContext();
         mapping = pages.getBean(HANDLER_MAPPING_BEAN_NAME, PageHandlerMapping.class);
         failures = pages.getBean(HANDLER_EXCEPTION_RESOLVER_BEAN_NAME, PageExceptionResolver.class);
+        languages = pages.getBean(LOCALE_RESOLVER_BEAN_NAME, LocaleResolver.class);
     }
 
     /** A missing bean stops the start. Spring would put its own default in its place without a word. */
@@ -100,6 +103,17 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         }
     }
 
+    /**
+     * The thread keeps the language of the server, as in a web service or a job. Code that all of them share finds
+     * it in Spring's {@code LocaleContextHolder}, and some of it writes texts into the record and sends them to
+     * others: the age of a patient, for example. That must not depend on the browser of the user. What a page
+     * shows takes the language of the user from the request.
+     */
+    @Override
+    protected LocaleContext buildLocaleContext(HttpServletRequest request) {
+        return null;
+    }
+
     @Override
     protected void doService(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String utf8 = StandardCharsets.UTF_8.name();
@@ -109,7 +123,7 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         // Before the language: the container picks a character set for a language if none is set.
         response.setCharacterEncoding(utf8);
         // The user's own choice, if there is one; the request can still bring another.
-        response.setLocale(LocaleContextHolder.getLocale());
+        response.setLocale(languages.resolveLocale(request));
         boolean included = PagePath.isIncluded(request);
         Map<String, Object> outerValues = included ? PageAttributes.remember(request) : Map.of();
         try (PageRequestContext _ = PageRequestContext.open(request, response, getServletContext())) {
@@ -156,7 +170,7 @@ public final class PageDispatcherServlet extends DispatcherServlet {
                       HttpServletResponse response) throws Exception {
         View view = answer.getView();
         if (view == null) {
-            view = resolveViewName(answer.getViewName(), answer.getModel(), LocaleContextHolder.getLocale(), request);
+            view = resolveViewName(answer.getViewName(), answer.getModel(), languages.resolveLocale(request), request);
         } else if (handler != null && view instanceof OutcomeView outcome && outcome.handsOver()) {
             PageAttributes.publish(handler.getBean(), request);
         }

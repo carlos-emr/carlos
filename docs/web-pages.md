@@ -494,6 +494,10 @@ Messages and numbers use the language of the browser. `request_locale=fr` in an 
 session of a signed-in user, and `request_only_locale=fr` for one request. A handler that needs the language takes a
 `Locale`.
 
+`LocaleContextHolder.getLocale()` is the language of the server, not the user's. Classes that pages share with web
+services and jobs take it from there, `Demographic.getAgeAsOf(…)` for example, and their texts are stored in forms and
+bills. Pass them the `Locale` of the handler only for a text that the user just reads.
+
 ## What start-up refuses
 
 CARLOS reads all handlers when it starts. A mistake stops the start with an `InvalidPageException`, which names the method

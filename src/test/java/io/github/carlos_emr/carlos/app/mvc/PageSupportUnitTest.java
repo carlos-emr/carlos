@@ -15,7 +15,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,8 +28,14 @@ class PageSupportUnitTest {
     private final PageSupport page = new PageSupport();
 
     @AfterEach
-    void forgetLanguage() {
-        LocaleContextHolder.resetLocaleContext();
+    void endRequest() {
+        PageRequests.clear();
+    }
+
+    private static void openRequest(Locale language) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addPreferredLocale(language);
+        PageRequests.open(request, new MockHttpServletResponse());
     }
 
     @Test
@@ -63,7 +70,7 @@ class PageSupportUnitTest {
             "fr-CA|Le fichier \u00ab FAKE.txt \u00bb est vide.", "pt-BR|O arquivo \"FAKE.txt\" est\u00e1 vazio."})
     @DisplayName("should use the language of the request")
     void shouldTranslate_forLanguageOfRequest(String language, String expected) {
-        LocaleContextHolder.setLocale(Locale.forLanguageTag(language));
+        openRequest(Locale.forLanguageTag(language));
 
         assertThat(page.getText("upload.refused.emptyFile", List.of("FAKE.txt"))).isEqualTo(expected);
         assertThat(page.getText("upload.refused.emptyFile", new String[] {"FAKE.txt"})).isEqualTo(expected);
@@ -80,7 +87,7 @@ class PageSupportUnitTest {
     @Test
     @DisplayName("should accept a missing argument")
     void shouldTranslate_withoutArgument() {
-        LocaleContextHolder.setLocale(Locale.ENGLISH);
+        openRequest(Locale.ENGLISH);
 
         assertThat(page.getText("upload.refused.emptyFile")).isEqualTo("The file \"{0}\" is empty.");
         assertThat(page.getText("upload.refused.emptyFile", Arrays.asList((Object) null)))

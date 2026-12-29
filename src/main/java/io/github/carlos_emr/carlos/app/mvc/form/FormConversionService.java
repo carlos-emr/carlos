@@ -9,13 +9,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.convert.TypeDescriptor;
 
 /**
- * Reads the text of a request parameter for Spring's form binding, by the rules of
- * {@link FormValues}: numbers as they are written in the user's language, and nothing is guessed.
+ * Reads the texts of one request for Spring's form binding, by the rules of {@link FormValues}:
+ * numbers as they are written in the user's language, and nothing is guessed.
  * Beyond the types listed there, a constant of an enum is read by its name, and a {@link List} has
  * one value for each text.
  *
@@ -26,29 +25,28 @@ import org.springframework.core.convert.TypeDescriptor;
  *
  * @since 2026-12-29
  */
-enum FormConversionService implements ConversionService {
+final class FormConversionService implements ConversionService {
 
-    /** For a field of a form: every text counts when the field was sent more than once. */
-    FORM {
-        @Override
-        String[] texts(Object source, Class<?> type) {
-            return source instanceof String[] several ? several : new String[] {(String) source};
-        }
-    },
+    private final Locale language;
+    private final boolean firstTextOnly;
+
+    private FormConversionService(Locale language, boolean firstTextOnly) {
+        this.language = language;
+        this.firstTextOnly = firstTextOnly;
+    }
+
+    /** For the fields of a form: every text counts when a field was sent more than once. */
+    static FormConversionService forForm(Locale language) {
+        return new FormConversionService(language, false);
+    }
 
     /**
      * For a single argument of a handler: the first text counts, as with
      * {@link jakarta.servlet.ServletRequest#getParameter}.
      */
-    ARGUMENT {
-        @Override
-        String[] texts(Object source, Class<?> type) {
-            String[] all = FORM.texts(source, type);
-            return type.isArray() || type == List.class ? all : new String[] {all[0]};
-        }
-    };
-
-    abstract String[] texts(Object source, Class<?> type);
+    static FormConversionService forArgument(Locale language) {
+        return new FormConversionService(language, true);
+    }
 
     @Override
     public boolean canConvert(Class<?> source, Class<?> target) {
@@ -78,17 +76,22 @@ enum FormConversionService implements ConversionService {
             return false;
         }
         try {
-            return read(target, texts(source, target.getType()), LocaleContextHolder.getLocale());
+            return read(target, texts(source, target.getType()));
         } catch (IllegalArgumentException | ArithmeticException unreadable) {
             // Not its message, which can repeat what the user typed.
             throw new IllegalArgumentException("The text is not a value of this type");
         }
     }
 
-    private static Object read(TypeDescriptor target, String[] texts, Locale locale) {
+    private String[] texts(Object source, Class<?> type) {
+        String[] all = source instanceof String[] several ? several : new String[] {(String) source};
+        return firstTextOnly && !type.isArray() && type != List.class ? new String[] {all[0]} : all;
+    }
+
+    private Object read(TypeDescriptor target, String[] texts) {
         Class<?> type = target.getType();
         if (type == List.class) {
-            return list(target.getElementTypeDescriptor(), texts, locale);
+            return list(target.getElementTypeDescriptor(), texts);
         }
         if (type.isEnum()) {
             return constant(type, FormValues.single(texts).trim());
@@ -96,18 +99,18 @@ enum FormConversionService implements ConversionService {
         if (!FormValues.supports(type)) {
             throw new IllegalArgumentException("No text is read as this type");
         }
-        Object value = FormValues.read(type, texts, locale);
+        Object value = FormValues.read(type, texts, language);
         return value == FormValues.UNCHANGED ? null : value;
     }
 
     /** An empty number stays as {@code null}: the texts of two fields may belong together by their places. */
-    private static List<Object> list(TypeDescriptor element, String[] texts, Locale locale) {
+    private List<Object> list(TypeDescriptor element, String[] texts) {
         if (element == null) {
             throw new IllegalArgumentException("Nothing says what the list is made of");
         }
         List<Object> values = new ArrayList<>(texts.length);
         for (String text : texts) {
-            values.add(read(element, new String[] {text}, locale));
+            values.add(read(element, new String[] {text}));
         }
         return values;
     }

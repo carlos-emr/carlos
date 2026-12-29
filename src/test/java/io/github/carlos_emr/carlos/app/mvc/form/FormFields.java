@@ -15,7 +15,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.context.i18n.LocaleContextHolder;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import org.springframework.core.ResolvableType;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.FieldError;
@@ -69,10 +69,8 @@ public final class FormFields {
      * Makes a form as the page servlet does it, from a request that has nothing unreadable.
      */
     public static <T> T read(Class<T> form, HttpServletRequest request, Locale language) {
-        Locale before = LocaleContextHolder.getLocale();
-        LocaleContextHolder.setLocale(language);
         try {
-            ServletWebRequest web = new ServletWebRequest(request);
+            ServletWebRequest web = in(language, request);
             ServletRequestDataBinder binder = (ServletRequestDataBinder) new FormDataBinderFactory(List.of())
                     .createBinder(web, null, "form", ResolvableType.forClass(form));
             binder.construct(request);
@@ -81,8 +79,6 @@ public final class FormFields {
             return form.cast(binder.getTarget());
         } catch (Exception impossible) {
             throw new AssertionError(impossible);
-        } finally {
-            LocaleContextHolder.setLocale(before);
         }
     }
 
@@ -92,18 +88,24 @@ public final class FormFields {
      * @return the names of the fields whose text could not be read
      */
     public static List<String> fill(Object form, HttpServletRequest request, Locale language) {
-        Locale before = LocaleContextHolder.getLocale();
-        LocaleContextHolder.setLocale(language);
         try {
-            ServletWebRequest web = new ServletWebRequest(request);
+            ServletWebRequest web = in(language, request);
             ServletRequestDataBinder binder =
                     (ServletRequestDataBinder) new FormDataBinderFactory(List.of()).createBinder(web, form, "form");
             binder.bind(request);
             return binder.getBindingResult().getFieldErrors().stream().map(FieldError::getField).toList();
         } catch (Exception impossible) {
             throw new AssertionError(impossible);
-        } finally {
-            LocaleContextHolder.setLocale(before);
         }
+    }
+
+    /** The same request from a user with this language, in which numbers and dates are read. */
+    private static ServletWebRequest in(Locale language, HttpServletRequest request) {
+        return new ServletWebRequest(new HttpServletRequestWrapper(request) {
+            @Override
+            public Locale getLocale() {
+                return language;
+            }
+        });
     }
 }

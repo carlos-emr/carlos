@@ -5,14 +5,18 @@
 package io.github.carlos_emr.carlos.app.mvc.form;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import jakarta.servlet.ServletRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.util.Assert;
 import org.springframework.web.bind.ServletRequestDataBinder;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.InvocableHandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.ServletRequestDataBinderFactory;
+import org.springframework.web.servlet.support.RequestContextUtils;
 
 /**
  * Makes the binders with which Spring fills in the form objects and arguments of a handler: from the
@@ -34,10 +38,14 @@ public final class FormDataBinderFactory extends ServletRequestDataBinderFactory
     }
 
     @Override
-    public void initBinder(WebDataBinder binder, NativeWebRequest request) throws Exception {
+    public void initBinder(WebDataBinder binder, NativeWebRequest webRequest) throws Exception {
+        HttpServletRequest request = webRequest.getNativeRequest(HttpServletRequest.class);
+        Assert.state(request != null, "The language of the numbers is that of the user who sends them");
+        Locale language = RequestContextUtils.getLocale(request);
         boolean form = binder.getTarget() != null || binder.getTargetType() != null;
-        binder.setConversionService(form ? FormConversionService.FORM : FormConversionService.ARGUMENT);
-        super.initBinder(binder, request);
+        binder.setConversionService(form ? FormConversionService.forForm(language)
+                : FormConversionService.forArgument(language));
+        super.initBinder(binder, webRequest);
     }
 
     private static final class FormDataBinder extends ServletRequestDataBinder {

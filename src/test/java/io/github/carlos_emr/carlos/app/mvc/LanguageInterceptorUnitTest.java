@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,15 +35,15 @@ class LanguageInterceptorUnitTest {
     @PageController
     public static class Page {
         @RequestMapping("/page")
-        public String show() {
-            seen = LocaleContextHolder.getLocale();
+        public String show(Locale language) {
+            seen = language;
             return null;
         }
 
         @BarePage
         @GetMapping("/bare")
-        public void bare() {
-            seen = LocaleContextHolder.getLocale();
+        public void bare(Locale language) {
+            seen = language;
         }
     }
 

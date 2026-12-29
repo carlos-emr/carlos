@@ -10,9 +10,9 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.support.RequestContextUtils;
 import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.app.MultiReadHttpServletRequest;
@@ -53,7 +53,7 @@ final class FormInterceptor implements HandlerInterceptor {
         HandlerMethod method = (HandlerMethod) handler;
         Object controller = method.getBean();
         List<UploadRefusal> refusals = receive(method, request);
-        List<String> unreadable = FormBinder.bind(controller, request, LocaleContextHolder.getLocale());
+        List<String> unreadable = FormBinder.bind(controller, request, RequestContextUtils.getLocale(request));
         boolean usable = refusals.isEmpty() && unreadable.isEmpty();
         if (controller instanceof PageSupport page) {
             refusals.forEach(refusal -> page.addActionError(page.getText(refusal.key(), refusal.arguments())));

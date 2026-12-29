@@ -15,7 +15,6 @@ import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.beans.ConversionNotSupportedException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.method.HandlerMethod;
@@ -23,6 +22,7 @@ import org.springframework.web.method.annotation.MethodArgumentConversionNotSupp
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.servlet.support.RequestContextUtils;
 
 import io.github.carlos_emr.carlos.app.MalformedRequestParameters;
 import io.github.carlos_emr.carlos.app.mvc.upload.MultipartRequest;
@@ -121,7 +121,7 @@ final class PageExceptionResolver implements HandlerExceptionResolver {
     /** Why a form was refused, for a user whose controller has no page of its own for that. */
     private ModelAndView reasons(UploadRefusedException refused, HttpServletRequest request,
                                  HttpServletResponse response) {
-        PageMessages messages = new PageMessages(texts, LocaleContextHolder.getLocale());
+        PageMessages messages = new PageMessages(texts, RequestContextUtils.getLocale(request));
         messages.addErrors(refused);
         ModelAndView page = page(REFUSED_FORM_PAGE, HttpStatus.BAD_REQUEST, request, response);
         messages.publish(page.getModel());

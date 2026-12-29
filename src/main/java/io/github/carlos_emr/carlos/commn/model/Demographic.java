@@ -2010,9 +2010,9 @@ public class Demographic extends AbstractModel<Integer> implements Serializable 
     /**
      * Renders the patient identity block shown at the top of the chart.
      *
-     * <p>The locale is a required argument, not something this method looks up, because CARLOS
-     * has no Spring {@code LocaleResolver} on the Struts/JSP request path: {@code LocaleContextHolder}
-     * and the JVM default both report the <em>server's</em> language there. The chart header is
+     * <p>The locale is a required argument, not something this method looks up, because
+     * {@code LocaleContextHolder} and the JVM default both report the <em>server's</em> language
+     * on the request path of the pages. The chart header is
      * assembled here in Java but surrounded by {@code <fmt:message>} text resolved from the
      * browser's {@code Accept-Language}, so taking the locale from anywhere but the request
      * produced a header that was half translated. Callers pass
