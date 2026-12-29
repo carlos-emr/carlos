@@ -73,7 +73,7 @@ final class FormConversionService implements ConversionService {
     @Override
     public Object convert(Object source, TypeDescriptor sourceType, TypeDescriptor target) {
         if (source == null) {
-            return false;
+            return target.getType() == boolean.class ? false : null;
         }
         try {
             return read(target, texts(source, target.getType()));

@@ -369,6 +369,17 @@ class FormBindingUnitTest {
         assertThat(seen).isNull();
     }
 
+    @Test
+    @DisplayName("should have nothing to show again for a text that was not sent")
+    void shouldFindNothing_forMissingText() throws Exception {
+        ChangeableForm form = new ChangeableForm();
+        form.setName(null);
+        WebDataBinder binder = new FormDataBinderFactory(List.of())
+                .createBinder(new ServletWebRequest(new MockHttpServletRequest()), form, "form");
+
+        assertThat(binder.getBindingResult().getFieldValue("name")).isNull();
+    }
+
     /** Spring has older converters that load a class, open an address or a file, or compile a pattern. */
     @ParameterizedTest
     @ValueSource(classes = {Class.class, Class[].class, File.class, Path.class, URL.class, InputStream.class, Pattern.class,
