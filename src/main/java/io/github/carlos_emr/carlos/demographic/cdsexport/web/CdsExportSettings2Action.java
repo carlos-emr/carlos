@@ -26,7 +26,9 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportServic
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.Set;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -43,6 +45,8 @@ import org.springframework.stereotype.Component;
 @Component("cdsExportSettings2Action")
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class CdsExportSettings2Action extends ActionSupport {
+    private static final Set<String> POST_PARAMETERS = Set.of("enabled", "namespace", "clinic", "contact",
+            "audit", "recipient", "certificate", "allowUnprotected");
     private final transient CdsExportWebService web;
     private final transient CdsExportConfigurationService configuration;
     private final transient CdsExportAccessService access;
@@ -80,12 +84,19 @@ public class CdsExportSettings2Action extends ActionSupport {
         var response = ServletActionContext.getResponse();
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
+        boolean view = "GET".equals(request.getMethod())
+                && Collections.disjoint(POST_PARAMETERS, request.getParameterMap().keySet());
+        if (!view && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "GET, POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         try {
             var actor = web.authorize(request, security);
             access.requireSettingsAdministrator(actor);
             var settings = configuration.clinic();
             if (!settings.managed()) throw new SecurityException();
-            if ("GET".equals(request.getMethod())) {
+            if (view) {
                 web.parameters(request, Set.of(), true);
                 var policy = settings.current();
                 if (policy != null) {
@@ -100,13 +111,7 @@ public class CdsExportSettings2Action extends ActionSupport {
                 }
                 return SUCCESS;
             }
-            if (!"POST".equals(request.getMethod())) {
-                response.setHeader("Allow", "GET, POST");
-                response.sendError(405);
-                return NONE;
-            }
-            web.parameters(request, Set.of("enabled", "namespace", "clinic", "contact", "audit",
-                    "recipient", "certificate", "allowUnprotected"), false);
+            web.parameters(request, POST_PARAMETERS, false);
             String certificate = request.getParameter("certificate");
             if (certificate == null) throw new IllegalArgumentException();
             certificate = certificate.replace("-----BEGIN CERTIFICATE-----", "")

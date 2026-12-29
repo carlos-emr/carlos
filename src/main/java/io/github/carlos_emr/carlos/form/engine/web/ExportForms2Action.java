@@ -29,12 +29,14 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OutsideFormExport;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.QuestionnaireResponseComposer;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -52,6 +54,7 @@ import org.apache.struts2.ServletActionContext;
  * @since 2026-12-29
  */
 public class ExportForms2Action extends ActionSupport {
+    private static final Set<String> POST_PARAMETERS = Set.of("choice", "patient", "patientSet", "acknowledged");
     private final transient CdsExportWebService web;
     private final transient SecurityInfoManager security;
     private final transient ExportPatientSets sets;
@@ -100,9 +103,16 @@ public class ExportForms2Action extends ActionSupport {
         var request = ServletActionContext.getRequest();
         var response = ServletActionContext.getResponse();
         JsonReply.noStore(response);
+        boolean view = "GET".equals(request.getMethod())
+                && Collections.disjoint(POST_PARAMETERS, request.getParameterMap().keySet());
+        if (!view && !"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "GET, POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         try {
             var user = web.authorize(request, security);
-            if ("GET".equals(request.getMethod())) {
+            if (view) {
                 web.parameters(request, Set.of(), true);
                 request.setAttribute("plans", catalog.active().values().stream()
                         .sorted(Comparator.comparing(FormPlan::title).thenComparing(FormPlan::id))
@@ -113,12 +123,7 @@ public class ExportForms2Action extends ActionSupport {
                 request.setAttribute("patientSets", sets.names());
                 return SUCCESS;
             }
-            if (!"POST".equals(request.getMethod())) {
-                response.setHeader("Allow", "GET, POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                return NONE;
-            }
-            web.parameters(request, Set.of("choice", "patient", "patientSet", "acknowledged"), false);
+            web.parameters(request, POST_PARAMETERS, false);
             if (!"yes".equals(request.getParameter("acknowledged"))) throw new IllegalArgumentException();
             String[] choice = Objects.toString(request.getParameter("choice"), "").split("/", -1);
             if (choice.length != 2) throw new IllegalArgumentException();

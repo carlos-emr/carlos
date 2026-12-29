@@ -22,9 +22,6 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
-import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings;
-import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportConfigurationService;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -34,12 +31,21 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsexport.assembler.CdsExportViewModelAssembler;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportJobDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportState;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportAccessService;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportClinicSettings;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportConfigurationService;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportService;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.CapturedReportService;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import io.github.carlos_emr.carlos.form.engine.web.ExportForms2Action;
+import io.github.carlos_emr.carlos.form.engine.web.FormAudit;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Instant;
@@ -51,6 +57,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -453,6 +460,61 @@ class CdsExportWebActionsUnitTest {
         action.execute();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(exports);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "GET,enabled", "GET,namespace", "GET,clinic", "GET,contact", "GET,audit",
+        "GET,recipient", "GET,certificate", "GET,allowUnprotected", "HEAD,", "PUT,", "DELETE,"
+    })
+    void shouldRejectSettingsChangesWithoutPost_beforeLoadingSettings(String method, String field)
+            throws Exception {
+        request.setMethod(method);
+        if (field != null) request.addParameter(field, "");
+        var config = mock(CdsExportConfigurationService.class);
+        var action = new CdsExportSettings2Action(web, config, access, exports, security);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
+        verifyNoInteractions(config, exports, access, security);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,choice", "GET,patient", "GET,patientSet", "GET,acknowledged", "HEAD,", "PUT,", "DELETE,"})
+    void shouldRejectFormExportsWithoutPost_beforeResolvingPatients(String method, String field)
+            throws Exception {
+        request.setMethod(method);
+        if (field != null) request.addParameter(field, "");
+        var catalog = mock(FormCatalog.class);
+        var history = mock(FormHistory.class);
+        var forms = mock(FormLifecycle.class);
+        var reports = mock(CapturedReportService.class);
+        var patients = mock(DemographicDao.class);
+        var audit = mock(FormAudit.class);
+        var action = new ExportForms2Action(web, security, sets, catalog, history, forms, reports, patients, audit);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(response.getHeader("Allow")).isEqualTo("GET, POST");
+        verifyNoInteractions(sets, catalog, history, forms, reports, patients, audit, access, security);
+    }
+
+    @Test
+    void shouldOfferFormSelectionWithoutReadingRecords_onBareGet() throws Exception {
+        request.removeParameter("apiVersion");
+        var history = mock(FormHistory.class);
+        var forms = mock(FormLifecycle.class);
+        var reports = mock(CapturedReportService.class);
+        var patients = mock(DemographicDao.class);
+        var audit = mock(FormAudit.class);
+        var action = new ExportForms2Action(web, security, sets, mock(FormCatalog.class),
+                history, forms, reports, patients, audit);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        verify(sets).names();
+        verifyNoInteractions(history, forms, reports, patients, audit);
     }
 
     @Test

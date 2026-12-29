@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -53,7 +54,32 @@ public class CdsExportEngineFormComposer {
     static final String RELEASE_MISSING = "FORM_RELEASE_MISSING";
     static final String RELEASE_UNAVAILABLE = "FORM_RELEASE_UNAVAILABLE";
     static final String REPORT_REFUSED = "FORM_REPORT_REFUSED";
-    record Paper(byte[] pdf, String title) { }
+
+    record Paper(byte[] pdf, String title) {
+        Paper {
+            pdf = pdf.clone();
+        }
+
+        @Override
+        public byte[] pdf() {
+            return pdf.clone();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Paper paper && Objects.equals(title, paper.title) && Arrays.equals(pdf, paper.pdf);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hashCode(title) + Arrays.hashCode(pdf);
+        }
+
+        @Override
+        public String toString() {
+            return "Paper[redacted]";
+        }
+    }
 
     private final ObjectProvider<CapturedReportService> reports;
     private final ObjectProvider<FormCatalog> catalogs;

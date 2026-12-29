@@ -380,6 +380,18 @@ ${block}
   });
 }
 
+// Never run the host's installer when exercising postinst fragments.
+function isolateCdsSetup(block, status = 0) {
+  const helper = '/usr/lib/carlos-emr/carlos-emr-cds-setup';
+  assert.ok(block.includes(helper));
+  return `test_cds_setup() {
+  echo "cds-setup $*"
+  [ "$PROVISION_LOCK_HELD" = 1 ] && [ "$#" = 1 ] && [ "$1" = repair-setup ] || exit 93
+  return ${status}
+}
+${block.replaceAll(helper, 'test_cds_setup')}`;
+}
+
 // Execute the shipped nginx decision block with isolated service commands.
 // A syntax or service failure must survive the earlier clear_incomplete call.
 test('postinst retires the unchanged default nginx symlink before init-config, including deferred configure', () => {
@@ -405,7 +417,7 @@ echo rendered
         const digest = crypto.createHash('md5').update(fs.readFileSync(target)).digest('hex'); // nosemgrep: javascript.node-stdlib.cryptography.crypto-weak-algorithm.crypto-weak-algorithm -- fixture must match dpkg's Conffiles MD5 format
         fs.writeFileSync(path.join(root, 'dpkg-query'), `#!/bin/sh\nprintf ' ${target} ${digest}\\n'\n`, {mode: 0o755});
         const cleanup = postinst.match(/\nretire_nginx_default_site\(\) \{[\s\S]*?\n\}/)[0];
-        const block = (cleanup + '\n' + postinst.slice(start, end))
+        const block = isolateCdsSetup(cleanup + '\n' + postinst.slice(start, end))
           .replaceAll('/etc/nginx/sites-available/default', target)
           .replaceAll('/etc/nginx/sites-enabled', root);
         const result = spawnSync('sh', ['-c', `set -eu
@@ -425,6 +437,7 @@ ${block}
 `], { encoding: 'utf8' });
         assert.equal(result.status, 0, result.stdout + result.stderr);
         assert.equal(result.stdout.includes('rendered'), locked === 1);
+        assert.equal(result.stdout.includes('rendered\ncds-setup repair-setup\n'), locked === 1);
         assert.ok(!result.stdout.includes('incomplete'), result.stdout);
         assert.equal(fs.readFileSync(target, 'utf8'), 'listen [::]:80;\n');
         if (kind === 'regular') assert.equal(fs.readFileSync(enabled, 'utf8'), 'operator site\n');
@@ -779,9 +792,10 @@ test('configure removes only the stock nginx symlink before its first configurat
   assert.ok(start >= 0 && end > start);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'carlos-nginx-order-'));
   try {
-    for (const [kind, locked, initStatus, incomplete, migrated, expectedStatus] of [
+    for (const [kind, locked, initStatus, incomplete, migrated, expectedStatus, setupStatus = 0] of [
       ['symlink', true, 0, false, false, 0],
       ['file', true, 0, true, false, 1],
+      ['absent', true, 0, true, false, 0, 2],
       ['absent', true, 1, true, false, 1],
       ['absent', true, 1, true, true, 0],
       ['symlink', false, 0, false, false, 0],
@@ -796,7 +810,8 @@ test('configure removes only the stock nginx symlink before its first configurat
       if (kind === 'symlink') fs.symlinkSync(target, defaultSite);
       if (kind === 'file') fs.writeFileSync(defaultSite, 'administrator site\n');
       const cleanup = postinst.match(/\nretire_nginx_default_site\(\) \{[\s\S]*?\n\}/)[0];
-      const block = (cleanup + '\n' + postinst.slice(start, end)).replaceAll('/etc/nginx', nginx);
+      const block = isolateCdsSetup(cleanup + '\n' + postinst.slice(start, end), setupStatus)
+        .replaceAll('/etc/nginx', nginx);
       const bin = path.join(nginx, 'bin');
       fs.mkdirSync(bin);
       if (migrated) fs.writeFileSync(path.join(nginx, '.legacy-chart-filters-disabled'), '');
@@ -819,6 +834,10 @@ test('configure removes only the stock nginx symlink before its first configurat
           CARLOS_TEST_NGINX: nginx, CARLOS_TEST_DEFAULT_SITE: defaultSite, CARLOS_TEST_INIT_STATUS: String(initStatus)},
       });
       assert.equal(result.stdout.includes('init-config'), locked);
+      const setupExpected = locked && kind !== 'file' && initStatus === 0;
+      assert.equal(result.stdout.includes('cds-setup repair-setup'), setupExpected);
+      if (setupExpected) assert.match(result.stdout, /init-config\ncds-setup repair-setup\n/);
+      if (setupStatus !== 0) assert.match(result.stderr, /carlos-ctl cds-export setup-status/);
       assert.equal(result.status, expectedStatus, result.stderr);
       assert.equal(result.stdout.includes('incomplete'), incomplete, JSON.stringify({kind, locked, initStatus, result}));
       if (expectedStatus === 1) {

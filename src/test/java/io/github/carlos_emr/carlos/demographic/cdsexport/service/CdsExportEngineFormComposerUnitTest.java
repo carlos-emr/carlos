@@ -22,13 +22,16 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.PrintRefusal;
+import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportEngineFormComposer.Paper;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.compiler.SampleRourke;
@@ -112,6 +115,20 @@ class CdsExportEngineFormComposerUnitTest {
     }
 
     @Test
+    void shouldCompareTheOriginalPaperByContent_withoutExposingItsTitleOrBytes() {
+        var bytes = PAPER.clone();
+        var paper = new Paper(bytes, "Example");
+        var same = new Paper(PAPER, "Example");
+        bytes[0] = 0;
+        paper.pdf()[1] = 0;
+
+        assertThat(paper.pdf()).isEqualTo(PAPER);
+        assertThat(paper).isEqualTo(same).hasSameHashCodeAs(same);
+        assertThat(paper).isNotEqualTo(new Paper(bytes, "Example")).isNotEqualTo(new Paper(PAPER, "Other"));
+        assertThat(paper).hasToString("Paper[redacted]");
+    }
+
+    @Test
     void shouldPrintAnEngineSnapshot_usingTheOnlyReportOfALegacyPackage() throws Exception {
         var diary = SamplePackage.plan("first-form");
         when(catalog.release(diary.manifest())).thenReturn(Optional.of(diary));
@@ -125,10 +142,10 @@ class CdsExportEngineFormComposerUnitTest {
 
     @Test
     void shouldPinTheAlternateReader_forAContinuedSnapshot() throws Exception {
-        var primary = org.mockito.Mockito.spy(SamplePackage.plan("first-form"));
-        var alternate = org.mockito.Mockito.spy(SamplePackage.plan("first-form"));
-        org.mockito.Mockito.doReturn("continued").when(alternate).numbering();
-        org.mockito.Mockito.doReturn(Map.of("additional", alternate)).when(primary).alternates();
+        var primary = spy(SamplePackage.plan("first-form"));
+        var alternate = spy(SamplePackage.plan("first-form"));
+        doReturn("continued").when(alternate).numbering();
+        doReturn(Map.of("additional", alternate)).when(primary).alternates();
         when(catalog.release(primary.manifest())).thenReturn(Optional.of(primary));
         var revision = capture(new ReportRevision(27, CdsExportDataSummaryRegistry.ENGINE_REVISIONS, 12,
                 primary.id(), primary.edition(), primary.manifest(), null, "continued", "2026-01-01"));
@@ -140,8 +157,8 @@ class CdsExportEngineFormComposerUnitTest {
 
     @Test
     void shouldStillAttachAnswers_whenThePackageHasNoUniquePrint() throws Exception {
-        var diary = org.mockito.Mockito.spy(SamplePackage.plan("first-form"));
-        org.mockito.Mockito.doReturn(Optional.empty()).when(diary).chartExport(null);
+        var diary = spy(SamplePackage.plan("first-form"));
+        doReturn(Optional.empty()).when(diary).chartExport(null);
         when(catalog.release(diary.manifest())).thenReturn(Optional.of(diary));
         var revision = capture(new ReportRevision(27, CdsExportDataSummaryRegistry.ENGINE_REVISIONS, 12,
                 diary.id(), diary.edition(), diary.manifest()));
@@ -167,10 +184,11 @@ class CdsExportEngineFormComposerUnitTest {
     @Test
     void shouldDistinguishAPackageDenial_fromAnExpiredExportAuthorization() throws Exception {
         var visit = capture(saved(plan.manifest()));
+        var captured = rows(visit);
         when(reports.render(any(), any(), any(), any())).thenThrow(new SecurityException());
-        assertThatThrownBy(() -> composer.print(() -> reader, visit, rows(visit)))
+        assertThatThrownBy(() -> composer.print(() -> reader, visit, captured))
                 .isInstanceOf(PrintRefusal.class).hasMessage("NOT_AUTHORIZED");
-        assertThatThrownBy(() -> composer.print(() -> { throw new SecurityException(); }, visit, rows(visit)))
+        assertThatThrownBy(() -> composer.print(() -> { throw new SecurityException(); }, visit, captured))
                 .isInstanceOf(SecurityException.class);
     }
 

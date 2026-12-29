@@ -17,10 +17,9 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.form.engine.web;
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import ca.uhn.fhir.context.FhirContext;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
@@ -93,12 +92,26 @@ public final class QuestionnaireResponseComposer {
         return FhirJsonCompatibility.encode(FHIR, response).getBytes(StandardCharsets.UTF_8);
     }
 
-    static String json(ExportedForm exported) {
+    /**
+     * Encode one already authorized form for its single-record download.
+     *
+     * @param exported ExportedForm with the presentation plan and amendment status
+     * @return String containing the FHIR R4 QuestionnaireResponse JSON
+     */
+    public static String json(ExportedForm exported) {
         return FhirJsonCompatibility.encode(FHIR, compose(exported.plan(), exported.plan().alternate(), exported.record(), exported.zone(), exported.amended()));
     }
 
-    /** @param alternate id of the alternate that presents this record, null for the primary definition */
-    static String json(FormPlan plan, String alternate, StoredRecord record, ZoneId zone) {
+    /**
+     * Encode a revision with no known amendment.
+     *
+     * @param plan FormPlan presenting the authorized record
+     * @param alternate String id of the alternate or null for the primary definition
+     * @param record StoredRecord containing the authorized answers
+     * @param zone ZoneId of the clinical timestamps
+     * @return String containing the FHIR R4 QuestionnaireResponse JSON
+     */
+    public static String json(FormPlan plan, String alternate, StoredRecord record, ZoneId zone) {
         return FhirJsonCompatibility.encode(FHIR, compose(plan, alternate, record, zone, false));
     }
 

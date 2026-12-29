@@ -153,7 +153,7 @@ public class CapturedReportService {
         } catch (StorageMismatch mismatch) {
             throw new FormRefusal(Code.INVALID, mismatch.getMessage());
         }
-        byte[] answer = io.github.carlos_emr.carlos.form.engine.web.QuestionnaireResponseComposer.captured(exported);
+        byte[] answer = QuestionnaireResponseComposer.captured(exported);
         requireInstalled(plan, command.source(), generation);
         return answer;
     }
