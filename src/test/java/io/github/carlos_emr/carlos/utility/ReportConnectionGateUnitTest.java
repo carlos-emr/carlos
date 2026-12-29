@@ -44,6 +44,15 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
         return System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
     }
 
+    /** A cleanup thread writes the message, so it can arrive a moment after the slot is free. */
+    private static void assertLogged(LogCapture log, String message) {
+        long deadline = end();
+        while (log.events().isEmpty() && deadline - System.nanoTime() > 0) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+        }
+        assertThat(log.messages()).containsExactly(message);
+    }
+
     static void awaitWaiting(ReportConnectionGate gate, int reports) {
         long deadline = end();
         while (gate.metrics().waiting() != reports && deadline - System.nanoTime() > 0) {
@@ -292,11 +301,42 @@ class ReportConnectionGateUnitTest extends CarlosUnitTestBase {
             gate.shutdown().get(5, TimeUnit.SECONDS);
             verify(raw).close();
             assertThat(gate.metrics().active()).isZero();
-            long deadline = end();
-            while (log.events().isEmpty() && deadline - System.nanoTime() > 0) {
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
-            }
-            assertThat(log.messages()).containsExactly("Report setup abort failed (LinkageError)");
+            assertLogged(log, "Report setup abort failed (LinkageError)");
+        }
+    }
+
+    @Test
+    void shouldFreeTheSlotAndLogTheFailure_whenShutdownAbortsASessionWithAnError() throws Exception {
+        var raw = mock(Connection.class);
+        doThrow(new LinkageError("driver unavailable")).when(raw).abort(any());
+        var gate = gate(() -> raw);
+        gate.open(end());
+        try (var log = LogCapture.forLogger(ReportConnectionGate.Lease.class)) {
+            gate.shutdown().get(5, TimeUnit.SECONDS);
+
+            verify(raw).close();
+            assertThat(gate.metrics().active()).isZero();
+            assertLogged(log, "Report cleanup failed (LinkageError)");
+        }
+    }
+
+    @Test
+    void shouldLogAndTryAgain_whenARetriedCloseFailsWithAnError() throws Exception {
+        var failure = new LinkageError("driver unavailable");
+        var raw = mock(Connection.class);
+        var checked = new CountDownLatch(1);
+        doThrow(failure).doThrow(failure).doAnswer(_ -> checked.await(10, TimeUnit.SECONDS)).when(raw).close();
+        doThrow(failure).when(raw).abort(any());
+        var gate = gate(() -> raw);
+        var lease = gate.open(end());
+        try (var log = LogCapture.forLogger(ReportConnectionGate.Lease.class)) {
+            assertThatThrownBy(lease::close).isSameAs(failure);
+            assertLogged(log, "Report close retry failed (LinkageError)");
+            assertThat(gate.metrics().active()).isOne();
+            checked.countDown();
+
+            gate.shutdown().get(10, TimeUnit.SECONDS);
+            assertThat(gate.metrics().active()).isZero();
         }
     }
 

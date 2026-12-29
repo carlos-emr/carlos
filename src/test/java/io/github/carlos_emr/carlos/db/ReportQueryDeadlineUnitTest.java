@@ -68,6 +68,17 @@ class ReportQueryDeadlineUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldGiveTheSessionBack_whenTheJobsTimeIsUpBeforeItStarts() throws Exception {
+        var connection = mock(Connection.class);
+        try (var jdbc = org.mockito.Mockito.mockStatic(LegacyJdbcQuery.class)) {
+            jdbc.when(() -> LegacyJdbcQuery.openReportConnection(org.mockito.ArgumentMatchers.anyLong()))
+                    .thenReturn(connection);
+            assertThatThrownBy(() -> ReportSession.start(1, 0)).isInstanceOf(SQLTimeoutException.class);
+        }
+        verify(connection).close();
+    }
+
+    @Test
     void shouldStartTheClock_afterABatchHasWaitedForItsTurn() throws Exception {
         var turn = new java.util.concurrent.atomic.AtomicLong();
         var end = new java.util.concurrent.atomic.AtomicLong();
