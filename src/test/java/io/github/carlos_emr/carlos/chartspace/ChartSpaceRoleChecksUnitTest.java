@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.chartspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -31,6 +32,11 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupStyleDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
+import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
@@ -173,5 +179,99 @@ class ChartSpaceRoleChecksUnitTest {
         when(login.getLoggedInProviderNo()).thenReturn(" ");
 
         assertThat(checks.canSeeEFormRole(login, "FAKE_ROLE")).isFalse();
+    }
+
+    private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+    private final MeasurementGroupStyleDao groups = mock(MeasurementGroupStyleDao.class);
+
+    private List<ChartSpaceAddActions.Choice> additions(String id, ChartSpaceBlockData data) {
+        ChartSpaceBlockLoader loader = mock(ChartSpaceBlockLoader.class);
+        when(loader.blockId()).thenReturn(id);
+        return new ChartSpaceAddActions(security, appointments, groups)
+                .forBlock(loader, new ChartSpaceBlockContext(login, 2, null, 5), data);
+    }
+
+    @Test
+    void shouldRequireChartDestinationAndModuleWrite_withoutUpdatingLockState() {
+        var empty = RowBlockDto.of(List.of());
+        when(security.hasPrivilegeReadOnly(login, "_eChart", "w", "2")).thenReturn(true);
+        assertThat(additions("medications", empty)).isEmpty();
+        assertThat(additions("allergies", empty)).isEmpty();
+        when(security.hasPrivilegeReadOnly(login, "_allergy", "w", "2")).thenReturn(true);
+        assertThat(additions("allergies", empty)).extracting(ChartSpaceAddActions.Choice::editor).containsExactly("rx");
+        rows.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_allergies$2"))
+                .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_allergies$2", "doctor", "r", 0)));
+        assertThat(additions("allergies", empty)).isEmpty();
+        verify(security, never()).hasPrivilege(login, "_allergies", "w", "2");
+        assertThat(additions("labs", empty)).isEmpty();
+    }
+
+    @Test
+    void shouldCarryOnlyAnActiveAppointmentForThisPatient() {
+        var empty = RowBlockDto.of(List.of());
+        var visit = mock(Appointment.class);
+        assertThat(new ChartSpaceBlockContext(login, 2, null, 0).visitParameter(appointments, "appointment")).isEmpty();
+        assertThat(new ChartSpaceBlockContext(login, 2, null, 5).visitParameter(appointments, "appointment")).isEmpty();
+        when(appointments.find(5)).thenReturn(visit);
+        when(visit.getDemographicNo()).thenReturn(2);
+        when(security.hasPrivilegeReadOnly(login, "_eChart", "w", "2")).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(login, "_con", "w", "2")).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(login, "_eform", "w", "2")).thenReturn(true);
+        assertThat(additions("consultations", empty).getFirst().path()).endsWith("?de=2&teamVar=&appNo=5");
+        assertThat(additions("eforms", empty).getFirst().path()).endsWith("?demographic_no=2&appointment=5&parentAjaxId=eforms");
+        when(visit.getDemographicNo()).thenReturn(7);
+        assertThat(additions("consultations", empty).getFirst().path()).doesNotContain("appNo=");
+        when(visit.getDemographicNo()).thenReturn(2);
+        when(visit.getStatus()).thenReturn("D");
+        assertThat(additions("eforms", empty).getFirst().path()).doesNotContain("appointment=");
+    }
+
+    @Test
+    void shouldOfferOnlyLocalWritableFormsAndConfiguredMeasurementGroups() {
+        var empty = RowBlockDto.of(List.of());
+        var forms = new FormBlockLoader.Loaded(empty, List.of(
+                new ChartForms.Offer("one", "test", "FAKE", 1, "/form/native?demographic_no=2", true),
+                new ChartForms.Offer("two", "test", "FAKE read only", 2, "/form/native?demographic_no=2", false),
+                new ChartForms.Offer(null, null, "FAKE remote", 3, "//outside.invalid/", true)));
+        assertThat(additions("forms", forms)).isEmpty();
+        when(security.hasPrivilegeReadOnly(login, "_eChart", "w", "2")).thenReturn(true);
+        assertThat(additions("forms", forms)).extracting(ChartSpaceAddActions.Choice::path)
+                .containsExactly("/form/native?demographic_no=2&provNo=999998&parentAjaxId=forms");
+        when(security.hasPrivilegeReadOnly(login, "_measurement", "w", "2")).thenReturn(true);
+        assertThat(additions("measurements", empty)).isEmpty();
+        var group = mock(MeasurementGroupStyle.class);
+        when(group.getGroupName()).thenReturn("FAKE A&B");
+        when(groups.findAll()).thenReturn(List.of(group));
+        assertThat(additions("measurements", empty).getFirst().path()).endsWith("?demographicNo=2&groupName=FAKE+A%26B");
+    }
+
+    @Test
+    void shouldUseTheLegacyDestinations_forTheCurrentPatientAndProvider() {
+        var empty = RowBlockDto.of(List.of());
+        when(security.hasPrivilegeReadOnly(eq(login), anyString(), eq("w"), eq("2"))).thenReturn(true);
+        assertThat(additions("ticklers", empty).getFirst().path()).endsWith("&demographic_no=2&parentAjaxId=tickler");
+        assertThat(additions("preventions", empty).getFirst().path()).isEqualTo("/prevention/ViewPreventionIndex?demographic_no=2");
+        assertThat(additions("messenger", empty).getFirst().path()).isEqualTo("/messenger/SendDemoMessage?demographic_no=2");
+        assertThat(additions("familyDoctor", empty).getFirst().path()).isEqualTo("/demographic/DemographicEdit?demographic_no=2");
+        assertThat(additions("diseaseRegistry", empty).getFirst().path()).endsWith("?demographicNo=2&providerNo=999998&quickList=");
+        assertThat(additions("dsAlerts", empty).getFirst().path()).endsWith("&provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
+        assertThat(additions("documents", empty).getFirst().path()).containsAnyOf("functionid=2&mode=add", "newupload&demographic_no=2");
+        assertThat(additions("careTeam", empty).getFirst().path()).containsAnyOf("demographicNo=2", "demographic_no=2");
+    }
+
+    @Test
+    void shouldCheckTheIssueOverride_whenOfferingTheHistoryEditor() {
+        var cpp = mock(CppNoteBlockLoader.class);
+        when(cpp.issueCode()).thenReturn("SocHistory");
+        var actions = new ChartSpaceAddActions(security, appointments, groups);
+        var context = new ChartSpaceBlockContext(login, 2);
+        var empty = RowBlockDto.of(List.of());
+        when(security.hasPrivilegeReadOnly(login, "_eChart", "w", "2")).thenReturn(true);
+        assertThat(actions.forBlock(cpp, context, empty)).isEmpty();
+        when(security.hasPrivilegeReadOnly(login, "_casemgmt.notes", "w", "2")).thenReturn(true);
+        assertThat(actions.forBlock(cpp, context, empty).getFirst().editor()).isEqualTo("cpp");
+        rows.when(() -> OscarRoleObjectPrivilege.getPrivilegeRows("_SocHistory"))
+                .thenReturn(List.of(new OscarRoleObjectPrivilege.PrivilegeRow("_SocHistory", "doctor", "r", 0)));
+        assertThat(actions.forBlock(cpp, context, empty)).isEmpty();
     }
 }

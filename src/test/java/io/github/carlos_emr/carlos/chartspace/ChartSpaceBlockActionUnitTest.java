@@ -73,6 +73,7 @@ class ChartSpaceBlockActionUnitTest {
     private CaseManagementManager caseManagementManager;
     private AllergyBlockLoader loader;
     private ChartSpaceBlockAction action;
+    private ChartSpaceAddActions additions;
     // The legacy navbar gate's role checks: every box allowed unless a test says otherwise.
     private ChartSpaceRoleChecks roles;
     // Widgets of the provider's layout; none unless a test adds one.
@@ -90,6 +91,7 @@ class ChartSpaceBlockActionUnitTest {
         ActionContext.of().withServletRequest(request).withServletResponse(response).bind();
         securityInfoManager = mock(SecurityInfoManager.class);
         roles = mock(ChartSpaceRoleChecks.class);
+        additions = mock(ChartSpaceAddActions.class);
         widgets = mock(ChartSpaceWidgetResolver.class);
         // No widget definition for any key unless a test places one (widgetsOfLayout).
         when(widgets.finder(anyString(), any())).thenReturn((id, key) -> java.util.Optional.empty());
@@ -105,7 +107,7 @@ class ChartSpaceBlockActionUnitTest {
         // A mock does not run interface default methods; the endpoint calls load(context).
         when(loader.load(any(ChartSpaceBlockContext.class))).thenCallRealMethod();
         action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(loader)), widgets, roles);
+                new ChartSpaceBlockResolver(List.of(loader)), widgets, roles, additions);
         request.setParameter("id", AllergyBlockLoader.BLOCK_ID);
     }
 
@@ -151,6 +153,41 @@ class ChartSpaceBlockActionUnitTest {
         assertThat(body.get("status").asText()).isEqualTo("NO_ACCESS");
         assertThat(body.get("items").isArray()).isTrue();
         assertThat(body.get("items")).isEmpty();
+        assertThat(body.has("add")).isFalse();
+        verifyNoInteractions(additions);
+    }
+
+    @Test
+    void shouldOfferFirstItemInBatch_whenWritableAndEmpty() throws Exception {
+        request.setParameter("demographicNo", "2");
+        request.setParameter("ids", "allergies");
+        allowEChartRead();
+        var data = new AllergyBlockDto(BlockStatus.EMPTY, List.of());
+        when(loader.load(info, 2)).thenReturn(data);
+        when(additions.forBlock(loader, new ChartSpaceBlockContext(info, 2), data))
+                .thenReturn(List.of(new ChartSpaceAddActions.Choice(null, null, "rx")));
+
+        action.execute();
+
+        JsonNode box = JSON.readTree(response.getContentAsString()).at("/blocks/allergies");
+        assertThat(box.at("/add/0/editor").asText()).isEqualTo("rx");
+        assertThat(box.get("status").asText()).isEqualTo("EMPTY");
+    }
+
+    @Test
+    void shouldKeepTheSummaryWithoutAnAction_whenMenuLookupFails() throws Exception {
+        request.setParameter("demographicNo", "2");
+        allowEChartRead();
+        var data = new AllergyBlockDto(BlockStatus.EMPTY, List.of());
+        when(loader.load(info, 2)).thenReturn(data);
+        when(additions.forBlock(loader, new ChartSpaceBlockContext(info, 2), data))
+                .thenThrow(new IllegalStateException("FAKE menu unavailable"));
+
+        action.execute();
+
+        JsonNode box = JSON.readTree(response.getContentAsString());
+        assertThat(box.get("status").asText()).isEqualTo("EMPTY");
+        assertThat(box.has("add")).isFalse();
     }
 
     @ParameterizedTest
@@ -175,7 +212,7 @@ class ChartSpaceBlockActionUnitTest {
         when(medications.load(info, 2)).thenReturn(new MedicationBlockDto(BlockStatus.OK, List.of(
                 new MedicationBlockDto.Item("FAKE BRAND", "FAKE DRUG 1 TID", true, true, false, false, false))));
         action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(loader, medications)), widgets, roles);
+                new ChartSpaceBlockResolver(List.of(loader, medications)), widgets, roles, additions);
         request.setParameter("demographicNo", "2");
         request.setParameter("id", MedicationBlockLoader.BLOCK_ID);
         allowEChartRead();
@@ -195,7 +232,7 @@ class ChartSpaceBlockActionUnitTest {
         when(roleAware.blockId()).thenReturn("roleAware");
         when(roleAware.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
         action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(roleAware)), widgets, roles);
+                new ChartSpaceBlockResolver(List.of(roleAware)), widgets, roles, additions);
         request.setParameter("demographicNo", "2");
         request.setParameter("id", "roleAware");
         allowEChartRead();
@@ -218,7 +255,7 @@ class ChartSpaceBlockActionUnitTest {
         when(plain.blockId()).thenReturn("plain");
         when(plain.load(any(ChartSpaceBlockContext.class))).thenReturn(new RowBlockDto(BlockStatus.EMPTY, List.of()));
         action = new ChartSpaceBlockAction(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                new ChartSpaceBlockResolver(List.of(history, plain)), widgets, roles);
+                new ChartSpaceBlockResolver(List.of(history, plain)), widgets, roles, additions);
         request.setParameter("demographicNo", "2");
         allowEChartRead();
 

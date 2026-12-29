@@ -439,6 +439,7 @@
     if (typeof cs.setWidgetKeys === 'function') {
       cs.setWidgetKeys(builtKeys);
     }
+    var additions = new Map();
     var showRxLinks = typeof options.carlosRx === 'boolean' && options.demographicNo && !template;
     function chartLayout() {
       var view = cs.layout.normalizeLayout(serverLayout, Object.keys(blocks));
@@ -448,6 +449,9 @@
           if (view.modes[id] === 'auto') view.modes[id] = 'always';
         });
       }
+      additions.forEach(function (_, id) {
+        if (view.modes[id] === 'auto') view.modes[id] = 'always';
+      });
       return view;
     }
     var layout = chartLayout();
@@ -1294,9 +1298,119 @@
       }
     }
 
+    function addLink(path, text, opener) {
+      var link = el('a', '', text);
+      link.setAttribute('href', path);
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', opener ? 'opener' : 'noopener');
+      return link;
+    }
+
+    function addFailed() {
+      root.alert(i18n.msgError);
+    }
+
+    // The notes window owns the duplicate-form check and registers measurement popups for
+    // transfer into the active note. A new window avoids reusing a different chart's opener.
+    function openChoice(id, choice, index) {
+      var frame = doc.getElementById('cs-notes-frame');
+      var notes = frame && frame.contentDocument && frame.contentWindow;
+      var method = id === 'forms' ? 'openEncounterForm' : 'popupPage';
+      if (!notes || typeof notes[method] !== 'function'
+          || String(notes.demographicNo) !== String(options.demographicNo)) {
+        addFailed();
+        return;
+      }
+      var path = options.contextPath + choice.path;
+      var name = 'cs_' + id + '_' + options.demographicNo + '_' + index + '_' + Date.now();
+      followedFrom[id] = true;
+      if (id === 'forms') {
+        notes.openEncounterForm(path, name, choice.label);
+      } else {
+        notes.popupPage(500, 1000, name, path);
+      }
+    }
+
+    // The chooser is a native dialog so a sized box or the drawer cannot clip its choices.
+    var menus = new Map();
+    function showChoices(head, id, label, choices) {
+      var dialog = el('dialog', 'cs-add-menu');
+      dialog.setAttribute('aria-label', label);
+      var header = el('header');
+      header.appendChild(el('strong', '', label));
+      var close = el('button', 'btn btn-sm btn-outline-secondary', i18n.close);
+      close.type = 'button';
+      close.addEventListener('click', function () { dialog.close(); });
+      header.appendChild(close);
+      dialog.appendChild(header);
+      choices.forEach(function (choice, index) {
+        var option = el('button', 'cs-option', choice.label);
+        option.type = 'button';
+        option.addEventListener('click', function () {
+          dialog.close();
+          openChoice(id, choice, index);
+        });
+        dialog.appendChild(option);
+      });
+      dialog.addEventListener('keydown', function (event) { event.stopPropagation(); });
+      menus.set(id, dialog);
+      dialog.addEventListener('close', function () {
+        if (menus.get(id) === dialog) menus.delete(id);
+        dialog.remove();
+      });
+      head.appendChild(dialog);
+      dialog.showModal();
+    }
+
+    // A fresh answer replaces the previous permission and menu, even on denial or failure.
+    function updateAdd(id, choices, rx) {
+      if (menus.has(id)) menus.get(id).close();
+      var old = additions.get(id);
+      if (old) {
+        old.remove();
+        additions.delete(id);
+      }
+      if (template || !options.demographicNo || !Array.isArray(choices) || !choices.length || !choices[0]) return;
+      var head = counts[id].parentNode;
+      var label = i18n.add + ' — ' + titles[id];
+      var control;
+      if (rx && choices[0].editor === 'rx') {
+        control = addLink(rx.link.getAttribute('href'), '+', true);
+      } else if (choices[0].editor === 'cpp' && cs.notes && cs.notes.addCpp) {
+        control = el('button', '', '+');
+        control.type = 'button';
+        control.addEventListener('click', function () {
+          if (isOpen()) setOpen(false);
+          cs.notes.addCpp(doc, options.demographicNo, id, function () {
+            refresh(id);
+            refresh('unresolvedIssues');
+          }, addFailed);
+        });
+      } else {
+        choices = choices.filter(function (item) {
+          return item && typeof item.path === 'string' && /^\/[a-zA-Z]/.test(item.path)
+            && !/[\\\x00-\x1f]/.test(item.path);
+        });
+        if (!choices.length) return;
+        if (id === 'forms' || id === 'measurements') {
+          control = el('button', '', '+');
+          control.type = 'button';
+          control.setAttribute('aria-haspopup', 'dialog');
+          control.addEventListener('click', function () { showChoices(head, id, label, choices); });
+        } else {
+          control = addLink(options.contextPath + choices[0].path, '+', false);
+        }
+      }
+      control.className = 'cs-add';
+      control.setAttribute('aria-label', label);
+      control.setAttribute('title', label);
+      head.appendChild(control);
+      additions.set(id, control);
+    }
+
     // Records the settled state, re-places the cards and announces the change.
     // With several blocks, the last one to settle overwrites the message.
-    function settle(id, state, count) {
+    function settle(id, state, count, choices) {
       statuses[id] = state;
       var rx = rxLinks.get(id);
       if (rx) {
@@ -1307,6 +1421,9 @@
           rx.link.remove();
         }
       }
+      var hadAdd = additions.has(id);
+      updateAdd(id, state === 'OK' || state === 'EMPTY' ? choices : null, rx);
+      if (hadAdd !== additions.has(id)) layout = chartLayout();
       if (state === 'CHANGED') {
         changed();
       }
@@ -1322,7 +1439,7 @@
       }
       // An off block that stays out of the page (no data) is not announced.
       if (announcer && cards[id].parentNode) {
-        var message = rx && state === 'EMPTY' && cards[id].parentNode !== regions.hidden ? 'announceLoaded' : ANNOUNCE[state];
+        var message = (rx || additions.has(id)) && state === 'EMPTY' && cards[id].parentNode !== regions.hidden ? 'announceLoaded' : ANNOUNCE[state];
         announcer.textContent = fmt(i18n[message], [titles[id] || '', count]);
       }
     }
@@ -1691,7 +1808,7 @@
         }
         var vm = blocks[id].toViewModel(json);
         blocks[id].render(bodies[id], vm, i18n, { contextPath: options.contextPath });
-        settle(id, vm.state, vm.items.length);
+        settle(id, vm.state, vm.items.length, json.add);
       } catch (e) {
         failed(id, seq);
       }
@@ -1855,7 +1972,7 @@
         if (link && id && own(cards, id)) {
           // Both Rx entry points let the provider edit medications and allergies in the same tab.
           var rx = rxLinks.get(id);
-          if (rx && rx.link === link) {
+          if (rx && (rx.link === link || additions.get(id) === link)) {
             rxLinks.forEach(function (_, block) { followedFrom[block] = true; });
           } else {
             followedFrom[id] = true;

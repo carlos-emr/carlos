@@ -427,7 +427,8 @@ public class ChartHistory implements FormHistory {
                     Registration.Menu menu = row != null ? new Registration.Menu(row.order() > 0, row.order()) : entry.menuByProvince().getOrDefault(here, entry.menu());
                     if (menu != null && !menu.offerNew()) continue;
                     entries.add(new ChartForms.Offer(plan.id(), entry.id(), row != null ? row.name() : entry.label(), menu == null ? 0 : menu.order(),
-                            "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=new"));
+                            "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=new",
+                            rights.mayWrite(plan, null)));
                 }
                 HandlerProblem problem = entries.isEmpty() ? null : availability.toStart(plan.id()).problem();
                 if (problem == null) offers.addAll(entries);
@@ -446,7 +447,7 @@ public class ChartHistory implements FormHistory {
                     report(problem.in(locale, row.name()));
                 } else if (row.builtIn() != null || row.external()) {
                     String address = row.builtIn() != null ? row.builtIn() : row.address();
-                    offers.add(new ChartForms.Offer(null, null, row.name(), row.order(), address + demographicNo + "&formId=0"));
+                    offers.add(new ChartForms.Offer(null, null, row.name(), row.order(), address + demographicNo + "&formId=0", rights.writable(right)));
                 }
             }
             offers.sort(Comparator.comparingInt(ChartForms.Offer::order).thenComparing(ChartForms.Offer::label, String.CASE_INSENSITIVE_ORDER)

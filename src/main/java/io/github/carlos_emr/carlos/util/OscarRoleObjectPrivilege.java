@@ -388,6 +388,19 @@ public class OscarRoleObjectPrivilege {
                                                            String overrideObjectName,
                                                            String privilege,
                                                            String demographicNo) {
+        return checkWithOptionalOverride(securityInfoManager, loggedInInfo, baseObjectName, overrideObjectName,
+                privilege, demographicNo, false);
+    }
+
+    /** Discover a chart action without changing the session's account-lock state. */
+    public static boolean mayOfferWrite(SecurityInfoManager security, LoggedInInfo login, String baseObject,
+                                        String overrideObject, String patient) {
+        return checkWithOptionalOverride(security, login, baseObject, overrideObject, SecurityInfoManager.WRITE, patient, true);
+    }
+
+    private static boolean checkWithOptionalOverride(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                                                      String baseObjectName, String overrideObjectName, String privilege,
+                                                      String demographicNo, boolean readOnly) {
         if (securityInfoManager == null || loggedInInfo == null
                 || StringUtils.isBlank(baseObjectName) || StringUtils.isBlank(privilege)) {
             return false;
@@ -397,12 +410,14 @@ public class OscarRoleObjectPrivilege {
         if (hasPatient && patient == null) {
             return false;
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, baseObjectName, privilege, patient)) {
+        Predicate<String> granted = object -> readOnly
+                ? securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, object, privilege, patient)
+                : securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, patient);
+        if (!granted.test(baseObjectName)) {
             return false;
         }
         return checkOptionalOverride(overrideObjectName, privilege, patient,
-                () -> resolveCallerTokens(securityInfoManager, loggedInInfo),
-                object -> securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, patient));
+                () -> resolveCallerTokens(securityInfoManager, loggedInInfo), granted);
     }
 
     /**

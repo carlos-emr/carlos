@@ -48,8 +48,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * as the legacy box's do.</p>
  *
  * <p>The legacy box also lists flowsheet links (the Health Tracker, universal, diagnosis and program
- * flowsheets), each behind a role-based check, and a menu of measurement groups. Those are not
- * reproduced yet.</p>
+ * flowsheets), each behind a role-based check. ChartSpace offers the group menu separately
+ * through {@link ChartSpaceAddActions}.</p>
  *
  * @since 2026-11-30
  */
