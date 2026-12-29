@@ -240,7 +240,7 @@
             </tr>
             <tr>
                 <td valign="top"><b><fmt:message key="encounter.formAlpha.msgAbuse"/></b>
-                    <li><font size="-1"><fmt:message key="encounter.formAlpha.msgRelationship"/></font></li>
+                    <li><font size="-1"><fmt:message key="encounter.formAlpha.msgParentsRelationship"/></font></li>
                     <li><font size="-1"><fmt:message key="encounter.formAlpha.msgFatherViolence"/></font></li>
                     <li><font size="-1"><fmt:message key="encounter.formAlpha.msgParentsViolence"/></font></li>
                     <li><font size="-1"><fmt:message key="encounter.formAlpha.msgAbusedAsAChild"/></font></li>
@@ -345,7 +345,7 @@
             <tr>
                 <td><input type="checkbox" name="prenatalEdu"
                         <%= props.getProperty("prenatalEdu", "") %>></td>
-                <td><fmt:message key="encounter.formAlpha.formPrenatalEducation"/></td>
+                <td><fmt:message key="encounter.formAlpha.formPrenatalEducationServices"/></td>
                 <td><input type="checkbox" name="psych"
                         <%= props.getProperty("psych", "") %>></td>
                 <td><fmt:message key="encounter.formAlpha.formPsychologist"/></td>
