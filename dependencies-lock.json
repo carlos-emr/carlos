@@ -816,6 +816,14 @@
     "optional" : false,
     "integrity" : "sha512:JS9X7gqZ+BpnlUhORxKWbenwtyKaO/joGM8gqP895rN0X5GtaoVCFpahTm1Sj20l+isFUON1AMWQe+N4HGUE4g=="
   }, {
+    "groupId" : "net.lingala.zip4j",
+    "artifactId" : "zip4j",
+    "version" : "2.12.0",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:I7Yk1MfNi3GgwB+2drNLzPK7qaSSn1+wR0y/eNgciUnQic6XmtngF03HZn3VcrjuUElf79MWMHCP2vT9Fv7BnQ=="
+  }, {
     "groupId" : "net.sf.jasperreports",
     "artifactId" : "jasperreports-fonts",
     "version" : "7.1.0",
