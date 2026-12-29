@@ -53,19 +53,8 @@ const config = {
   },
 
   markdown: {
-    // Parse .md as CommonMark and reserve MDX for .mdx files.
-    //
-    // Docusaurus 3 defaults to compiling every .md file as MDX, which is far
-    // stricter than CommonMark: raw XML/XSD samples, `<?xml ... ?>` prologues,
-    // `<https://...>` autolinks, HTML comments, and unclosed `<br>` all become
-    // hard build errors. The OHIP and MOH technical specifications under
-    // docs/billing/external/ contain these constructs in the original text.
-    // Under MDX, 25 of 135 files failed to compile and blocked the docs build.
-    //
-    // 'detect' keeps that content byte-for-byte intact while leaving full MDX
-    // available to anything that opts in by using the .mdx extension. No file
-    // in docs/ currently uses MDX features (no imports, exports, or JSX
-    // components), so nothing loses capability.
+    // Parse .md as CommonMark so XML examples, autolinks and HTML comments
+    // in technical documents do not get parsed as JSX. Reserve MDX for .mdx.
     format: 'detect',
   },
 
