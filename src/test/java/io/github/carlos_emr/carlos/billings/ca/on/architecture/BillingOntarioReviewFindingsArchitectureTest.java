@@ -110,7 +110,9 @@ class BillingOntarioReviewFindingsArchitectureTest {
     private static MockHttpServletResponse answerOf(ViewBillingTAController controller) throws Exception {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn("BC");
-        try (PageServletFixture pages = PageServletFixture.with(ViewBillingTAController.class, () -> controller);
+        SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(everyRight, ViewBillingTAController.class, () -> controller);
              MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);
             return pages.send(pages.signedIn("GET", "/billing/CA/BC/ViewBillingTA"));
