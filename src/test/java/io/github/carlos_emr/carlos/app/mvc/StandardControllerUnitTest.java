@@ -368,12 +368,12 @@ class StandardControllerUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource(nullValues = "-", value = {"-, 200", "view, 200", "'', 200", "SAVE, 200", "save, 400", "Settle Bill, 400"})
+    @CsvSource(nullValues = "-", value = {"-, 200", "view, 200", "'', 200", "SAVE, 200", "save, 400", "Settle Bill, 400", "view;save, 400"})
     @DisplayName("should refuse only the values that the address no longer takes")
-    void shouldRefuse_retiredValues(String value, int status) throws Exception {
+    void shouldRefuse_retiredValues(String values, int status) throws Exception {
         MockHttpServletRequest request = pages.request("GET", "/some-no-longer");
-        if (value != null) {
-            request.addParameter("method", value);
+        if (values != null) {
+            request.addParameter("method", values.split(";"));
         }
 
         assertThat(pages.send(request).getStatus()).isEqualTo(status);

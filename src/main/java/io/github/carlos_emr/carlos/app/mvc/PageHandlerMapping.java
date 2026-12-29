@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.core.annotation.MergedAnnotation;
@@ -165,7 +166,14 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
      */
     @Override
     protected RequestMappingInfo getMatchingMapping(RequestMappingInfo info, HttpServletRequest request) {
-        return isCandidate(info, PagePath.of(request)) ? super.getMatchingMapping(info, request) : null;
+        RequestMappingInfo match = isCandidate(info, PagePath.of(request)) ? super.getMatchingMapping(info, request) : null;
+        return match == null || hasRetiredValue(info, request) ? null : match;
+    }
+
+    /** Spring looks only at the first value, but an address and its form can each bring one. */
+    private static boolean hasRetiredValue(RequestMappingInfo info, HttpServletRequest request) {
+        return info.getParamsCondition().getExpressions().stream().anyMatch(retired -> retired.getValue() != null
+                && ArrayUtils.contains(request.getParameterValues(retired.getName()), retired.getValue()));
     }
 
     /**
