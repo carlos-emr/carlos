@@ -15,8 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -35,12 +35,14 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Only page controllers use the class of a page controller. No service, filter, loader or form class refers to one, and
- * no JSP or XML file names one: what a controller shares with them is in a class of its own. The rule covers the classes
- * that a controller extends and the classes inside it.
+ * No other class uses the class of a page controller, whether it is a service, a filter, a form or another controller,
+ * and no JSP or XML file names one: what a controller shares with them is in a class of its own. The rule covers the
+ * classes that a controller extends and the classes inside it.
  *
  * <p>The compiled classes show every use, also the use of a constant whose value the compiler has copied. In the other
  * files a comment may name a controller.
+ *
+ * <p>{@code controllers-used-by-controllers.txt} has the uses that are left. It only gets shorter.
  *
  * @since 2026-12-29
  */
@@ -48,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Use of page controllers by other code")
 class PageControllerUsersUnitTest {
 
+    private static final Path KNOWN_USES = Path.of("src/test/resources/mvc/controllers-used-by-controllers.txt");
     private static final String WHAT_TO_DO = "Move the constant, method or type out of the page controller into the class"
             + " that it belongs to, or into a small class of its own, and use it from there";
 
@@ -60,13 +63,17 @@ class PageControllerUsersUnitTest {
             Pattern.compile("(?s)<%--.*?--%>|(?<![\\w\"'])/\\*.*?\\*/|(?<![:\"'])//.*?(?=%>|\\n|\\z)");
     private static final Pattern XML_COMMENT = Pattern.compile("(?s)<!--.*?-->");
 
-    private static Set<String> compiledNames;
+    /** Each controller and each class that one extends, with itself and the classes that it extends in turn. */
+    private static Map<String, Set<String>> compiledNames;
     private static Set<String> simpleNames;
 
     @BeforeAll
     static void findControllers() {
-        compiledNames = controllers(type -> type.getName().replace('.', '/'));
-        simpleNames = controllers(Class::getSimpleName);
+        List<Class<?>> types = PageControllers.all().stream().flatMap(PageControllerUsersUnitTest::withSuperclasses)
+                .distinct().toList();
+        compiledNames = types.stream().collect(Collectors.toMap(PageControllerUsersUnitTest::compiledName,
+                type -> withSuperclasses(type).map(PageControllerUsersUnitTest::compiledName).collect(Collectors.toSet())));
+        simpleNames = types.stream().map(Class::getSimpleName).collect(Collectors.toSet());
     }
 
     @Test
@@ -76,9 +83,11 @@ class PageControllerUsersUnitTest {
         for (Path file : classes) {
             uses.addAll(usesIn(Files.readAllBytes(file)));
         }
+        List<String> known = Files.readAllLines(KNOWN_USES).stream().filter(line -> !line.startsWith("#")).toList();
 
         assertThat(classes).hasSizeGreaterThan(5_000);
-        assertThat(uses).as(WHAT_TO_DO).isEmpty();
+        assertThat(uses).as("%s. When a use is gone, delete its line in %s", WHAT_TO_DO, KNOWN_USES)
+                .containsExactlyInAnyOrderElementsOf(known);
     }
 
     @Test
@@ -117,14 +126,15 @@ class PageControllerUsersUnitTest {
         assertThat(usesIn("a.xml", "<!-- MfaController -->")).isEmpty();
     }
 
-    /** The controllers and the classes that they extend, up to the one that the page servlet's own package offers them. */
-    private static Set<String> controllers(Function<Class<?>, String> name) {
-        return PageControllers.all().stream().<Class<?>>mapMulti((controller, types) -> {
-            for (Class<?> type = controller; type != Object.class && type.getPackage() != PageDispatcherServlet.class.getPackage();
-                    type = type.getSuperclass()) {
-                types.accept(type);
-            }
-        }).map(name).collect(Collectors.toSet());
+    /** A class and those that it extends, up to the one that the page servlet's own package offers to controllers. */
+    private static Stream<Class<?>> withSuperclasses(Class<?> controller) {
+        return Stream.iterate(controller,
+                type -> type != Object.class && type.getPackage() != PageDispatcherServlet.class.getPackage(),
+                Class::getSuperclass);
+    }
+
+    private static String compiledName(Class<?> type) {
+        return type.getName().replace('.', '/');
     }
 
     private static List<Path> files(Path folder, String endings) throws IOException {
@@ -134,17 +144,16 @@ class PageControllerUsersUnitTest {
         }
     }
 
-    /** The page controllers that a compiled class refers to, also in a signature or an annotation. */
+    /** The other page controllers that a compiled class refers to, also in a signature or an annotation. */
     private static List<String> usesIn(byte[] compiled) {
         ClassModel type = ClassFile.of().parse(compiled);
         String user = type.thisClass().asInternalName();
-        if (compiledNames.contains(user.replaceFirst("\\$.*", ""))) {
-            return List.of();
-        }
+        Set<String> own = compiledNames.getOrDefault(user.replaceFirst("\\$.*", ""), Set.of());
         return StreamSupport.stream(type.constantPool().spliterator(), false)
                 .filter(Utf8Entry.class::isInstance).map(entry -> ((Utf8Entry) entry).stringValue())
                 .flatMap(text -> COMPILED_NAME.matcher(text).results()).map(MatchResult::group)
-                .filter(compiledNames::contains).distinct().map(used -> user + " uses " + used).toList();
+                .filter(compiledNames::containsKey).filter(used -> !own.contains(used)).distinct()
+                .map(used -> user + " uses " + used).toList();
     }
 
     /** The page controllers that a page or an XML file names outside its comments. */
