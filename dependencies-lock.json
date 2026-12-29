@@ -632,6 +632,14 @@
     "optional" : false,
     "integrity" : "sha512:1EqEza7yPMYaBe2qtmvOPhHDSQRVcQaZMuBoftNcXmkN3JgLX+D5OxbQHh1CJL1yHyCF5zTHNOtDmOj4f4OBPA=="
   }, {
+    "groupId" : "io.github.carlos_emr",
+    "artifactId" : "carlos-jstl",
+    "version" : "1.0.0",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:jAWBWwjQorvh4xHEWS3b1XnbtosLNneTN3f0FuQaTRCaeB12X/NMOh82iCPxTyBKNstmM/3Z6+PUWxwOkMvgLg=="
+  }, {
     "groupId" : "io.micrometer",
     "artifactId" : "micrometer-commons",
     "version" : "1.17.3",
@@ -735,14 +743,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:KRNwfaqtZ1BlUfAW+1gmEs92VlOGtI6bJ6yWrHL1dj7NG/iyX9sG6pTld4LuqvY3jHCdEyIWNKI9q7rfPurbGA=="
-  }, {
-    "groupId" : "jakarta.servlet.jsp.jstl",
-    "artifactId" : "jakarta.servlet.jsp.jstl-api",
-    "version" : "3.0.2",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:JEv1A9L1AcR05dqCs635RxXLr5Qu7okV5GcKDKQCptYPr+j3wGgPKsen+S4m/YAShws3NrHYX29oWn0vXBvrYQ=="
   }, {
     "groupId" : "jakarta.servlet.jsp",
     "artifactId" : "jakarta.servlet.jsp-api",
@@ -1768,14 +1768,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:DxYWBcCQASJlHwBwNJmbR47UJ18lRK5Ybrqg1bUFOikyJkSAT+/kxwlKw2aB/WnS2lIwaxE3ae1hSoaNMSgi6Q=="
-  }, {
-    "groupId" : "org.glassfish.web",
-    "artifactId" : "jakarta.servlet.jsp.jstl",
-    "version" : "3.0.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:ijTJJ1LCbQBHACcRU1erjDT51gB77q+OYegf6sihy0wOHiSQY5btokCTvjXnjzDr4k+/nLIgWWszG+b0+2qg+Q=="
   }, {
     "groupId" : "org.hibernate.models",
     "artifactId" : "hibernate-models",

@@ -239,3 +239,10 @@ kept in step with it when contributors or lineage change:
 Those pages are summaries for clinicians, not a replacement for this file or for
 the per-file copyright headers, which remain the authoritative attribution
 record under the GPL.
+
+## CARLOS JSTL subset
+
+The [JSTL subset](third-party/jstl/) contains Apache-2.0 files from Jakarta Tags
+API 3.0.2, GlassFish JSTL 3.0.1 and Apache TomEE 10.3.0. CARLOS added Jakarta
+URI aliases. See [LICENSE](third-party/jstl/LICENSE) and [NOTICE](third-party/jstl/NOTICE),
+also shipped in the JAR under META-INF.
