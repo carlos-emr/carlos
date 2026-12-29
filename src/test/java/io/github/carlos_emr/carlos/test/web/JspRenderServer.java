@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
@@ -824,8 +825,8 @@ public final class JspRenderServer implements AutoCloseable {
 
         /**
          * Answers the addresses of a page controller with the real page servlet: checks, form
-         * values, outcomes and error answers are those of the application. The pages that its
-         * outcomes draw are copied like the ones named with {@link #jsp(String...)}.
+         * values, outcomes and error answers are those of the application. The pages that it
+         * shows are copied like the ones named with {@link #jsp(String...)}.
          *
          * @param type the controller
          * @param controller builds it for every request; the beans of this builder are installed
@@ -843,6 +844,9 @@ public final class JspRenderServer implements AutoCloseable {
                     }
                 }
             }
+            // A controller in standard form names its pages in its code; the route table has read them there.
+            PageRoutes.all().stream().filter(route -> route.controller().equals(type.getName()))
+                    .forEach(route -> jsp(route.pages().toArray(String[]::new)));
             return jsp(REFUSAL_PAGE);
         }
 
